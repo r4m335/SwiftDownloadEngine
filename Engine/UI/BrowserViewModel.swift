@@ -686,7 +686,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.customSearchEngines = initialSettings.customSearchEngines
         self.browserHomepage = initialSettings.browserHomepage
         self.restoreTabsOnLaunch = initialSettings.restoreTabsOnLaunch
-        self.quickAccessShortcuts = quickAccessStore.load()
+        self.quickAccessShortcuts = self.quickAccessStore.load()
         self.readerSettings = BrowserReaderSettings(
             theme: initialSettings.readerTheme,
             fontFamily: initialSettings.readerFontFamily,
@@ -701,7 +701,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
 
         super.init()
-        permissionCoordinator.provider = self
+        self.permissionCoordinator.provider = self
         discoveryCoordinator.onStateChanged = { [weak self] in
             guard let self = self else { return }
             self.discoveredResources = self.discoveryCoordinator.discoveredResources
@@ -713,8 +713,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
 
         #if canImport(WebKit)
+        let blocker = self.contentBlocker
         Task {
-            await contentBlocker.prepareRuleLists(
+            await blocker.prepareRuleLists(
                 whitelistedDomains: initialSettings.adBlockerWhitelistedDomains
             )
         }
@@ -939,31 +940,31 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     public func addQuickAccessShortcut(name: String, url: URL, faviconURL: URL? = nil) {
         quickAccessStore.add(name: name, url: url, faviconURL: faviconURL)
-        self.quickAccessShortcuts = quickAccessStore.load()
+        self.quickAccessShortcuts = self.quickAccessStore.load()
     }
 
     public func updateQuickAccessShortcut(_ shortcut: QuickAccessShortcut) {
         quickAccessStore.update(shortcut)
-        self.quickAccessShortcuts = quickAccessStore.load()
+        self.quickAccessShortcuts = self.quickAccessStore.load()
     }
 
     public func deleteQuickAccessShortcut(id: String) {
         quickAccessStore.delete(id: id)
-        self.quickAccessShortcuts = quickAccessStore.load()
+        self.quickAccessShortcuts = self.quickAccessStore.load()
     }
 
     public func moveQuickAccessShortcut(id: String, direction: QuickAccessMoveDirection) {
         quickAccessStore.move(id: id, direction: direction)
-        self.quickAccessShortcuts = quickAccessStore.load()
+        self.quickAccessShortcuts = self.quickAccessStore.load()
     }
 
     public func moveQuickAccessShortcuts(fromOffsets source: IndexSet, toOffset destination: Int) {
         quickAccessStore.move(fromOffsets: source, toOffset: destination)
-        self.quickAccessShortcuts = quickAccessStore.load()
+        self.quickAccessShortcuts = self.quickAccessStore.load()
     }
 
     public func reloadQuickAccessShortcuts() {
-        self.quickAccessShortcuts = quickAccessStore.load()
+        self.quickAccessShortcuts = self.quickAccessStore.load()
     }
 
     public func openDownloads() {
