@@ -1,5 +1,5 @@
 import Foundation
-#if canImport(MetricKit)
+#if canImport(MetricKit) && os(iOS)
 import MetricKit
 #endif
 
@@ -20,7 +20,7 @@ public final class MetricKitObserver: NSObject, @unchecked Sendable {
         defer { lock.unlock() }
         guard !isStarted else { return }
         isStarted = true
-        #if canImport(MetricKit)
+        #if canImport(MetricKit) && os(iOS)
         guard NSClassFromString("XCTest") == nil else { return }
         MXMetricManager.shared.add(self)
         logger.log(stage: .engine, message: "[MetricKit] Subscribed to MXMetricManager payloads.")
@@ -32,14 +32,14 @@ public final class MetricKitObserver: NSObject, @unchecked Sendable {
         defer { lock.unlock() }
         guard isStarted else { return }
         isStarted = false
-        #if canImport(MetricKit)
+        #if canImport(MetricKit) && os(iOS)
         guard NSClassFromString("XCTest") == nil else { return }
         MXMetricManager.shared.remove(self)
         #endif
     }
 }
 
-#if canImport(MetricKit)
+#if canImport(MetricKit) && os(iOS)
 extension MetricKitObserver: MXMetricManagerSubscriber {
     public func didReceive(_ payloads: [MXMetricPayload]) {
         for payload in payloads {
