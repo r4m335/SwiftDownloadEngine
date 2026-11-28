@@ -271,6 +271,78 @@ public struct TransferProgressSnapshot: Sendable, Codable, Equatable {
     }
 }
 
+/// Policy controlling whether intermediate lifecycle events (queued, started, paused, resumed, retried)
+/// are emitted and whether they generate user-facing notification banners.
+public struct DownloadNotificationPolicy: Sendable, Equatable {
+    /// Whether intermediate lifecycle events (`queued`, `started`, `paused`, `resumed`, `retried`)
+    /// are broadcast via `NotificationCenter`.
+    public var emitLifecycleEvents: Bool
+    /// Whether lifecycle transitions (such as pausing) also post a user-facing `UNNotificationRequest` banner.
+    /// Defaults to `false` to prevent notification noise.
+    public var postUserBannerForLifecycleTransitions: Bool
+
+    public init(
+        emitLifecycleEvents: Bool = true,
+        postUserBannerForLifecycleTransitions: Bool = false
+    ) {
+        self.emitLifecycleEvents = emitLifecycleEvents
+        self.postUserBannerForLifecycleTransitions = postUserBannerForLifecycleTransitions
+    }
+
+    public static let quiet = DownloadNotificationPolicy(
+        emitLifecycleEvents: false,
+        postUserBannerForLifecycleTransitions: false
+    )
+}
+
+/// Instantiable, test-isolated notification service encapsulating transport, policy, and persistence
+/// without relying on global mutable static state.
+public final class DownloadNotificationCenter: @unchecked Sendable {
+    public let transport: NotificationCenterTransport
+    public let notificationCenter: NotificationCenter
+    public let persistenceFileURL: URL?
+    public var policy: DownloadNotificationPolicy
+    private let lock = NSLock()
+    private var notifiedIDs: Set<String> = []
+
+    public init(
+        transport: NotificationCenterTransport? = nil,
+        notificationCenter: NotificationCenter = NotificationCenter(),
+        persistenceFileURL: URL? = nil,
+        policy: DownloadNotificationPolicy = DownloadNotificationPolicy()
+    ) {
+        if let transport {
+            self.transport = transport
+        } else {
+            #if canImport(UserNotifications)
+            self.transport = SystemNotificationCenterTransport()
+            #else
+            self.transport = MockNotificationCenterTransport()
+            #endif
+        }
+        self.notificationCenter = notificationCenter
+        self.persistenceFileURL = persistenceFileURL
+        self.policy = policy
+    }
+
+    public func postLifecycleEvent(name: Notification.Name, userInfo: [AnyHashable: Any]) {
+        guard policy.emitLifecycleEvents else { return }
+        notificationCenter.post(name: name, object: self, userInfo: userInfo)
+    }
+
+    public func markNotifiedIfNew(key: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return notifiedIDs.insert(key).inserted
+    }
+
+    public func resetNotifiedIDs() {
+        lock.lock()
+        notifiedIDs.removeAll()
+        lock.unlock()
+    }
+}
+
 // MARK: - Comprehensive Download Notification Manager
 
 /// Manages notification permissions, lifecycle dispatches, throttled progress notifications,
@@ -342,6 +414,7 @@ public enum DownloadNotificationManager {
     #endif
 
     public static weak var actionDelegate: DownloadNotificationActionDelegate? = nil
+    public static var notificationPolicy: DownloadNotificationPolicy = DownloadNotificationPolicy()
 
     public static var isUserNotificationsAvailable: Bool {
         #if canImport(UserNotifications)
@@ -783,6 +856,7 @@ public enum DownloadNotificationManager {
     // MARK: - Lifecycle Dispatches: HTTP & Stream Transfers
 
     public static func postDownloadQueuedNotification(filename: String, downloadID: String) {
+        guard notificationPolicy.emitLifecycleEvents else { return }
         NotificationCenter.default.post(
             name: downloadDidQueueNotification,
             object: nil,
@@ -791,6 +865,7 @@ public enum DownloadNotificationManager {
     }
 
     public static func postDownloadStartedNotification(filename: String, downloadID: String) {
+        guard notificationPolicy.emitLifecycleEvents else { return }
         NotificationCenter.default.post(
             name: downloadDidStartNotification,
             object: nil,
@@ -799,22 +874,26 @@ public enum DownloadNotificationManager {
     }
 
     public static func postDownloadPausedNotification(filename: String, downloadID: String) {
+        guard notificationPolicy.emitLifecycleEvents else { return }
         NotificationCenter.default.post(
             name: downloadDidPauseNotification,
             object: nil,
             userInfo: [downloadIDUserInfoKey: downloadID, filenameUserInfoKey: filename]
         )
-        updateTransferProgress(
-            transferID: downloadID,
-            filename: filename,
-            progress: activeTransferSnapshots[downloadID]?.progress ?? 0,
-            speedBytesPerSecond: 0,
-            remainingSeconds: nil,
-            stateDescription: "Paused"
-        )
+        if notificationPolicy.postUserBannerForLifecycleTransitions {
+            updateTransferProgress(
+                transferID: downloadID,
+                filename: filename,
+                progress: activeTransferSnapshots[downloadID]?.progress ?? 0,
+                speedBytesPerSecond: 0,
+                remainingSeconds: nil,
+                stateDescription: "Paused"
+            )
+        }
     }
 
     public static func postDownloadResumedNotification(filename: String, downloadID: String) {
+        guard notificationPolicy.emitLifecycleEvents else { return }
         NotificationCenter.default.post(
             name: downloadDidResumeNotification,
             object: nil,
@@ -941,6 +1020,7 @@ public enum DownloadNotificationManager {
     }
 
     public static func postDownloadRetriedNotification(filename: String, downloadID: String, attempt: Int) {
+        guard notificationPolicy.emitLifecycleEvents else { return }
         NotificationCenter.default.post(
             name: downloadDidRetryNotification,
             object: nil,
@@ -955,6 +1035,7 @@ public enum DownloadNotificationManager {
     // MARK: - Lifecycle Dispatches: Torrent Swarms
 
     public static func postTorrentStartedNotification(name: String, infoHash: String) {
+        guard notificationPolicy.emitLifecycleEvents else { return }
         NotificationCenter.default.post(
             name: torrentDidStartNotification,
             object: nil,
@@ -963,19 +1044,22 @@ public enum DownloadNotificationManager {
     }
 
     public static func postTorrentPausedNotification(name: String, infoHash: String) {
+        guard notificationPolicy.emitLifecycleEvents else { return }
         NotificationCenter.default.post(
             name: torrentDidPauseNotification,
             object: nil,
             userInfo: [torrentInfoHashUserInfoKey: infoHash, torrentNameUserInfoKey: name]
         )
-        updateTransferProgress(
-            transferID: infoHash,
-            filename: name,
-            progress: activeTransferSnapshots[infoHash]?.progress ?? 0,
-            speedBytesPerSecond: 0,
-            remainingSeconds: nil,
-            stateDescription: "Paused"
-        )
+        if notificationPolicy.postUserBannerForLifecycleTransitions {
+            updateTransferProgress(
+                transferID: infoHash,
+                filename: name,
+                progress: activeTransferSnapshots[infoHash]?.progress ?? 0,
+                speedBytesPerSecond: 0,
+                remainingSeconds: nil,
+                stateDescription: "Paused"
+            )
+        }
     }
 
     public static func postTorrentCompletedNotification(name: String, infoHash: String) {
@@ -1007,6 +1091,7 @@ public enum DownloadNotificationManager {
         content.title = "Torrent Complete"
         content.body = name
         content.sound = .default
+        content.threadIdentifier = DownloadNotificationCategory.transferThreadIdentifier
         content.categoryIdentifier = DownloadNotificationCategory.completedTransfer
         content.userInfo = [
             torrentInfoHashUserInfoKey: infoHash,
@@ -1047,6 +1132,7 @@ public enum DownloadNotificationManager {
         content.title = "Seeding Finished"
         content.body = "\(name): \(reason)"
         content.sound = .default
+        content.threadIdentifier = DownloadNotificationCategory.transferThreadIdentifier
         content.userInfo = [
             torrentInfoHashUserInfoKey: infoHash,
             torrentNameUserInfoKey: name,

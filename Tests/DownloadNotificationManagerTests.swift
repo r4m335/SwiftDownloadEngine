@@ -436,4 +436,43 @@ final class DownloadNotificationManagerTests: XCTestCase {
         DownloadNotificationManager.postAllDownloadsCompletedNotification(completedCount: 0)
         DownloadNotificationManager.postAllDownloadsCompletedNotification(completedCount: 3)
     }
+
+    func testLifecycleNotificationPolicySuppressesNoiseAndAllowsIsolatedCenter() async {
+        let originalPolicy = DownloadNotificationManager.notificationPolicy
+        defer { DownloadNotificationManager.notificationPolicy = originalPolicy }
+
+        // Default policy suppresses user-facing banners on paused lifecycle transitions
+        XCTAssertFalse(DownloadNotificationManager.notificationPolicy.postUserBannerForLifecycleTransitions)
+        DownloadNotificationManager.postDownloadPausedNotification(filename: "movie.mp4", downloadID: "paused-1")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(mockTransport.addedRequests.isEmpty)
+
+        // Quiet policy suppresses queued/started/paused/resumed/retried NotificationCenter broadcasts
+        var observedCount = 0
+        let token = NotificationCenter.default.addObserver(
+            forName: DownloadNotificationManager.downloadDidQueueNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            observedCount += 1
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        DownloadNotificationManager.notificationPolicy = .quiet
+        DownloadNotificationManager.postDownloadQueuedNotification(filename: "a.zip", downloadID: "q-1")
+        DownloadNotificationManager.postDownloadStartedNotification(filename: "a.zip", downloadID: "q-1")
+        DownloadNotificationManager.postDownloadResumedNotification(filename: "a.zip", downloadID: "q-1")
+        DownloadNotificationManager.postDownloadRetriedNotification(filename: "a.zip", downloadID: "q-1", attempt: 1)
+        XCTAssertEqual(observedCount, 0)
+
+        // Isolated DownloadNotificationCenter does not touch global static state
+        let isolatedNC = NotificationCenter()
+        let center = DownloadNotificationCenter(
+            transport: MockNotificationCenterTransport(),
+            notificationCenter: isolatedNC,
+            policy: .quiet
+        )
+        XCTAssertTrue(center.markNotifiedIfNew(key: "k1"))
+        XCTAssertFalse(center.markNotifiedIfNew(key: "k1"))
+    }
 }
