@@ -64,7 +64,10 @@ public enum BackgroundTransportError: Error, LocalizedError, Equatable, Sendable
 
 /// Durable mapping linking an iOS background `URLSessionDownloadTask` to its parent
 /// `DownloadRecord` and `SegmentRecord`.
-public struct BackgroundDownloadTaskRecord: Codable, Equatable, Identifiable, Sendable {
+public struct BackgroundDownloadTaskRecord: Codable, Equatable, Identifiable, Sendable, SchemaVersioned {
+    public static let currentSchemaVersion = 1
+
+    public var schemaVersion: Int
     public var id: String { "\(sessionIdentifier):\(taskIdentifier)" }
     public let sessionIdentifier: String
     public let taskIdentifier: Int
@@ -85,6 +88,7 @@ public struct BackgroundDownloadTaskRecord: Codable, Equatable, Identifiable, Se
     public var retryCount: Int
 
     public init(
+        schemaVersion: Int = Self.currentSchemaVersion,
         sessionIdentifier: String,
         taskIdentifier: Int,
         downloadID: String,
@@ -103,6 +107,7 @@ public struct BackgroundDownloadTaskRecord: Codable, Equatable, Identifiable, Se
         errorDescription: String? = nil,
         retryCount: Int = 0
     ) {
+        self.schemaVersion = schemaVersion
         self.sessionIdentifier = sessionIdentifier
         self.taskIdentifier = taskIdentifier
         self.downloadID = downloadID
@@ -123,7 +128,7 @@ public struct BackgroundDownloadTaskRecord: Codable, Equatable, Identifiable, Se
     }
 
     enum CodingKeys: String, CodingKey {
-        case sessionIdentifier, taskIdentifier, downloadID, segmentID, originalURL
+        case schemaVersion, sessionIdentifier, taskIdentifier, downloadID, segmentID, originalURL
         case startOffset, endOffset, expectedBytes, initialSegmentCompletedBytes
         case segmentLength, destinationPartURL, createdAt, updatedAt, completedBytes
         case isCompleted, errorDescription, retryCount
@@ -131,6 +136,7 @@ public struct BackgroundDownloadTaskRecord: Codable, Equatable, Identifiable, Se
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 0
         self.sessionIdentifier = try container.decode(String.self, forKey: .sessionIdentifier)
         self.taskIdentifier = try container.decode(Int.self, forKey: .taskIdentifier)
         self.downloadID = try container.decode(String.self, forKey: .downloadID)
