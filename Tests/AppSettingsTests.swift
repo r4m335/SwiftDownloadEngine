@@ -354,7 +354,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(vm.downloadsDirectoryURL.standardizedFileURL.path, customDownloadsDir.standardizedFileURL.path)
 
         let videoDir = try vm.categoryDownloadsDirectory(for: .videos)
-        XCTAssertEqual(videoDir.lastPathComponent, "MyMovies")
+        XCTAssertEqual(videoDir.lastPathComponent, "Videos")
 
         try await vm.applySettings(settings)
         let updatedConfig = await engine.configuration
