@@ -355,10 +355,9 @@ public struct SwiftDownloadEngineApp: App {
         } catch {
             let nsErr = error as NSError
             PipelineLogger.shared.log("[SwiftDownloadEngineApp] Critical: DASHPersistenceStore initialization failed at \(engine.persistenceStore.storageDirectoryURL.path): Domain=\(nsErr.domain), Code=\(nsErr.code), Description=\(nsErr.localizedDescription)")
-        }
-        metricKitObserver.start()
             dashPersistenceStore = nil
         }
+        metricKitObserver.start()
         let orchestrator = StreamingDownloadOrchestrator(
             configuration: engineConfig,
             downloadCoordinator: engine.coordinator,
