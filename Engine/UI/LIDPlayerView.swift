@@ -243,13 +243,13 @@ public struct LIDPlayerView: View {
     public init(
         source: LIDPlayerSource,
         engine: LIDPlaybackEngine = .shared,
-        playerSettingsStore: LIDPlayerSettingsStore = LIDPlayerSettingsStore(),
+        playerSettingsStore: LIDPlayerSettingsStore? = nil,
         orientationManager: LIDOrientationManager = .shared,
         onDismiss: (() -> Void)? = nil
     ) {
         self.source = source
         self._engine = StateObject(wrappedValue: engine)
-        self.playerSettingsStore = playerSettingsStore
+        self.playerSettingsStore = playerSettingsStore ?? LIDPlayerSettingsStore()
         self.orientationManager = orientationManager
         self.onDismiss = onDismiss
     }
@@ -259,7 +259,7 @@ public struct LIDPlayerView: View {
         url: URL,
         title: String? = nil,
         engine: LIDPlaybackEngine = .shared,
-        playerSettingsStore: LIDPlayerSettingsStore = LIDPlayerSettingsStore(),
+        playerSettingsStore: LIDPlayerSettingsStore? = nil,
         orientationManager: LIDOrientationManager = .shared,
         onDismiss: (() -> Void)? = nil
     ) {
