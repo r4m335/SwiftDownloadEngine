@@ -12,8 +12,6 @@ import UIKit
 /// - When an incognito tab is closed, its memory cache is purged immediately.
 @MainActor
 public final class BrowserTabPreviewCache {
-    public static let shared = BrowserTabPreviewCache()
-
     private var memoryCache: [UUID: Data] = [:]
     private let fileManager = FileManager.default
     private let cacheDirectoryURL: URL?

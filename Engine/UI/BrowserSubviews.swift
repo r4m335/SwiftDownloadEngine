@@ -51,10 +51,10 @@ public struct BrowserHomeView: View {
                     }
                     .padding(.top, 18)
 
-                    Text("LID In-App Browser")
+                    Text(L10n.tr("LID In-App Browser"))
                         .font(.title2.weight(.bold))
 
-                    Text("Browse privately, auto-detect media streams, and route transfers directly to the multi-threaded engine.")
+                    Text(L10n.tr("Browse privately, auto-detect media streams, and route transfers directly to the multi-threaded engine."))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
@@ -64,7 +64,7 @@ public struct BrowserHomeView: View {
                 // Quick Access Section (Speed Dial)
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Text("Quick Access")
+                        Text(L10n.tr("Quick Access"))
                             .font(.headline)
                             .foregroundColor(.primary)
 
@@ -117,10 +117,10 @@ public struct BrowserHomeView: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text("Integrated Transfer Engine")
+                            Text(L10n.tr("Integrated Transfer Engine"))
                                 .font(.subheadline.weight(.bold))
                             if viewModel.isAdBlockerEnabled {
-                                Text("Shields On")
+                                Text(L10n.tr("Shields On"))
                                     .scaledFont(size: 9, weight: .bold)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -129,7 +129,7 @@ public struct BrowserHomeView: View {
                                     .clipShape(Capsule())
                             }
                         }
-                        Text("Downloads initiated from this browser automatically inherit cookies, referer headers, segmented range writing, and background recovery.")
+                        Text(L10n.tr("Downloads initiated from this browser automatically inherit cookies, referer headers, segmented range writing, and background recovery."))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -170,7 +170,7 @@ public struct BrowserHomeView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This shortcut will be removed from your Quick Access page. Your bookmarks and browsing history will not be affected.")
+            Text(L10n.tr("This shortcut will be removed from your Quick Access page. Your bookmarks and browsing history will not be affected."))
         }
     }
 }
@@ -230,9 +230,9 @@ public struct BrowserTabSwitcherView: View {
                             Image(systemName: "square.on.square.dashed")
                                 .scaledFont(size: 48)
                                 .foregroundColor(.secondary)
-                            Text("No Open Tabs")
+                            Text(L10n.tr("No Open Tabs"))
                                 .font(.headline)
-                            Text("Open a new tab to begin browsing.")
+                            Text(L10n.tr("Open a new tab to begin browsing."))
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                             Spacer(minLength: 40)
@@ -248,7 +248,7 @@ public struct BrowserTabSwitcherView: View {
                         if !ungrouped.isEmpty {
                             if !viewModel.groups.isEmpty {
                                 HStack {
-                                    Text("Tabs (\(ungrouped.count))")
+                                    Text(L10n.tr("Tabs (%@)", String(describing: ungrouped.count)))
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundColor(.secondary)
                                     Spacer()
@@ -628,7 +628,7 @@ public struct BrowserTabCardView: View {
                         Spacer()
                         HStack(spacing: 4) {
                             Image(systemName: "folder.badge.plus")
-                            Text("Group Tabs")
+                            Text(L10n.tr("Group Tabs"))
                                 .font(.caption.weight(.bold))
                         }
                         .padding(.horizontal, 10)
@@ -745,7 +745,7 @@ public struct BrowserTabCardView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "xmark.circle.fill")
                                 .scaledFont(size: 20, weight: .bold)
-                            Text("Close")
+                            Text(L10n.tr("Close"))
                                 .scaledFont(size: 14, weight: .bold)
                         }
                         .foregroundColor(.white)
@@ -755,7 +755,7 @@ public struct BrowserTabCardView: View {
                         // Swiping left: show close indicator on the right
                         Spacer()
                         HStack(spacing: 6) {
-                            Text("Close")
+                            Text(L10n.tr("Close"))
                                 .scaledFont(size: 14, weight: .bold)
                             Image(systemName: "xmark.circle.fill")
                                 .scaledFont(size: 20, weight: .bold)
@@ -874,7 +874,7 @@ public struct BrowserTabCardView: View {
                     }
 
                     if tab.isIncognito {
-                        Text("Private")
+                        Text(L10n.tr("Private"))
                             .scaledFont(size: 8, weight: .bold)
                             .foregroundColor(.purple)
                             .padding(.horizontal, 4)
@@ -940,7 +940,7 @@ public struct BrowserErrorView: View {
                 .scaledFont(size: 48)
                 .foregroundColor(.orange)
 
-            Text("Unable to Load Page")
+            Text(L10n.tr("Unable to Load Page"))
                 .font(.headline)
 
             Text(error)
@@ -977,11 +977,11 @@ public struct BrowserMagnetConfirmationSheet: View {
         NavigationView {
             Form {
                 if let magnet = viewModel.magnetCandidate {
-                    Section(header: Text("Resource")) {
+                    Section(header: Text(L10n.tr("Resource"))) {
                         magnetDetailRow(label: "Resource type", value: "BitTorrent magnet link")
                         magnetDetailRow(label: "Name", value: magnet.presentationName)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Identifier")
+                            Text(L10n.tr("Identifier"))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                             Text(magnet.identifier)
@@ -1009,7 +1009,7 @@ public struct BrowserMagnetConfirmationSheet: View {
                                         ProgressView()
                                             .padding(.trailing, 8)
                                     }
-                                    Text("Add to Torrent Queue")
+                                    Text(L10n.tr("Add to Torrent Queue"))
                                         .bold()
                                     Spacer()
                                 }
@@ -1018,7 +1018,7 @@ public struct BrowserMagnetConfirmationSheet: View {
                         }
                     } else {
                         Section {
-                            Text("Built-in torrent downloading is unavailable. You can hand this magnet link to an installed torrent application instead.")
+                            Text(L10n.tr("Built-in torrent downloading is unavailable. You can hand this magnet link to an installed torrent application instead."))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                             Button("Open in External Torrent App") {
@@ -1027,7 +1027,7 @@ public struct BrowserMagnetConfirmationSheet: View {
                         }
                     }
                 } else {
-                    Text("No magnet link is awaiting confirmation.")
+                    Text(L10n.tr("No magnet link is awaiting confirmation."))
                         .foregroundColor(.secondary)
                 }
 
@@ -1100,14 +1100,14 @@ public struct BrowserStreamingConfirmationSheet: View {
         NavigationView {
             Form {
                 if let proposal = viewModel.streamingProposal {
-                    Section(header: Text("Stream")) {
+                    Section(header: Text(L10n.tr("Stream"))) {
                         detailRow(label: "Type", value: proposal.manifest.kind.rawValue.uppercased())
                         detailRow(label: "Resources", value: "\(proposal.resources.count) ordered segments")
                         if let bytes = proposal.estimatedTransferBytes {
                             detailRow(label: "Estimated size", value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Manifest")
+                            Text(L10n.tr("Manifest"))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                             Text(BrowserURLResolver.sanitizeURLForDisplay(proposal.manifest.manifestURL))
@@ -1118,9 +1118,9 @@ public struct BrowserStreamingConfirmationSheet: View {
                     }
 
                     if let progress = viewModel.streamingProgress {
-                        Section(header: Text("Progress")) {
+                        Section(header: Text(L10n.tr("Progress"))) {
                             ProgressView(value: progress.currentFraction)
-                            Text("Segment \(progress.currentOrder) of \(progress.totalSegments)")
+                            Text(L10n.tr("Segment %@ of %@", String(describing: progress.currentOrder), String(describing: progress.totalSegments)))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -1154,7 +1154,7 @@ public struct BrowserStreamingConfirmationSheet: View {
                 } else if viewModel.isPreparingStreaming {
                     ProgressView("Preparing manifest")
                 } else {
-                    Text("No streaming proposal is awaiting confirmation.")
+                    Text(L10n.tr("No streaming proposal is awaiting confirmation."))
                         .foregroundColor(.secondary)
                 }
             }
@@ -1315,7 +1315,7 @@ public struct BrowserDownloadSheet: View {
                 }
 
                 // MARK: - FILE NAME
-                Section(header: Text("FILE NAME")) {
+                Section(header: Text(L10n.tr("FILE NAME"))) {
                     HStack(alignment: .center, spacing: 6) {
                         TextField("Filename", text: $baseFilename)
                             #if canImport(UIKit)
@@ -1393,7 +1393,7 @@ public struct BrowserDownloadSheet: View {
                 if !isPreSelectedVariant,
                    let cand = viewModel.activeDownloadCandidate,
                    (cand.kind == .hlsManifest || cand.kind == .dashManifest || cand.url?.pathExtension.lowercased() == "m3u8" || cand.url?.pathExtension.lowercased() == "mpd") {
-                    Section(header: Text("Stream Resolution"), footer: Text("Choose from available multi-variant resolutions or download audio only.")) {
+                    Section(header: Text(L10n.tr("Stream Resolution")), footer: Text(L10n.tr("Choose from available multi-variant resolutions or download audio only."))) {
                         Button {
                             viewModel.isShowingDownloadSheet = false
                             if let res = viewModel.activeDownloadResource {
@@ -1415,7 +1415,7 @@ public struct BrowserDownloadSheet: View {
                                         .background(selected.badgeColor)
                                         .cornerRadius(5)
                                 } else {
-                                    Text("Choose")
+                                    Text(L10n.tr("Choose"))
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
@@ -1434,7 +1434,7 @@ public struct BrowserDownloadSheet: View {
                             Stepper("Worker Threads: \(viewModel.downloadCandidateThreads)", value: $viewModel.downloadCandidateThreads, in: 1...32)
 
                             HStack {
-                                Text("Speed Limit (KB/s)")
+                                Text(L10n.tr("Speed Limit (KB/s)"))
                                 Spacer()
                                 TextField("Unlimited", text: $viewModel.downloadCandidateSpeedLimitKBps)
                                     #if canImport(UIKit)

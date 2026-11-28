@@ -126,7 +126,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                     bookmarkStore.createFolder(title: title, parentFolderID: currentFolderID)
                 }
             } message: {
-                Text("Enter a name for the new bookmark folder.")
+                Text(L10n.tr("Enter a name for the new bookmark folder."))
             }
             // Rename Folder dialog
             .alert("Rename Folder", isPresented: $isShowingRenameFolderDialog) {
@@ -142,7 +142,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                     }
                 }
             } message: {
-                Text("Enter a new name for '\(folderToRename?.title ?? "Folder")'.")
+                Text(L10n.tr("Enter a new name for '%@'.", String(describing: folderToRename?.title ?? "Folder")))
             }
             // Delete Folder confirmation
             .alert("Delete Folder?", isPresented: $isShowingDeleteFolderAlert) {
@@ -154,7 +154,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                     }
                 }
             } message: {
-                Text("Deleting '\(folderToDelete?.title ?? "this folder")' will permanently remove all of its subfolders and bookmarks.")
+                Text(L10n.tr("Deleting '%@' will permanently remove all of its subfolders and bookmarks.", String(describing: folderToDelete?.title ?? "this folder")))
             }
             // Duplicate Bookmark Alert
             .alert("Bookmark Already Exists", isPresented: $isShowingDuplicateAlert) {
@@ -170,7 +170,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                     pendingBookmark = nil
                 }
             } message: {
-                Text("A bookmark for this URL already exists ('\(duplicateExistingTitle)'). Would you like to add it anyway?")
+                Text(L10n.tr("A bookmark for this URL already exists ('%@'). Would you like to add it anyway?", String(describing: duplicateExistingTitle)))
             }
             // Clear History Dialog
             .confirmationDialog("Clear Browsing History", isPresented: $isShowingClearHistoryDialog, titleVisibility: .visible) {
@@ -187,13 +187,13 @@ public struct BrowserBookmarksAndHistoryView: View {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text("Select the time range of browsing history to remove.")
+                Text(L10n.tr("Select the time range of browsing history to remove."))
             }
             // Import Summary Alert
             .alert("Bookmarks Imported", isPresented: $isShowingImportSummaryAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text("Found: \(importSummary.totalFound)\nImported: \(importSummary.importedBookmarksCount) bookmarks, \(importSummary.importedFoldersCount) folders\nSkipped: \(importSummary.skippedCount) (\(importSummary.duplicateCount) duplicates)")
+                Text(L10n.tr("Found: %@\nImported: %@ bookmarks, %@ folders\nSkipped: %@ (%@ duplicates)", String(describing: importSummary.totalFound), String(describing: importSummary.importedBookmarksCount), String(describing: importSummary.importedFoldersCount), String(describing: importSummary.skippedCount), String(describing: importSummary.duplicateCount)))
             }
             // Edit Bookmark Sheet
             .sheet(isPresented: $isShowingEditBookmarkSheet) {
@@ -278,7 +278,7 @@ public struct BrowserBookmarksAndHistoryView: View {
             Button {
                 isShowingClearHistoryDialog = true
             } label: {
-                Text("Clear")
+                Text(L10n.tr("Clear"))
                     .foregroundColor(.red)
             }
             .disabled(historyStore.allEntries.isEmpty)
@@ -352,7 +352,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "chevron.backward")
                                     .font(.caption.bold())
-                                Text("Back to \(folderPath.dropLast().last?.title ?? "Bookmarks")")
+                                Text(L10n.tr("Back to %@", String(describing: folderPath.dropLast().last?.title ?? "Bookmarks")))
                                     .font(.subheadline)
                             }
                             .foregroundColor(.blue)
@@ -727,7 +727,7 @@ public struct BrowserBookmarksAndHistoryView: View {
 
                 Section("Folder") {
                     Picker("Folder", selection: $editBookmarkFolderID) {
-                        Text("Root / Bookmarks").tag(UUID?.none)
+                        Text(L10n.tr("Root / Bookmarks")).tag(UUID?.none)
                         ForEach(bookmarkStore.allFolders) { folder in
                             Text(folder.title).tag(UUID?.some(folder.id))
                         }
@@ -781,7 +781,7 @@ public struct BrowserBookmarksAndHistoryView: View {
             Form {
                 Section("Target Location") {
                     Picker("Move To", selection: $moveTargetParentID) {
-                        Text("Top Level / Root").tag(UUID?.none)
+                        Text(L10n.tr("Top Level / Root")).tag(UUID?.none)
                         ForEach(candidateFolders) { folder in
                             Text(folder.title).tag(UUID?.some(folder.id))
                         }
@@ -815,7 +815,7 @@ public struct BrowserBookmarksAndHistoryView: View {
     private var importBookmarksSheetView: some View {
         NavigationView {
             VStack(spacing: 16) {
-                Text("Paste Netscape Bookmark HTML below or tap 'Paste from Clipboard'.")
+                Text(L10n.tr("Paste Netscape Bookmark HTML below or tap 'Paste from Clipboard'."))
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .padding(.horizontal)

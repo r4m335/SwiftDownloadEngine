@@ -298,7 +298,7 @@ public struct DiagnosticLogView: View {
                 HStack {
                     Image(systemName: "cpu")
                         .foregroundColor(.blue)
-                    Text("Active Engine Configuration")
+                    Text(L10n.tr("Active Engine Configuration"))
                         .font(.subheadline.bold())
                         .foregroundColor(.primary)
                     Spacer()
@@ -359,11 +359,11 @@ public struct DiagnosticLogView: View {
                 if logger.entries.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "doc.text.magnifyingglass")
-                            .font(.system(size: 48))
+                            .scaledFont(size: 48, relativeTo: .largeTitle)
                             .foregroundColor(.secondary)
-                        Text("No Pipeline Logs Recorded")
+                        Text(L10n.tr("No Pipeline Logs Recorded"))
                             .font(.headline)
-                        Text("Logs from [HLS Pipeline] and [DASH Pipeline] will appear here automatically when downloads are initiated.")
+                        Text(L10n.tr("Logs from [HLS Pipeline] and [DASH Pipeline] will appear here automatically when downloads are initiated."))
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -471,7 +471,7 @@ public struct DiagnosticLogView: View {
             .alert("Copied to Clipboard", isPresented: $copiedAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Pipeline diagnostic logs have been copied to your clipboard.")
+                Text(L10n.tr("Pipeline diagnostic logs have been copied to your clipboard."))
             }
         }
     }

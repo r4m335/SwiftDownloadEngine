@@ -59,8 +59,6 @@ public struct BrowserSavedSession: Codable, Sendable, Equatable, SchemaVersioned
 /// Thread-safe storage managing tab session serialization, backup recovery, and schema migrations.
 @MainActor
 public final class BrowserSessionStore {
-    public static let shared = BrowserSessionStore()
-
     public let fileURL: URL
     public var backupFileURL: URL {
         fileURL.appendingPathExtension("bak")

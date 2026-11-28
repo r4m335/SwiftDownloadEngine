@@ -77,8 +77,8 @@ public final class AppCompositionRoot {
         pipelineLogger: PipelineLogger = .shared,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
         keychainManager: KeychainManager = .shared,
-        connectivityGate: NetworkConnectivityGate = .shared,
-        publicSuffixList: PublicSuffixList = .shared,
+        connectivityGate: NetworkConnectivityGate = NetworkConnectivityGate(),
+        publicSuffixList: PublicSuffixList = PublicSuffixList(),
         downloadPersistenceStore: DownloadPersistenceStore,
         hlsPersistenceStore: HLSPersistenceStore?,
         dashPersistenceStore: DASHPersistenceStore? = nil,
@@ -89,7 +89,7 @@ public final class AppCompositionRoot {
         quickAccessStore: QuickAccessStore,
         faviconService: FaviconService,
         tabPreviewCache: BrowserTabPreviewCache,
-        certificateDecisionStore: BrowserCertificateDecisionStore = .shared,
+        certificateDecisionStore: BrowserCertificateDecisionStore = BrowserCertificateDecisionStore(),
         libraryStore: LIDLibraryStore,
         playbackHistoryStore: LIDPlaybackHistoryStore,
         playerSettingsStore: LIDPlayerSettingsStore,
@@ -99,11 +99,11 @@ public final class AppCompositionRoot {
         playbackEngine: LIDPlaybackEngine,
         orientationManager: LIDOrientationManager = .shared,
         liveStreamRecorder: LiveStreamRecorder,
-        contentBlocker: BrowserContentBlocker = .shared,
-        permissionCoordinator: BrowserPermissionCoordinator = .shared,
-        authenticationHandler: BrowserAuthenticationHandler = .shared,
-        promptHandler: BrowserPromptHandler = .shared,
-        streamManifestExpander: StreamManifestResourceExpander = .shared,
+        contentBlocker: BrowserContentBlocker = BrowserContentBlocker(),
+        permissionCoordinator: BrowserPermissionCoordinator = BrowserPermissionCoordinator(),
+        authenticationHandler: BrowserAuthenticationHandler = BrowserAuthenticationHandler(),
+        promptHandler: BrowserPromptHandler = BrowserPromptHandler(),
+        streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         urlInspector: URLInspector = .shared,
         downloadCoordinator: DownloadCoordinator,
         queueManager: DownloadQueueManager,
@@ -228,7 +228,7 @@ public final class AppCompositionRoot {
         let sessionStore = BrowserSessionStore(fileURL: browserDir.appendingPathComponent("lid_browser_session.json"))
         let sitePermissionsStore = BrowserSitePermissionsStore(storageURL: browserDir.appendingPathComponent("lid_site_permissions.json"))
         let quickAccessStore = QuickAccessStore(defaults: userDefaults, customStorageURL: browserDir.appendingPathComponent("quick_access.json"))
-        let faviconService = FaviconService.shared
+        let faviconService = FaviconService()
         let tabPreviewCache = BrowserTabPreviewCache(customCacheDirectoryURL: browserDir.appendingPathComponent("TabPreviews", isDirectory: true))
         let certStore = BrowserCertificateDecisionStore()
 

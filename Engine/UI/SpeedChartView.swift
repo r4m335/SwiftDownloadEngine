@@ -82,7 +82,7 @@ public struct SpeedChartView: View {
                         .font(.subheadline.monospacedDigit().bold())
                         .foregroundColor(.primary)
 
-                    Text("Peak: \(UIFormatters.formatSpeed(peakDownloadSpeed))")
+                    Text(L10n.tr("Peak: %@", String(describing: UIFormatters.formatSpeed(peakDownloadSpeed))))
                         .scaledFont(size: 10, weight: .medium)
                         .foregroundColor(.secondary)
                 }
@@ -97,7 +97,7 @@ public struct SpeedChartView: View {
                         .font(.subheadline.monospacedDigit().bold())
                         .foregroundColor(.primary)
 
-                    Text("Peak: \(UIFormatters.formatSpeed(peakUploadSpeed))")
+                    Text(L10n.tr("Peak: %@", String(describing: UIFormatters.formatSpeed(peakUploadSpeed))))
                         .scaledFont(size: 10, weight: .medium)
                         .foregroundColor(.secondary)
                 }
@@ -118,15 +118,15 @@ public struct SpeedChartView: View {
 
     private var timeAxisLabels: some View {
         HStack {
-            Text("-60s")
+            Text(L10n.tr("-60s"))
             Spacer()
-            Text("-45s")
+            Text(L10n.tr("-45s"))
             Spacer()
-            Text("-30s")
+            Text(L10n.tr("-30s"))
             Spacer()
-            Text("-15s")
+            Text(L10n.tr("-15s"))
             Spacer()
-            Text("Now")
+            Text(L10n.tr("Now"))
         }
         .scaledFont(size: 9)
         .foregroundColor(.secondary)
@@ -264,7 +264,7 @@ private struct CustomPathSpeedGraph: View {
                         .scaledFont(size: 8)
                         .foregroundColor(.secondary)
                     Spacer()
-                    Text("0 B/s")
+                    Text(L10n.tr("0 B/s"))
                         .scaledFont(size: 8)
                         .foregroundColor(.secondary)
                 }
@@ -297,7 +297,7 @@ private struct CustomPathSpeedGraph: View {
                         Spacer()
                         HStack {
                             Spacer()
-                            Text("Accumulating 60s bandwidth history...")
+                            Text(L10n.tr("Accumulating 60s bandwidth history..."))
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                             Spacer()

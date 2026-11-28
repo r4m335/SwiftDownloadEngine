@@ -357,7 +357,7 @@ public struct LIDPlayerView: View {
                 VStack {
                     Spacer()
                     Text(cueText)
-                        .font(.system(size: CGFloat(playerSettings.subtitleFontSize), weight: .bold))
+                        .scaledFont(size: CGFloat(playerSettings.subtitleFontSize), weight: .bold, relativeTo: .title3)
                         .foregroundColor(playerSettings.subtitleTextColor.swiftUIColor)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 14)
@@ -462,7 +462,7 @@ public struct LIDPlayerView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "lock.fill")
-                                Text("Locked (Tap to Unlock)")
+                                Text(L10n.tr("Locked (Tap to Unlock)"))
                                     .font(.caption.bold())
                             }
                             .padding(.horizontal, 14)
@@ -573,7 +573,7 @@ public struct LIDPlayerView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .scaledFont(size: 42)
                 .foregroundColor(.yellow)
-            Text("Playback Error")
+            Text(L10n.tr("Playback Error"))
                 .font(.headline)
                 .foregroundColor(.white)
             Text(error)
@@ -836,7 +836,7 @@ public struct LIDPlayerView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "bolt.fill")
                         .foregroundColor(.yellow)
-                    Text("2× Speed")
+                    Text(L10n.tr("2× Speed"))
                         .scaledFont(size: 14, weight: .bold)
                         .foregroundColor(.white)
                 }
@@ -979,7 +979,7 @@ public struct LIDPlayerView: View {
                             .scaledFont(size: 10, weight: .bold, design: .monospaced)
                             .foregroundColor(.white)
                         if let peers = engine.streamContext.swarmConnectedPeers, peers > 0 {
-                            Text("· \(peers)p")
+                            Text(L10n.tr("· %@p", String(describing: peers)))
                                 .scaledFont(size: 10, weight: .medium)
                                 .foregroundColor(.white.opacity(0.8))
                         }
@@ -1282,12 +1282,12 @@ public struct LIDPlayerView: View {
                 // Audio Tracks Section
                 // Video Quality Section
                 if !engine.trackManager.availableQualityOptions.isEmpty {
-                    Section(header: Text("Video Quality")) {
+                    Section(header: Text(L10n.tr("Video Quality"))) {
                         Button {
                             engine.selectQualityOption(nil)
                         } label: {
                             HStack {
-                                Text("Auto")
+                                Text(L10n.tr("Auto"))
                                     .foregroundColor(.primary)
                                 Spacer()
                                 if engine.trackManager.selectedQualityOption == nil {
@@ -1321,9 +1321,9 @@ public struct LIDPlayerView: View {
                     }
                 }
 
-                Section(header: Text("Audio Tracks")) {
+                Section(header: Text(L10n.tr("Audio Tracks"))) {
                     if engine.trackManager.availableAudioTracks.isEmpty {
-                        Text("Default Audio Track")
+                        Text(L10n.tr("Default Audio Track"))
                             .foregroundColor(.secondary)
                     } else {
                         ForEach(engine.trackManager.availableAudioTracks) { track in
@@ -1345,7 +1345,7 @@ public struct LIDPlayerView: View {
                 }
 
                 // Subtitle Tracks Section
-                Section(header: Text("Subtitles")) {
+                Section(header: Text(L10n.tr("Subtitles"))) {
                     ForEach(engine.trackManager.availableSubtitleTracks) { track in
                         Button {
                             engine.selectSubtitleTrack(track)
@@ -1425,7 +1425,7 @@ public struct LIDPlayerView: View {
                     externalSubtitlePathInput = ""
                 }
             } message: {
-                Text("Enter the local file path or URL for an external SRT or WebVTT subtitle file.")
+                Text(L10n.tr("Enter the local file path or URL for an external SRT or WebVTT subtitle file."))
             }
         }
     }
@@ -1435,7 +1435,7 @@ public struct LIDPlayerView: View {
     private var floatingSubtitleDelayPanel: some View {
         VStack(spacing: 8) {
             // Row 1: Title pill
-            Text("Subtitle delay")
+            Text(L10n.tr("Subtitle delay"))
                 .scaledFont(size: 15, weight: .bold)
                 .foregroundColor(Color.orange)
                 .frame(maxWidth: 340)
@@ -1485,7 +1485,7 @@ public struct LIDPlayerView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark")
                             .scaledFont(size: 11, weight: .black)
-                        Text("VOICE HEARD")
+                        Text(L10n.tr("VOICE HEARD"))
                             .scaledFont(size: 11, weight: .bold)
                     }
                     .foregroundColor(voiceHeardTime != nil ? Color.orange : .white)
@@ -1500,7 +1500,7 @@ public struct LIDPlayerView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark")
                             .scaledFont(size: 11, weight: .black)
-                        Text("TEXT SEEN")
+                        Text(L10n.tr("TEXT SEEN"))
                             .scaledFont(size: 11, weight: .bold)
                     }
                     .foregroundColor(textSeenTime != nil ? Color.orange : .white)
@@ -1512,7 +1512,7 @@ public struct LIDPlayerView: View {
                 Button {
                     handleResetSubtitleDelay()
                 } label: {
-                    Text("RESET")
+                    Text(L10n.tr("RESET"))
                         .scaledFont(size: 11, weight: .bold)
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)
@@ -1607,7 +1607,7 @@ public struct LIDPlayerView: View {
     private var floatingSpeedPanel: some View {
         VStack(spacing: 8) {
             // Row 1: Title pill
-            Text("Playback speed")
+            Text(L10n.tr("Playback speed"))
                 .scaledFont(size: 15, weight: .bold)
                 .foregroundColor(Color.orange)
                 .frame(maxWidth: 340)
@@ -1665,7 +1665,7 @@ public struct LIDPlayerView: View {
                         playerSettingsStore.save()
                     }
                 } label: {
-                    Text("RESET")
+                    Text(L10n.tr("RESET"))
                         .scaledFont(size: 11, weight: .bold)
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)

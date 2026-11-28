@@ -257,7 +257,7 @@ public struct AddDownloadView: View {
 
     @ViewBuilder
     private var httpFormContent: some View {
-        Section(header: Text("HTTP Input Mode")) {
+        Section(header: Text(L10n.tr("HTTP Input Mode"))) {
             Picker("Mode", selection: $httpInputMode) {
                 ForEach(HTTPInputMode.allCases) { mode in
                     Text(mode.rawValue).tag(mode)
@@ -281,7 +281,7 @@ public struct AddDownloadView: View {
     @ViewBuilder
     private var httpSingleURLSections: some View {
         // Section 1: URL Entry & Inspection Trigger
-        Section(header: Text("Source URL")) {
+        Section(header: Text(L10n.tr("Source URL"))) {
             HStack(spacing: 8) {
                 TextField("https://example.com/file.zip", text: $urlString)
                 #if canImport(UIKit)
@@ -306,7 +306,7 @@ public struct AddDownloadView: View {
                 HStack(spacing: 6) {
                     ProgressView()
                         .scaleEffect(0.8)
-                    Text("Inspecting URL...")
+                    Text(L10n.tr("Inspecting URL..."))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -336,12 +336,12 @@ public struct AddDownloadView: View {
 
         // Section 3: Separated Filename & Extension
         Section(
-            header: Text("Destination Filename"),
-            footer: Text("Result: \(FilenameExtensionHelper.combine(base: baseFilename, ext: fileExtension))")
+            header: Text(L10n.tr("Destination Filename")),
+            footer: Text(L10n.tr("Result: %@", String(describing: FilenameExtensionHelper.combine(base: baseFilename, ext: fileExtension))))
         ) {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Filename")
+                    Text(L10n.tr("Filename"))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     TextField("Filename", text: $baseFilename)
@@ -361,7 +361,7 @@ public struct AddDownloadView: View {
                     .padding(.top, 14)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Extension")
+                    Text(L10n.tr("Extension"))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     TextField("ext", text: $fileExtension)
@@ -387,23 +387,23 @@ public struct AddDownloadView: View {
             }
 
             HStack {
-                Text("Subfolder")
+                Text(L10n.tr("Subfolder"))
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("Downloads/\(viewModel.appSettings.subfolderName(for: selectedCategory))")
+                Text(L10n.tr("Downloads/%@", String(describing: viewModel.appSettings.subfolderName(for: selectedCategory))))
                     .foregroundColor(.primary)
                     .lineLimit(1)
             }
         }
 
         // Section 4: Performance & Worker Configuration
-        Section(header: Text("Download Acceleration"), footer: Text("Parallel workers divide the file into multi-segment HTTP range chunks.")) {
+        Section(header: Text(L10n.tr("Download Acceleration")), footer: Text(L10n.tr("Parallel workers divide the file into multi-segment HTTP range chunks."))) {
             Stepper("Worker Threads: \(workerCount)", value: $workerCount, in: 1...32)
 
             Toggle("Start Download Immediately", isOn: $autoStart)
 
             HStack {
-                Text("Speed Limit (KB/s)")
+                Text(L10n.tr("Speed Limit (KB/s)"))
                 Spacer()
                 TextField("Unlimited", text: $speedLimitKBps)
                 #if canImport(UIKit)
@@ -425,7 +425,7 @@ public struct AddDownloadView: View {
                         ProgressView()
                             .padding(.trailing, 8)
                     }
-                    Text("Start Download")
+                    Text(L10n.tr("Start Download"))
                         .bold()
                     Spacer()
                 }
@@ -450,17 +450,17 @@ public struct AddDownloadView: View {
     private func inspectionResultSection(_ inspection: URLInspectionResult) -> some View {
         switch inspection.kind {
         case .ordinaryWebpage(let pageURL, _):
-            Section(header: Text("Webpage Detected")) {
+            Section(header: Text(L10n.tr("Webpage Detected"))) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "safari.fill")
                             .font(.title2)
                             .foregroundColor(.orange)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("HTML Webpage")
+                            Text(L10n.tr("HTML Webpage"))
                                 .font(.subheadline.bold())
                                 .foregroundColor(.primary)
-                            Text("This URL points to an HTML webpage rather than a direct downloadable file.")
+                            Text(L10n.tr("This URL points to an HTML webpage rather than a direct downloadable file."))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -482,7 +482,7 @@ public struct AddDownloadView: View {
                     .buttonStyle(.borderedProminent)
                     .padding(.top, 4)
 
-                    Text("To download media from this page, open it in LID Browser and inspect resources using the Grabber tool.")
+                    Text(L10n.tr("To download media from this page, open it in LID Browser and inspect resources using the Grabber tool."))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
@@ -490,13 +490,13 @@ public struct AddDownloadView: View {
             }
 
         case .playableMedia(let mediaURL, _, let ext, _, let size):
-            Section(header: Text("Media Inspection")) {
+            Section(header: Text(L10n.tr("Media Inspection"))) {
                 HStack {
                     Image(systemName: "play.circle.fill")
                         .font(.title2)
                         .foregroundColor(.blue)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Playable Media (\(ext.uppercased()))")
+                        Text(L10n.tr("Playable Media (%@)", String(describing: ext.uppercased())))
                             .font(.subheadline.bold())
                         if let s = size {
                             Text(ByteCountFormatter.string(fromByteCount: s, countStyle: .file))
@@ -516,7 +516,7 @@ public struct AddDownloadView: View {
             }
 
         case .streamingManifest(let kind, let manifestURL, _, let summary):
-            Section(header: Text("Stream Manifest")) {
+            Section(header: Text(L10n.tr("Stream Manifest"))) {
                 HStack {
                     Image(systemName: "antenna.radiowaves.left.and.right")
                         .font(.title2)
@@ -542,13 +542,13 @@ public struct AddDownloadView: View {
             }
 
         case .directDownload(_, let ext, let mime, let size):
-            Section(header: Text("Direct Download File")) {
+            Section(header: Text(L10n.tr("Direct Download File"))) {
                 HStack {
                     Image(systemName: "arrow.down.doc.fill")
                         .font(.title2)
                         .foregroundColor(.green)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Downloadable File (\(ext.uppercased()))")
+                        Text(L10n.tr("Downloadable File (%@)", String(describing: ext.uppercased())))
                             .font(.subheadline.bold())
                         HStack(spacing: 6) {
                             if let s = size {
@@ -567,7 +567,7 @@ public struct AddDownloadView: View {
             }
 
         case .unknown(let url, let reason):
-            Section(header: Text("URL Notice")) {
+            Section(header: Text(L10n.tr("URL Notice"))) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(reason)
                         .font(.caption)
@@ -661,7 +661,7 @@ public struct AddDownloadView: View {
 
     @ViewBuilder
     private var httpBatchTextSections: some View {
-        Section(header: Text("Multi-Link Text Import")) {
+        Section(header: Text(L10n.tr("Multi-Link Text Import"))) {
             VStack(alignment: .leading, spacing: 8) {
                 TextEditor(text: $multiLineText)
                     .frame(minHeight: 120, maxHeight: 180)
@@ -733,7 +733,7 @@ public struct AddDownloadView: View {
 
     @ViewBuilder
     private var httpPatternExpansionSections: some View {
-        Section(header: Text("URL Pattern Expansion")) {
+        Section(header: Text(L10n.tr("URL Pattern Expansion"))) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     TextField("https://example.com/file[001-050].zip", text: $patternString)
@@ -764,7 +764,7 @@ public struct AddDownloadView: View {
                     #endif
                 }
 
-                Text("Example: https://example.com/file[001-050].zip or [1-20] or [a-z]")
+                Text(L10n.tr("Example: https://example.com/file[001-050].zip or [1-20] or [a-z]"))
                     .font(.caption2)
                     .foregroundColor(.secondary)
 
@@ -777,7 +777,7 @@ public struct AddDownloadView: View {
                                 .padding(.trailing, 4)
                         }
                         Image(systemName: "wand.and.stars")
-                        Text("Preview Pattern")
+                        Text(L10n.tr("Preview Pattern"))
                     }
                     .font(.subheadline.bold())
                 }
@@ -814,7 +814,7 @@ public struct AddDownloadView: View {
     private var batchItemsPreviewAndConfiguration: some View {
         if !batchItems.isEmpty {
             Section(header: HStack {
-                Text("Batch Preview (\(batchItems.count) links)")
+                Text(L10n.tr("Batch Preview (%@ links)", String(describing: batchItems.count)))
                 Spacer()
                 if batchItems.allSatisfy(\.isSelected) {
                     Button("Deselect All") {
@@ -830,12 +830,12 @@ public struct AddDownloadView: View {
             }) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Text("\(batchItems.filter(\.isSelected).count) of \(batchItems.count) selected")
+                        Text(L10n.tr("%@ of %@ selected", String(describing: batchItems.filter(\.isSelected).count), String(describing: batchItems.count)))
                             .font(.caption.bold())
                             .foregroundColor(.primary)
 
                         if batchDuplicateCount > 0 {
-                            Text("• \(batchDuplicateCount) duplicates omitted")
+                            Text(L10n.tr("• %@ duplicates omitted", String(describing: batchDuplicateCount)))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -848,7 +848,7 @@ public struct AddDownloadView: View {
                             HStack(spacing: 4) {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .foregroundColor(.orange)
-                                Text("\(batchRejectedEntries.count) invalid entries skipped (View details)")
+                                Text(L10n.tr("%@ invalid entries skipped (View details)", String(describing: batchRejectedEntries.count)))
                                     .font(.caption)
                                     .foregroundColor(.orange)
                             }
@@ -920,9 +920,9 @@ public struct AddDownloadView: View {
             }
 
             // Batch Download Settings
-            Section(header: Text("Batch Download Settings")) {
+            Section(header: Text(L10n.tr("Batch Download Settings"))) {
                 Picker("Category Override", selection: $selectedCategory) {
-                    Text("Auto Detect").tag(DownloadCategory.others)
+                    Text(L10n.tr("Auto Detect")).tag(DownloadCategory.others)
                     ForEach(DownloadCategory.allCases) { cat in
                         HStack {
                             Image(systemName: cat.iconName)
@@ -937,7 +937,7 @@ public struct AddDownloadView: View {
                 Toggle("Start Immediately", isOn: $autoStart)
 
                 HStack {
-                    Text("Speed Limit (KB/s)")
+                    Text(L10n.tr("Speed Limit (KB/s)"))
                     Spacer()
                     TextField("Unlimited", text: $speedLimitKBps)
                     #if canImport(UIKit)
@@ -959,7 +959,7 @@ public struct AddDownloadView: View {
                             ProgressView()
                                 .padding(.trailing, 8)
                         }
-                        Text("Start All Downloads (\(batchItems.filter(\.isSelected).count))")
+                        Text(L10n.tr("Start All Downloads (%@)", String(describing: batchItems.filter(\.isSelected).count)))
                             .bold()
                         Spacer()
                     }
@@ -1048,7 +1048,7 @@ public struct AddDownloadView: View {
 
     @ViewBuilder
     private var torrentFormSections: some View {
-        Section(header: Text("Torrent Source")) {
+        Section(header: Text(L10n.tr("Torrent Source"))) {
             Picker("Input Mode", selection: $torrentInputMode) {
                 ForEach(TorrentInputMode.allCases) { mode in
                     Text(mode.rawValue).tag(mode)
@@ -1076,12 +1076,12 @@ public struct AddDownloadView: View {
                     HStack {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundColor(.green)
-                        Text("Valid Magnet URI format")
+                        Text(L10n.tr("Valid Magnet URI format"))
                             .font(.caption)
                             .foregroundColor(.green)
                     }
                 } else if !magnetURI.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("Magnet URI must begin with 'magnet:?' and contain an 'xt=urn:btih:' info-hash.")
+                    Text(L10n.tr("Magnet URI must begin with 'magnet:?' and contain an 'xt=urn:btih:' info-hash."))
                         .font(.caption)
                         .foregroundColor(.orange)
                 }
@@ -1126,18 +1126,18 @@ public struct AddDownloadView: View {
 
         // Section 2: Destination & Naming Structure
         Section(
-            header: Text("Destination & Structure"),
+            header: Text(L10n.tr("Destination & Structure")),
             footer: Text(isMultiFileTorrent ? "Multi-file torrent will extract contents into this folder." : "Single-file torrent will download with this filename.")
         ) {
             Picker("Structure", selection: $isMultiFileTorrent) {
-                Text("Single File").tag(false)
-                Text("Multi-File Folder").tag(true)
+                Text(L10n.tr("Single File")).tag(false)
+                Text(L10n.tr("Multi-File Folder")).tag(true)
             }
             .pickerStyle(SegmentedPickerStyle())
 
             if isMultiFileTorrent {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Root Destination Folder")
+                    Text(L10n.tr("Root Destination Folder"))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     TextField("Folder name", text: $torrentRootFolderName)
@@ -1149,7 +1149,7 @@ public struct AddDownloadView: View {
             } else {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Filename")
+                        Text(L10n.tr("Filename"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                         TextField("Filename", text: $torrentBaseFilename)
@@ -1166,7 +1166,7 @@ public struct AddDownloadView: View {
                         .padding(.top, 14)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Extension")
+                        Text(L10n.tr("Extension"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                         TextField("ext", text: $torrentFileExtension)
@@ -1181,20 +1181,20 @@ public struct AddDownloadView: View {
         }
 
         // Section 3: Torrent Settings & Priority
-        Section(header: Text("Torrent Options"), footer: Text("Higher priority torrents receive bandwidth preference. Sequential download requests pieces in chronological order.")) {
+        Section(header: Text(L10n.tr("Torrent Options")), footer: Text(L10n.tr("Higher priority torrents receive bandwidth preference. Sequential download requests pieces in chronological order."))) {
             Picker("Priority", selection: $torrentPriority) {
-                Text("Low").tag(TorrentPriority.low)
-                Text("Normal").tag(TorrentPriority.normal)
-                Text("High").tag(TorrentPriority.high)
+                Text(L10n.tr("Low")).tag(TorrentPriority.low)
+                Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
+                Text(L10n.tr("High")).tag(TorrentPriority.high)
             }
 
             Toggle("Sequential Piece Download", isOn: $isSequentialDownload)
 
             HStack {
-                Text("Destination")
+                Text(L10n.tr("Destination"))
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("Downloads/\(viewModel.appSettings.subfolderName(for: .torrents))")
+                Text(L10n.tr("Downloads/%@", String(describing: viewModel.appSettings.subfolderName(for: .torrents))))
                     .foregroundColor(.primary)
                     .lineLimit(1)
             }
@@ -1211,7 +1211,7 @@ public struct AddDownloadView: View {
                         ProgressView()
                             .padding(.trailing, 8)
                     }
-                    Text("Start Torrent Transfer")
+                    Text(L10n.tr("Start Torrent Transfer"))
                         .bold()
                     Spacer()
                 }

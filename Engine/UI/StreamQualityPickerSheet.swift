@@ -49,9 +49,9 @@ public struct StreamQualityPickerSheet: View {
             Spacer()
             ProgressView()
                 .scaleEffect(1.2)
-            Text("Analyzing Stream Renditions...")
+            Text(L10n.tr("Analyzing Stream Renditions..."))
                 .font(.headline)
-            Text("Fetching manifest and extracting available resolutions.")
+            Text(L10n.tr("Fetching manifest and extracting available resolutions."))
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -67,7 +67,7 @@ public struct StreamQualityPickerSheet: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .scaledFont(size: 44)
                 .foregroundColor(.orange)
-            Text("Quality Discovery Incomplete")
+            Text(L10n.tr("Quality Discovery Incomplete"))
                 .font(.headline)
             Text(message)
                 .font(.caption)
@@ -91,9 +91,9 @@ public struct StreamQualityPickerSheet: View {
             Image(systemName: "film")
                 .scaledFont(size: 44)
                 .foregroundColor(.secondary)
-            Text("No Specific Renditions Discovered")
+            Text(L10n.tr("No Specific Renditions Discovered"))
                 .font(.headline)
-            Text("This stream will download at its native standard resolution.")
+            Text(L10n.tr("This stream will download at its native standard resolution."))
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -111,7 +111,7 @@ public struct StreamQualityPickerSheet: View {
     private var contentView: some View {
         Form {
             // Section 1: File & Stream Info
-            Section(header: Text("Destination Filename")) {
+            Section(header: Text(L10n.tr("Destination Filename"))) {
                 TextField("Filename", text: $viewModel.qualityPickerFilename)
                     #if canImport(UIKit)
                     .autocapitalization(.none)
@@ -120,7 +120,7 @@ public struct StreamQualityPickerSheet: View {
 
                 if let resource = viewModel.qualityPickerTargetResource {
                     HStack {
-                        Text("Stream Type")
+                        Text(L10n.tr("Stream Type"))
                         Spacer()
                         Text(resource.url.pathExtension.uppercased())
                             .font(.caption.bold())
@@ -133,7 +133,7 @@ public struct StreamQualityPickerSheet: View {
                 }
 
                 HStack {
-                    Text("Category & Folder")
+                    Text(L10n.tr("Category & Folder"))
                     Spacer()
                     let isAudio = viewModel.selectedQualityOption?.isAudioOnly == true
                     HStack(spacing: 4) {
@@ -147,8 +147,8 @@ public struct StreamQualityPickerSheet: View {
 
             // Section 2: Quality Selection List
             Section(
-                header: Text("Available Resolutions (\(viewModel.qualityPickerOptions.count))"),
-                footer: Text("Higher resolutions require more storage and bandwidth. Audio-only exports a standalone soundtrack file.")
+                header: Text(L10n.tr("Available Resolutions (%@)", String(describing: viewModel.qualityPickerOptions.count))),
+                footer: Text(L10n.tr("Higher resolutions require more storage and bandwidth. Audio-only exports a standalone soundtrack file."))
             ) {
                 ForEach(viewModel.qualityPickerOptions) { option in
                     Button {
@@ -182,7 +182,7 @@ public struct StreamQualityPickerSheet: View {
                                     }
 
                                     if option.isLive {
-                                        Text("● LIVE")
+                                        Text(L10n.tr("● LIVE"))
                                             .scaledFont(size: 10, weight: .bold)
                                             .foregroundColor(.red)
                                     }

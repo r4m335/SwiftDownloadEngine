@@ -67,8 +67,6 @@ public protocol NotificationCenterTransport: Sendable {
 
 #if canImport(UserNotifications)
 public final class SystemNotificationCenterTransport: NotificationCenterTransport {
-    public static let shared = SystemNotificationCenterTransport()
-
     public init() {}
 
     private var isSupported: Bool {
@@ -338,7 +336,7 @@ public enum DownloadNotificationManager {
     private static var customPersistenceFileURL: URL? = nil
 
     #if canImport(UserNotifications)
-    public static var transport: NotificationCenterTransport = SystemNotificationCenterTransport.shared
+    public static var transport: NotificationCenterTransport = SystemNotificationCenterTransport()
     #else
     public static var transport: NotificationCenterTransport = MockNotificationCenterTransport()
     #endif

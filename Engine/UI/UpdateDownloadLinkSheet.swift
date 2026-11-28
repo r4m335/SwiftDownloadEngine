@@ -50,13 +50,13 @@ public struct UpdateDownloadLinkSheet: View {
                 .padding(.top, 4)
 
                 // Explanation Note
-                Text("Enter a replacement URL for this download. Completed data will be preserved if the new URL points to the same file.")
+                Text(L10n.tr("Enter a replacement URL for this download. Completed data will be preserved if the new URL points to the same file."))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
 
                 // URL Input Field
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Download Link")
+                    Text(L10n.tr("Download Link"))
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.secondary)
 
@@ -127,7 +127,7 @@ public struct UpdateDownloadLinkSheet: View {
                                 .progressViewStyle(CircularProgressViewStyle(tint: .white))
                                 .padding(.trailing, 6)
                         }
-                        Text("Update & Resume")
+                        Text(L10n.tr("Update & Resume"))
                             .font(.body.weight(.semibold))
                             .foregroundColor(.white)
                         Spacer()

@@ -69,16 +69,16 @@ public struct DownloaderSettingsView: View {
         Form {
             // Section 1: HTTP Queue & Concurrency
             Section(
-                header: Text("HTTP Queue Concurrency"),
-                footer: Text("Controls how many HTTP downloads are transferred concurrently. Excess items wait in priority order.")
+                header: Text(L10n.tr("HTTP Queue Concurrency")),
+                footer: Text(L10n.tr("Controls how many HTTP downloads are transferred concurrently. Excess items wait in priority order."))
             ) {
                 Stepper("Max Concurrent HTTP Downloads: \(maxConcurrent)", value: $maxConcurrent, in: 1...10)
             }
 
             // Section 2: Network Rules & Engine Execution
             Section(
-                header: Text("Network Rules & Execution"),
-                footer: Text("Platform rules and execution timeouts for all downloads. Cellular downloads can be restricted to Wi-Fi only.")
+                header: Text(L10n.tr("Network Rules & Execution")),
+                footer: Text(L10n.tr("Platform rules and execution timeouts for all downloads. Cellular downloads can be restricted to Wi-Fi only."))
             ) {
                 Toggle("Allow Cellular Data", isOn: $allowCellular)
                 Toggle("Allow Expensive Networks (Hotspot)", isOn: $allowExpensiveNetwork)
@@ -95,7 +95,7 @@ public struct DownloaderSettingsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Custom User-Agent (Optional)")
+                    Text(L10n.tr("Custom User-Agent (Optional)"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                     TextField("Default iOS User-Agent", text: $customUserAgent)
@@ -105,14 +105,14 @@ public struct DownloaderSettingsView: View {
 
             // Section 3: Speed & Bandwidth Limit
             Section(
-                header: Text("Speed & Bandwidth"),
-                footer: Text("Applies a client-side pacing limit across all active HTTP and BitTorrent transfers.")
+                header: Text(L10n.tr("Speed & Bandwidth")),
+                footer: Text(L10n.tr("Applies a client-side pacing limit across all active HTTP and BitTorrent transfers."))
             ) {
                 Toggle("Enable Global Speed Limit", isOn: $enableGlobalSpeedLimit)
 
                 if enableGlobalSpeedLimit {
                     HStack {
-                        Text("Max Download Speed")
+                        Text(L10n.tr("Max Download Speed"))
                         Spacer()
                         TextField("KB/s", text: $globalSpeedLimitKBps)
                             #if canImport(UIKit)
@@ -120,7 +120,7 @@ public struct DownloaderSettingsView: View {
                             #endif
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 100)
-                        Text("KB/s")
+                        Text(L10n.tr("KB/s"))
                             .foregroundColor(.secondary)
                     }
                 }
@@ -129,19 +129,19 @@ public struct DownloaderSettingsView: View {
             // Section 4: BitTorrent Concurrency & Network Ports (Platform Gated)
             if viewModel.isTorrentEngineAvailable {
                 Section(
-                    header: Text("BitTorrent Queueing & Ports"),
-                    footer: Text("Limits concurrent active torrent downloads, displays the verified native listening socket, and binds the 6881–6891 port range.")
+                    header: Text(L10n.tr("BitTorrent Queueing & Ports")),
+                    footer: Text(L10n.tr("Limits concurrent active torrent downloads, displays the verified native listening socket, and binds the 6881–6891 port range."))
                 ) {
                     Stepper("Max Concurrent Torrents: \(maxConcurrentTorrents)", value: $maxConcurrentTorrents, in: 1...10)
 
                     Picker("Default Priority", selection: $defaultTorrentPriority) {
-                        Text("Low").tag(TorrentPriority.low)
-                        Text("Normal").tag(TorrentPriority.normal)
-                        Text("High").tag(TorrentPriority.high)
+                        Text(L10n.tr("Low")).tag(TorrentPriority.low)
+                        Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
+                        Text(L10n.tr("High")).tag(TorrentPriority.high)
                     }
 
                     HStack {
-                        Text("Active Listen Port")
+                        Text(L10n.tr("Active Listen Port"))
                         Spacer()
                         Text(viewModel.torrentActivePortString)
                             .font(.caption.monospaced())
@@ -149,7 +149,7 @@ public struct DownloaderSettingsView: View {
                     }
 
                     HStack {
-                        Text("Configured Range")
+                        Text(L10n.tr("Configured Range"))
                         Spacer()
                         Text(viewModel.torrentPortRangeString)
                             .font(.caption)
@@ -157,7 +157,7 @@ public struct DownloaderSettingsView: View {
                     }
 
                     HStack {
-                        Text("Backend Engine")
+                        Text(L10n.tr("Backend Engine"))
                         Spacer()
                         Text(viewModel.isTorrentBackendNative ? "libtorrent 2.0 (Native)" : "Embedded Fallback")
                             .font(.caption)
@@ -167,8 +167,8 @@ public struct DownloaderSettingsView: View {
 
                 // Section 5: BitTorrent Seeding Policy
                 Section(
-                    header: Text("BitTorrent Seeding Behavior"),
-                    footer: Text("Controls when completed torrent downloads transition from seeding to finished.")
+                    header: Text(L10n.tr("BitTorrent Seeding Behavior")),
+                    footer: Text(L10n.tr("Controls when completed torrent downloads transition from seeding to finished."))
                 ) {
                     Picker("Seeding Policy", selection: $seedingMode) {
                         ForEach(SeedingMode.allCases, id: \.self) { mode in
@@ -178,7 +178,7 @@ public struct DownloaderSettingsView: View {
 
                     if seedingMode == .ratio {
                         HStack {
-                            Text("Target Upload Ratio")
+                            Text(L10n.tr("Target Upload Ratio"))
                             Spacer()
                             Text(String(format: "%.1f×", targetRatio))
                                 .font(.caption.monospaced())
@@ -195,11 +195,11 @@ public struct DownloaderSettingsView: View {
 
             // Section 6: Storage, Categorization & Persistence
             Section(
-                header: Text("Download Storage & Categorization"),
-                footer: Text("Automatically classifies downloads into Videos, Music, Documents, Archives, Torrents, and Others subfolders inside the app sandbox.")
+                header: Text(L10n.tr("Download Storage & Categorization")),
+                footer: Text(L10n.tr("Automatically classifies downloads into Videos, Music, Documents, Archives, Torrents, and Others subfolders inside the app sandbox."))
             ) {
                 HStack {
-                    Text("Root Downloads Directory")
+                    Text(L10n.tr("Root Downloads Directory"))
                     Spacer()
                     Text(viewModel.downloadsDirectoryURL.path)
                         .font(.caption)
@@ -214,7 +214,7 @@ public struct DownloaderSettingsView: View {
                         HStack {
                             Label(category.displayName, systemImage: category.iconName)
                             Spacer()
-                            Text("Downloads/\(viewModel.appSettings.subfolderName(for: category))/")
+                            Text(L10n.tr("Downloads/%@/", String(describing: viewModel.appSettings.subfolderName(for: category))))
                                 .font(.caption.monospaced())
                                 .foregroundColor(.secondary)
                         }
@@ -273,7 +273,7 @@ public struct DownloaderSettingsView: View {
 
             // Section 7: Download Scheduler
             Section(
-                header: Text("Download Scheduler"),
+                header: Text(L10n.tr("Download Scheduler")),
                 footer: Text("\(ScheduleCoordinator.scheduledBackgroundBehaviorMessage) \(ScheduleCoordinator.torrentBackgroundLimitationMessage)")
             ) {
                 Toggle("Enable Scheduler", isOn: $scheduleEnabled)
@@ -288,7 +288,7 @@ public struct DownloaderSettingsView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Active Days")
+                        Text(L10n.tr("Active Days"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         HStack(spacing: 6) {
@@ -319,9 +319,9 @@ public struct DownloaderSettingsView: View {
                     Toggle("Wi-Fi Only", isOn: $scheduleWifiOnly)
 
                     HStack {
-                        Text("Scheduled Downloads Tagged")
+                        Text(L10n.tr("Scheduled Downloads Tagged"))
                         Spacer()
-                        Text("\(viewModel.scheduleRules.first?.targetDownloadIDs.count ?? 0) items")
+                        Text(L10n.tr("%@ items", String(describing: viewModel.scheduleRules.first?.targetDownloadIDs.count ?? 0)))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -330,8 +330,8 @@ public struct DownloaderSettingsView: View {
 
             // Section 8: Secure Credentials & Proxy (Stored in iOS Keychain)
             Section(
-                header: Text("Secure Authentication & Proxy"),
-                footer: Text("HTTP/HTTPS proxy applies to engine downloads. Sensitive auth passwords and proxy credentials are encrypted in the iOS Keychain (kSecClassInternetPassword) and never stored in plain AppSettings.")
+                header: Text(L10n.tr("Secure Authentication & Proxy")),
+                footer: Text(L10n.tr("HTTP/HTTPS proxy applies to engine downloads. Sensitive auth passwords and proxy credentials are encrypted in the iOS Keychain (kSecClassInternetPassword) and never stored in plain AppSettings."))
             ) {
                 Toggle("Enable HTTP/HTTPS Proxy", isOn: $proxyEnabled)
                 if proxyEnabled {
@@ -382,8 +382,8 @@ public struct DownloaderSettingsView: View {
 
             // Section 9: Pipeline Diagnostics & Remote Debugging
             Section(
-                header: Text("Diagnostics & Remote Debugging"),
-                footer: Text("Inspect in-memory diagnostic logs for HLS, DASH, HTTP and BitTorrent transfers with sensitive tokens and cookies redacted.")
+                header: Text(L10n.tr("Diagnostics & Remote Debugging")),
+                footer: Text(L10n.tr("Inspect in-memory diagnostic logs for HLS, DASH, HTTP and BitTorrent transfers with sensitive tokens and cookies redacted."))
             ) {
                 Button {
                     showingDiagnostics = true
@@ -399,7 +399,7 @@ public struct DownloaderSettingsView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        Text("Apply Downloader Settings")
+                        Text(L10n.tr("Apply Downloader Settings"))
                             .bold()
                         Spacer()
                     }
@@ -416,7 +416,7 @@ public struct DownloaderSettingsView: View {
         .alert("Downloader Settings Applied", isPresented: $showingSavedAlert) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Download concurrency, network limits, scheduler rules, and storage preferences have been updated.")
+            Text(L10n.tr("Download concurrency, network limits, scheduler rules, and storage preferences have been updated."))
         }
     }
 

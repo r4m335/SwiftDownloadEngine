@@ -98,7 +98,7 @@ public struct FilePreviewContainerView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "xmark.circle.fill")
                                 .scaledFont(size: 18, weight: .bold)
-                            Text("Done")
+                            Text(L10n.tr("Done"))
                                 .scaledFont(size: 15, weight: .semibold)
                         }
                         .foregroundColor(.primary)

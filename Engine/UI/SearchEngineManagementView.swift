@@ -45,8 +45,8 @@ public struct SearchEngineManagementView: View {
 
                 // Section 1: Built-in Search Engines
                 Section(
-                    header: Text("Built-in Search Engines"),
-                    footer: Text("Built-in search engines cannot be deleted or renamed.")
+                    header: Text(L10n.tr("Built-in Search Engines")),
+                    footer: Text(L10n.tr("Built-in search engines cannot be deleted or renamed."))
                 ) {
                     ForEach(BrowserSearchEngine.allCases) { engine in
                         HStack {
@@ -79,7 +79,7 @@ public struct SearchEngineManagementView: View {
                 // Section 2: Custom Search Engines
                 Section(
                     header: HStack {
-                        Text("Custom Search Engines")
+                        Text(L10n.tr("Custom Search Engines"))
                         Spacer()
                         Button {
                             editingEngine = nil
@@ -89,14 +89,14 @@ public struct SearchEngineManagementView: View {
                                 .font(.caption.weight(.semibold))
                         }
                     },
-                    footer: Text("Add search engines using URL templates with '%s' as the query placeholder.")
+                    footer: Text(L10n.tr("Add search engines using URL templates with '%s' as the query placeholder."))
                 ) {
                     if customEngines.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("No Custom Search Engines")
+                            Text(L10n.tr("No Custom Search Engines"))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundColor(.secondary)
-                            Text("Tap '+' to add search engines like Kagi, Ecosia, GitHub, or Wikipedia.")
+                            Text(L10n.tr("Tap '+' to add search engines like Kagi, Ecosia, GitHub, or Wikipedia."))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -305,8 +305,8 @@ public struct AddOrEditSearchEngineSheet: View {
                 }
 
                 Section(
-                    header: Text("Engine Details"),
-                    footer: Text("The URL template must begin with 'https://' and contain '%s' where the search terms will be inserted.")
+                    header: Text(L10n.tr("Engine Details")),
+                    footer: Text(L10n.tr("The URL template must begin with 'https://' and contain '%s' where the search terms will be inserted."))
                 ) {
                     TextField("Engine Name (e.g. Kagi)", text: $name)
                         .disableAutocorrection(true)
@@ -321,11 +321,11 @@ public struct AddOrEditSearchEngineSheet: View {
                     TextField("Description (optional)", text: $searchDescription)
                 }
 
-                Section(header: Text("Template Examples")) {
+                Section(header: Text(L10n.tr("Template Examples"))) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Kagi Search:")
+                        Text(L10n.tr("Kagi Search:"))
                             .font(.caption.bold())
-                        Text("https://kagi.com/search?q=%s")
+                        Text(L10n.tr("https://kagi.com/search?q=%s"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -338,9 +338,9 @@ public struct AddOrEditSearchEngineSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Ecosia:")
+                        Text(L10n.tr("Ecosia:"))
                             .font(.caption.bold())
-                        Text("https://www.ecosia.org/search?q=%s")
+                        Text(L10n.tr("https://www.ecosia.org/search?q=%s"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -353,9 +353,9 @@ public struct AddOrEditSearchEngineSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("GitHub Code / Repositories:")
+                        Text(L10n.tr("GitHub Code / Repositories:"))
                             .font(.caption.bold())
-                        Text("https://github.com/search?q=%s")
+                        Text(L10n.tr("https://github.com/search?q=%s"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -383,7 +383,7 @@ public struct AddOrEditSearchEngineSheet: View {
                     Button {
                         save()
                     } label: {
-                        Text("Save")
+                        Text(L10n.tr("Save"))
                             .font(.body.weight(.bold))
                     }
                     .disabled(!isValid)

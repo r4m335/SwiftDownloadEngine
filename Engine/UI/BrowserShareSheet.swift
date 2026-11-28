@@ -35,7 +35,7 @@ public struct BrowserShareSheet: View {
 
     public var body: some View {
         VStack(spacing: 12) {
-            Text("Share")
+            Text(L10n.tr("Share"))
                 .font(.headline)
             ForEach(0..<items.count, id: \.self) { i in
                 Text(String(describing: items[i]))

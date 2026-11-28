@@ -50,7 +50,7 @@ public struct BrowserRedirectSheet: View {
                         .background(Color.secondary.opacity(0.12), in: Circle())
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("From")
+                        Text(L10n.tr("From"))
                             .font(.caption2.weight(.semibold))
                             .foregroundColor(.secondary)
                             .textCase(.uppercase)
@@ -80,7 +80,7 @@ public struct BrowserRedirectSheet: View {
                         .background((prompt.destinationURL.scheme?.lowercased() == "https" ? Color.green : Color.orange).opacity(0.14), in: Circle())
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Destination")
+                        Text(L10n.tr("Destination"))
                             .font(.caption2.weight(.semibold))
                             .foregroundColor(.secondary)
                             .textCase(.uppercase)
@@ -137,7 +137,7 @@ public struct BrowserRedirectSheet: View {
                     viewModel.cancelRedirectPrompt()
                     presentationMode.wrappedValue.dismiss()
                 } label: {
-                    Text("Stay on Page")
+                    Text(L10n.tr("Stay on Page"))
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity)

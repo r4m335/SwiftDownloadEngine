@@ -104,7 +104,7 @@ public struct SettingsView: View {
                     }
                 }
 
-                Section(header: Text("About & System")) {
+                Section(header: Text(L10n.tr("About & System"))) {
                     NavigationLink {
                         AboutView()
                     } label: {
@@ -139,23 +139,23 @@ public struct SettingsView: View {
                     }
 
                     HStack {
-                        Text("Application")
+                        Text(L10n.tr("Application"))
                         Spacer()
-                        Text("LID Download Manager")
+                        Text(L10n.tr("LID Download Manager"))
                             .foregroundColor(.secondary)
                     }
 
                     HStack {
-                        Text("Download Engine")
+                        Text(L10n.tr("Download Engine"))
                         Spacer()
-                        Text("SwiftDownloadEngine (Native)")
+                        Text(L10n.tr("SwiftDownloadEngine (Native)"))
                             .foregroundColor(.secondary)
                     }
 
                     HStack {
-                        Text("Settings Schema")
+                        Text(L10n.tr("Settings Schema"))
                         Spacer()
-                        Text("AppSettings v8 • LIDPlayer v1")
+                        Text(L10n.tr("AppSettings v8 • LIDPlayer v1"))
                             .font(.caption.monospaced())
                             .foregroundColor(.secondary)
                     }

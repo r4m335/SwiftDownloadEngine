@@ -117,7 +117,6 @@ public enum QuickAccessMoveDirection: Sendable {
 /// Designed to be completely independent from BrowserBookmarkStore and BrowserHistoryStore.
 @MainActor
 public final class QuickAccessStore {
-    public static let shared = QuickAccessStore()
     public static let userDefaultsKey = "com.r4m335.DownloadEngineKit.QuickAccessShortcuts"
 
     private let defaults: UserDefaults

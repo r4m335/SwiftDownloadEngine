@@ -19,9 +19,9 @@ public struct AboutView: View {
                     }
 
                     VStack(spacing: 4) {
-                        Text("LID Download Manager")
+                        Text(L10n.tr("LID Download Manager"))
                             .font(.title2.bold())
-                        Text("Version 1.0.0 (Build 2026)")
+                        Text(L10n.tr("Version 1.0.0 (Build 2026)"))
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }
@@ -31,7 +31,7 @@ public struct AboutView: View {
                 .listRowBackground(Color.clear)
             }
 
-            Section(header: Text("Core Architecture")) {
+            Section(header: Text(L10n.tr("Core Architecture"))) {
                 LabeledRow(label: "Download Engine", value: "SwiftDownloadEngine (Native)")
                 LabeledRow(label: "BitTorrent Core", value: "libtorrent-rasterbar 2.0.10")
                 LabeledRow(label: "Media Decoding", value: "VLCKit 4.0.0 & AVFoundation")
@@ -39,7 +39,7 @@ public struct AboutView: View {
                 LabeledRow(label: "Platform", value: "iOS 15.0+ / macOS 12.0+")
             }
 
-            Section(header: Text("Privacy & Legal")) {
+            Section(header: Text(L10n.tr("Privacy & Legal"))) {
                 NavigationLink {
                     AppPrivacyView()
                 } label: {
@@ -48,9 +48,9 @@ public struct AboutView: View {
                             .foregroundColor(.green)
                             .scaledFont(size: 18)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("App Privacy & Policy")
+                            Text(L10n.tr("App Privacy & Policy"))
                                 .font(.body)
-                            Text("Nutrition label, zero tracking & Privacy Manifest")
+                            Text(L10n.tr("Nutrition label, zero tracking & Privacy Manifest"))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -64,9 +64,9 @@ public struct AboutView: View {
                             .foregroundColor(.blue)
                             .scaledFont(size: 18)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Privacy Policy (Web)")
+                            Text(L10n.tr("Privacy Policy (Web)"))
                                 .font(.body)
-                            Text("Official policy hosted on GitHub")
+                            Text(L10n.tr("Official policy hosted on GitHub"))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -86,9 +86,9 @@ public struct AboutView: View {
                             .foregroundColor(.blue)
                             .scaledFont(size: 18)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Open Source Licenses")
+                            Text(L10n.tr("Open Source Licenses"))
                                 .font(.body)
-                            Text("Third-party notices, attributions, and LGPL terms")
+                            Text(L10n.tr("Third-party notices, attributions, and LGPL terms"))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -97,18 +97,18 @@ public struct AboutView: View {
                 }
             }
 
-            Section(header: Text("Project Information")) {
+            Section(header: Text(L10n.tr("Project Information"))) {
                 HStack {
-                    Text("License")
+                    Text(L10n.tr("License"))
                     Spacer()
-                    Text("MIT License")
+                    Text(L10n.tr("MIT License"))
                         .foregroundColor(.secondary)
                 }
 
                 HStack {
-                    Text("Copyright")
+                    Text(L10n.tr("Copyright"))
                     Spacer()
-                    Text("© 2026 r4m335")
+                    Text(L10n.tr("© 2026 r4m335"))
                         .foregroundColor(.secondary)
                 }
             }

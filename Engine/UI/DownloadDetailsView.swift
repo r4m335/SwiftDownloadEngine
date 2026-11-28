@@ -78,10 +78,10 @@ public struct DownloadDetailsView: View {
                 }
             } else {
                 VStack(spacing: 12) {
-                    Text("Transfer Not Found")
+                    Text(L10n.tr("Transfer Not Found"))
                         .font(.headline)
                         .foregroundColor(.secondary)
-                    Text("This transfer may have been removed.")
+                    Text(L10n.tr("This transfer may have been removed."))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -150,11 +150,11 @@ public struct DownloadDetailsView: View {
                     }
 
                     if let total = transfer.totalBytes, total > 0 {
-                        Text("\(UIFormatters.formatBytes(transfer.completedBytes)) of \(UIFormatters.formatBytes(total))")
+                        Text(L10n.tr("%@ of %@", String(describing: UIFormatters.formatBytes(transfer.completedBytes)), String(describing: UIFormatters.formatBytes(total))))
                             .font(.caption.monospacedDigit())
                             .foregroundColor(.secondary)
                     } else {
-                        Text("Fetching torrent metadata...")
+                        Text(L10n.tr("Fetching torrent metadata..."))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -168,7 +168,7 @@ public struct DownloadDetailsView: View {
     @ViewBuilder
     private func torrentDiagnosticsSection(_ transfer: UnifiedTransfer) -> some View {
         if let reason = transfer.failureReason {
-            Section(header: Text("Error Information")) {
+            Section(header: Text(L10n.tr("Error Information"))) {
                 HStack(alignment: .top) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundColor(.red)
@@ -182,7 +182,7 @@ public struct DownloadDetailsView: View {
 
     @ViewBuilder
     private func torrentMetricsSection(_ transfer: UnifiedTransfer) -> some View {
-        Section(header: Text("BitTorrent Swarm Metrics")) {
+        Section(header: Text(L10n.tr("BitTorrent Swarm Metrics"))) {
             DetailRow(label: "Download Speed", value: UIFormatters.formatSpeed(transfer.downloadSpeedBytesPerSecond))
             DetailRow(label: "Upload Speed", value: UIFormatters.formatSpeed(transfer.uploadSpeedBytesPerSecond))
             DetailRow(label: "Connected Peers", value: "\(transfer.connectedPeers ?? 0)")
@@ -190,7 +190,7 @@ public struct DownloadDetailsView: View {
 
             if let currentPriority = transfer.torrentPriority, let hash = transfer.infoHash {
                 HStack {
-                    Text("Queue Priority")
+                    Text(L10n.tr("Queue Priority"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Spacer()
@@ -202,9 +202,9 @@ public struct DownloadDetailsView: View {
                             }
                         }
                     )) {
-                        Text("Low").tag(TorrentPriority.low)
-                        Text("Normal").tag(TorrentPriority.normal)
-                        Text("High").tag(TorrentPriority.high)
+                        Text(L10n.tr("Low")).tag(TorrentPriority.low)
+                        Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
+                        Text(L10n.tr("High")).tag(TorrentPriority.high)
                     }
                     .pickerStyle(SegmentedPickerStyle())
                     .frame(maxWidth: 180)
@@ -232,7 +232,7 @@ public struct DownloadDetailsView: View {
         if let hash = transfer.infoHash {
             Section(
                 header: HStack {
-                    Text("Swarm Trackers (\(torrentTrackers.count))")
+                    Text(L10n.tr("Swarm Trackers (%@)", String(describing: torrentTrackers.count)))
                     Spacer()
                     Button {
                         Task { @MainActor in
@@ -247,7 +247,7 @@ public struct DownloadDetailsView: View {
                     .textCase(nil)
                     #endif
                 },
-                footer: Text("Trackers coordinate peer discovery and swarm health. Adding custom trackers connects the transfer to additional swarms.")
+                footer: Text(L10n.tr("Trackers coordinate peer discovery and swarm health. Adding custom trackers connects the transfer to additional swarms."))
             ) {
                 if torrentTrackers.isEmpty {
                     if isLoadingTrackers {
@@ -255,13 +255,13 @@ public struct DownloadDetailsView: View {
                             Spacer()
                             ProgressView()
                                 .padding(.trailing, 6)
-                            Text("Querying trackers...")
+                            Text(L10n.tr("Querying trackers..."))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                             Spacer()
                         }
                     } else {
-                        Text("No active trackers found.")
+                        Text(L10n.tr("No active trackers found."))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -286,7 +286,7 @@ public struct DownloadDetailsView: View {
     private func trackerRow(tracker: TorrentTrackerInfo, hash: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Tier \(tracker.tier)")
+                Text(L10n.tr("Tier %@", String(describing: tracker.tier)))
                     .font(.caption2)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -305,17 +305,17 @@ public struct DownloadDetailsView: View {
 
             HStack(spacing: 12) {
                 if tracker.numPeers >= 0 {
-                    Text("Peers: \(tracker.numPeers)")
+                    Text(L10n.tr("Peers: %@", String(describing: tracker.numPeers)))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
                 if tracker.numSeeds >= 0 {
-                    Text("Seeds: \(tracker.numSeeds)")
+                    Text(L10n.tr("Seeds: %@", String(describing: tracker.numSeeds)))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
                 if tracker.numDownloaded >= 0 {
-                    Text("Downloaded: \(tracker.numDownloaded)")
+                    Text(L10n.tr("Downloaded: %@", String(describing: tracker.numDownloaded)))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
@@ -376,8 +376,8 @@ public struct DownloadDetailsView: View {
     private func addTrackerForm(for transfer: UnifiedTransfer) -> some View {
         Form {
             Section(
-                header: Text("Tracker URL"),
-                footer: Text("Supported schemes: http, https, udp, ws, wss. UDP trackers must specify a port (e.g. :1337/announce).")
+                header: Text(L10n.tr("Tracker URL")),
+                footer: Text(L10n.tr("Supported schemes: http, https, udp, ws, wss. UDP trackers must specify a port (e.g. :1337/announce)."))
             ) {
                 TextField("udp://tracker.opentrackr.org:1337/announce", text: $newTrackerURL)
                     #if os(iOS)
@@ -431,7 +431,7 @@ public struct DownloadDetailsView: View {
     @ViewBuilder
     private func torrentFilesSection(_ transfer: UnifiedTransfer) -> some View {
         Section(
-            header: Text("Files & Selective Download"),
+            header: Text(L10n.tr("Files & Selective Download")),
             footer: Text(transfer.totalBytes == nil ? "Metadata is downloading from swarm peers. Individual files will be selectable once metadata resolves." : "Customize which files to download or skip.")
         ) {
             if let hash = transfer.infoHash {
@@ -439,7 +439,7 @@ public struct DownloadDetailsView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "clock.arrow.circlepath")
                             .foregroundColor(.orange)
-                        Text("Metadata pending from peers...")
+                        Text(L10n.tr("Metadata pending from peers..."))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -449,7 +449,7 @@ public struct DownloadDetailsView: View {
                         HStack {
                             ProgressView()
                                 .padding(.trailing, 6)
-                            Text("Loading file list...")
+                            Text(L10n.tr("Loading file list..."))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -481,7 +481,7 @@ public struct DownloadDetailsView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     if file.priority == .doNotDownload {
-                        Text("\(file.name) (Skipped)")
+                        Text(L10n.tr("%@ (Skipped)", String(describing: file.name)))
                             .font(.subheadline)
                             .lineLimit(2)
                             .foregroundColor(.secondary)
@@ -522,9 +522,9 @@ public struct DownloadDetailsView: View {
                         }
                     }
                 )) {
-                    Text("Skip").tag(TorrentFilePriority.doNotDownload)
-                    Text("Normal").tag(TorrentFilePriority.normal)
-                    Text("High").tag(TorrentFilePriority.high)
+                    Text(L10n.tr("Skip")).tag(TorrentFilePriority.doNotDownload)
+                    Text(L10n.tr("Normal")).tag(TorrentFilePriority.normal)
+                    Text(L10n.tr("High")).tag(TorrentFilePriority.high)
                 }
                 .pickerStyle(MenuPickerStyle())
                 .frame(maxWidth: 90)
@@ -541,8 +541,8 @@ public struct DownloadDetailsView: View {
     @ViewBuilder
     private func torrentSeedingSection(_ transfer: UnifiedTransfer) -> some View {
         Section(
-            header: Text("Seeding Behavior"),
-            footer: Text("Controls when this torrent will stop seeding after completion.")
+            header: Text(L10n.tr("Seeding Behavior")),
+            footer: Text(L10n.tr("Controls when this torrent will stop seeding after completion."))
         ) {
             if let hash = transfer.infoHash {
                 Picker("Seeding Policy", selection: Binding(
@@ -558,10 +558,10 @@ public struct DownloadDetailsView: View {
                         }
                     }
                 )) {
-                    Text("Stop when complete").tag(SeedingMode.doNotSeed)
-                    Text("Seed until ratio (1.0x)").tag(SeedingMode.ratio)
-                    Text("Seed for 1 hour").tag(SeedingMode.duration)
-                    Text("Seed indefinitely").tag(SeedingMode.indefinitely)
+                    Text(L10n.tr("Stop when complete")).tag(SeedingMode.doNotSeed)
+                    Text(L10n.tr("Seed until ratio (1.0x)")).tag(SeedingMode.ratio)
+                    Text(L10n.tr("Seed for 1 hour")).tag(SeedingMode.duration)
+                    Text(L10n.tr("Seed indefinitely")).tag(SeedingMode.indefinitely)
                 }
             }
         }
@@ -569,7 +569,7 @@ public struct DownloadDetailsView: View {
 
     @ViewBuilder
     private func torrentIdentitySection(_ transfer: UnifiedTransfer) -> some View {
-        Section(header: Text("Torrent Identity")) {
+        Section(header: Text(L10n.tr("Torrent Identity"))) {
             if let hash = transfer.infoHash {
                 HStack {
                     DetailRow(label: "Info Hash", value: hash)
@@ -653,7 +653,7 @@ public struct DownloadDetailsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Do you want to remove only the torrent task or delete its downloaded payload files from disk?")
+            Text(L10n.tr("Do you want to remove only the torrent task or delete its downloaded payload files from disk?"))
         }
     }
 
@@ -684,7 +684,7 @@ public struct DownloadDetailsView: View {
                             }
                         }
 
-                        Text("\(UIFormatters.formatBytes(transfer.completedBytes)) of \(transfer.totalBytes.map(UIFormatters.formatBytes) ?? "Unknown")")
+                        Text(L10n.tr("%@ of %@", String(describing: UIFormatters.formatBytes(transfer.completedBytes)), String(describing: transfer.totalBytes.map(UIFormatters.formatBytes) ?? "Unknown")))
                             .font(.caption.monospacedDigit())
                             .foregroundColor(.secondary)
                     }
@@ -695,7 +695,7 @@ public struct DownloadDetailsView: View {
 
             // Failure Diagnostics
             if let reason = transfer.failureReason {
-                Section(header: Text("Error Information")) {
+                Section(header: Text(L10n.tr("Error Information"))) {
                     HStack(alignment: .top) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundColor(.red)
@@ -735,7 +735,7 @@ public struct DownloadDetailsView: View {
             }
 
             // Transfer Metrics
-            Section(header: Text("Transfer Metrics")) {
+            Section(header: Text(L10n.tr("Transfer Metrics"))) {
                 DetailRow(label: "Current Speed", value: UIFormatters.formatSpeed(transfer.downloadSpeedBytesPerSecond))
                 if let snap = snapshot {
                     DetailRow(label: "Average Speed", value: UIFormatters.formatSpeed(snap.averageBytesPerSecond))
@@ -751,7 +751,7 @@ public struct DownloadDetailsView: View {
 
             // Integrity & Checksums
             if let snap = snapshot {
-                Section(header: Text("Integrity Verification")) {
+                Section(header: Text(L10n.tr("Integrity Verification"))) {
                     DetailRow(label: "Verification Status", value: checksumString(snap.checksumOutcome))
 
                     if let hash = calculatedHash {
@@ -766,7 +766,7 @@ public struct DownloadDetailsView: View {
 
                     if isCalculatingHash {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Calculating SHA-256... \(Int(hashProgress * 100))%")
+                            Text(L10n.tr("Calculating SHA-256... %@%%", String(describing: Int(hashProgress * 100))))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                             ProgressView(value: hashProgress)
@@ -785,8 +785,8 @@ public struct DownloadDetailsView: View {
 
             // Network Rules
             Section(
-                header: Text("Network Rules"),
-                footer: Text("When 'Wi-Fi Only' is enabled, this download will not use cellular data or expensive metered networks.")
+                header: Text(L10n.tr("Network Rules")),
+                footer: Text(L10n.tr("When 'Wi-Fi Only' is enabled, this download will not use cellular data or expensive metered networks."))
             ) {
                 Toggle("Wi-Fi Only (Disable Cellular)", isOn: Binding(
                     get: { currentSnapshot?.networkPolicy == .wifiOnly || transfer.networkPolicy == .wifiOnly },
@@ -800,7 +800,7 @@ public struct DownloadDetailsView: View {
             }
 
             // File & Location Details
-            Section(header: Text("File Details")) {
+            Section(header: Text(L10n.tr("File Details"))) {
                 DetailRow(label: "Destination", value: transfer.destinationURL.path)
                 DetailRow(label: "Source URL", value: transfer.source)
                 DetailRow(label: "Download ID", value: transfer.id)
@@ -913,7 +913,7 @@ public struct DownloadDetailsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Do you want to keep or delete the downloaded file from disk?")
+            Text(L10n.tr("Do you want to keep or delete the downloaded file from disk?"))
         }
         .sheet(isPresented: $showingRefreshSheet) {
             #if canImport(SwiftUI)
@@ -930,11 +930,11 @@ public struct DownloadDetailsView: View {
 
     @ViewBuilder
     private var hlsSegmentsSection: some View {
-        Section(header: Text("HLS Download")) {
+        Section(header: Text(L10n.tr("HLS Download"))) {
             if isLoadingHLSSegments && hlsRecord == nil {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Loading HLS details...")
+                    Text(L10n.tr("Loading HLS details..."))
                         .foregroundColor(.secondary)
                 }
             } else if let record = hlsRecord {
@@ -962,7 +962,7 @@ public struct DownloadDetailsView: View {
                 DetailRow(label: "Download Progress", value: progressPercent)
                 DetailRow(label: "Assembly Status", value: assemblyStatusText)
             } else {
-                Text("HLS segment checkpoints are unavailable for this transfer.")
+                Text(L10n.tr("HLS segment checkpoints are unavailable for this transfer."))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -1108,7 +1108,8 @@ private struct TransferDetailsProgressRing: View {
                 .animation(.spring(response: 0.4, dampingFraction: 0.8), value: clamped)
 
             Text("\(Int(clamped * 100))%")
-                .font(.system(size: 13, weight: .bold).monospacedDigit())
+                .scaledFont(size: 13, weight: .bold, relativeTo: .caption)
+                .monospacedDigit()
                 .foregroundColor(.primary)
         }
         .frame(width: 54, height: 54)

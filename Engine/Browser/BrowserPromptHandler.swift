@@ -11,8 +11,6 @@ public protocol BrowserPromptProviding: AnyObject, Sendable {
 
 @MainActor
 public final class BrowserPromptHandler {
-    public static let shared = BrowserPromptHandler()
-
     public weak var provider: BrowserPromptProviding?
 
     public init(provider: BrowserPromptProviding? = nil) {

@@ -20,7 +20,8 @@ var packageTargets: [Target] = [
     .target(
         name: "DownloadEngineKit",
         dependencies: engineDependencies,
-        path: "Engine"
+        path: "Engine",
+        resources: [.process("Resources")]
     ),
     .executableTarget(
         name: "DownloadInterruptionCLI",
@@ -54,6 +55,7 @@ if hasVLCKit {
 
 let package = Package(
     name: "SwiftDownloadEngine",
+    defaultLocalization: "en",
     platforms: [
         .iOS(.v15),
         .macOS(.v12)

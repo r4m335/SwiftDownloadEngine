@@ -26,9 +26,9 @@ public struct OpenSourceLicensesView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Third-Party Software Notices")
+                    Text(L10n.tr("Third-Party Software Notices"))
                         .font(.headline)
-                    Text("This application relies on open-source projects. In accordance with their respective licenses, copyright notices and licensing terms are provided below.")
+                    Text(L10n.tr("This application relies on open-source projects. In accordance with their respective licenses, copyright notices and licensing terms are provided below."))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -38,7 +38,7 @@ public struct OpenSourceLicensesView: View {
                     .font(.subheadline)
             }
 
-            Section(header: Text("Libraries & Components")) {
+            Section(header: Text(L10n.tr("Libraries & Components"))) {
                 ForEach(filteredLicenses) { license in
                     NavigationLink {
                         OpenSourceLicenseDetailView(license: license)
@@ -62,7 +62,7 @@ public struct OpenSourceLicensesView: View {
                                     .foregroundColor(.blue)
 
                                 if license.isDynamicallyLinked {
-                                    Text("Dynamic (LGPL)")
+                                    Text(L10n.tr("Dynamic (LGPL)"))
                                         .font(.caption2.weight(.semibold))
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
@@ -72,7 +72,7 @@ public struct OpenSourceLicensesView: View {
                                 }
 
                                 if !license.isLinked {
-                                    Text("Not Linked")
+                                    Text(L10n.tr("Not Linked"))
                                         .font(.caption2.weight(.semibold))
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
@@ -92,16 +92,16 @@ public struct OpenSourceLicensesView: View {
                 }
             }
 
-            Section(header: Text("LGPL-2.1 Compliance Notice")) {
+            Section(header: Text(L10n.tr("LGPL-2.1 Compliance Notice"))) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Image(systemName: "checkmark.shield.fill")
                             .foregroundColor(.green)
-                        Text("VLCKit Dynamic Linking & Replacement")
+                        Text(L10n.tr("VLCKit Dynamic Linking & Replacement"))
                             .font(.subheadline.weight(.semibold))
                     }
 
-                    Text("VLCKit is packaged and dynamically linked as VLCKit.framework inside the application bundle. In compliance with LGPL-2.1, users retain the freedom to relink or replace the dynamic library with custom builds on supported environments.")
+                    Text(L10n.tr("VLCKit is packaged and dynamically linked as VLCKit.framework inside the application bundle. In compliance with LGPL-2.1, users retain the freedom to relink or replace the dynamic library with custom builds on supported environments."))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -130,7 +130,7 @@ public struct OpenSourceLicenseDetailView: View {
 
     public var body: some View {
         List {
-            Section(header: Text("Component Overview")) {
+            Section(header: Text(L10n.tr("Component Overview"))) {
                 LabeledRow(label: "Library Name", value: license.name)
                 LabeledRow(label: "Version", value: license.version)
                 LabeledRow(label: "License", value: license.licenseName)
@@ -138,7 +138,7 @@ public struct OpenSourceLicenseDetailView: View {
                 LabeledRow(label: "Binary Linkage", value: license.isLinked ? (license.isDynamicallyLinked ? "Dynamic Framework" : "Static Library / Core") : "Disabled at Build")
             }
 
-            Section(header: Text("Copyright Notice")) {
+            Section(header: Text(L10n.tr("Copyright Notice"))) {
                 Text(license.copyright)
                     .font(.caption.monospaced())
                     .foregroundColor(.primary)
@@ -146,7 +146,7 @@ public struct OpenSourceLicenseDetailView: View {
             }
 
             if let notes = license.complianceNotes {
-                Section(header: Text("Licensing & Compliance Notes")) {
+                Section(header: Text(L10n.tr("Licensing & Compliance Notes"))) {
                     Text(notes)
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -154,13 +154,13 @@ public struct OpenSourceLicenseDetailView: View {
                 }
             }
 
-            Section(header: Text("Terms & Permissions Summary")) {
+            Section(header: Text(L10n.tr("Terms & Permissions Summary"))) {
                 Text(license.summary)
                     .font(.callout)
                     .padding(.vertical, 4)
             }
 
-            Section(header: Text("Official References")) {
+            Section(header: Text(L10n.tr("Official References"))) {
                 Link(destination: URL(string: license.licenseURL) ?? URL(string: "https://opensource.org")!) {
                     HStack {
                         Label("View Standard License Text", systemImage: "arrow.up.right.square")

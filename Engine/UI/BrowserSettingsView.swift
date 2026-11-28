@@ -44,8 +44,8 @@ public struct BrowserSettingsView: View {
         Form {
             // Section 1: Browser Navigation Experience
             Section(
-                header: Text("Browser & Navigation Experience"),
-                footer: Text("Configure search, custom search engines, homepage, tab restoration, and Safari-style Reader Mode appearance.")
+                header: Text(L10n.tr("Browser & Navigation Experience")),
+                footer: Text(L10n.tr("Configure search, custom search engines, homepage, tab restoration, and Safari-style Reader Mode appearance."))
             ) {
                 Picker("Default Search Engine", selection: $activeSearchEngineID) {
                     Section("Built-in") {
@@ -76,7 +76,7 @@ public struct BrowserSettingsView: View {
                 }
 
                 HStack {
-                    Text("Homepage")
+                    Text(L10n.tr("Homepage"))
                     Spacer()
                     TextField("https://...", text: $browserHomepage)
                         .multilineTextAlignment(.trailing)
@@ -91,8 +91,8 @@ public struct BrowserSettingsView: View {
 
             // Section 2: Content Shields & Privacy
             Section(
-                header: Text("Content Shields & Privacy"),
-                footer: Text("Apple WKContentRuleListStore provides hardware-accelerated ad, tracker, and annoyance blocking with zero JavaScript overhead.")
+                header: Text(L10n.tr("Content Shields & Privacy")),
+                footer: Text(L10n.tr("Apple WKContentRuleListStore provides hardware-accelerated ad, tracker, and annoyance blocking with zero JavaScript overhead."))
             ) {
                 Toggle("Block Invasive Ads (EasyList)", isOn: $isAdBlockerEnabled)
                 Toggle("Block Trackers & Telemetry (EasyPrivacy)", isOn: $isTrackerBlockerEnabled)
@@ -107,9 +107,9 @@ public struct BrowserSettingsView: View {
 
                 if !viewModel.appSettings.adBlockerWhitelistedDomains.isEmpty {
                     HStack {
-                        Text("Whitelisted Domains")
+                        Text(L10n.tr("Whitelisted Domains"))
                         Spacer()
-                        Text("\(viewModel.appSettings.adBlockerWhitelistedDomains.count) active")
+                        Text(L10n.tr("%@ active", String(describing: viewModel.appSettings.adBlockerWhitelistedDomains.count)))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -125,14 +125,14 @@ public struct BrowserSettingsView: View {
 
             // Section 3: Media Sniffer Filters
             Section(
-                header: Text("Media Sniffer Filters"),
-                footer: Text("Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes.")
+                header: Text(L10n.tr("Media Sniffer Filters")),
+                footer: Text(L10n.tr("Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes."))
             ) {
                 Toggle("Enable Media Sniffer Filter", isOn: $enableSnifferFilter)
 
                 if enableSnifferFilter {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Allowed Extensions")
+                        Text(L10n.tr("Allowed Extensions"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         TextField("mp4, mkv, mp3, m3u8, zip...", text: $snifferExtensions)
@@ -140,7 +140,7 @@ public struct BrowserSettingsView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Allowed MIME Types")
+                        Text(L10n.tr("Allowed MIME Types"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         TextField("video/, audio/, application/...", text: $snifferMIMETypes)
@@ -151,8 +151,8 @@ public struct BrowserSettingsView: View {
 
             // Section 4: Reader Mode Appearance
             Section(
-                header: Text("Reader Mode Appearance"),
-                footer: Text("Customizes typography and color themes for distractive-free reader articles.")
+                header: Text(L10n.tr("Reader Mode Appearance")),
+                footer: Text(L10n.tr("Customizes typography and color themes for distractive-free reader articles."))
             ) {
                 Picker("Reader Theme", selection: $readerTheme) {
                     ForEach(BrowserReaderTheme.allCases) { theme in
@@ -176,7 +176,7 @@ public struct BrowserSettingsView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        Text("Apply Browser Settings")
+                        Text(L10n.tr("Apply Browser Settings"))
                             .bold()
                         Spacer()
                     }
@@ -193,7 +193,7 @@ public struct BrowserSettingsView: View {
         .alert("Browser Settings Applied", isPresented: $showingSavedAlert) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Search engine, content shields, reader mode styling, and media filters have been updated.")
+            Text(L10n.tr("Search engine, content shields, reader mode styling, and media filters have been updated."))
         }
     }
 

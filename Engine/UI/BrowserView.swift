@@ -37,7 +37,7 @@ public struct BrowserView: View {
             onDownloadInitiated: onDownloadInitiated,
             onOpenAddDownload: onOpenAddDownload,
             onOpenDownloads: onOpenDownloads,
-            sessionStore: BrowserSessionStore.shared
+            sessionStore: BrowserSessionStore()
         ))
     }
 
@@ -55,7 +55,7 @@ public struct BrowserView: View {
             onOpenDownloads: onOpenDownloads,
             streamingOrchestrator: viewModel.streamingOrchestrator,
             streamingDestinationDirectoryURL: viewModel.downloadsDirectoryURL,
-            sessionStore: BrowserSessionStore.shared
+            sessionStore: BrowserSessionStore()
         ))
     }
 
@@ -127,7 +127,7 @@ public struct BrowserView: View {
                         BrowserHomeView(viewModel: viewModel)
                     }
                     #else
-                    Text("WebKit is not supported in this environment.")
+                    Text(L10n.tr("WebKit is not supported in this environment."))
                         .foregroundColor(.secondary)
                     #endif
                 }
@@ -233,48 +233,48 @@ public struct BrowserView: View {
         }
         .alert(item: $viewModel.certificateWarningPrompt) { prompt in
             Alert(
-                title: Text("Security Warning"),
+                title: Text(L10n.tr("Security Warning")),
                 message: Text(prompt.message),
-                primaryButton: .destructive(Text("Proceed Anyway")) {
+                primaryButton: .destructive(Text(L10n.tr("Proceed Anyway"))) {
                     prompt.onProceed()
                 },
-                secondaryButton: .cancel(Text("Go Back (Safe)")) {
+                secondaryButton: .cancel(Text(L10n.tr("Go Back (Safe)"))) {
                     prompt.onCancel()
                 }
             )
         }
         .alert(item: $viewModel.suspiciousDownloadPrompt) { prompt in
             Alert(
-                title: Text("Dangerous Download Warning"),
+                title: Text(L10n.tr("Dangerous Download Warning")),
                 message: Text(prompt.warning.warningMessage),
-                primaryButton: .destructive(Text("Download Anyway")) {
+                primaryButton: .destructive(Text(L10n.tr("Download Anyway"))) {
                     prompt.onProceed()
                 },
-                secondaryButton: .cancel(Text("Cancel")) {
+                secondaryButton: .cancel(Text(L10n.tr("Cancel"))) {
                     prompt.onCancel()
                 }
             )
         }
         .alert(item: $viewModel.permissionPrompt) { prompt in
             Alert(
-                title: Text("Permission Request"),
-                message: Text("'\(prompt.host)' wants access to your \(prompt.type.rawValue.capitalized)."),
-                primaryButton: .default(Text("Allow")) {
+                title: Text(L10n.tr("Permission Request")),
+                message: Text(L10n.tr("'%@' wants access to your %@.", String(describing: prompt.host), String(describing: prompt.type.rawValue.capitalized))),
+                primaryButton: .default(Text(L10n.tr("Allow"))) {
                     prompt.onDecision(.grant)
                 },
-                secondaryButton: .cancel(Text("Deny")) {
+                secondaryButton: .cancel(Text(L10n.tr("Deny"))) {
                     prompt.onDecision(.deny)
                 }
             )
         }
         .alert(item: $viewModel.externalAppLinkPrompt) { link in
             Alert(
-                title: Text("Open in \(link.serviceName)?"),
-                message: Text("Would you like to open this in the \(link.serviceName) app or continue browsing here?"),
-                primaryButton: .default(Text("Continue in Browser")) {
+                title: Text(L10n.tr("Open in %@?", String(describing: link.serviceName))),
+                message: Text(L10n.tr("Would you like to open this in the %@ app or continue browsing here?", String(describing: link.serviceName))),
+                primaryButton: .default(Text(L10n.tr("Continue in Browser"))) {
                     viewModel.continueInBrowser(link)
                 },
-                secondaryButton: .default(Text("Open in App")) {
+                secondaryButton: .default(Text(L10n.tr("Open in App"))) {
                     viewModel.openInAssociatedApp(link)
                 }
             )
@@ -308,11 +308,11 @@ public struct BrowserView: View {
                         ProgressView()
                             .scaleEffect(0.8)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Capturing MediaSource stream...")
+                            Text(L10n.tr("Capturing MediaSource stream..."))
                                 .font(.caption.bold())
                                 .foregroundColor(.primary)
                             if let snapshot = viewModel.mseCaptureSnapshot {
-                                Text("\(ByteCountFormatter.string(fromByteCount: snapshot.bytesCaptured, countStyle: .file)) captured (\(snapshot.segmentCount) segments)")
+                                Text(L10n.tr("%@ captured (%@ segments)", String(describing: ByteCountFormatter.string(fromByteCount: snapshot.bytesCaptured, countStyle: .file)), String(describing: snapshot.segmentCount)))
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                             }
@@ -321,7 +321,7 @@ public struct BrowserView: View {
                         Button {
                             viewModel.stopMSECapture()
                         } label: {
-                            Text("Save")
+                            Text(L10n.tr("Save"))
                                 .font(.caption.bold())
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 10)
@@ -353,11 +353,11 @@ public struct BrowserView: View {
                         ProgressView()
                             .scaleEffect(0.8)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Exporting in-memory Blob...")
+                            Text(L10n.tr("Exporting in-memory Blob..."))
                                 .font(.caption.bold())
                                 .foregroundColor(.primary)
                             if let snapshot = viewModel.blobCaptureSnapshot {
-                                Text("\(ByteCountFormatter.string(fromByteCount: snapshot.bytesWritten, countStyle: .file)) written")
+                                Text(L10n.tr("%@ written", String(describing: ByteCountFormatter.string(fromByteCount: snapshot.bytesWritten, countStyle: .file))))
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                             }
@@ -418,7 +418,7 @@ public struct BrowserView: View {
                         Button {
                             isShowingDiagnosticLogs = true
                         } label: {
-                            Text("Logs")
+                            Text(L10n.tr("Logs"))
                                 .font(.caption.bold())
                                 .foregroundColor(.blue)
                                 .padding(.horizontal, 8)
@@ -564,7 +564,7 @@ public struct BrowserView: View {
                     HStack(spacing: 3) {
                         Image(systemName: "eyeglasses")
                             .scaledFont(size: 11, weight: .bold)
-                        Text("Private")
+                        Text(L10n.tr("Private"))
                             .scaledFont(size: 10, weight: .bold)
                     }
                     .foregroundColor(.purple)

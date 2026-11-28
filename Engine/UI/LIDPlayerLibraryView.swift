@@ -276,7 +276,7 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
             } message: {
-                Text("Choose whether to move '\(itemToDelete?.title ?? "")' to Trash for safe recovery or delete permanently.")
+                Text(L10n.tr("Choose whether to move '%@' to Trash for safe recovery or delete permanently.", String(describing: itemToDelete?.title ?? "")))
             }
             .alert("Clear Playback History", isPresented: $showClearHistoryAlert) {
                 Button("Cancel", role: .cancel) {}
@@ -287,7 +287,7 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
             } message: {
-                Text("Are you sure you want to clear your entire watch history?")
+                Text(L10n.tr("Are you sure you want to clear your entire watch history?"))
             }
     }
 
@@ -391,7 +391,7 @@ public struct LIDPlayerLibraryView: View {
             }
 
             if libraryStore.playlists.isEmpty {
-                Text("No playlists yet. Tap 'Create New Playlist' to create one.")
+                Text(L10n.tr("No playlists yet. Tap 'Create New Playlist' to create one."))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .padding(.vertical, 8)
@@ -401,7 +401,7 @@ public struct LIDPlayerLibraryView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(playlist.name)
                                 .font(.headline)
-                            Text("\(playlist.itemPaths.count) item\(playlist.itemPaths.count == 1 ? "" : "s")")
+                            Text(L10n.tr("%@ item%@", String(describing: playlist.itemPaths.count), String(describing: playlist.itemPaths.count == 1 ? "" : "s")))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -680,7 +680,7 @@ public struct LIDPlayerLibraryView: View {
                         .foregroundColor(.secondary)
 
                     if showResumeBadge && item.lastPositionSeconds > 0 {
-                        Text("Resume \(formatTime(item.lastPositionSeconds))")
+                        Text(L10n.tr("Resume %@", String(describing: formatTime(item.lastPositionSeconds))))
                             .scaledFont(size: 10, weight: .semibold)
                             .foregroundColor(.blue)
                             .padding(.horizontal, 6)
@@ -737,7 +737,7 @@ public struct LIDPlayerLibraryView: View {
                     } label: {
                         HStack {
                             Image(systemName: "play.fill")
-                            Text("Play All")
+                            Text(L10n.tr("Play All"))
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -751,7 +751,7 @@ public struct LIDPlayerLibraryView: View {
                     } label: {
                         HStack {
                             Image(systemName: "shuffle")
-                            Text("Shuffle")
+                            Text(L10n.tr("Shuffle"))
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -760,9 +760,9 @@ public struct LIDPlayerLibraryView: View {
                 }
             }
 
-            Section(header: Text("Tracks (\(items.count))")) {
+            Section(header: Text(L10n.tr("Tracks (%@)", String(describing: items.count)))) {
                 if items.isEmpty {
-                    Text("No media added to this playlist yet.")
+                    Text(L10n.tr("No media added to this playlist yet."))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 } else {
@@ -795,7 +795,7 @@ public struct LIDPlayerLibraryView: View {
         NavigationView {
             List {
                 if libraryStore.playlists.isEmpty {
-                    Text("No playlists yet. Create one in the Playlists tab.")
+                    Text(L10n.tr("No playlists yet. Create one in the Playlists tab."))
                         .foregroundColor(.secondary)
                 } else {
                     ForEach(libraryStore.playlists) { pl in
@@ -841,7 +841,7 @@ public struct LIDPlayerLibraryView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(folder.name)
                                     .font(.headline)
-                                Text("\(libraryStore.items(in: folder).count) items")
+                                Text(L10n.tr("%@ items", String(describing: libraryStore.items(in: folder).count)))
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -859,12 +859,12 @@ public struct LIDPlayerLibraryView: View {
                         .foregroundColor(.blue)
                 }
             } header: {
-                Text("Custom Folders")
+                Text(L10n.tr("Custom Folders"))
             }
 
             let userFolders = libraryStore.folders.filter { !$0.isSmartFolder }
             if userFolders.isEmpty {
-                Text("No custom folders yet.")
+                Text(L10n.tr("No custom folders yet."))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .padding(.vertical, 4)
@@ -878,7 +878,7 @@ public struct LIDPlayerLibraryView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(folder.name)
                                     .font(.headline)
-                                Text("\(libraryStore.items(in: folder).count) items")
+                                Text(L10n.tr("%@ items", String(describing: libraryStore.items(in: folder).count)))
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -931,7 +931,7 @@ public struct LIDPlayerLibraryView: View {
             List {
                 let userFolders = libraryStore.folders.filter { !$0.isSmartFolder }
                 if userFolders.isEmpty {
-                    Text("No custom folders yet. Create one in the Folders tab.")
+                    Text(L10n.tr("No custom folders yet. Create one in the Folders tab."))
                         .foregroundColor(.secondary)
                 } else {
                     ForEach(userFolders) { f in
@@ -1093,7 +1093,7 @@ public struct LIDMediaInfoSheet: View {
                     ProgressView("Inspecting media metadata...")
                 } else if let info = detail {
                     List {
-                        Section(header: Text("File Properties")) {
+                        Section(header: Text(L10n.tr("File Properties"))) {
                             detailRow(title: "Filename", value: info.fileName)
                             detailRow(title: "Container", value: info.containerFormat)
                             detailRow(title: "File Size", value: info.formattedFileSize)
@@ -1107,7 +1107,7 @@ public struct LIDMediaInfoSheet: View {
                         }
 
                         if info.videoResolution != nil || info.videoCodec != nil {
-                            Section(header: Text("Video Stream")) {
+                            Section(header: Text(L10n.tr("Video Stream"))) {
                                 if let res = info.videoResolution {
                                     detailRow(title: "Resolution", value: res)
                                 }
@@ -1121,7 +1121,7 @@ public struct LIDMediaInfoSheet: View {
                         }
 
                         if info.audioCodec != nil || info.audioChannels != nil {
-                            Section(header: Text("Audio Stream")) {
+                            Section(header: Text(L10n.tr("Audio Stream"))) {
                                 if let codec = info.audioCodec {
                                     detailRow(title: "Codec", value: codec)
                                 }
@@ -1138,14 +1138,14 @@ public struct LIDMediaInfoSheet: View {
                         }
 
                         if !info.subtitleLanguages.isEmpty {
-                            Section(header: Text("Subtitles")) {
+                            Section(header: Text(L10n.tr("Subtitles"))) {
                                 detailRow(title: "Tracks", value: info.subtitleLanguages.joined(separator: ", "))
                             }
                         }
                     }
                     .libraryListStyle()
                 } else {
-                    Text("Unable to read media properties.")
+                    Text(L10n.tr("Unable to read media properties."))
                         .foregroundColor(.secondary)
                 }
             }

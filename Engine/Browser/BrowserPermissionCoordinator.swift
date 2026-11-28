@@ -25,8 +25,6 @@ public protocol BrowserPermissionProviding: AnyObject, Sendable {
 
 @MainActor
 public final class BrowserPermissionCoordinator {
-    public static let shared = BrowserPermissionCoordinator()
-
     public weak var provider: BrowserPermissionProviding?
 
     public init(provider: BrowserPermissionProviding? = nil) {

@@ -170,7 +170,7 @@ public struct BandwidthDashboardSection: View {
                             .frame(width: 7, height: 7)
                     }
 
-                    Text("Bandwidth Throughput")
+                    Text(L10n.tr("Bandwidth Throughput"))
                         .font(.caption.bold())
                         .foregroundColor(.primary)
 
@@ -261,7 +261,7 @@ public struct CategoryFilterBar: View {
                     HStack(spacing: 4) {
                         Image(systemName: "square.grid.2x2")
                             .scaledFont(size: 11)
-                        Text("All")
+                        Text(L10n.tr("All"))
                             .font(.caption.bold())
                     }
                     .padding(.horizontal, 10)
@@ -338,7 +338,7 @@ public struct EmptyDownloadsState: View {
                 Text(emptyTitle)
                     .font(.title3.weight(.semibold))
                     .foregroundColor(.primary)
-                Text("Add a direct link, magnet URI, or browse sites with automatic media capture.")
+                Text(L10n.tr("Add a direct link, magnet URI, or browse sites with automatic media capture."))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -474,9 +474,9 @@ public struct LiveRecordingRecoverySection: View {
                         .frame(width: 10, height: 10)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Live Recording: \(recorder.activeRequest?.title ?? "Stream")")
+                        Text(L10n.tr("Live Recording: %@", String(describing: recorder.activeRequest?.title ?? "Stream")))
                             .font(.subheadline.bold())
-                        Text("\(count) segments (\(String(format: "%.1f", duration))s) • \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))")
+                        Text(L10n.tr("%@ segments (%@s) • %@", String(describing: count), String(describing: String(format: "%.1f", duration)), String(describing: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -508,9 +508,9 @@ public struct LiveRecordingRecoverySection: View {
                         .foregroundColor(.orange)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Live Recording Paused: \(recorder.activeRequest?.title ?? "Stream")")
+                        Text(L10n.tr("Live Recording Paused: %@", String(describing: recorder.activeRequest?.title ?? "Stream")))
                             .font(.subheadline.bold())
-                        Text("\(count) segments (\(String(format: "%.1f", duration))s)")
+                        Text(L10n.tr("%@ segments (%@s)", String(describing: count), String(describing: String(format: "%.1f", duration))))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -543,9 +543,9 @@ public struct LiveRecordingRecoverySection: View {
                         .foregroundColor(.yellow)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Interrupted Recording: \(item.title)")
+                        Text(L10n.tr("Interrupted Recording: %@", String(describing: item.title)))
                             .font(.subheadline.bold())
-                        Text("\(item.recordedSegmentCount) segments (\(String(format: "%.1f", item.recordedDurationSeconds))s) saved on disk")
+                        Text(L10n.tr("%@ segments (%@s) saved on disk", String(describing: item.recordedSegmentCount), String(describing: String(format: "%.1f", item.recordedDurationSeconds))))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }

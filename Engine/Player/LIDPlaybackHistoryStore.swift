@@ -4,8 +4,6 @@ import Foundation
 /// across app sessions for local and network media assets.
 public actor LIDPlaybackHistoryStore {
 
-    public static let shared = LIDPlaybackHistoryStore()
-
     private let storageURL: URL
     private var records: [String: LIDPlaybackRecord] = [:]
     private var isLoaded: Bool = false

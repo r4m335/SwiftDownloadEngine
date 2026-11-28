@@ -57,7 +57,7 @@ public struct BrowserReaderView: View {
                         Text(article.siteName ?? "Reader")
                             .font(.caption.weight(.bold))
                             .foregroundColor(.secondary)
-                        Text("\(article.readingTimeMinutes) min read")
+                        Text(L10n.tr("%@ min read", String(describing: article.readingTimeMinutes)))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -91,7 +91,7 @@ public struct BrowserReaderView: View {
             HStack {
                 Button("Done", action: onDismiss)
                 Spacer()
-                Text("\(article.readingTimeMinutes) min read")
+                Text(L10n.tr("%@ min read", String(describing: article.readingTimeMinutes)))
                 Spacer()
                 Button(action: onShare) {
                     Image(systemName: "square.and.arrow.up")
@@ -105,7 +105,7 @@ public struct BrowserReaderView: View {
 
     private var appearancePopoverContent: some View {
         VStack(spacing: 20) {
-            Text("Reader Appearance")
+            Text(L10n.tr("Reader Appearance"))
                 .font(.headline)
 
             // 1. Font Size Adjustment (A- / A+)
@@ -117,7 +117,7 @@ public struct BrowserReaderView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "minus")
-                        Text("A")
+                        Text(L10n.tr("A"))
                             .scaledFont(size: 14, weight: .bold)
                     }
                     .frame(maxWidth: .infinity)
@@ -127,7 +127,7 @@ public struct BrowserReaderView: View {
                 }
                 .disabled(settings.fontSize <= 13.0)
 
-                Text("\(Int(settings.fontSize)) pt")
+                Text(L10n.tr("%@ pt", String(describing: Int(settings.fontSize))))
                     .font(.subheadline.monospacedDigit())
                     .frame(minWidth: 44)
 
@@ -137,7 +137,7 @@ public struct BrowserReaderView: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text("A")
+                        Text(L10n.tr("A"))
                             .scaledFont(size: 20, weight: .bold)
                         Image(systemName: "plus")
                     }
@@ -217,7 +217,7 @@ public struct BrowserReaderView: View {
                     .foregroundColor(themeTextColor)
 
                 if let byline = article.byline {
-                    Text("By \(byline)")
+                    Text(L10n.tr("By %@", String(describing: byline)))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }

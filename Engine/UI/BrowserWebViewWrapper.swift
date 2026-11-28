@@ -443,7 +443,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
            let serverTrust = challenge.protectionSpace.serverTrust {
             let host = challenge.protectionSpace.host
-            let decisionStore = viewModel?.certificateDecisionStore ?? BrowserCertificateDecisionStore.shared
+            let decisionStore = viewModel?.certificateDecisionStore ?? BrowserCertificateDecisionStore()
             if decisionStore.isHostAllowedForSession(host) {
                 completionHandler(.useCredential, URLCredential(trust: serverTrust))
                 return
@@ -475,7 +475,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             return
         }
 
-        let authHandler = viewModel?.authenticationHandler ?? BrowserAuthenticationHandler.shared
+        let authHandler = viewModel?.authenticationHandler ?? BrowserAuthenticationHandler()
         authHandler.handleChallenge(
             challenge,
             targetPageURL: webView.url,
@@ -708,7 +708,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             url: frame.request.url,
             tabID: tabID
         )
-        let pHandler = viewModel?.promptHandler ?? BrowserPromptHandler.shared
+        let pHandler = viewModel?.promptHandler ?? BrowserPromptHandler()
         pHandler.handlePrompt(
             prompt: prompt,
             defaultText: defaultText,
@@ -741,7 +741,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             tabID: tabID
         )
 
-        let permCoordinator = viewModel?.permissionCoordinator ?? BrowserPermissionCoordinator.shared
+        let permCoordinator = viewModel?.permissionCoordinator ?? BrowserPermissionCoordinator()
         permCoordinator.decidePermission(
             type: permType,
             originHost: origin.host,

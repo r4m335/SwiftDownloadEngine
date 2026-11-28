@@ -24,7 +24,6 @@ public struct BrowserHistoryEntry: Identifiable, Codable, Equatable, Sendable {
 
 @MainActor
 public final class BrowserHistoryStore {
-    public static let shared = BrowserHistoryStore()
     public static let didChangeNotification = Notification.Name("BrowserHistoryStoreDidChangeNotification")
 
     private var entries: [BrowserHistoryEntry] = []

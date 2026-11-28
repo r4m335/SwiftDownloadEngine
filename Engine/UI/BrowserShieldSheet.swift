@@ -23,8 +23,8 @@ public struct BrowserShieldSheet: View {
 
                 // Section 2: Per-Site Protection
                 Section(
-                    header: Text("Current Website"),
-                    footer: Text("Whitelisting a website pauses content shields if layout or video streams break.")
+                    header: Text(L10n.tr("Current Website")),
+                    footer: Text(L10n.tr("Whitelisting a website pauses content shields if layout or video streams break."))
                 ) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
@@ -45,8 +45,8 @@ public struct BrowserShieldSheet: View {
 
                 // Section 3: Global Protection Shields (Milestone B.2 Multi-List)
                 Section(
-                    header: Text("Content Blocker Rule Lists"),
-                    footer: Text("Runs inside Apple's WebKit engine with hardware-accelerated zero JavaScript overhead.")
+                    header: Text(L10n.tr("Content Blocker Rule Lists")),
+                    footer: Text(L10n.tr("Runs inside Apple's WebKit engine with hardware-accelerated zero JavaScript overhead."))
                 ) {
                     Toggle("Block Invasive Ads (EasyList)", isOn: Binding(
                         get: { viewModel.isAdBlockerEnabled },
@@ -70,7 +70,7 @@ public struct BrowserShieldSheet: View {
                 }
 
                 // Section 4: Cookie Management
-                Section(header: Text("Cookie Policy")) {
+                Section(header: Text(L10n.tr("Cookie Policy"))) {
                     Picker("Cookies", selection: Binding(
                         get: { viewModel.cookiePolicy },
                         set: { viewModel.setCookiePolicy($0) }
@@ -84,7 +84,7 @@ public struct BrowserShieldSheet: View {
                 // Section 5: Current Site Hardware Permissions
                 let sitePermissions = viewModel.sitePermissionsStore.entries(for: viewModel.currentDomainDisplayName)
                 if !sitePermissions.isEmpty {
-                    Section(header: Text("Site Permissions for \(viewModel.currentDomainDisplayName)")) {
+                    Section(header: Text(L10n.tr("Site Permissions for %@", String(describing: viewModel.currentDomainDisplayName)))) {
                         ForEach(sitePermissions) { perm in
                             HStack {
                                 Label(perm.permissionType.rawValue.capitalized, systemImage: iconForPermission(perm.permissionType))
@@ -107,7 +107,7 @@ public struct BrowserShieldSheet: View {
 
                 // Section 6: Whitelisted Sites Summary
                 if !viewModel.adBlockerWhitelistedDomains.isEmpty {
-                    Section(header: Text("Whitelisted Domains (\(viewModel.adBlockerWhitelistedDomains.count))")) {
+                    Section(header: Text(L10n.tr("Whitelisted Domains (%@)", String(describing: viewModel.adBlockerWhitelistedDomains.count)))) {
                         ForEach(Array(viewModel.adBlockerWhitelistedDomains).sorted(), id: \.self) { domain in
                             HStack {
                                 Image(systemName: "shield.slash")
@@ -187,9 +187,9 @@ public struct BrowserShieldSheet: View {
                 Image(systemName: "shield.slash")
                     .scaledFont(size: 42)
                     .foregroundColor(.secondary)
-                Text("Shields Disabled")
+                Text(L10n.tr("Shields Disabled"))
                     .font(.headline)
-                Text("Content rules are currently inactive.")
+                Text(L10n.tr("Content rules are currently inactive."))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -197,9 +197,9 @@ public struct BrowserShieldSheet: View {
                 Image(systemName: "shield.slash.fill")
                     .scaledFont(size: 42)
                     .foregroundColor(.orange)
-                Text("Shields Paused for This Site")
+                Text(L10n.tr("Shields Paused for This Site"))
                     .font(.headline)
-                Text("Content rules are paused on \(viewModel.currentDomainDisplayName).")
+                Text(L10n.tr("Content rules are paused on %@.", String(describing: viewModel.currentDomainDisplayName)))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -207,9 +207,9 @@ public struct BrowserShieldSheet: View {
                 Image(systemName: "shield.checkered")
                     .scaledFont(size: 42)
                     .foregroundColor(.blue)
-                Text("Shields Active")
+                Text(L10n.tr("Shields Active"))
                     .font(.headline)
-                Text("Blocking intrusive ads, trackers, and annoyance overlays on \(viewModel.currentDomainDisplayName).")
+                Text(L10n.tr("Blocking intrusive ads, trackers, and annoyance overlays on %@.", String(describing: viewModel.currentDomainDisplayName)))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)

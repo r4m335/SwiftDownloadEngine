@@ -243,7 +243,8 @@ final class StreamManifestResourceExpanderTests: XCTestCase {
         config.protocolClasses = [FailingURLProtocol.self]
         let session = URLSession(configuration: config)
 
-        let variants = await StreamManifestResourceExpander.shared.expand(
+        let expander = StreamManifestResourceExpander()
+        let variants = await expander.expand(
             manifestResource: master,
             session: session
         )
@@ -384,8 +385,9 @@ final class StreamManifestResourceExpanderTests: XCTestCase {
         vm.selectedResourceIDs = [master.id]
 
         // Clear cache and expand
-        await StreamManifestResourceExpander.shared.clearCache()
-        let expanded = await StreamManifestResourceExpander.shared.expand(manifestResource: master)
+        let expander = StreamManifestResourceExpander()
+        await expander.clearCache()
+        let expanded = await expander.expand(manifestResource: master)
         XCTAssertEqual(expanded.count, 5)
 
         // Test synchronous expansion logic in BrowserViewModel
@@ -410,8 +412,9 @@ final class StreamManifestResourceExpanderTests: XCTestCase {
         vm.discoveredResources = [master]
         vm.selectedResourceIDs = [master.id]
 
-        await StreamManifestResourceExpander.shared.clearCache()
-        let expanded = await StreamManifestResourceExpander.shared.expand(manifestResource: master)
+        let expander = StreamManifestResourceExpander()
+        await expander.clearCache()
+        let expanded = await expander.expand(manifestResource: master)
         guard let highest = expanded.first else {
             XCTFail("Expected expanded variants")
             return

@@ -230,8 +230,6 @@ public struct LIDPlayerSettings: Codable, Sendable, Equatable, SchemaVersioned {
 /// Observable store managing persistence and reactive state for `LIDPlayerSettings`.
 @MainActor
 public final class LIDPlayerSettingsStore: ObservableObject {
-    public static let shared = LIDPlayerSettingsStore()
-
     @Published public var settings: LIDPlayerSettings {
         didSet {
             save()

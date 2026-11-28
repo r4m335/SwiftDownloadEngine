@@ -313,7 +313,7 @@ public struct DownloadsView: View {
                     DocumentExporterSheet(url: url)
                     #else
                     VStack(spacing: 12) {
-                        Text("Save to Files").font(.headline)
+                        Text(L10n.tr("Save to Files")).font(.headline)
                         Text(url.path).font(.caption).foregroundColor(.secondary)
                     }
                     .padding()
@@ -323,7 +323,7 @@ public struct DownloadsView: View {
                     ShareSheetView(items: [url])
                     #else
                     VStack(spacing: 12) {
-                        Text("Share File").font(.headline)
+                        Text(L10n.tr("Share File")).font(.headline)
                         Text(url.path).font(.caption).foregroundColor(.secondary)
                     }
                     .padding()
@@ -357,7 +357,7 @@ public struct DownloadsView: View {
                 switch alert {
                 case .integrity(let report):
                     return Alert(
-                        title: Text("Integrity Verification"),
+                        title: Text(L10n.tr("Integrity Verification")),
                         message: Text(
                             """
                             File: \(report.filename)
@@ -369,7 +369,7 @@ public struct DownloadsView: View {
                             Status: \(report.statusDescription)
                             """
                         ),
-                        primaryButton: .default(Text("Copy SHA-256")) {
+                        primaryButton: .default(Text(L10n.tr("Copy SHA-256"))) {
                             #if canImport(UIKit)
                             UIPasteboard.general.string = report.sha256
                             #elseif canImport(AppKit)
@@ -378,13 +378,13 @@ public struct DownloadsView: View {
                             #endif
                             viewModel.showNotification("SHA-256 hash copied to clipboard")
                         },
-                        secondaryButton: .cancel(Text("Done"))
+                        secondaryButton: .cancel(Text(L10n.tr("Done")))
                     )
                 case .deleteConfirmation(let snap):
                     return Alert(
-                        title: Text("Delete \(snap.destinationURL.lastPathComponent)?"),
-                        message: Text("This will permanently delete the downloaded file from disk. This action cannot be undone."),
-                        primaryButton: .destructive(Text("Delete File")) {
+                        title: Text(L10n.tr("Delete %@?", String(describing: snap.destinationURL.lastPathComponent))),
+                        message: Text(L10n.tr("This will permanently delete the downloaded file from disk. This action cannot be undone.")),
+                        primaryButton: .destructive(Text(L10n.tr("Delete File"))) {
                             Task { @MainActor in
                                 let name = snap.destinationURL.lastPathComponent
                                 if !snap.isTerminal {
@@ -411,9 +411,9 @@ public struct DownloadsView: View {
                     )
                 case .deleteTransferConfirmation(let transfer):
                     return Alert(
-                        title: Text("Remove \(transfer.name)?"),
-                        message: Text("Do you want to delete the downloaded file from disk as well?"),
-                        primaryButton: .destructive(Text("Delete File & Remove")) {
+                        title: Text(L10n.tr("Remove %@?", String(describing: transfer.name))),
+                        message: Text(L10n.tr("Do you want to delete the downloaded file from disk as well?")),
+                        primaryButton: .destructive(Text(L10n.tr("Delete File & Remove"))) {
                             Task { @MainActor in
                                 do {
                                     try await viewModel.removeTransfer(id: transfer.id, deleteFiles: true)
@@ -428,7 +428,7 @@ public struct DownloadsView: View {
                                 viewModel.showNotification("Removed '\(transfer.name)' and deleted file")
                             }
                         },
-                        secondaryButton: .default(Text("Keep File & Remove")) {
+                        secondaryButton: .default(Text(L10n.tr("Keep File & Remove"))) {
                             Task { @MainActor in
                                 do {
                                     try await viewModel.removeTransfer(id: transfer.id, deleteFiles: false)
@@ -455,7 +455,7 @@ public struct DownloadsView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Remove \(selectedIDs.count) selected item\(selectedIDs.count == 1 ? "" : "s") from the queue. Choose whether to also delete the downloaded files from disk.")
+                Text(L10n.tr("Remove %@ selected item%@ from the queue. Choose whether to also delete the downloaded files from disk.", String(describing: selectedIDs.count), String(describing: selectedIDs.count == 1 ? "" : "s")))
             }
         }
         .modernStackNavigation()

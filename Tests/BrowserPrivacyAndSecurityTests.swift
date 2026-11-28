@@ -166,7 +166,7 @@ final class BrowserPrivacyAndSecurityTests: XCTestCase {
     // MARK: - 6. Certificate Decision Store Session Isolation Tests
 
     func testCertificateDecisionStoreSessionIsolation() {
-        let store = BrowserCertificateDecisionStore.shared
+        let store = BrowserCertificateDecisionStore()
         store.clearAllSessionOverrides()
 
         let host = "self-signed.local"

@@ -568,8 +568,6 @@ public enum BrowserDomainMatcher {
 /// Central coordinator managing compilation, caching, and lifecycle attachment of Apple's `WKContentRuleListStore`.
 @MainActor
 public final class BrowserContentBlocker: ObservableObject {
-    public static let shared = BrowserContentBlocker()
-
     public static let adBlockListID = "lid-adblock-standard"
     public static let trackerBlockListID = "lid-tracker-protection"
     public static let annoyanceBlockListID = "lid-annoyance-blocking"
@@ -781,7 +779,6 @@ public final class BrowserContentBlocker: ObservableObject {
 #else
 @MainActor
 public final class BrowserContentBlocker: ObservableObject {
-    public static let shared = BrowserContentBlocker()
     public static let adBlockListID = "lid-adblock-standard"
     public static let trackerBlockListID = "lid-tracker-protection"
     public static let annoyanceBlockListID = "lid-annoyance-blocking"

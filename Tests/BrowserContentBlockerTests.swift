@@ -451,7 +451,7 @@ final class BrowserContentBlockerTests: XCTestCase {
     @MainActor
     func testContentBlockerGranularApplyAndLegacyFallback() {
         let config = WKWebViewConfiguration()
-        let blocker = BrowserContentBlocker.shared
+        let blocker = BrowserContentBlocker()
 
         // When all blockers are disabled and cookie policy is allowAll,
         // no content rule lists should be added.

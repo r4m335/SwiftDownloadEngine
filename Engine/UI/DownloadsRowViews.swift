@@ -393,7 +393,7 @@ public struct UnifiedTransferRowView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } else {
-                    Text("\(UIFormatters.formatBytes(transfer.completedBytes)) (Size pending)")
+                    Text(L10n.tr("%@ (Size pending)", String(describing: UIFormatters.formatBytes(transfer.completedBytes))))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -416,7 +416,7 @@ public struct UnifiedTransferRowView: View {
                         }
                     }
                 } else if transfer.state == .seeding {
-                    Text("Seeding • ↑ \(UIFormatters.formatSpeed(transfer.uploadSpeedBytesPerSecond))")
+                    Text(L10n.tr("Seeding • ↑ %@", String(describing: UIFormatters.formatSpeed(transfer.uploadSpeedBytesPerSecond))))
                         .font(.caption.weight(.medium))
                         .foregroundColor(.teal)
                 } else {
@@ -429,12 +429,12 @@ public struct UnifiedTransferRowView: View {
             // Extra metrics for torrent: Peers & Seeds (hidden in compact mode)
             if !isCompact && transfer.isTorrent {
                 HStack {
-                    Text("Peers: \(transfer.connectedPeers ?? 0) • Seeds: \(transfer.connectedSeeds ?? 0)")
+                    Text(L10n.tr("Peers: %@ • Seeds: %@", String(describing: transfer.connectedPeers ?? 0), String(describing: transfer.connectedSeeds ?? 0)))
                         .font(.caption2.monospacedDigit())
                         .foregroundColor(.secondary)
                     if let prio = transfer.torrentPriority {
                         Spacer()
-                        Text("Priority: \(prioLabel(prio))")
+                        Text(L10n.tr("Priority: %@", String(describing: prioLabel(prio))))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -877,7 +877,7 @@ public struct DownloadRowView: View {
                 Spacer()
 
                 if download.state == .downloading {
-                    Text("\(UIFormatters.formatSpeed(download.currentBytesPerSecond)) • ETA: \(UIFormatters.formatTimeInterval(download.estimatedTimeRemaining))")
+                    Text(L10n.tr("%@ • ETA: %@", String(describing: UIFormatters.formatSpeed(download.currentBytesPerSecond)), String(describing: UIFormatters.formatTimeInterval(download.estimatedTimeRemaining))))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } else {

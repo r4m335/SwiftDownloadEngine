@@ -3,8 +3,6 @@ import Foundation
 /// Manages local persistent storage, encoding conversion, validation, and retrieval of downloaded subtitles.
 public actor LIDSubtitleStore {
 
-    public static let shared = LIDSubtitleStore()
-
     private let storageRootDirectory: URL
     private let parser = LIDSubtitleParser()
 

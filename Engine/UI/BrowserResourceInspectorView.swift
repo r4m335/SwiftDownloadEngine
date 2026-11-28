@@ -522,7 +522,7 @@ public struct BrowserResourceInspectorSheet: View {
 
     private var sortControlBar: some View {
         HStack(spacing: 8) {
-            Text("Sort:")
+            Text(L10n.tr("Sort:"))
                 .font(.subheadline)
                 .fontWeight(.medium)
                 .foregroundColor(.secondary)
@@ -581,7 +581,7 @@ public struct BrowserResourceInspectorSheet: View {
 
     private var groupingControlBar: some View {
         HStack(spacing: 8) {
-            Text("Group:")
+            Text(L10n.tr("Group:"))
                 .font(.subheadline)
                 .fontWeight(.medium)
                 .foregroundColor(.secondary)
@@ -970,7 +970,7 @@ public struct BrowserResourceInspectorSheet: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: 12) {
-                Text("\(selectedResourceIDs.count) selected")
+                Text(L10n.tr("%@ selected", String(describing: selectedResourceIDs.count)))
                     .font(.caption.weight(.bold))
                     .foregroundColor(.secondary)
 
@@ -1059,7 +1059,7 @@ public struct BrowserResourceInspectorSheet: View {
             Spacer()
             ProgressView()
                 .scaleEffect(1.2)
-            Text("Scanning webpage for media and downloadable resources...")
+            Text(L10n.tr("Scanning webpage for media and downloadable resources..."))
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -1080,10 +1080,10 @@ public struct BrowserResourceInspectorSheet: View {
                 .scaledFont(size: 48)
                 .foregroundColor(.secondary)
 
-            Text("No Resources Found")
+            Text(L10n.tr("No Resources Found"))
                 .font(.headline)
 
-            Text("No downloadable files, media streams, or documents matching the criteria were detected on this page.")
+            Text(L10n.tr("No downloadable files, media streams, or documents matching the criteria were detected on this page."))
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -1106,7 +1106,7 @@ public struct BrowserResourceInspectorSheet: View {
                 .scaledFont(size: 48)
                 .foregroundColor(.orange)
 
-            Text("Inspection Failed")
+            Text(L10n.tr("Inspection Failed"))
                 .font(.headline)
 
             Text(error)
@@ -1402,7 +1402,7 @@ public struct ResourceRowView: View {
                                     Circle()
                                         .fill(Color.white)
                                         .frame(width: 5, height: 5)
-                                    Text("LIVE")
+                                    Text(L10n.tr("LIVE"))
                                         .scaledFont(size: 9, weight: .bold)
                                 }
                                 .foregroundColor(.white)
@@ -1415,7 +1415,7 @@ public struct ResourceRowView: View {
                                 HStack(spacing: 3) {
                                     Image(systemName: "exclamationmark.clock.fill")
                                         .scaledFont(size: 8)
-                                    Text("Expired")
+                                    Text(L10n.tr("Expired"))
                                         .scaledFont(size: 9, weight: .bold)
                                 }
                                 .foregroundColor(.white)
@@ -1428,7 +1428,7 @@ public struct ResourceRowView: View {
                                 HStack(spacing: 3) {
                                     Image(systemName: "clock.badge.exclamationmark")
                                         .scaledFont(size: 8)
-                                    Text("Expiring")
+                                    Text(L10n.tr("Expiring"))
                                         .scaledFont(size: 9, weight: .medium)
                                 }
                                 .foregroundColor(.orange)

@@ -24,8 +24,6 @@ public struct BrowserSitePermissionEntry: Identifiable, Codable, Sendable, Equat
 /// Thread-safe, persistent store managing per-site hardware permissions (Camera, Microphone, Geolocation, Device Motion).
 @MainActor
 public final class BrowserSitePermissionsStore {
-    public static let shared = BrowserSitePermissionsStore()
-
     private var entries: [String: BrowserSitePermissionEntry] = [:]
     private let persistenceURL: URL
 

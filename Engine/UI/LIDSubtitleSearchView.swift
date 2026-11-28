@@ -63,7 +63,7 @@ public struct LIDSubtitleSearchView: View {
 
                     // Language Filter Picker
                     HStack {
-                        Text("Language:")
+                        Text(L10n.tr("Language:"))
                             .font(.subheadline)
                             .foregroundColor(.secondary)
 
@@ -93,7 +93,7 @@ public struct LIDSubtitleSearchView: View {
                         Spacer()
                         ProgressView("Searching anonymous subtitle databases...")
                             .font(.subheadline)
-                        Text("Querying SubtitleDB & OpenSubtitles")
+                        Text(L10n.tr("Querying SubtitleDB & OpenSubtitles"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Spacer()
@@ -104,9 +104,9 @@ public struct LIDSubtitleSearchView: View {
                         Image(systemName: "captions.bubble")
                             .scaledFont(size: 48)
                             .foregroundColor(.secondary)
-                        Text("No subtitles found")
+                        Text(L10n.tr("No subtitles found"))
                             .font(.headline)
-                        Text("Try refining your search keywords or switching languages.")
+                        Text(L10n.tr("Try refining your search keywords or switching languages."))
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -116,7 +116,7 @@ public struct LIDSubtitleSearchView: View {
                 } else {
                     List {
                         // Section 1: Search Results
-                        Section(header: Text("Online Results (\(searchResults.count))")) {
+                        Section(header: Text(L10n.tr("Online Results (%@)", String(describing: searchResults.count)))) {
                             ForEach(searchResults) { result in
                                 SubtitleResultRow(
                                     result: result,
@@ -130,7 +130,7 @@ public struct LIDSubtitleSearchView: View {
 
                         // Section 2: Already Downloaded for this Media
                         if !downloadedSubtitles.isEmpty {
-                            Section(header: Text("Downloaded Subtitles")) {
+                            Section(header: Text(L10n.tr("Downloaded Subtitles"))) {
                                 ForEach(downloadedSubtitles) { track in
                                     HStack {
                                         VStack(alignment: .leading, spacing: 4) {
@@ -338,7 +338,7 @@ private struct SubtitleResultRow: View {
                         .foregroundColor(.secondary)
 
                     if result.isHearingImpaired {
-                        Text("• HI")
+                        Text(L10n.tr("• HI"))
                             .font(.caption2)
                             .foregroundColor(.blue)
                     }

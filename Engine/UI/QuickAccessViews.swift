@@ -207,7 +207,7 @@ public struct QuickAccessAddButtonCell: View {
                         .foregroundColor(.blue)
                 }
 
-                Text("Add")
+                Text(L10n.tr("Add"))
                     .scaledFont(size: 11, weight: .medium)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
@@ -265,8 +265,8 @@ public struct QuickAccessEditSheet: View {
                 }
 
                 Section(
-                    header: Text("Website Details"),
-                    footer: Text("Enter the website name and address. If you do not include https://, it will be added automatically.")
+                    header: Text(L10n.tr("Website Details")),
+                    footer: Text(L10n.tr("Enter the website name and address. If you do not include https://, it will be added automatically."))
                 ) {
                     TextField("Website Name (e.g. GitHub)", text: $name)
                         .disableAutocorrection(true)
@@ -280,7 +280,7 @@ public struct QuickAccessEditSheet: View {
                 }
 
                 if editingShortcut == nil {
-                    Section(header: Text("Suggestions")) {
+                    Section(header: Text(L10n.tr("Suggestions"))) {
                         suggestionRow("YouTube", "https://youtube.com")
                         suggestionRow("Reddit", "https://reddit.com")
                         suggestionRow("Hacker News", "https://news.ycombinator.com")
@@ -302,7 +302,7 @@ public struct QuickAccessEditSheet: View {
                     Button {
                         save()
                     } label: {
-                        Text("Save")
+                        Text(L10n.tr("Save"))
                             .font(.body.weight(.bold))
                     }
                     .disabled(!isValid)

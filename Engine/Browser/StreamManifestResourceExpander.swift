@@ -9,8 +9,6 @@ import FoundationNetworking
 /// directly within the browser's Find Resources (Media Grabber) catalog.
 public actor StreamManifestResourceExpander {
 
-    public static let shared = StreamManifestResourceExpander()
-
     public let maxConcurrentProbes: Int
     private var activeProbeCount: Int = 0
 

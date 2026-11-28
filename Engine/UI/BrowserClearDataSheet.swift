@@ -49,7 +49,7 @@ public struct BrowserClearDataSheet: View {
         NavigationView {
             Form {
                 // Section 1: Time Range
-                Section(header: Text("Time Range")) {
+                Section(header: Text(L10n.tr("Time Range"))) {
                     Picker("Time Range", selection: $timeRange) {
                         ForEach(BrowserClearDataTimeRange.allCases) { range in
                             Text(range.rawValue).tag(range)
@@ -59,7 +59,7 @@ public struct BrowserClearDataSheet: View {
                 }
 
                 // Section 2: Data Types
-                Section(header: Text("Data Types to Clear")) {
+                Section(header: Text(L10n.tr("Data Types to Clear"))) {
                     Toggle("Browsing History", isOn: $clearHistory)
                     Toggle("Cookies & Cached Website Files", isOn: $clearCookiesAndCache)
                     Toggle("Saved Site Permissions", isOn: $clearSitePermissions)
@@ -77,7 +77,7 @@ public struct BrowserClearDataSheet: View {
                                 ProgressView()
                                     .padding(.trailing, 8)
                             }
-                            Text("Clear Browsing Data Now")
+                            Text(L10n.tr("Clear Browsing Data Now"))
                                 .font(.headline)
                                 .foregroundColor(isSelectionEmpty ? .secondary : .red)
                             Spacer()
@@ -103,7 +103,7 @@ public struct BrowserClearDataSheet: View {
                     performClear()
                 }
             } message: {
-                Text("This will permanently remove the selected browsing data for the '\(timeRange.rawValue)' time range. This action cannot be undone.")
+                Text(L10n.tr("This will permanently remove the selected browsing data for the '%@' time range. This action cannot be undone.", String(describing: timeRange.rawValue)))
             }
         }
         .modernStackNavigation()

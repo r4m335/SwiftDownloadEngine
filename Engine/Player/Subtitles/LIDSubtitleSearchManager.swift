@@ -4,8 +4,6 @@ import Foundation
 /// Ensures resilient fail-soft execution where one provider's failure does not break the query pipeline.
 public actor LIDSubtitleSearchManager {
 
-    public static let shared = LIDSubtitleSearchManager()
-
     private let providers: [SubtitleProvider]
     private var searchCache: [String: [SubtitleSearchResult]] = [:]
 

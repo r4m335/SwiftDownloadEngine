@@ -4,12 +4,20 @@ import SwiftUI
 
 /// Lightweight localization helper backed by `NSLocalizedString` for all UI surfaces.
 public enum L10n {
+    public static var bundle: Bundle {
+        #if SWIFT_PACKAGE
+        return .module
+        #else
+        return .main
+        #endif
+    }
+
     public static func tr(_ key: String, comment: String = "") -> String {
-        NSLocalizedString(key, comment: comment)
+        NSLocalizedString(key, tableName: nil, bundle: bundle, value: key, comment: comment)
     }
 
     public static func tr(_ key: String, _ args: CVarArg..., comment: String = "") -> String {
-        let format = NSLocalizedString(key, comment: comment)
+        let format = NSLocalizedString(key, tableName: nil, bundle: bundle, value: key, comment: comment)
         return String(format: format, arguments: args)
     }
 }

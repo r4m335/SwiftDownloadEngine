@@ -8,8 +8,6 @@ import Network
 /// again. URLSession still owns the active transfer and waitsForConnectivity;
 /// this gate prevents retry loops from spending attempts while offline.
 public actor NetworkConnectivityGate {
-    public static let shared = NetworkConnectivityGate()
-
 #if canImport(Network)
     private struct WaiterPolicy: Sendable {
         let allowsCellular: Bool

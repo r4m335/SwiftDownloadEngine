@@ -136,8 +136,6 @@ public enum BrowserDownloadSecurityInspector {
 /// Thread-safe session store of user-approved HTTPS certificate overrides.
 @MainActor
 public final class BrowserCertificateDecisionStore {
-    public static let shared = BrowserCertificateDecisionStore()
-
     private var allowedHostsForSession: Set<String> = []
 
     public init() {}

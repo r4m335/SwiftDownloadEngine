@@ -24,8 +24,6 @@ public protocol BrowserAuthenticationProviding: AnyObject, Sendable {
 
 @MainActor
 public final class BrowserAuthenticationHandler {
-    public static let shared = BrowserAuthenticationHandler()
-
     public weak var promptProvider: BrowserAuthenticationProviding?
     private let keychain: KeychainManager
 

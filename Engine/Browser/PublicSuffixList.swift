@@ -67,9 +67,6 @@ public final class PublicSuffixList {
         }
     }
 
-    /// Shared singleton instance with preloaded standard and platform rules.
-    public static let shared = PublicSuffixList()
-
     private let lock = NSLock()
     private var rules: [Rule] = []
 

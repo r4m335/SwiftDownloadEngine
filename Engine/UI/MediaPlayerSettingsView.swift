@@ -27,8 +27,8 @@ public struct MediaPlayerSettingsView: View {
         Form {
             // Section 1: Playback Behavior
             Section(
-                header: Text("Playback Behavior"),
-                footer: Text("Controls default playback rate, aspect ratio framing, seek increments, and HUD timer.")
+                header: Text(L10n.tr("Playback Behavior")),
+                footer: Text(L10n.tr("Controls default playback rate, aspect ratio framing, seek increments, and HUD timer."))
             ) {
                 Picker("Default Playback Speed", selection: $settingsStore.settings.defaultPlaybackSpeed) {
                     ForEach(availableSpeeds, id: \.self) { speed in
@@ -48,7 +48,7 @@ public struct MediaPlayerSettingsView: View {
 
                 Picker("Seek Interval", selection: $settingsStore.settings.seekIntervalSeconds) {
                     ForEach(availableSeekIntervals, id: \.self) { interval in
-                        Text("\(interval) seconds").tag(interval)
+                        Text(L10n.tr("%@ seconds", String(describing: interval))).tag(interval)
                     }
                 }
 
@@ -61,8 +61,8 @@ public struct MediaPlayerSettingsView: View {
 
             // Section 2: Subtitles & Captions
             Section(
-                header: Text("Subtitles & Captions"),
-                footer: Text("Customize typography, colors, opacity, and auto-discovery for local and embedded subtitles.")
+                header: Text(L10n.tr("Subtitles & Captions")),
+                footer: Text(L10n.tr("Customize typography, colors, opacity, and auto-discovery for local and embedded subtitles."))
             ) {
                 Toggle("Auto-Load Sibling Subtitles", isOn: $settingsStore.settings.autoLoadSubtitles)
 
@@ -83,7 +83,7 @@ public struct MediaPlayerSettingsView: View {
                 }
 
                 HStack {
-                    Text("Background Opacity")
+                    Text(L10n.tr("Background Opacity"))
                     Spacer()
                     Text("\(Int(settingsStore.settings.subtitleBackgroundOpacity * 100))%")
                         .font(.caption.monospaced())
@@ -93,13 +93,13 @@ public struct MediaPlayerSettingsView: View {
 
                 Picker("Subtitle Delay Step", selection: $settingsStore.settings.subtitleDelayStepMs) {
                     ForEach(availableDelaySteps, id: \.self) { step in
-                        Text("\(step) ms").tag(step)
+                        Text(L10n.tr("%@ ms", String(describing: step))).tag(step)
                     }
                 }
 
                 // Live Subtitle Preview
                 VStack(alignment: .center, spacing: 6) {
-                    Text("Live Subtitle Preview")
+                    Text(L10n.tr("Live Subtitle Preview"))
                         .font(.caption2.bold())
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,8 +109,8 @@ public struct MediaPlayerSettingsView: View {
                             .frame(height: 70)
                             .cornerRadius(8)
 
-                        Text("The quick brown fox jumps over the lazy dog.")
-                            .font(.system(size: CGFloat(settingsStore.settings.subtitleFontSize), weight: .bold))
+                        Text(L10n.tr("The quick brown fox jumps over the lazy dog."))
+                            .scaledFont(size: CGFloat(settingsStore.settings.subtitleFontSize), weight: .bold, relativeTo: .title3)
                             .foregroundColor(settingsStore.settings.subtitleTextColor.swiftUIColor)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 12)
@@ -125,8 +125,8 @@ public struct MediaPlayerSettingsView: View {
 
             // Section 3: Audio Tracks
             Section(
-                header: Text("Audio Tracks"),
-                footer: Text("Configure language selection preferences and background audio playback across iOS.")
+                header: Text(L10n.tr("Audio Tracks")),
+                footer: Text(L10n.tr("Configure language selection preferences and background audio playback across iOS."))
             ) {
                 Picker("Preferred Audio Language", selection: $settingsStore.settings.defaultAudioLanguage) {
                     ForEach(commonLanguages, id: \.self) { lang in
@@ -141,8 +141,8 @@ public struct MediaPlayerSettingsView: View {
 
             // Section 4: Gesture Controls
             Section(
-                header: Text("Gestures & Controls"),
-                footer: Text("Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport.")
+                header: Text(L10n.tr("Gestures & Controls")),
+                footer: Text(L10n.tr("Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport."))
             ) {
                 Toggle("Brightness Swipe (Left Edge)", isOn: $settingsStore.settings.enableBrightnessGesture)
 
@@ -159,8 +159,8 @@ public struct MediaPlayerSettingsView: View {
 
             // Section 5: Orientation & Display
             Section(
-                header: Text("Display & Orientation"),
-                footer: Text("Choose the default interface orientation when launching full-screen playback.")
+                header: Text(L10n.tr("Display & Orientation")),
+                footer: Text(L10n.tr("Choose the default interface orientation when launching full-screen playback."))
             ) {
                 Picker("Default Screen Orientation", selection: $settingsStore.settings.defaultOrientation) {
                     ForEach(LIDPlayerOrientationPreference.allCases) { pref in
@@ -176,7 +176,7 @@ public struct MediaPlayerSettingsView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        Text("Reset Player Settings to Defaults")
+                        Text(L10n.tr("Reset Player Settings to Defaults"))
                         Spacer()
                     }
                 }

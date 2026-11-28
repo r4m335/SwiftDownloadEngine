@@ -313,7 +313,7 @@ public struct BrowserDiagnosticLogView: View {
                 if events.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "ladybug").font(.largeTitle)
-                        Text("No Browser Diagnostics")
+                        Text(L10n.tr("No Browser Diagnostics"))
                     }
                     .foregroundColor(.secondary)
                 } else {

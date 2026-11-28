@@ -68,7 +68,6 @@ public enum BrowserBookmarkError: LocalizedError, Equatable, Sendable {
 
 @MainActor
 public final class BrowserBookmarkStore {
-    public static let shared = BrowserBookmarkStore()
     public static let didChangeNotification = Notification.Name("BrowserBookmarkStoreDidChangeNotification")
 
     private var folders: [BrowserBookmarkFolder] = []

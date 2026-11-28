@@ -19,7 +19,7 @@ public struct AppPrivacyView: View {
                     }
 
                     VStack(spacing: 4) {
-                        Text("Privacy by Design")
+                        Text(L10n.tr("Privacy by Design"))
                             .font(.headline)
                         Text(AppPrivacyInfo.dataCollectionSummary)
                             .font(.caption)
@@ -32,7 +32,7 @@ public struct AppPrivacyView: View {
                 .listRowBackground(Color.clear)
             }
 
-            Section(header: Text("Privacy Policy")) {
+            Section(header: Text(L10n.tr("Privacy Policy"))) {
                 Link(destination: AppPrivacyInfo.privacyPolicyURL) {
                     HStack {
                         Label("Read Official Privacy Policy", systemImage: "safari.fill")
@@ -54,7 +54,7 @@ public struct AppPrivacyView: View {
                 }
             }
 
-            Section(header: Text("App Privacy Nutrition Label")) {
+            Section(header: Text(L10n.tr("App Privacy Nutrition Label"))) {
                 ForEach(AppPrivacyInfo.appStoreAnswers) { answer in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -81,7 +81,7 @@ public struct AppPrivacyView: View {
                 }
             }
 
-            Section(header: Text("Apple Privacy Manifest APIs (PrivacyInfo.xcprivacy)")) {
+            Section(header: Text(L10n.tr("Apple Privacy Manifest APIs (PrivacyInfo.xcprivacy)"))) {
                 ForEach(AppPrivacyInfo.accessedAPIs) { api in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
