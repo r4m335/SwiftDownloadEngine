@@ -75,13 +75,13 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     @Published public private(set) var sessionGeneration: UInt64 = 0
 
     public init(
-        historyStore: LIDPlaybackHistoryStore = .shared,
+        historyStore: LIDPlaybackHistoryStore = LIDPlaybackHistoryStore(),
         trackManager: LIDTrackManager? = nil,
         torrentEngine: TorrentEngine? = nil,
         nowPlayingCoordinator: LIDNowPlayingCoordinator = .shared,
-        playerSettingsStore: LIDPlayerSettingsStore = .shared,
-        subtitleSearchManager: LIDSubtitleSearchManager = .shared,
-        subtitleStore: LIDSubtitleStore = .shared
+        playerSettingsStore: LIDPlayerSettingsStore = LIDPlayerSettingsStore(),
+        subtitleSearchManager: LIDSubtitleSearchManager = LIDSubtitleSearchManager(),
+        subtitleStore: LIDSubtitleStore = LIDSubtitleStore()
     ) {
         self.historyStore = historyStore
         self.trackManager = trackManager ?? LIDTrackManager()

@@ -4,7 +4,7 @@ import SwiftUI
 /// Dedicated sub-settings screen for LID Media Player playback behavior, aspect ratio,
 /// subtitles styling, audio track defaults, VLC-style gesture controls, and display orientation.
 public struct MediaPlayerSettingsView: View {
-    @ObservedObject public var settingsStore: LIDPlayerSettingsStore = .shared
+    @ObservedObject public var settingsStore: LIDPlayerSettingsStore = LIDPlayerSettingsStore()
 
     private let availableSpeeds: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
     private let availableSeekIntervals: [Int] = [5, 10, 15, 30]

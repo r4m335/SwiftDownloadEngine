@@ -80,7 +80,7 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
 
     public init(
         bridge: BrowserMediaDiscoveryBridge? = nil,
-        streamManifestExpander: StreamManifestResourceExpander = .shared
+        streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander()
     ) {
         self.bridge = bridge ?? BrowserMediaDiscoveryBridge()
         self.streamManifestExpander = streamManifestExpander

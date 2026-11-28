@@ -26,7 +26,7 @@ public final class LIDLibraryStore: ObservableObject {
 
     public init(
         storageDirectory: URL? = nil,
-        historyStore: LIDPlaybackHistoryStore = .shared
+        historyStore: LIDPlaybackHistoryStore = LIDPlaybackHistoryStore()
     ) {
         self.historyStore = historyStore
 

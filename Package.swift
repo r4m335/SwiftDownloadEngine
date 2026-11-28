@@ -20,8 +20,7 @@ var packageTargets: [Target] = [
     .target(
         name: "DownloadEngineKit",
         dependencies: engineDependencies,
-        path: "Engine",
-        resources: [.process("Resources")]
+        path: "Engine"
     ),
     .executableTarget(
         name: "DownloadInterruptionCLI",

@@ -4,12 +4,26 @@ import SwiftUI
 
 /// Lightweight localization helper backed by `NSLocalizedString` for all UI surfaces.
 public enum L10n {
+    private final class BundleToken {}
+
     public static var bundle: Bundle {
-        #if SWIFT_PACKAGE
-        return .module
-        #else
+        if let resourceBundle = Bundle.allBundles.first(where: {
+            $0.path(forResource: "Localizable", ofType: "strings") != nil
+        }) {
+            return resourceBundle
+        }
+        let tokenBundle = Bundle(for: BundleToken.self)
+        if let spmBundleURL = tokenBundle.bundleURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("SwiftDownloadEngine_DownloadEngineKit.bundle") as URL?,
+           let spmBundle = Bundle(url: spmBundleURL),
+           spmBundle.path(forResource: "Localizable", ofType: "strings") != nil {
+            return spmBundle
+        }
+        if tokenBundle.path(forResource: "Localizable", ofType: "strings") != nil {
+            return tokenBundle
+        }
         return .main
-        #endif
     }
 
     public static func tr(_ key: String, comment: String = "") -> String {

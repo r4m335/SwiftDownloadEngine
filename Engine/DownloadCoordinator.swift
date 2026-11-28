@@ -447,7 +447,7 @@ public actor DownloadCoordinator {
         requestBudget: SharedRequestBudget? = nil,
         globalBandwidthLimiter: BandwidthLimiter? = nil,
         backgroundSessionManager: BackgroundDownloadSessionManager? = nil,
-        connectivityGate: NetworkConnectivityGate = .shared
+        connectivityGate: NetworkConnectivityGate = NetworkConnectivityGate()
     ) throws {
         self.session = session
         self.persistenceStore = try persistenceStore ?? DownloadPersistenceStore()

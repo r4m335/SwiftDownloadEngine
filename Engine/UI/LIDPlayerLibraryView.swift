@@ -78,7 +78,7 @@ public struct LIDPlayerLibraryView: View {
         baseDirectory: URL,
         knownTransfers: [UnifiedTransfer] = [],
         libraryStore: LIDLibraryStore = .shared,
-        historyStore: LIDPlaybackHistoryStore = .shared,
+        historyStore: LIDPlaybackHistoryStore = LIDPlaybackHistoryStore(),
         onDismiss: (() -> Void)? = nil
     ) {
         self.baseDirectory = baseDirectory
