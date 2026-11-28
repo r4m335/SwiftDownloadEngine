@@ -101,8 +101,8 @@ public actor TorrentEngine {
         if let dl = newConfig.torrentDownloadRateLimit {
             await logAsync("updateConfiguration.setSessionDownloadLimit") { try await setSessionDownloadLimit(dl) }
         }
-        if let ul = newConfig.torrentUploadRateLimit {
-            await logAsync("updateConfiguration.setSessionUploadLimit") { try await setSessionUploadLimit(ul) }
+        await logAsync("updateConfiguration.setSessionUploadLimit") {
+            try await setSessionUploadLimit(newConfig.torrentUploadRateLimit ?? 0)
         }
     }
 
@@ -1282,8 +1282,8 @@ public actor TorrentEngine {
         if let dl = newConfig.torrentDownloadRateLimit {
             await logAsync("updateConfiguration.setSessionDownloadLimit") { try await setSessionDownloadLimit(dl) }
         }
-        if let ul = newConfig.torrentUploadRateLimit {
-            await logAsync("updateConfiguration.setSessionUploadLimit") { try await setSessionUploadLimit(ul) }
+        await logAsync("updateConfiguration.setSessionUploadLimit") {
+            try await setSessionUploadLimit(newConfig.torrentUploadRateLimit ?? 0)
         }
     }
 

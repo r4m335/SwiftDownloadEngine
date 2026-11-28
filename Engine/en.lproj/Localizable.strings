@@ -431,3 +431,5 @@
 "● LIVE" = "● LIVE";
 "VLCKit is not linked in this build. Only native AVFoundation playback is available." = "VLCKit is not linked in this build. Only native AVFoundation playback is available.";
 "VLCKit playback engine is not available in this build." = "VLCKit playback engine is not available in this build.";
+"Limit Torrent Upload Speed" = "Limit Torrent Upload Speed";
+"Max Upload Speed" = "Max Upload Speed";

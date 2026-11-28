@@ -337,6 +337,8 @@ final class AppSettingsTests: XCTestCase {
         settings.defaultDownloadDirectoryBookmark = bookmarkData
         settings.enableGlobalSpeedLimit = true
         settings.globalSpeedLimitKBps = 1024
+        settings.enableTorrentUploadLimit = true
+        settings.torrentUploadLimitKBps = 256
         settings.seedingMode = .ratio
         settings.targetRatio = 2.5
         settings.save(to: defaults)
@@ -347,6 +349,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(engineConfig.proxyPort, 8888)
         XCTAssertNotNil(engineConfig.connectionProxyDictionary)
         XCTAssertEqual(engineConfig.globalBandwidthLimitBytesPerSecond, 1024 * 1024)
+        XCTAssertEqual(engineConfig.torrentUploadRateLimit, 256 * 1024)
         XCTAssertEqual(engineConfig.defaultSeedingPreference.targetRatio, 2.5)
 
         let engine = try DownloadEngine(configuration: engineConfig, storageDirectoryURL: tempDir)

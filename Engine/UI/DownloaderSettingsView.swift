@@ -37,6 +37,8 @@ public struct DownloaderSettingsView: View {
     // Torrent Settings
     @State private var maxConcurrentTorrents: Int = 3
     @State private var defaultTorrentPriority: TorrentPriority = .normal
+    @State private var enableTorrentUploadLimit: Bool = false
+    @State private var torrentUploadLimitKBps: String = "512"
 
     // Seeding Settings
     @State private var seedingMode: SeedingMode = .ratio
@@ -138,6 +140,23 @@ public struct DownloaderSettingsView: View {
                         Text(L10n.tr("Low")).tag(TorrentPriority.low)
                         Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
                         Text(L10n.tr("High")).tag(TorrentPriority.high)
+                    }
+
+                    Toggle(L10n.tr("Limit Torrent Upload Speed"), isOn: $enableTorrentUploadLimit)
+
+                    if enableTorrentUploadLimit {
+                        HStack {
+                            Text(L10n.tr("Max Upload Speed"))
+                            Spacer()
+                            TextField("KB/s", text: $torrentUploadLimitKBps)
+                                #if canImport(UIKit)
+                                .keyboardType(.numberPad)
+                                #endif
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 100)
+                            Text(L10n.tr("KB/s"))
+                                .foregroundColor(.secondary)
+                        }
                     }
 
                     HStack {
@@ -440,6 +459,10 @@ public struct DownloaderSettingsView: View {
 
         self.enableGlobalSpeedLimit = settings.enableGlobalSpeedLimit
         self.globalSpeedLimitKBps = String(settings.globalSpeedLimitKBps)
+        self.maxConcurrentTorrents = settings.maxConcurrentTorrents
+        self.defaultTorrentPriority = settings.defaultTorrentPriority
+        self.enableTorrentUploadLimit = settings.enableTorrentUploadLimit
+        self.torrentUploadLimitKBps = String(settings.torrentUploadLimitKBps)
         self.isAutomaticCategorizationEnabled = settings.isAutomaticCategorizationEnabled
         self.proxyEnabled = settings.proxyEnabled
         self.proxyHost = settings.proxyHost
@@ -476,6 +499,8 @@ public struct DownloaderSettingsView: View {
         updated.globalSpeedLimitKBps = speedKB
         updated.maxConcurrentTorrents = maxConcurrentTorrents
         updated.defaultTorrentPriority = defaultTorrentPriority
+        updated.enableTorrentUploadLimit = enableTorrentUploadLimit
+        updated.torrentUploadLimitKBps = max(16, Int(torrentUploadLimitKBps) ?? 512)
         updated.seedingMode = seedingMode
         updated.targetRatio = targetRatio
         updated.targetDurationMinutes = targetDurationMinutes
