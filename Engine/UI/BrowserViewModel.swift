@@ -149,6 +149,10 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
     @Published public var resourceScanError: String? = nil
     @Published public private(set) var mediaCandidates: [BrowserMediaCandidate] = []
+
+    public func mediaCandidates(for tabID: UUID, documentID: String? = nil) -> [BrowserMediaCandidate] {
+        discoveryCoordinator.mediaCandidates(for: tabID, documentID: documentID)
+    }
     public func setMediaCandidatesForTesting(_ candidates: [BrowserMediaCandidate]) {
         self.mediaCandidates = candidates
     }
@@ -519,6 +523,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     @discardableResult
     public func nextNavigationGeneration(for tabID: UUID, target: URL? = nil) -> UInt64 {
+        cancelInFlightProbes(for: tabID)
         let next = tabNavigationGenerations[tabID, default: 0] &+ 1
         tabNavigationGenerations[tabID] = next
         tabNavigationTargets[tabID] = target

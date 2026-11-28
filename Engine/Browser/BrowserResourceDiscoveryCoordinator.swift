@@ -348,13 +348,20 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
 
     // MARK: - Candidate Catalog Synchronization
 
+    public func mediaCandidates(for tabID: UUID, documentID: String? = nil) -> [BrowserMediaCandidate] {
+        let key = documentKey(for: tabID, documentID: documentID)
+        let rawCandidates = tabDocumentCandidateCatalogs[key]?.candidates
+            ?? mediaCandidateCatalogs[tabID]?.candidates
+            ?? []
+        return BrowserMediaDiscoveryBridge.filter(candidates: rawCandidates)
+    }
+
     public func publishMediaCandidates(activeTabID: UUID?) {
         guard let activeTabID else {
             mediaCandidates = []
             return
         }
-        let rawCandidates = mediaCandidateCatalogs[activeTabID]?.candidates ?? []
-        mediaCandidates = BrowserMediaDiscoveryBridge.filter(candidates: rawCandidates)
+        mediaCandidates = mediaCandidates(for: activeTabID)
         syncMediaCandidatesToDiscoveredResources(for: activeTabID, activeTabID: activeTabID)
     }
 
@@ -387,6 +394,7 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
             catalog.merge(cand)
         }
         mediaCandidateCatalogs[targetID] = catalog
+        tabDocumentCandidateCatalogs[documentKey(for: targetID)] = catalog
         let effectiveActive = activeTabID ?? targetID
         if targetID == effectiveActive { publishMediaCandidates(activeTabID: effectiveActive) }
     }

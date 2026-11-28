@@ -1487,6 +1487,17 @@ final class BrowserMediaCandidateTests: XCTestCase {
 
         XCTAssertFalse(coordinator.discoveredResources.contains(where: { $0.url.lastPathComponent == "stale.mp4" }))
         XCTAssertGreaterThan(coordinator.telemetry.droppedStaleDocumentObservationsCount, 0)
+        XCTAssertEqual(coordinator.mediaCandidates(for: tabA, documentID: doc1).map(\.id), ["live-1"])
+    }
+
+    @MainActor
+    func testNextNavigationGenerationCancelsInFlightProbes() {
+        let vm = BrowserViewModel()
+        let tabID = vm.tabs[0].id
+        let beforeGen = vm.discoveryCoordinator.tabDocumentGenerations[tabID, default: 0]
+        _ = vm.nextNavigationGeneration(for: tabID, target: URL(string: "https://example.com/next")!)
+        let afterGen = vm.discoveryCoordinator.tabDocumentGenerations[tabID, default: 0]
+        XCTAssertEqual(afterGen, beforeGen &+ 1)
     }
 }
 
