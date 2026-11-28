@@ -79,7 +79,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         trackManager: LIDTrackManager? = nil,
         torrentEngine: TorrentEngine? = nil,
         nowPlayingCoordinator: LIDNowPlayingCoordinator = .shared,
-        playerSettingsStore: LIDPlayerSettingsStore = LIDPlayerSettingsStore(),
+        playerSettingsStore: LIDPlayerSettingsStore? = nil,
         subtitleSearchManager: LIDSubtitleSearchManager = LIDSubtitleSearchManager(),
         subtitleStore: LIDSubtitleStore = LIDSubtitleStore()
     ) {
@@ -87,7 +87,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         self.trackManager = trackManager ?? LIDTrackManager()
         self.torrentEngine = torrentEngine
         self.nowPlayingCoordinator = nowPlayingCoordinator
-        self.playerSettingsStore = playerSettingsStore
+        self.playerSettingsStore = playerSettingsStore ?? LIDPlayerSettingsStore()
         self.subtitleSearchManager = subtitleSearchManager
         self.subtitleStore = subtitleStore
 
