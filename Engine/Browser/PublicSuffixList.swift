@@ -180,12 +180,14 @@ public final class PublicSuffixList {
 
     // MARK: - Static Convenience Accessors
 
+    private static let defaultInstance = PublicSuffixList()
+
     public static func publicSuffix(for host: String) -> String? {
-        shared.publicSuffix(for: host)
+        defaultInstance.publicSuffix(for: host)
     }
 
     public static func registrableDomain(for host: String) -> String? {
-        shared.registrableDomain(for: host)
+        defaultInstance.registrableDomain(for: host)
     }
 
     public static func isSameRegistrableDomain(_ lhsHost: String, _ rhsHost: String) -> Bool {
