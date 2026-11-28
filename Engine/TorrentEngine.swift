@@ -1290,6 +1290,7 @@ public actor TorrentEngine {
     public func start() async throws {
         guard !isRunning else { return }
         isRunning = true
+        PipelineLogger.shared.log("[TorrentEngine] Native LibTorrent backend is not linked in this build; peer transfers are unavailable.")
         let scheduler = try await TorrentQueueScheduler(
             persistenceStore: persistenceStore,
             maxConcurrentTorrents: currentMaxConcurrentTorrents
@@ -1830,7 +1831,7 @@ public actor TorrentEngine {
             isListening: isRunning,
             listenPort: UInt(portStart),
             portRange: UInt(portStart)...UInt(portEnd),
-            libtorrentVersion: "mock-1.0",
+            libtorrentVersion: "unavailable",
             isNativeBackend: false
         )
     }

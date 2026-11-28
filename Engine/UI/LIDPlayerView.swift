@@ -350,6 +350,8 @@ public struct LIDPlayerView: View {
             // Error Overlay View (Displays real errors with prominent Close button)
             if case .failed(let error) = engine.playbackState {
                 errorOverlayView(error: error)
+            } else if !LIDPlaybackEngine.isVLCKitAvailable && engine.activeBackendType == .vlcKit {
+                errorOverlayView(error: LIDVLCKitBackend.unavailableMessage)
             }
 
             // Subtitle Display Overlay

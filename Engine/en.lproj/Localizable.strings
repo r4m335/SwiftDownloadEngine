@@ -429,3 +429,4 @@
 "• %@ duplicates omitted" = "• %@ duplicates omitted";
 "• HI" = "• HI";
 "● LIVE" = "● LIVE";
+"VLCKit is not linked in this build. Only native AVFoundation playback is available." = "VLCKit is not linked in this build. Only native AVFoundation playback is available.";

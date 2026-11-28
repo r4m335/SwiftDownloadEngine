@@ -25,6 +25,17 @@ public struct MediaPlayerSettingsView: View {
 
     public var body: some View {
         Form {
+            if !LIDPlaybackEngine.isVLCKitAvailable {
+                Section {
+                    Label(
+                        L10n.tr("VLCKit is not linked in this build. Only native AVFoundation playback is available."),
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .foregroundColor(.orange)
+                    .font(.subheadline)
+                }
+            }
+
             // Section 1: Playback Behavior
             Section(
                 header: Text(L10n.tr("Playback Behavior")),
