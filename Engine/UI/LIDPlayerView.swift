@@ -351,7 +351,7 @@ public struct LIDPlayerView: View {
             if case .failed(let error) = engine.playbackState {
                 errorOverlayView(error: error)
             } else if !LIDPlaybackEngine.isVLCKitAvailable && engine.activeBackendType == .vlcKit {
-                errorOverlayView(error: LIDVLCKitBackend.unavailableMessage)
+                errorOverlayView(error: L10n.tr("VLCKit playback engine is not available in this build."))
             }
 
             // Subtitle Display Overlay
