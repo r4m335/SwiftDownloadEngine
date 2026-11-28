@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(os)
+import os
+#endif
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
@@ -148,12 +151,16 @@ public final class PipelineLogger: ObservableObject {
 
     /// Logs a structured message with associated pipeline stage.
     public func log(stage: PipelineStage, message: String) {
-        log("[\(stage.rawValue)] \(message)")
+        record("[\(stage.rawValue)] \(message)", category: stage.rawValue)
     }
 
     /// Logs a raw message, applies redaction, appends to the circular buffer,
-    /// persists to rotating diagnostic file on disk, and mirrors to standard output.
+    /// persists to rotating diagnostic file on disk, and emits to `os.Logger`.
     public func log(_ rawMessage: String) {
+        record(rawMessage, category: PipelineStage.general.rawValue)
+    }
+
+    private func record(_ rawMessage: String, category: String) {
         let redacted = Self.redact(rawMessage)
         let timestamp = Self.dateFormatter.string(from: Date())
         let formattedLine = "[\(timestamp)] \(redacted)"
@@ -167,7 +174,12 @@ public final class PipelineLogger: ObservableObject {
         lock.unlock()
 
         appendToFile(formattedLine)
+        #if canImport(os)
+        os.Logger(subsystem: "com.r4m335.DownloadEngineKit", category: category)
+            .notice("\(redacted, privacy: .public)")
+        #else
         print(formattedLine)
+        #endif
 
         Task { @MainActor [weak self] in
             self?.entries = snapshot

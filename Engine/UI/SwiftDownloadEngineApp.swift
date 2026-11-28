@@ -220,6 +220,8 @@ public struct SwiftDownloadEngineApp: App {
         return baseDir
     }
 
+    private let metricKitObserver = MetricKitObserver()
+
     /// Convenience initializer configuring production engines and view model automatically.
     public init() {
         let initialSettings = AppSettings.load(from: .standard)
@@ -353,6 +355,8 @@ public struct SwiftDownloadEngineApp: App {
         } catch {
             let nsErr = error as NSError
             PipelineLogger.shared.log("[SwiftDownloadEngineApp] Critical: DASHPersistenceStore initialization failed at \(engine.persistenceStore.storageDirectoryURL.path): Domain=\(nsErr.domain), Code=\(nsErr.code), Description=\(nsErr.localizedDescription)")
+        }
+        metricKitObserver.start()
             dashPersistenceStore = nil
         }
         let orchestrator = StreamingDownloadOrchestrator(
