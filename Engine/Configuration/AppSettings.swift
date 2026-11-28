@@ -153,7 +153,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
 
     // Download File Categorization & Routing (Phase 3 Milestone 3.3)
     public var isAutomaticCategorizationEnabled: Bool
-    public var customCategoryFolders: [String: String]
     public var defaultDownloadDirectoryBookmark: Data?
 
     // Interactive Download Sorting & Grouping (Phase 4 Milestone 4.4)
@@ -204,7 +203,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         isPopupBlockerEnabled: true,
         adBlockerWhitelistedDomains: [],
         isAutomaticCategorizationEnabled: true,
-        customCategoryFolders: [:],
         defaultDownloadDirectoryBookmark: nil,
         downloadSortOrder: .dateAddedDesc,
         downloadGroupingOption: .none,
@@ -248,7 +246,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         isPopupBlockerEnabled: Bool = true,
         adBlockerWhitelistedDomains: [String] = [],
         isAutomaticCategorizationEnabled: Bool = true,
-        customCategoryFolders: [String: String] = [:],
         defaultDownloadDirectoryBookmark: Data? = nil,
         downloadSortOrder: DownloadSortOrder = .dateAddedDesc,
         downloadGroupingOption: DownloadGroupingOption = .none,
@@ -290,7 +287,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.isPopupBlockerEnabled = isPopupBlockerEnabled
         self.adBlockerWhitelistedDomains = adBlockerWhitelistedDomains
         self.isAutomaticCategorizationEnabled = isAutomaticCategorizationEnabled
-        self.customCategoryFolders = customCategoryFolders
         self.defaultDownloadDirectoryBookmark = defaultDownloadDirectoryBookmark
         self.downloadSortOrder = downloadSortOrder
         self.downloadGroupingOption = downloadGroupingOption
@@ -335,7 +331,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.isPopupBlockerEnabled = try container.decodeIfPresent(Bool.self, forKey: .isPopupBlockerEnabled) ?? true
         self.adBlockerWhitelistedDomains = try container.decodeIfPresent([String].self, forKey: .adBlockerWhitelistedDomains) ?? []
         self.isAutomaticCategorizationEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAutomaticCategorizationEnabled) ?? true
-        self.customCategoryFolders = try container.decodeIfPresent([String: String].self, forKey: .customCategoryFolders) ?? [:]
         self.defaultDownloadDirectoryBookmark = try container.decodeIfPresent(Data.self, forKey: .defaultDownloadDirectoryBookmark)
         self.downloadSortOrder = try container.decodeIfPresent(DownloadSortOrder.self, forKey: .downloadSortOrder) ?? .dateAddedDesc
         self.downloadGroupingOption = try container.decodeIfPresent(DownloadGroupingOption.self, forKey: .downloadGroupingOption) ?? .none
@@ -378,22 +373,11 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
 
     /// Resolves the effective subfolder name for a category.
     public func subfolderName(for category: DownloadCategory) -> String {
-        customCategoryFolders[category.rawValue] ?? category.defaultSubfolderName
+        category.defaultSubfolderName
     }
 
     /// Maps UI AppSettings into the engine layer's decoupled EngineConfiguration.
     public func makeEngineConfiguration() -> EngineConfiguration {
-        let speedLimit: Int64?
-        if enableGlobalSpeedLimit {
-            speedLimit = globalBandwidthLimitBytes ?? Int64(globalSpeedLimitKBps) * 1024
-        } else {
-            speedLimit = nil
-        }
-        let seedingPref = SeedingPreference(
-            mode: seedingMode,
-            targetRatio: targetRatio,
-            targetDurationSeconds: TimeInterval(targetDurationMinutes * 60)
-        )
         let ua: String
         if let trimmed = customUserAgent?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
             ua = trimmed
@@ -408,14 +392,20 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
             resourceTimeoutSeconds: TimeInterval(timeoutSeconds * 10),
             userAgent: ua,
             maxRetryAttempts: maxRetryAttempts,
-            globalBandwidthLimitBytesPerSecond: speedLimit,
+            globalBandwidthLimitBytesPerSecond: enableGlobalSpeedLimit
+                ? (globalBandwidthLimitBytes ?? Int64(globalSpeedLimitKBps) * 1024)
+                : nil,
             duplicateNamingRule: duplicateNamingRule,
             allowCellular: allowCellular,
             allowExpensiveNetwork: allowExpensiveNetwork,
             allowConstrainedNetwork: allowConstrainedNetwork,
             maxConcurrentTorrents: maxConcurrentTorrents,
             defaultTorrentPriority: defaultTorrentPriority,
-            defaultSeedingPreference: seedingPref,
+            defaultSeedingPreference: SeedingPreference(
+                mode: seedingMode,
+                targetRatio: targetRatio,
+                targetDurationSeconds: TimeInterval(targetDurationMinutes * 60)
+            ),
             proxyEnabled: proxyEnabled,
             proxyHost: proxyHost,
             proxyPort: proxyPort

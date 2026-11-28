@@ -24,7 +24,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(settings.isPopupBlockerEnabled)
         XCTAssertEqual(settings.adBlockerWhitelistedDomains, [])
         XCTAssertTrue(settings.isAutomaticCategorizationEnabled)
-        XCTAssertEqual(settings.customCategoryFolders, [:])
         XCTAssertNil(settings.defaultDownloadDirectoryBookmark)
         XCTAssertEqual(settings.downloadSortOrder, .dateAddedDesc)
         XCTAssertEqual(settings.browserSearchEngine, .duckDuckGo)
@@ -94,7 +93,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(decoded.isPopupBlockerEnabled) // Safe fallback default
         XCTAssertEqual(decoded.adBlockerWhitelistedDomains, []) // Safe fallback default
         XCTAssertTrue(decoded.isAutomaticCategorizationEnabled) // Safe fallback default
-        XCTAssertEqual(decoded.customCategoryFolders, [:])
         XCTAssertNil(decoded.defaultDownloadDirectoryBookmark)
         XCTAssertEqual(decoded.downloadSortOrder, .dateAddedDesc) // Safe fallback default
         XCTAssertEqual(decoded.browserSearchEngine, .duckDuckGo)
@@ -337,7 +335,6 @@ final class AppSettingsTests: XCTestCase {
         settings.proxyHost = "127.0.0.1"
         settings.proxyPort = 8888
         settings.defaultDownloadDirectoryBookmark = bookmarkData
-        settings.customCategoryFolders[DownloadCategory.videos.rawValue] = "MyMovies"
         settings.enableGlobalSpeedLimit = true
         settings.globalSpeedLimitKBps = 1024
         settings.seedingMode = .ratio
