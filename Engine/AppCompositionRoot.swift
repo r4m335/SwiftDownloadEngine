@@ -89,7 +89,7 @@ public final class AppCompositionRoot {
         quickAccessStore: QuickAccessStore,
         faviconService: FaviconService,
         tabPreviewCache: BrowserTabPreviewCache,
-        certificateDecisionStore: BrowserCertificateDecisionStore = BrowserCertificateDecisionStore(),
+        certificateDecisionStore: BrowserCertificateDecisionStore? = nil,
         libraryStore: LIDLibraryStore,
         playbackHistoryStore: LIDPlaybackHistoryStore,
         playerSettingsStore: LIDPlayerSettingsStore,
@@ -99,10 +99,10 @@ public final class AppCompositionRoot {
         playbackEngine: LIDPlaybackEngine,
         orientationManager: LIDOrientationManager = .shared,
         liveStreamRecorder: LiveStreamRecorder,
-        contentBlocker: BrowserContentBlocker = BrowserContentBlocker(),
-        permissionCoordinator: BrowserPermissionCoordinator = BrowserPermissionCoordinator(),
-        authenticationHandler: BrowserAuthenticationHandler = BrowserAuthenticationHandler(),
-        promptHandler: BrowserPromptHandler = BrowserPromptHandler(),
+        contentBlocker: BrowserContentBlocker? = nil,
+        permissionCoordinator: BrowserPermissionCoordinator? = nil,
+        authenticationHandler: BrowserAuthenticationHandler? = nil,
+        promptHandler: BrowserPromptHandler? = nil,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         urlInspector: URLInspector = .shared,
         downloadCoordinator: DownloadCoordinator,
@@ -130,7 +130,7 @@ public final class AppCompositionRoot {
         self.quickAccessStore = quickAccessStore
         self.faviconService = faviconService
         self.tabPreviewCache = tabPreviewCache
-        self.certificateDecisionStore = certificateDecisionStore
+        self.certificateDecisionStore = certificateDecisionStore ?? BrowserCertificateDecisionStore()
         self.libraryStore = libraryStore
         self.playbackHistoryStore = playbackHistoryStore
         self.playerSettingsStore = playerSettingsStore
@@ -140,10 +140,10 @@ public final class AppCompositionRoot {
         self.playbackEngine = playbackEngine
         self.orientationManager = orientationManager
         self.liveStreamRecorder = liveStreamRecorder
-        self.contentBlocker = contentBlocker
-        self.permissionCoordinator = permissionCoordinator
-        self.authenticationHandler = authenticationHandler
-        self.promptHandler = promptHandler
+        self.contentBlocker = contentBlocker ?? BrowserContentBlocker()
+        self.permissionCoordinator = permissionCoordinator ?? BrowserPermissionCoordinator()
+        self.authenticationHandler = authenticationHandler ?? BrowserAuthenticationHandler()
+        self.promptHandler = promptHandler ?? BrowserPromptHandler()
         self.streamManifestExpander = streamManifestExpander
         self.urlInspector = urlInspector
         self.downloadCoordinator = downloadCoordinator
