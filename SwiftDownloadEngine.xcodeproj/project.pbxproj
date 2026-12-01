@@ -112,6 +112,9 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				es,
+				fr,
+				de,
 				Base,
 			);
 			mainGroup = A10000000000000000000002;
