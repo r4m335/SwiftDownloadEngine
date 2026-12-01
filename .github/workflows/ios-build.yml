@@ -551,6 +551,7 @@ jobs:
             Engine/TorrentPersistenceStore.swift \
             Engine/TorrentQueueScheduler.swift \
             Engine/TorrentEngine.swift \
+            Engine/TorrentEngineFallback.swift \
             test_session_lifecycle.swift \
             -o test_session_lifecycle_sim
 
