@@ -131,6 +131,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var customUserAgent: String?
     public var maxRetryAttempts: Int
     public var duplicateNamingRule: DuplicateNamingRule
+    public var enableRenameTemplate: Bool
+    public var renameTemplate: String
     public var allowCellular: Bool
     public var allowExpensiveNetwork: Bool
     public var allowConstrainedNetwork: Bool
@@ -189,6 +191,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         customUserAgent: nil,
         maxRetryAttempts: 3,
         duplicateNamingRule: .autoRename,
+        enableRenameTemplate: false,
+        renameTemplate: DownloadRenameTemplate.defaultTemplate,
         allowCellular: true,
         allowExpensiveNetwork: true,
         allowConstrainedNetwork: false,
@@ -236,6 +240,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         customUserAgent: String? = nil,
         maxRetryAttempts: Int = 3,
         duplicateNamingRule: DuplicateNamingRule = .autoRename,
+        enableRenameTemplate: Bool = false,
+        renameTemplate: String = DownloadRenameTemplate.defaultTemplate,
         allowCellular: Bool = true,
         allowExpensiveNetwork: Bool = true,
         allowConstrainedNetwork: Bool = false,
@@ -281,6 +287,10 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.customUserAgent = customUserAgent
         self.maxRetryAttempts = max(0, maxRetryAttempts)
         self.duplicateNamingRule = duplicateNamingRule
+        self.enableRenameTemplate = enableRenameTemplate
+        self.renameTemplate = renameTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? DownloadRenameTemplate.defaultTemplate
+            : renameTemplate
         self.allowCellular = allowCellular
         self.allowExpensiveNetwork = allowExpensiveNetwork
         self.allowConstrainedNetwork = allowConstrainedNetwork
@@ -329,6 +339,11 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.customUserAgent = try container.decodeIfPresent(String.self, forKey: .customUserAgent)
         self.maxRetryAttempts = try container.decodeIfPresent(Int.self, forKey: .maxRetryAttempts) ?? 3
         self.duplicateNamingRule = try container.decodeIfPresent(DuplicateNamingRule.self, forKey: .duplicateNamingRule) ?? .autoRename
+        self.enableRenameTemplate = try container.decodeIfPresent(Bool.self, forKey: .enableRenameTemplate) ?? false
+        let decodedTemplate = try container.decodeIfPresent(String.self, forKey: .renameTemplate) ?? DownloadRenameTemplate.defaultTemplate
+        self.renameTemplate = decodedTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? DownloadRenameTemplate.defaultTemplate
+            : decodedTemplate
         self.allowCellular = try container.decodeIfPresent(Bool.self, forKey: .allowCellular) ?? true
         self.allowExpensiveNetwork = try container.decodeIfPresent(Bool.self, forKey: .allowExpensiveNetwork) ?? true
         self.allowConstrainedNetwork = try container.decodeIfPresent(Bool.self, forKey: .allowConstrainedNetwork) ?? false

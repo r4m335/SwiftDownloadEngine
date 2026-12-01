@@ -474,3 +474,7 @@
 "BitTorrent Transfers" = "Transferts BitTorrent";
 "Lifecycle Transitions" = "Transitions d'état";
 "Queue backup file exceeds 20 MB." = "Le fichier de sauvegarde dépasse 20 Mo.";
+
+"Use Rename Template for Streams" = "Utiliser un modèle de nommage pour les flux";
+"Rename Template ({title}, {resolution}, {domain}, {date})" = "Modèle ({title}, {resolution}, {domain}, {date})";
+"Preview: %@" = "Aperçu : %@";

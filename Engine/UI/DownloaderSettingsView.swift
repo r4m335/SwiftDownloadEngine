@@ -18,6 +18,8 @@ public struct DownloaderSettingsView: View {
     @State private var customUserAgent: String = ""
     @State private var maxRetryAttempts: Int = 3
     @State private var duplicateNamingRule: DuplicateNamingRule = .autoRename
+    @State private var enableRenameTemplate: Bool = false
+    @State private var renameTemplate: String = DownloadRenameTemplate.defaultTemplate
     @State private var allowCellular: Bool = true
     @State private var allowExpensiveNetwork: Bool = true
     @State private var allowConstrainedNetwork: Bool = false
@@ -101,6 +103,29 @@ public struct DownloaderSettingsView: View {
                 Picker("Duplicate Filename Rule", selection: $duplicateNamingRule) {
                     ForEach(DuplicateNamingRule.allCases, id: \.self) { rule in
                         Text(rule.rawValue).tag(rule)
+                    }
+                }
+
+                Toggle(L10n.tr("Use Rename Template for Streams"), isOn: $enableRenameTemplate)
+
+                if enableRenameTemplate {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.tr("Rename Template ({title}, {resolution}, {domain}, {date})"))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        TextField(DownloadRenameTemplate.defaultTemplate, text: $renameTemplate)
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                        Text(L10n.tr("Preview: %@", DownloadRenameTemplate.render(
+                            template: renameTemplate,
+                            context: DownloadRenameContext(
+                                title: "Sample Stream",
+                                resolution: "1080p",
+                                domain: "example.com",
+                                originalFilename: "stream.mp4"
+                            )
+                        )))
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
                     }
                 }
 
@@ -554,6 +579,8 @@ public struct DownloaderSettingsView: View {
         self.customUserAgent = settings.customUserAgent ?? ""
         self.maxRetryAttempts = settings.maxRetryAttempts
         self.duplicateNamingRule = settings.duplicateNamingRule
+        self.enableRenameTemplate = settings.enableRenameTemplate
+        self.renameTemplate = settings.renameTemplate
         self.allowCellular = settings.allowCellular
         self.allowExpensiveNetwork = settings.allowExpensiveNetwork
         self.allowConstrainedNetwork = settings.allowConstrainedNetwork
@@ -600,6 +627,9 @@ public struct DownloaderSettingsView: View {
         updated.customUserAgent = customUserAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : customUserAgent
         updated.maxRetryAttempts = maxRetryAttempts
         updated.duplicateNamingRule = duplicateNamingRule
+        updated.enableRenameTemplate = enableRenameTemplate
+        let cleanTemplate = renameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.renameTemplate = cleanTemplate.isEmpty ? DownloadRenameTemplate.defaultTemplate : cleanTemplate
         updated.allowCellular = allowCellular
         updated.allowExpensiveNetwork = allowExpensiveNetwork
         updated.allowConstrainedNetwork = allowConstrainedNetwork

@@ -135,10 +135,15 @@ extension BrowserViewModel {
             let effectiveFilename: String
             if !filename.isEmpty {
                 effectiveFilename = filename
-            } else if !resource.suggestedFilename.isEmpty {
-                effectiveFilename = resource.suggestedFilename
             } else {
-                effectiveFilename = isText ? "subtitles.vtt" : (isAudio ? "audio.m4a" : "video.mp4")
+                let fallback = !resource.suggestedFilename.isEmpty
+                    ? resource.suggestedFilename
+                    : (isText ? "subtitles.vtt" : (isAudio ? "audio.m4a" : "video.mp4"))
+                effectiveFilename = applyRenameTemplateIfEnabled(
+                    fallbackFilename: fallback,
+                    url: targetURL,
+                    resolutionHeight: selectedQualityOption?.resolution?.height
+                )
             }
 
             let configuredResource = WebpageResource(
@@ -209,10 +214,15 @@ extension BrowserViewModel {
             let effectiveFilename: String
             if !filename.isEmpty {
                 effectiveFilename = filename
-            } else if !candidate.suggestedFilename.isEmpty {
-                effectiveFilename = candidate.suggestedFilename
             } else {
-                effectiveFilename = isText ? "subtitles.vtt" : (isAudio ? "audio.m4a" : "video.mp4")
+                let fallback = !candidate.suggestedFilename.isEmpty
+                    ? candidate.suggestedFilename
+                    : (isText ? "subtitles.vtt" : (isAudio ? "audio.m4a" : "video.mp4"))
+                effectiveFilename = applyRenameTemplateIfEnabled(
+                    fallbackFilename: fallback,
+                    url: targetURL,
+                    resolutionHeight: selectedQualityOption?.resolution?.height
+                )
             }
 
             if selectedQualityOption?.isLive == true {
@@ -255,6 +265,27 @@ extension BrowserViewModel {
 
             promptStreamingDownload(for: configuredResource, customFilename: effectiveFilename)
         }
+    }
+
+    private func applyRenameTemplateIfEnabled(
+        fallbackFilename: String,
+        url: URL,
+        resolutionHeight: Int?
+    ) -> String {
+        let settings = AppSettings.load()
+        guard settings.enableRenameTemplate else { return fallbackFilename }
+        let resolutionLabel = resolutionHeight.map { "\($0)p" }
+        let pageTitle = currentTitle.isEmpty ? nil : currentTitle
+        let host = currentURL?.host ?? url.host
+        return DownloadRenameTemplate.render(
+            template: settings.renameTemplate,
+            context: DownloadRenameContext(
+                title: pageTitle,
+                resolution: resolutionLabel,
+                domain: host,
+                originalFilename: fallbackFilename
+            )
+        )
     }
 
     // MARK: - Native Content Blocking & Shields (Phase 3 Milestone 3.2)
