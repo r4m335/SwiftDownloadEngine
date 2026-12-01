@@ -159,7 +159,9 @@ final class ParityFeaturesTests: XCTestCase {
         try FileManager.default.createDirectory(at: storageDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: storageDir) }
 
-        let qm1 = DownloadQueueManager(storageDirectoryURL: storageDir.appendingPathComponent("q1"))
+        let store1 = try DownloadPersistenceStore(storageDirectoryURL: storageDir.appendingPathComponent("q1"))
+        let coord1 = try DownloadCoordinator(persistenceStore: store1)
+        let qm1 = DownloadQueueManager(coordinator: coord1, persistenceStore: store1)
         let reqAuth = DownloadRequest(
             id: "auth-item",
             url: URL(string: "https://example.com/private.bin")!,
@@ -193,7 +195,9 @@ final class ParityFeaturesTests: XCTestCase {
         encoder.dateEncodingStrategy = .iso8601
         let modifiedData = try encoder.encode(modifiedManifest)
 
-        let qm2 = DownloadQueueManager(storageDirectoryURL: storageDir.appendingPathComponent("q2"))
+        let store2 = try DownloadPersistenceStore(storageDirectoryURL: storageDir.appendingPathComponent("q2"))
+        let coord2 = try DownloadCoordinator(persistenceStore: store2)
+        let qm2 = DownloadQueueManager(coordinator: coord2, persistenceStore: store2)
         let report = try await qm2.importQueueDataWithReport(modifiedData, destinationDirectory: storageDir, autoStart: false)
         XCTAssertEqual(report.importedItems.count, 3)
         XCTAssertEqual(report.authWarningEntryIDs, ["auth-item"])
