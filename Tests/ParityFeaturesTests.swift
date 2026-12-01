@@ -153,18 +153,77 @@ final class ParityFeaturesTests: XCTestCase {
         XCTAssertEqual(importedCount, 1)
     }
 
-    private func makeSingleStoredZIP(filename: String, payload: Data) -> Data {
+    func testArchiveExtractorRejectsCRCMismatchEncryptionLimitsAndOverwrite() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ArchiveHardening-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // 1. CRC-32 mismatch
+        let badCRCZip = makeSingleStoredZIP(filename: "bad.txt", payload: Data("hello".utf8), crcOverride: 0xDEADBEEF)
+        XCTAssertThrowsError(try ArchiveExtractor.extractZIPData(badCRCZip, to: tempDir)) { error in
+            guard case .crcMismatch(let entry, _, _) = error as? ArchiveExtractorError else {
+                return XCTFail("Expected crcMismatch, got \(error)")
+            }
+            XCTAssertEqual(entry, "bad.txt")
+        }
+
+        // 2. Encrypted entry rejection
+        let encryptedZip = makeSingleStoredZIP(filename: "secret.txt", payload: Data("secret".utf8), flags: 0x0001)
+        XCTAssertThrowsError(try ArchiveExtractor.extractZIPData(encryptedZip, to: tempDir)) { error in
+            XCTAssertEqual(error as? ArchiveExtractorError, .encryptedEntryUnsupported("secret.txt"))
+        }
+
+        // 3. Size limit enforcement
+        let largePayload = Data(repeating: 0x41, count: 512)
+        let largeZip = makeSingleStoredZIP(filename: "big.bin", payload: largePayload)
+        let tightLimits = ArchiveExtractionLimits(maxEntries: 10, maxEntryUncompressedBytes: 100, maxTotalUncompressedBytes: 100)
+        XCTAssertThrowsError(try ArchiveExtractor.extractZIPData(largeZip, to: tempDir, limits: tightLimits)) { error in
+            guard case .limitExceeded = error as? ArchiveExtractorError else {
+                return XCTFail("Expected limitExceeded, got \(error)")
+            }
+        }
+
+        // 4. Overwrite protection (.fail default vs .skip vs .overwrite)
+        let validZip = makeSingleStoredZIP(filename: "doc.txt", payload: Data("v1".utf8))
+        _ = try ArchiveExtractor.extractZIPData(validZip, to: tempDir)
+        let updatedZip = makeSingleStoredZIP(filename: "doc.txt", payload: Data("v2".utf8))
+        XCTAssertThrowsError(try ArchiveExtractor.extractZIPData(updatedZip, to: tempDir)) { error in
+            XCTAssertEqual(error as? ArchiveExtractorError, .fileAlreadyExists("doc.txt"))
+        }
+        let skipped = try ArchiveExtractor.extractZIPData(updatedZip, to: tempDir, overwritePolicy: .skip)
+        XCTAssertTrue(skipped.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: tempDir.appendingPathComponent("doc.txt")), Data("v1".utf8))
+
+        let overwritten = try ArchiveExtractor.extractZIPData(updatedZip, to: tempDir, overwritePolicy: .overwrite)
+        XCTAssertEqual(overwritten.count, 1)
+        XCTAssertEqual(try Data(contentsOf: tempDir.appendingPathComponent("doc.txt")), Data("v2".utf8))
+
+        // 5. ZIP64 EOCD + Extra Field support
+        let zip64 = makeZIP64SingleStoredZIP(filename: "zip64.txt", payload: Data("zip64-ok".utf8))
+        let z64Extracted = try ArchiveExtractor.extractZIPData(zip64, to: tempDir)
+        XCTAssertEqual(z64Extracted.count, 1)
+        XCTAssertEqual(try Data(contentsOf: z64Extracted[0]), Data("zip64-ok".utf8))
+    }
+
+    private func makeSingleStoredZIP(
+        filename: String,
+        payload: Data,
+        flags: UInt16 = 0,
+        crcOverride: UInt32? = nil
+    ) -> Data {
         let nameData = Data(filename.utf8)
+        let crc = crcOverride ?? ArchiveExtractor.crc32(of: payload)
         var out = Data()
 
         // Local file header (30 bytes + name)
         appendUInt32(0x04034b50, to: &out)
         appendUInt16(20, to: &out) // version
-        appendUInt16(0, to: &out)  // flags
+        appendUInt16(flags, to: &out)
         appendUInt16(0, to: &out)  // method: stored
         appendUInt16(0, to: &out)  // mod time
         appendUInt16(0, to: &out)  // mod date
-        appendUInt32(0, to: &out)  // crc32 (unused by extractor)
+        appendUInt32(crc, to: &out)
         appendUInt32(UInt32(payload.count), to: &out)
         appendUInt32(UInt32(payload.count), to: &out)
         appendUInt16(UInt16(nameData.count), to: &out)
@@ -177,11 +236,11 @@ final class ParityFeaturesTests: XCTestCase {
         appendUInt32(0x02014b50, to: &out)
         appendUInt16(20, to: &out)
         appendUInt16(20, to: &out)
+        appendUInt16(flags, to: &out)
         appendUInt16(0, to: &out)
         appendUInt16(0, to: &out)
         appendUInt16(0, to: &out)
-        appendUInt16(0, to: &out)
-        appendUInt32(0, to: &out)
+        appendUInt32(crc, to: &out)
         appendUInt32(UInt32(payload.count), to: &out)
         appendUInt32(UInt32(payload.count), to: &out)
         appendUInt16(UInt16(nameData.count), to: &out)
@@ -207,12 +266,99 @@ final class ParityFeaturesTests: XCTestCase {
         return out
     }
 
+    private func makeZIP64SingleStoredZIP(filename: String, payload: Data) -> Data {
+        let nameData = Data(filename.utf8)
+        let crc = ArchiveExtractor.crc32(of: payload)
+        var out = Data()
+
+        // Local file header
+        appendUInt32(0x04034b50, to: &out)
+        appendUInt16(45, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt32(crc, to: &out)
+        appendUInt32(UInt32(payload.count), to: &out)
+        appendUInt32(UInt32(payload.count), to: &out)
+        appendUInt16(UInt16(nameData.count), to: &out)
+        appendUInt16(0, to: &out)
+        out.append(nameData)
+        out.append(payload)
+
+        // Extra field (ZIP64: id 0x0001, size 24 -> uncompressed, compressed, localOffset)
+        var extra = Data()
+        appendUInt16(0x0001, to: &extra)
+        appendUInt16(24, to: &extra)
+        appendUInt64(UInt64(payload.count), to: &extra)
+        appendUInt64(UInt64(payload.count), to: &extra)
+        appendUInt64(0, to: &extra)
+
+        let centralOffset = UInt64(out.count)
+        appendUInt32(0x02014b50, to: &out)
+        appendUInt16(45, to: &out)
+        appendUInt16(45, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt32(crc, to: &out)
+        appendUInt32(0xFFFFFFFF, to: &out)
+        appendUInt32(0xFFFFFFFF, to: &out)
+        appendUInt16(UInt16(nameData.count), to: &out)
+        appendUInt16(UInt16(extra.count), to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt32(0, to: &out)
+        appendUInt32(0xFFFFFFFF, to: &out)
+        out.append(nameData)
+        out.append(extra)
+
+        let centralSize = UInt64(out.count) - centralOffset
+        let zip64EOCDOffset = UInt64(out.count)
+        // ZIP64 EOCD (56 bytes)
+        appendUInt32(0x06064b50, to: &out)
+        appendUInt64(44, to: &out)
+        appendUInt16(45, to: &out)
+        appendUInt16(45, to: &out)
+        appendUInt32(0, to: &out)
+        appendUInt32(0, to: &out)
+        appendUInt64(1, to: &out)
+        appendUInt64(1, to: &out)
+        appendUInt64(centralSize, to: &out)
+        appendUInt64(centralOffset, to: &out)
+
+        // ZIP64 EOCD Locator (20 bytes)
+        appendUInt32(0x07064b50, to: &out)
+        appendUInt32(0, to: &out)
+        appendUInt64(zip64EOCDOffset, to: &out)
+        appendUInt32(1, to: &out)
+
+        // Standard EOCD with 0xFFFF / 0xFFFFFFFF markers
+        appendUInt32(0x06054b50, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0, to: &out)
+        appendUInt16(0xFFFF, to: &out)
+        appendUInt16(0xFFFF, to: &out)
+        appendUInt32(0xFFFFFFFF, to: &out)
+        appendUInt32(0xFFFFFFFF, to: &out)
+        appendUInt16(0, to: &out)
+
+        return out
+    }
+
     private func appendUInt16(_ value: UInt16, to data: inout Data) {
         var le = value.littleEndian
         withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
     }
 
     private func appendUInt32(_ value: UInt32, to data: inout Data) {
+        var le = value.littleEndian
+        withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+    }
+
+    private func appendUInt64(_ value: UInt64, to data: inout Data) {
         var le = value.littleEndian
         withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
     }
