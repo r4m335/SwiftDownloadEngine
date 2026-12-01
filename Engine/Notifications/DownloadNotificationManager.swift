@@ -273,25 +273,57 @@ public struct TransferProgressSnapshot: Sendable, Codable, Equatable {
 
 /// Policy controlling whether intermediate lifecycle events (queued, started, paused, resumed, retried)
 /// are emitted and whether they generate user-facing notification banners.
-public struct DownloadNotificationPolicy: Sendable, Equatable {
+public struct DownloadNotificationPolicy: Codable, Sendable, Equatable {
     /// Whether intermediate lifecycle events (`queued`, `started`, `paused`, `resumed`, `retried`)
     /// are broadcast via `NotificationCenter`.
     public var emitLifecycleEvents: Bool
     /// Whether lifecycle transitions (such as pausing) also post a user-facing `UNNotificationRequest` banner.
     /// Defaults to `false` to prevent notification noise.
     public var postUserBannerForLifecycleTransitions: Bool
+    /// Whether completed HTTP/streaming transfers post a user-facing notification banner.
+    public var notifyOnCompleted: Bool
+    /// Whether failed transfers post a user-facing notification banner.
+    public var notifyOnFailed: Bool
+    /// Whether BitTorrent transfer completions/failures post a user-facing notification banner.
+    public var notifyOnTorrentTransfers: Bool
 
     public init(
         emitLifecycleEvents: Bool = true,
-        postUserBannerForLifecycleTransitions: Bool = false
+        postUserBannerForLifecycleTransitions: Bool = false,
+        notifyOnCompleted: Bool = true,
+        notifyOnFailed: Bool = true,
+        notifyOnTorrentTransfers: Bool = true
     ) {
         self.emitLifecycleEvents = emitLifecycleEvents
         self.postUserBannerForLifecycleTransitions = postUserBannerForLifecycleTransitions
+        self.notifyOnCompleted = notifyOnCompleted
+        self.notifyOnFailed = notifyOnFailed
+        self.notifyOnTorrentTransfers = notifyOnTorrentTransfers
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case emitLifecycleEvents
+        case postUserBannerForLifecycleTransitions
+        case notifyOnCompleted
+        case notifyOnFailed
+        case notifyOnTorrentTransfers
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.emitLifecycleEvents = try container.decodeIfPresent(Bool.self, forKey: .emitLifecycleEvents) ?? true
+        self.postUserBannerForLifecycleTransitions = try container.decodeIfPresent(Bool.self, forKey: .postUserBannerForLifecycleTransitions) ?? false
+        self.notifyOnCompleted = try container.decodeIfPresent(Bool.self, forKey: .notifyOnCompleted) ?? true
+        self.notifyOnFailed = try container.decodeIfPresent(Bool.self, forKey: .notifyOnFailed) ?? true
+        self.notifyOnTorrentTransfers = try container.decodeIfPresent(Bool.self, forKey: .notifyOnTorrentTransfers) ?? true
     }
 
     public static let quiet = DownloadNotificationPolicy(
         emitLifecycleEvents: false,
-        postUserBannerForLifecycleTransitions: false
+        postUserBannerForLifecycleTransitions: false,
+        notifyOnCompleted: false,
+        notifyOnFailed: false,
+        notifyOnTorrentTransfers: false
     )
 }
 
@@ -914,7 +946,7 @@ public enum DownloadNotificationManager {
         )
 
         #if canImport(UserNotifications)
-        guard isUserNotificationsAvailable else { return }
+        guard isUserNotificationsAvailable, notificationPolicy.notifyOnFailed else { return }
         let content = UNMutableNotificationContent()
         content.title = "Download Failed"
         content.body = "\(filename): \(error)"
@@ -1000,7 +1032,7 @@ public enum DownloadNotificationManager {
         )
 
         #if canImport(UserNotifications)
-        guard isUserNotificationsAvailable else { return }
+        guard isUserNotificationsAvailable, notificationPolicy.notifyOnCompleted else { return }
         let content = UNMutableNotificationContent()
         content.title = "Download Complete"
         content.body = filename
@@ -1086,7 +1118,9 @@ public enum DownloadNotificationManager {
         )
 
         #if canImport(UserNotifications)
-        guard isUserNotificationsAvailable else { return }
+        guard isUserNotificationsAvailable,
+              notificationPolicy.notifyOnCompleted,
+              notificationPolicy.notifyOnTorrentTransfers else { return }
         let content = UNMutableNotificationContent()
         content.title = "Torrent Complete"
         content.body = name
@@ -1169,7 +1203,9 @@ public enum DownloadNotificationManager {
         )
 
         #if canImport(UserNotifications)
-        guard isUserNotificationsAvailable else { return }
+        guard isUserNotificationsAvailable,
+              notificationPolicy.notifyOnFailed,
+              notificationPolicy.notifyOnTorrentTransfers else { return }
         let content = UNMutableNotificationContent()
         content.title = "Torrent Error"
         content.body = "\(name): \(error)"

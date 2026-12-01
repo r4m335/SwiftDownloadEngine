@@ -265,6 +265,7 @@ public final class DownloadManagerViewModel: ObservableObject {
             loadedSettings.defaultTorrentPriority = prio
         }
         self.appSettings = loadedSettings
+        DownloadNotificationManager.notificationPolicy = loadedSettings.notificationPolicy
         self.selectedSortOrder = loadedSettings.downloadSortOrder
         self.selectedGroupingOption = loadedSettings.downloadGroupingOption
 
@@ -1979,6 +1980,7 @@ public final class DownloadManagerViewModel: ObservableObject {
 
         let previousBookmark = self.appSettings.defaultDownloadDirectoryBookmark
         self.appSettings = newSettings
+        DownloadNotificationManager.notificationPolicy = newSettings.notificationPolicy
         if newSettings.defaultDownloadDirectoryBookmark != previousBookmark,
            let bookmarked = newSettings.resolvedDefaultDownloadDirectory() {
             do {
@@ -2005,6 +2007,15 @@ public final class DownloadManagerViewModel: ObservableObject {
         self.defaultTorrentPriority = newSettings.defaultTorrentPriority
         self.defaultSeedingPreference = engineConfig.defaultSeedingPreference
         await applyPowerStatePolicy()
+    }
+
+    /// Updates and persists notification category preferences, syncing `DownloadNotificationManager.notificationPolicy`.
+    public func updateNotificationPolicy(_ policy: DownloadNotificationPolicy) {
+        var updated = appSettings
+        updated.notificationPolicy = policy
+        updated.save(to: userDefaults)
+        self.appSettings = updated
+        DownloadNotificationManager.notificationPolicy = policy
     }
 
     // MARK: - Power Awareness, Archive Extraction & Queue Backup

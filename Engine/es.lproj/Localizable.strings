@@ -468,3 +468,8 @@
 "Queue backup exported." = "Copia de la cola exportada.";
 "Imported %lld queued item(s)." = "Se importaron %lld elemento(s) en cola.";
 "Imported %lld queued item(s). %lld had authentication headers stripped and may require sign-in." = "Se importaron %lld elemento(s) en cola. %lld perdió cabeceras de autenticación y puede requerir inicio de sesión.";
+
+"Completed Downloads" = "Descargas completadas";
+"Failed Downloads" = "Descargas fallidas";
+"BitTorrent Transfers" = "Transferencias BitTorrent";
+"Lifecycle Transitions" = "Transiciones de estado";

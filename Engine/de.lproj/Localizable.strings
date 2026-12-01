@@ -468,3 +468,8 @@
 "Queue backup exported." = "Warteschlangen-Backup exportiert.";
 "Imported %lld queued item(s)." = "%lld Element(e) in die Warteschlange importiert.";
 "Imported %lld queued item(s). %lld had authentication headers stripped and may require sign-in." = "%lld Element(e) importiert. Bei %lld wurden Authentifizierungs-Header entfernt; ggf. ist eine erneute Anmeldung nötig.";
+
+"Completed Downloads" = "Abgeschlossene Downloads";
+"Failed Downloads" = "Fehlgeschlagene Downloads";
+"BitTorrent Transfers" = "BitTorrent-Übertragungen";
+"Lifecycle Transitions" = "Statusübergänge";

@@ -102,6 +102,11 @@ public struct SettingsView: View {
                         }
                         #endif
                     }
+
+                    Toggle(L10n.tr("Completed Downloads"), isOn: notificationPolicyBinding(\.notifyOnCompleted))
+                    Toggle(L10n.tr("Failed Downloads"), isOn: notificationPolicyBinding(\.notifyOnFailed))
+                    Toggle(L10n.tr("BitTorrent Transfers"), isOn: notificationPolicyBinding(\.notifyOnTorrentTransfers))
+                    Toggle(L10n.tr("Lifecycle Transitions"), isOn: notificationPolicyBinding(\.postUserBannerForLifecycleTransitions))
                 }
 
                 Section(header: Text(L10n.tr("About & System"))) {
@@ -188,6 +193,17 @@ public struct SettingsView: View {
         case .denied: return .red
         case .notDetermined: return .orange
         }
+    }
+
+    private func notificationPolicyBinding(_ keyPath: WritableKeyPath<DownloadNotificationPolicy, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.appSettings.notificationPolicy[keyPath: keyPath] },
+            set: { newValue in
+                var policy = viewModel.appSettings.notificationPolicy
+                policy[keyPath: keyPath] = newValue
+                viewModel.updateNotificationPolicy(policy)
+            }
+        )
     }
 }
 

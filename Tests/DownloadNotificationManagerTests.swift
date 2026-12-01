@@ -475,4 +475,40 @@ final class DownloadNotificationManagerTests: XCTestCase {
         XCTAssertTrue(center.markNotifiedIfNew(key: "k1"))
         XCTAssertFalse(center.markNotifiedIfNew(key: "k1"))
     }
+
+    func testNotificationPolicyPerCategoryFlagsSuppressBannersAndPersistInAppSettings() async throws {
+        defer { DownloadNotificationManager.notificationPolicy = DownloadNotificationPolicy() }
+
+        DownloadNotificationManager.notificationPolicy = DownloadNotificationPolicy(
+            emitLifecycleEvents: true,
+            postUserBannerForLifecycleTransitions: false,
+            notifyOnCompleted: false,
+            notifyOnFailed: false,
+            notifyOnTorrentTransfers: false
+        )
+
+        DownloadNotificationManager.postDownloadCompletedNotification(filename: "file.zip", downloadID: "cat-1")
+        DownloadNotificationManager.postDownloadFailedNotification(filename: "file.zip", downloadID: "cat-2", error: "404")
+        DownloadNotificationManager.postTorrentCompletedNotification(name: "ubuntu.iso", infoHash: "hash-cat-1")
+        DownloadNotificationManager.postTorrentFailedNotification(name: "ubuntu.iso", infoHash: "hash-cat-2", error: "timeout")
+
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(mockTransport.addedRequests.isEmpty, "Disabled category flags must suppress user notification banners")
+
+        let suiteName = "NotificationPolicyAppSettingsTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var settings = AppSettings.default
+        settings.notificationPolicy.notifyOnCompleted = false
+        settings.notificationPolicy.notifyOnTorrentTransfers = false
+        settings.notificationPolicy.postUserBannerForLifecycleTransitions = true
+        settings.save(to: defaults)
+
+        let loaded = AppSettings.load(from: defaults)
+        XCTAssertFalse(loaded.notificationPolicy.notifyOnCompleted)
+        XCTAssertTrue(loaded.notificationPolicy.notifyOnFailed)
+        XCTAssertFalse(loaded.notificationPolicy.notifyOnTorrentTransfers)
+        XCTAssertTrue(loaded.notificationPolicy.postUserBannerForLifecycleTransitions)
+    }
 }

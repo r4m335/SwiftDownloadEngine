@@ -161,6 +161,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     // Interactive Download Sorting & Grouping (Phase 4 Milestone 4.4)
     public var downloadSortOrder: DownloadSortOrder
     public var downloadGroupingOption: DownloadGroupingOption
+    public var notificationPolicy: DownloadNotificationPolicy
 
     // Browser Search Engine & Navigation (Workstream B Milestone B.1 & Custom Search Engines)
     public var browserSearchEngine: BrowserSearchEngine
@@ -212,6 +213,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         defaultDownloadDirectoryBookmark: nil,
         downloadSortOrder: .dateAddedDesc,
         downloadGroupingOption: .none,
+        notificationPolicy: DownloadNotificationPolicy(),
         browserSearchEngine: .duckDuckGo,
         customSearchEngines: [],
         activeSearchEngineID: BrowserSearchEngine.duckDuckGo.rawValue,
@@ -258,6 +260,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         defaultDownloadDirectoryBookmark: Data? = nil,
         downloadSortOrder: DownloadSortOrder = .dateAddedDesc,
         downloadGroupingOption: DownloadGroupingOption = .none,
+        notificationPolicy: DownloadNotificationPolicy = DownloadNotificationPolicy(),
         browserSearchEngine: BrowserSearchEngine = .duckDuckGo,
         customSearchEngines: [CustomSearchEngine] = [],
         activeSearchEngineID: String? = nil,
@@ -302,6 +305,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.defaultDownloadDirectoryBookmark = defaultDownloadDirectoryBookmark
         self.downloadSortOrder = downloadSortOrder
         self.downloadGroupingOption = downloadGroupingOption
+        self.notificationPolicy = notificationPolicy
         self.browserSearchEngine = browserSearchEngine
         self.customSearchEngines = customSearchEngines
         self.activeSearchEngineID = activeSearchEngineID ?? browserSearchEngine.rawValue
@@ -349,6 +353,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.defaultDownloadDirectoryBookmark = try container.decodeIfPresent(Data.self, forKey: .defaultDownloadDirectoryBookmark)
         self.downloadSortOrder = try container.decodeIfPresent(DownloadSortOrder.self, forKey: .downloadSortOrder) ?? .dateAddedDesc
         self.downloadGroupingOption = try container.decodeIfPresent(DownloadGroupingOption.self, forKey: .downloadGroupingOption) ?? .none
+        self.notificationPolicy = try container.decodeIfPresent(DownloadNotificationPolicy.self, forKey: .notificationPolicy) ?? DownloadNotificationPolicy()
         self.customSearchEngines = try container.decodeIfPresent([CustomSearchEngine].self, forKey: .customSearchEngines) ?? []
         let legacySearchEngine = try container.decodeIfPresent(BrowserSearchEngine.self, forKey: .browserSearchEngine) ?? .duckDuckGo
         self.browserSearchEngine = legacySearchEngine
