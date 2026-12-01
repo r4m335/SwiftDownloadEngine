@@ -461,9 +461,11 @@ public struct ShareSheetView: UIViewControllerRepresentable {
 #endif
 
 public struct LiveRecordingRecoverySection: View {
-    @ObservedObject private var recorder = LiveStreamRecorder.shared
+    @ObservedObject private var recorder: LiveStreamRecorder
 
-    public init() {}
+    public init(recorder: LiveStreamRecorder = .shared) {
+        self._recorder = ObservedObject(wrappedValue: recorder)
+    }
 
     public var body: some View {
         VStack(spacing: 8) {

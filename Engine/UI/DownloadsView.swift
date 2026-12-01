@@ -376,7 +376,7 @@ public struct DownloadsView: View {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(report.sha256, forType: .string)
                             #endif
-                            viewModel.showNotification("SHA-256 hash copied to clipboard")
+                            viewModel.showNotification(L10n.tr("SHA-256 hash copied to clipboard"))
                         },
                         secondaryButton: .cancel(Text(L10n.tr("Done")))
                     )
@@ -404,7 +404,7 @@ public struct DownloadsView: View {
                                 } catch {
                                     PipelineLogger.shared.log(stage: .ui, message: "Failed to remove destination file \(snap.destinationURL.path): \(error)")
                                 }
-                                viewModel.showNotification("Permanently deleted '\(name)' from disk")
+                                viewModel.showNotification(L10n.tr("Permanently deleted '%@' from disk", name))
                             }
                         },
                         secondaryButton: .cancel()
@@ -425,7 +425,7 @@ public struct DownloadsView: View {
                                 } catch {
                                     PipelineLogger.shared.log(stage: .ui, message: "Failed to delete media file from library: \(error)")
                                 }
-                                viewModel.showNotification("Removed '\(transfer.name)' and deleted file")
+                                viewModel.showNotification(L10n.tr("Removed '%@' and deleted file", transfer.name))
                             }
                         },
                         secondaryButton: .default(Text(L10n.tr("Keep File & Remove"))) {
@@ -435,7 +435,7 @@ public struct DownloadsView: View {
                                 } catch {
                                     PipelineLogger.shared.log(stage: .ui, message: "Failed to remove transfer \(transfer.id): \(error)")
                                 }
-                                viewModel.showNotification("Removed '\(transfer.name)' (file kept)")
+                                viewModel.showNotification(L10n.tr("Removed '%@' (file kept)", transfer.name))
                             }
                         }
                     )
@@ -936,9 +936,15 @@ public struct DownloadsView: View {
                 }
             }
             if deletedCount > 0 {
-                let noun = deletedCount == 1 ? "item" : "items"
-                let action = deleteFiles ? "deleted" : "removed"
-                viewModel.showNotification("\(deletedCount) \(noun) \(action).")
+                let message: String
+                if deletedCount == 1 {
+                    message = deleteFiles ? L10n.tr("1 item deleted.") : L10n.tr("1 item removed.")
+                } else {
+                    message = deleteFiles
+                        ? L10n.tr("%lld items deleted.", Int64(deletedCount))
+                        : L10n.tr("%lld items removed.", Int64(deletedCount))
+                }
+                viewModel.showNotification(message)
             }
         }
     }
@@ -981,7 +987,7 @@ public struct DownloadsView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(download.url.absoluteString, forType: .string)
         #endif
-        viewModel.showNotification("Download link copied to clipboard")
+        viewModel.showNotification(L10n.tr("Download link copied to clipboard"))
     }
 
     private func verifyIntegrity(_ download: DownloadSnapshot) {
@@ -991,7 +997,7 @@ public struct DownloadsView: View {
         }
         let url = download.destinationURL
         let outcome = download.checksumOutcome
-        viewModel.showNotification("Calculating SHA-256 for \(url.lastPathComponent)...")
+        viewModel.showNotification(L10n.tr("Calculating SHA-256 for %@...", url.lastPathComponent))
 
         Task(priority: .userInitiated) {
             do {
@@ -1065,7 +1071,7 @@ public struct DownloadsView: View {
             } catch {
                 PipelineLogger.shared.log(stage: .ui, message: "Failed to remove download \(download.id): \(error)")
             }
-            viewModel.showNotification("Removed '\(name)' from queue (file preserved)")
+            viewModel.showNotification(L10n.tr("Removed '%@' from queue (file preserved)", name))
         }
     }
 
@@ -1103,7 +1109,7 @@ public struct DownloadsView: View {
             return
         }
         guard let url = URL(string: transfer.source) else {
-            viewModel.showNotification("Invalid stream URL")
+            viewModel.showNotification(L10n.tr("Invalid stream URL"))
             return
         }
         Task { @MainActor in
@@ -1207,7 +1213,7 @@ public struct DownloadsView: View {
                 return
             }
 
-            viewModel.showNotification("No downloaded media on disk yet. Try 'Stream Online'.")
+            viewModel.showNotification(L10n.tr("No downloaded media on disk yet. Try 'Stream Online'."))
         }
     }
 
@@ -1313,7 +1319,7 @@ public struct DownloadsView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(transfer.source, forType: .string)
         #endif
-        viewModel.showNotification("Link copied to clipboard")
+        viewModel.showNotification(L10n.tr("Link copied to clipboard"))
     }
 
     private func showTransferDetails(_ transfer: UnifiedTransfer) {
@@ -1339,7 +1345,7 @@ public struct DownloadsView: View {
             } catch {
                 PipelineLogger.shared.log(stage: .ui, message: "Failed to remove transfer \(transfer.id): \(error)")
             }
-            viewModel.showNotification("Removed '\(transfer.name)' from queue (file preserved)")
+            viewModel.showNotification(L10n.tr("Removed '%@' from queue (file preserved)", transfer.name))
         }
     }
 
@@ -1350,7 +1356,7 @@ public struct DownloadsView: View {
     private func toggleTransferSchedule(_ transfer: UnifiedTransfer) {
         viewModel.toggleScheduled(transferID: transfer.id)
         let isNow = viewModel.isScheduled(transferID: transfer.id)
-        viewModel.showNotification(isNow ? "Added '\(transfer.name)' to schedule" : "Removed '\(transfer.name)' from schedule")
+        viewModel.showNotification(isNow ? L10n.tr("Added '%@' to schedule", transfer.name) : L10n.tr("Removed '%@' from schedule", transfer.name))
     }
 }
 

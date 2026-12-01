@@ -90,16 +90,20 @@ public struct AddDownloadView: View {
     @State private var isSequentialDownload = false
     @State private var isShowingFileImporter = false
 
+    private let urlInspector: URLInspector
+
     public init(
         viewModel: DownloadManagerViewModel,
         onDownloadAdded: (() -> Void)? = nil,
         onOpenInBrowser: ((URL) -> Void)? = nil,
-        prefilledURL: String? = nil
+        prefilledURL: String? = nil,
+        urlInspector: URLInspector = .shared
     ) {
         self.viewModel = viewModel
         self.onDownloadAdded = onDownloadAdded
         self.onOpenInBrowser = onOpenInBrowser
         self.prefilledURL = prefilledURL
+        self.urlInspector = urlInspector
         _torrentPriority = State(initialValue: viewModel.defaultTorrentPriority)
     }
 
@@ -107,12 +111,12 @@ public struct AddDownloadView: View {
         switch downloadType {
         case .http:
             switch httpInputMode {
-            case .single: return "Add HTTP Download"
-            case .batch: return "Batch / Multi-Link Import"
-            case .pattern: return "URL Pattern Expansion"
+            case .single: return L10n.tr("Add HTTP Download")
+            case .batch: return L10n.tr("Batch / Multi-Link Import")
+            case .pattern: return L10n.tr("URL Pattern Expansion")
             }
         case .torrent:
-            return "Add BitTorrent Transfer"
+            return L10n.tr("Add BitTorrent Transfer")
         }
     }
 
@@ -603,7 +607,7 @@ public struct AddDownloadView: View {
         }
         isInspectingURL = true
         Task { @MainActor in
-            let result = await URLInspector.shared.inspect(url: url)
+            let result = await urlInspector.inspect(url: url)
             if self.urlString.trimmingCharacters(in: .whitespacesAndNewlines) == text.trimmingCharacters(in: .whitespacesAndNewlines) {
                 self.inspectionResult = result
                 if self.baseFilename.isEmpty || self.baseFilename == "download" {
@@ -641,8 +645,9 @@ public struct AddDownloadView: View {
                 )
 
                 isSubmitting = false
-                successMessage = "Download added successfully."
-                viewModel.showNotification("Download added successfully.")
+                let addedMsg = L10n.tr("Download added successfully.")
+                successMessage = addedMsg
+                viewModel.showNotification(addedMsg)
                 urlString = ""
                 baseFilename = ""
                 fileExtension = ""
@@ -1030,7 +1035,7 @@ public struct AddDownloadView: View {
                 )
 
                 isSubmitting = false
-                viewModel.showNotification("Started \(itemsToDownload.count) batch downloads.")
+                viewModel.showNotification(L10n.tr("Started %lld batch downloads.", Int64(itemsToDownload.count)))
                 batchItems.removeAll()
                 patternString = ""
                 multiLineText = ""
@@ -1297,8 +1302,9 @@ public struct AddDownloadView: View {
                 }
 
                 isSubmitting = false
-                successMessage = "Torrent added successfully."
-                viewModel.showNotification("Torrent added successfully.")
+                let torrentMsg = L10n.tr("Torrent added successfully.")
+                successMessage = torrentMsg
+                viewModel.showNotification(torrentMsg)
                 magnetURI = ""
                 selectedTorrentURL = nil
                 selectedTorrentFilename = ""

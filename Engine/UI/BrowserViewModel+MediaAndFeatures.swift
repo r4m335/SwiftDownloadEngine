@@ -176,10 +176,10 @@ extension BrowserViewModel {
                     preferredQualityOption: selectedQualityOption
                 )
                 do {
-                    try LiveStreamRecorder.shared.startRecording(request: req)
-                    self.downloadSuccessNotification = "Live stream recording started: \(effectiveFilename)"
+                    try liveStreamRecorder.startRecording(request: req)
+                    self.downloadSuccessNotification = L10n.tr("Live stream recording started: %@", effectiveFilename)
                 } catch {
-                    self.streamingErrorMessage = "Live recording error: \(error.localizedDescription)"
+                    self.streamingErrorMessage = L10n.tr("Live recording error: %@", error.localizedDescription)
                 }
                 return
             }
@@ -228,10 +228,10 @@ extension BrowserViewModel {
                     preferredQualityOption: selectedQualityOption
                 )
                 do {
-                    try LiveStreamRecorder.shared.startRecording(request: req)
-                    self.downloadSuccessNotification = "Live stream recording started: \(effectiveFilename)"
+                    try liveStreamRecorder.startRecording(request: req)
+                    self.downloadSuccessNotification = L10n.tr("Live stream recording started: %@", effectiveFilename)
                 } catch {
-                    self.streamingErrorMessage = "Live recording error: \(error.localizedDescription)"
+                    self.streamingErrorMessage = L10n.tr("Live recording error: %@", error.localizedDescription)
                 }
                 return
             }
@@ -1150,10 +1150,10 @@ extension BrowserViewModel {
                     preferredQualityOption: nil
                 )
                 do {
-                    try LiveStreamRecorder.shared.startRecording(request: req)
-                    self.downloadSuccessNotification = "Live stream recording started: \(finalFilename)"
+                    try liveStreamRecorder.startRecording(request: req)
+                    self.downloadSuccessNotification = L10n.tr("Live stream recording started: %@", finalFilename)
                 } catch {
-                    self.streamingErrorMessage = "Live recording error: \(error.localizedDescription)"
+                    self.streamingErrorMessage = L10n.tr("Live recording error: %@", error.localizedDescription)
                 }
                 return
             }

@@ -56,6 +56,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public let promptHandler: BrowserPromptHandler
     public let authenticationHandler: BrowserAuthenticationHandler
     public let diagnosticLogger: BrowserDiagnosticLogger
+    public let liveStreamRecorder: LiveStreamRecorder
     public let streamManifestExpander: StreamManifestResourceExpander
     @Published public private(set) var tabs: [BrowserTabState] = []
     @Published public private(set) var groups: [BrowserTabGroup] = []
@@ -637,7 +638,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         promptHandler: BrowserPromptHandler? = nil,
         authenticationHandler: BrowserAuthenticationHandler? = nil,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
-        streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander()
+        streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
+        liveStreamRecorder: LiveStreamRecorder = .shared
     ) {
         self.downloadDelegate = downloadDelegate
         self.magnetDelegate = magnetDelegate
@@ -658,6 +660,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.authenticationHandler = authenticationHandler ?? BrowserAuthenticationHandler()
         self.diagnosticLogger = diagnosticLogger
         self.streamManifestExpander = streamManifestExpander
+        self.liveStreamRecorder = liveStreamRecorder
         self.discoveryCoordinator = BrowserResourceDiscoveryCoordinator(
             bridge: mediaDiscoveryBridge,
             streamManifestExpander: streamManifestExpander
@@ -2557,11 +2560,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
                         preferredQualityOption: nil
                     )
                     do {
-                        try LiveStreamRecorder.shared.startRecording(request: req)
-                        self.downloadSuccessNotification = "Live stream recording started: \(effectiveFilename)"
+                        try liveStreamRecorder.startRecording(request: req)
+                        self.downloadSuccessNotification = L10n.tr("Live stream recording started: %@", effectiveFilename)
                         self.isPreparingStreaming = false
                     } catch {
-                        self.streamingErrorMessage = "Live recording error: \(error.localizedDescription)"
+                        self.streamingErrorMessage = L10n.tr("Live recording error: %@", error.localizedDescription)
                         self.isPreparingStreaming = false
                     }
                     return

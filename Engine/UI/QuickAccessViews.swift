@@ -11,11 +11,13 @@ import AppKit
 public struct QuickAccessShortcutIconView: View {
     public let shortcut: QuickAccessShortcut
     public let size: CGFloat
+    private let faviconService: FaviconService
     @State private var iconData: Data? = nil
 
-    public init(shortcut: QuickAccessShortcut, size: CGFloat = 56) {
+    public init(shortcut: QuickAccessShortcut, size: CGFloat = 56, faviconService: FaviconService = .shared) {
         self.shortcut = shortcut
         self.size = size
+        self.faviconService = faviconService
     }
 
     public var body: some View {
@@ -80,13 +82,13 @@ public struct QuickAccessShortcutIconView: View {
 
     private func loadFavicon() {
         if let host = shortcut.url.host,
-           let cached = FaviconService.shared.cachedFaviconData(for: host) {
+           let cached = faviconService.cachedFaviconData(for: host) {
             self.iconData = cached
             return
         }
 
         Task {
-            if let data = await FaviconService.shared.fetchFaviconData(for: shortcut.url) {
+            if let data = await faviconService.fetchFaviconData(for: shortcut.url) {
                 await MainActor.run {
                     self.iconData = data
                 }
