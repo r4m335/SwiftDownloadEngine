@@ -8,7 +8,7 @@ let hasLibTorrent = FileManager.default.fileExists(atPath: frameworkRelativePath
 let vlcFrameworkRelativePath = "Frameworks/VLCKit.xcframework"
 let hasVLCKit = FileManager.default.fileExists(atPath: vlcFrameworkRelativePath)
 
-var engineDependencies: [Target.Dependency] = []
+var engineDependencies: [Target.Dependency] = ["DownloadLiveActivityKit"]
 if hasLibTorrent {
     engineDependencies.append("LibTorrent")
 }
@@ -17,6 +17,10 @@ if hasVLCKit {
 }
 
 var packageTargets: [Target] = [
+    .target(
+        name: "DownloadLiveActivityKit",
+        path: "LiveActivityKit"
+    ),
     .target(
         name: "DownloadEngineKit",
         dependencies: engineDependencies,
@@ -63,6 +67,10 @@ let package = Package(
         .library(
             name: "DownloadEngineKit",
             targets: ["DownloadEngineKit"]
+        ),
+        .library(
+            name: "DownloadLiveActivityKit",
+            targets: ["DownloadLiveActivityKit"]
         ),
     ],
     dependencies: [],

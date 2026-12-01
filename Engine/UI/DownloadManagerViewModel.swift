@@ -118,6 +118,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     public let recoveryManager: DownloadRecoveryManager
     public let streamingOrchestrator: StreamingDownloadOrchestrator?
     public let powerStateMonitor: PowerStateMonitor
+    private let liveActivityCoordinator = DownloadLiveActivityCoordinator()
     @Published public private(set) var isPowerThrottlingActive: Bool = false
 
     private var eventTask: Task<Void, Never>? = nil
@@ -733,6 +734,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
 
         let widgetSnapshot = ActiveDownloadsWidgetStore.buildSnapshot(from: sorted)
         ActiveDownloadsWidgetStore.saveSnapshot(widgetSnapshot)
+        liveActivityCoordinator.sync(transfers: sorted)
     }
 
     private func handleEngineEvent(_ event: DownloadEvent) {

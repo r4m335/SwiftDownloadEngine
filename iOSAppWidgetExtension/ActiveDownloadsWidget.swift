@@ -1,6 +1,10 @@
 #if canImport(WidgetKit) && canImport(SwiftUI)
 import SwiftUI
 import WidgetKit
+#if canImport(ActivityKit) && os(iOS)
+import ActivityKit
+import DownloadLiveActivityKit
+#endif
 
 struct WidgetTransferItem: Codable, Identifiable {
     let id: String
@@ -191,8 +195,81 @@ struct ActiveDownloadsWidgetView: View {
 struct ActiveDownloadsWidgetBundle: WidgetBundle {
     var body: some Widget {
         ActiveDownloadsWidget()
+        #if canImport(ActivityKit) && os(iOS)
+        if #available(iOSApplicationExtension 16.1, *) {
+            DownloadLiveActivityWidget()
+        }
+        #endif
     }
 }
+
+#if canImport(ActivityKit) && os(iOS)
+@available(iOSApplicationExtension 16.1, *)
+struct DownloadLiveActivityWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: DownloadLiveActivityAttributes.self) { context in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: context.state.isCompleted ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                        .foregroundColor(context.state.isCompleted ? .green : .blue)
+                    Text(context.state.isCompleted ? "Download Complete" : "\(context.state.activeCount) Active Download(s)")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(formatSpeed(context.state.speedBytesPerSecond))
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
+                Text(context.state.primaryTitle)
+                    .font(.caption)
+                    .lineLimit(1)
+                ProgressView(value: context.state.progressFraction)
+                    .tint(context.state.isCompleted ? .green : .blue)
+            }
+            .padding(14)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Label("\(context.state.activeCount)", systemImage: "arrow.down.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.blue)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(formatSpeed(context.state.speedBytesPerSecond))
+                        .font(.caption.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(context.state.primaryTitle)
+                            .font(.caption2)
+                            .lineLimit(1)
+                        ProgressView(value: context.state.progressFraction)
+                            .tint(.blue)
+                    }
+                }
+            } compactLeading: {
+                Image(systemName: context.state.isCompleted ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                    .foregroundColor(context.state.isCompleted ? .green : .blue)
+            } compactTrailing: {
+                Text("\(Int((context.state.progressFraction * 100).rounded()))%")
+                    .font(.caption2.monospacedDigit())
+            } minimal: {
+                Image(systemName: "arrow.down.circle.fill")
+                    .foregroundColor(.blue)
+            }
+            .widgetURL(URL(string: "swiftdownloadengine://downloads"))
+        }
+    }
+
+    private func formatSpeed(_ bytesPerSecond: Double) -> String {
+        guard bytesPerSecond > 0 else { return "0 B/s" }
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useKB, .useMB, .useGB]
+        formatter.countStyle = .file
+        return "\(formatter.string(fromByteCount: Int64(bytesPerSecond)))/s"
+    }
+}
+#endif
 
 struct ActiveDownloadsWidget: Widget {
     let kind: String = "ActiveDownloadsWidget"
