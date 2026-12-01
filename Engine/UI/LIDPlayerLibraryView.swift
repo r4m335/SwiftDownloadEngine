@@ -253,7 +253,14 @@ public struct LIDPlayerLibraryView: View {
                 Button("Cancel", role: .cancel) { itemToRename = nil }
                 Button("Rename") {
                     if let item = itemToRename, !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
-                        try? libraryStore.renameMediaFile(url: item.url, newFileName: renameText)
+                        do {
+                            try libraryStore.renameMediaFile(url: item.url, newFileName: renameText)
+                        } catch {
+                            PipelineLogger.shared.log(
+                                stage: .ui,
+                                message: "[LIDPlayerLibraryView] Failed to rename media file \(item.url.path): \(error.localizedDescription)"
+                            )
+                        }
                         itemToRename = nil
                     }
                 }
@@ -265,13 +272,27 @@ public struct LIDPlayerLibraryView: View {
                 Button("Cancel", role: .cancel) { itemToDelete = nil }
                 Button("Move to Trash", role: .destructive) {
                     if let item = itemToDelete {
-                        try? libraryStore.deleteMediaFile(url: item.url, moveToTrash: true)
+                        do {
+                            try libraryStore.deleteMediaFile(url: item.url, moveToTrash: true)
+                        } catch {
+                            PipelineLogger.shared.log(
+                                stage: .ui,
+                                message: "[LIDPlayerLibraryView] Failed to move media file to trash \(item.url.path): \(error.localizedDescription)"
+                            )
+                        }
                         itemToDelete = nil
                     }
                 }
                 Button("Delete Permanently", role: .destructive) {
                     if let item = itemToDelete {
-                        try? libraryStore.deleteMediaFile(url: item.url, moveToTrash: false)
+                        do {
+                            try libraryStore.deleteMediaFile(url: item.url, moveToTrash: false)
+                        } catch {
+                            PipelineLogger.shared.log(
+                                stage: .ui,
+                                message: "[LIDPlayerLibraryView] Failed to delete media file \(item.url.path): \(error.localizedDescription)"
+                            )
+                        }
                         itemToDelete = nil
                     }
                 }

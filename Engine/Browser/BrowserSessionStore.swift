@@ -219,8 +219,16 @@ public final class BrowserSessionStore {
     /// Clears both primary and backup session files from disk.
     public func clearSession() {
         let fm = FileManager.default
-        try? fm.removeItem(at: fileURL)
-        try? fm.removeItem(at: backupFileURL)
+        for url in [fileURL, backupFileURL] where fm.fileExists(atPath: url.path) {
+            do {
+                try fm.removeItem(at: url)
+            } catch {
+                PipelineLogger.shared.log(
+                    stage: .browser,
+                    message: "[BrowserSessionStore] Failed to remove session file \(url.path): \(error.localizedDescription)"
+                )
+            }
+        }
         PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Cleared session files.")
     }
 }

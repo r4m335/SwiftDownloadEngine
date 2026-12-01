@@ -61,12 +61,12 @@ public enum DurableStorage {
                 do {
                     try fileManager.moveItem(at: destinationURL, to: backupURL)
                 } catch {
-                    try? fileManager.removeItem(at: tempURL)
+                    removeItemLoggingFailure(tempURL, fileManager: fileManager)
                     throw PersistenceStorageError.writeFailed(url: destinationURL, underlyingError: "Failed to create backup: \(error.localizedDescription)")
                 }
                 do {
                     try fileManager.moveItem(at: tempURL, to: destinationURL)
-                    try? fileManager.removeItem(at: backupURL)
+                    removeItemLoggingFailure(backupURL, fileManager: fileManager)
                 } catch {
                     do {
                         try fileManager.moveItem(at: backupURL, to: destinationURL)
@@ -76,7 +76,7 @@ public enum DurableStorage {
                             message: "[DurableStorage] Failed to restore backup \(backupURL.path) to \(destinationURL.path): \(restoreError.localizedDescription)"
                         )
                     }
-                    try? fileManager.removeItem(at: tempURL)
+                    removeItemLoggingFailure(tempURL, fileManager: fileManager)
                     throw PersistenceStorageError.writeFailed(url: destinationURL, underlyingError: error.localizedDescription)
                 }
             }
@@ -85,12 +85,12 @@ public enum DurableStorage {
             do {
                 try fileManager.moveItem(at: destinationURL, to: backupURL)
             } catch {
-                try? fileManager.removeItem(at: tempURL)
+                removeItemLoggingFailure(tempURL, fileManager: fileManager)
                 throw PersistenceStorageError.writeFailed(url: destinationURL, underlyingError: "Failed to create backup: \(error.localizedDescription)")
             }
             do {
                 try fileManager.moveItem(at: tempURL, to: destinationURL)
-                try? fileManager.removeItem(at: backupURL)
+                removeItemLoggingFailure(backupURL, fileManager: fileManager)
             } catch {
                 do {
                     try fileManager.moveItem(at: backupURL, to: destinationURL)
@@ -100,7 +100,7 @@ public enum DurableStorage {
                         message: "[DurableStorage] Failed to restore backup \(backupURL.path) to \(destinationURL.path): \(restoreError.localizedDescription)"
                     )
                 }
-                try? fileManager.removeItem(at: tempURL)
+                removeItemLoggingFailure(tempURL, fileManager: fileManager)
                 throw PersistenceStorageError.writeFailed(url: destinationURL, underlyingError: error.localizedDescription)
             }
             #endif
@@ -108,9 +108,20 @@ public enum DurableStorage {
             do {
                 try fileManager.moveItem(at: tempURL, to: destinationURL)
             } catch {
-                try? fileManager.removeItem(at: tempURL)
+                removeItemLoggingFailure(tempURL, fileManager: fileManager)
                 throw PersistenceStorageError.writeFailed(url: destinationURL, underlyingError: error.localizedDescription)
             }
+        }
+    }
+
+    private static func removeItemLoggingFailure(_ url: URL, fileManager: FileManager) {
+        do {
+            try fileManager.removeItem(at: url)
+        } catch {
+            PipelineLogger.shared.log(
+                stage: .persistence,
+                message: "[DurableStorage] Failed to remove temporary file \(url.path): \(error.localizedDescription)"
+            )
         }
     }
 

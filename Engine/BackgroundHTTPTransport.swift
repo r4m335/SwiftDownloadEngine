@@ -1038,10 +1038,10 @@ public final class BackgroundDownloadSessionManager: NSObject {
            let resumeData = try? Data(contentsOf: resumeURL) {
             if isValidResumeData(resumeData) {
                 task = session.downloadTask(withResumeData: resumeData)
-                try? FileManager.default.removeItem(at: resumeURL)
+                removeResumeDataLoggingFailure(at: resumeURL)
                 PipelineLogger.shared.log(stage: .transport, message: "[BackgroundDownloadSessionManager] Resumed download task with resumeData for download \(download.id), segment \(segment.id)")
             } else {
-                try? FileManager.default.removeItem(at: resumeURL)
+                removeResumeDataLoggingFailure(at: resumeURL)
                 task = session.downloadTask(with: request)
             }
         } else {
@@ -1121,7 +1121,7 @@ public final class BackgroundDownloadSessionManager: NSObject {
            let resumeData = try? Data(contentsOf: resumeURL),
            isValidResumeData(resumeData) {
             task = session.downloadTask(withResumeData: resumeData)
-            try? FileManager.default.removeItem(at: resumeURL)
+            removeResumeDataLoggingFailure(at: resumeURL)
             PipelineLogger.shared.log(stage: .transport, message: "[BackgroundDownloadSessionManager] Resumed streaming segment task with resumeData for \(transferID), order \(order)")
         } else {
             task = session.downloadTask(with: request)
@@ -1775,7 +1775,7 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
 
                 if isStaleRecord {
                     PipelineLogger.shared.log(stage: .transport, message: "[BackgroundDownloadSessionManager] Rejecting stale task record with conflicting bounds for download \(rec.downloadID), segment \(rec.segmentID)")
-                    try? FileManager.default.removeItem(at: resumeURL)
+                    removeResumeDataLoggingFailure(at: resumeURL)
                     do {
                         try await self.mappingStore.markFailed(sessionIdentifier: sessID, taskIdentifier: taskID, error: "Stale task record bounds conflict")
                     } catch {}
@@ -1786,7 +1786,7 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
                 // If all segment bytes are already committed to disk, mark completed without making a new network request
                 if rec.segmentLength > 0 && remainingBytes <= 0 {
                     PipelineLogger.shared.log(stage: .transport, message: "[BackgroundDownloadSessionManager] Reconciled segment \(rec.segmentID) is already complete on disk (\(committedBytes)/\(rec.segmentLength) bytes).")
-                    try? FileManager.default.removeItem(at: resumeURL)
+                    removeResumeDataLoggingFailure(at: resumeURL)
                     do {
                         try await self.mappingStore.markCompleted(sessionIdentifier: sessID, taskIdentifier: taskID, finalBytes: committedBytes)
                     } catch {}
@@ -1889,6 +1889,17 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
                 self.backgroundEventsCompletionHandler?()
                 self.backgroundEventsCompletionHandler = nil
             }
+        }
+    }
+
+    private func removeResumeDataLoggingFailure(at url: URL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            PipelineLogger.shared.log(
+                stage: .transport,
+                message: "[BackgroundDownloadSessionManager] Failed to remove resume data \(url.path): \(error.localizedDescription)"
+            )
         }
     }
 }

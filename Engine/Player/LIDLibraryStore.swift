@@ -491,11 +491,25 @@ public final class LIDLibraryStore: ObservableObject {
     public func emptyTrash() throws {
         let fm = FileManager.default
         for item in trashItems {
-            try? fm.removeItem(at: item.trashURL)
+            do {
+                try fm.removeItem(at: item.trashURL)
+            } catch {
+                PipelineLogger.shared.log(
+                    stage: .persistence,
+                    message: "[LIDLibraryStore] Failed to remove trashed item \(item.trashURL.path): \(error.localizedDescription)"
+                )
+            }
         }
         if fm.fileExists(atPath: trashDirectoryURL.path) {
-            try? fm.removeItem(at: trashDirectoryURL)
-            try? fm.createDirectory(at: trashDirectoryURL, withIntermediateDirectories: true)
+            do {
+                try fm.removeItem(at: trashDirectoryURL)
+                try fm.createDirectory(at: trashDirectoryURL, withIntermediateDirectories: true)
+            } catch {
+                PipelineLogger.shared.log(
+                    stage: .persistence,
+                    message: "[LIDLibraryStore] Failed to reset trash directory \(trashDirectoryURL.path): \(error.localizedDescription)"
+                )
+            }
         }
         trashItems.removeAll()
         persistTrash()
@@ -620,7 +634,14 @@ public final class LIDLibraryStore: ObservableObject {
                let size = (attrs[.size] as? NSNumber)?.int64Value {
                 totalFreed += size
             }
-            try? fm.removeItem(at: url)
+            do {
+                try fm.removeItem(at: url)
+            } catch {
+                PipelineLogger.shared.log(
+                    stage: .persistence,
+                    message: "[LIDLibraryStore] Failed to remove orphan file \(url.path): \(error.localizedDescription)"
+                )
+            }
         }
         return totalFreed
     }

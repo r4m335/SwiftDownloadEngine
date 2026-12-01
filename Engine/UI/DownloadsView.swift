@@ -1215,19 +1215,73 @@ public struct DownloadsView: View {
         await Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
             if fm.fileExists(atPath: outputURL.path) {
-                try? fm.removeItem(at: outputURL)
+                do {
+                    try fm.removeItem(at: outputURL)
+                } catch {
+                    PipelineLogger.shared.log(
+                        stage: .assembler,
+                        message: "[DownloadsView] Failed to remove existing partial output \(outputURL.path): \(error.localizedDescription)"
+                    )
+                }
             }
-            guard fm.createFile(atPath: outputURL.path, contents: nil),
-                  let handle = try? FileHandle(forWritingTo: outputURL) else {
+            guard fm.createFile(atPath: outputURL.path, contents: nil) else {
                 return nil
             }
-            defer { try? handle.close() }
+            let handle: FileHandle
+            do {
+                handle = try FileHandle(forWritingTo: outputURL)
+            } catch {
+                PipelineLogger.shared.log(
+                    stage: .assembler,
+                    message: "[DownloadsView] Failed to open partial output for writing \(outputURL.path): \(error.localizedDescription)"
+                )
+                return nil
+            }
+            defer {
+                do {
+                    try handle.close()
+                } catch {
+                    PipelineLogger.shared.log(
+                        stage: .assembler,
+                        message: "[DownloadsView] Failed to close partial output handle \(outputURL.path): \(error.localizedDescription)"
+                    )
+                }
+            }
             var totalWritten: Int64 = 0
             let chunkSize = 256 * 1024
             for part in parts {
-                guard let reader = try? FileHandle(forReadingFrom: part) else { continue }
-                defer { try? reader.close() }
-                while let chunk = try? reader.read(upToCount: chunkSize), !chunk.isEmpty {
+                let reader: FileHandle
+                do {
+                    reader = try FileHandle(forReadingFrom: part)
+                } catch {
+                    PipelineLogger.shared.log(
+                        stage: .assembler,
+                        message: "[DownloadsView] Failed to open partial TS segment \(part.path): \(error.localizedDescription)"
+                    )
+                    continue
+                }
+                defer {
+                    do {
+                        try reader.close()
+                    } catch {
+                        PipelineLogger.shared.log(
+                            stage: .assembler,
+                            message: "[DownloadsView] Failed to close partial TS segment handle \(part.path): \(error.localizedDescription)"
+                        )
+                    }
+                }
+                while true {
+                    let chunk: Data?
+                    do {
+                        chunk = try reader.read(upToCount: chunkSize)
+                    } catch {
+                        PipelineLogger.shared.log(
+                            stage: .assembler,
+                            message: "[DownloadsView] Failed to read partial TS segment \(part.path): \(error.localizedDescription)"
+                        )
+                        break
+                    }
+                    guard let chunk, !chunk.isEmpty else { break }
                     handle.write(chunk)
                     totalWritten += Int64(chunk.count)
                 }

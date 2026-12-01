@@ -708,7 +708,7 @@ public actor DownloadQueueManager {
                 let stagingDir = bgManager.temporaryDirectoryURL
                 if let files = try? FileManager.default.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil) {
                     for file in files where file.lastPathComponent.hasPrefix("\(id)_segment-") {
-                        try? FileManager.default.removeItem(at: file)
+                        removeFileLoggingFailure(at: file, context: "background staging")
                     }
                 }
             }
@@ -722,7 +722,7 @@ public actor DownloadQueueManager {
 
         // Remove destination file
         if FileManager.default.fileExists(atPath: destinationURL.path) {
-            try? FileManager.default.removeItem(at: destinationURL)
+            removeFileLoggingFailure(at: destinationURL, context: "destination")
         }
 
         // Clean foreground segment part files from parentDir/.tmp
@@ -733,13 +733,24 @@ public actor DownloadQueueManager {
             if let record = try? await persistenceStore.fetch(tag: id), !record.segments.isEmpty {
                 let segPartNames = Set(record.segments.map { "segment-\($0.id).part" })
                 for file in files where segPartNames.contains(file.lastPathComponent) {
-                    try? FileManager.default.removeItem(at: file)
+                    removeFileLoggingFailure(at: file, context: "segment part")
                 }
             } else {
                 for file in files where file.pathExtension == "part" && file.lastPathComponent.hasPrefix("segment-") {
-                    try? FileManager.default.removeItem(at: file)
+                    removeFileLoggingFailure(at: file, context: "orphan segment part")
                 }
             }
+        }
+    }
+
+    private func removeFileLoggingFailure(at url: URL, context: String) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            PipelineLogger.shared.log(
+                stage: .queue,
+                message: "[DownloadQueueManager] Failed to remove \(context) file \(url.path): \(error.localizedDescription)"
+            )
         }
     }
 

@@ -157,7 +157,7 @@ public enum HLSSegmentDecryptor {
 
         let tempURL = destinationURL.appendingPathExtension("decrypted.tmp-\(UUID().uuidString)")
         if FileManager.default.fileExists(atPath: tempURL.path) {
-            try? FileManager.default.removeItem(at: tempURL)
+            removeTempFileLoggingFailure(tempURL)
         }
 
         guard FileManager.default.createFile(atPath: tempURL.path, contents: nil) else {
@@ -168,22 +168,22 @@ public enum HLSSegmentDecryptor {
         do {
             readFileHandle = try FileHandle(forReadingFrom: sourceURL)
         } catch {
-            try? FileManager.default.removeItem(at: tempURL)
+            removeTempFileLoggingFailure(tempURL)
             throw HLSSegmentDecryptionError.fileReadError("\(sourceURL.path): \(error.localizedDescription)")
         }
         defer {
-            try? readFileHandle.close()
+            closeFileHandleLoggingFailure(readFileHandle, label: "readFileHandle")
         }
 
         let writeFileHandle: FileHandle
         do {
             writeFileHandle = try FileHandle(forWritingTo: tempURL)
         } catch {
-            try? FileManager.default.removeItem(at: tempURL)
+            removeTempFileLoggingFailure(tempURL)
             throw HLSSegmentDecryptionError.fileWriteError(tempURL.path)
         }
         defer {
-            try? writeFileHandle.close()
+            closeFileHandleLoggingFailure(writeFileHandle, label: "writeFileHandle")
         }
 
         var cryptor: CCCryptorRef?
@@ -202,7 +202,7 @@ public enum HLSSegmentDecryptor {
         }
 
         guard createStatus == kCCSuccess, let cryptor = cryptor else {
-            try? FileManager.default.removeItem(at: tempURL)
+            removeTempFileLoggingFailure(tempURL)
             throw HLSSegmentDecryptionError.cryptorError(status: createStatus)
         }
         defer {
@@ -222,7 +222,7 @@ public enum HLSSegmentDecryptor {
                     }
                     chunk = data
                 } catch {
-                    try? FileManager.default.removeItem(at: tempURL)
+                    removeTempFileLoggingFailure(tempURL)
                     throw HLSSegmentDecryptionError.fileReadError("\(sourceURL.path): \(error.localizedDescription)")
                 }
             } else {
@@ -247,7 +247,7 @@ public enum HLSSegmentDecryptor {
             }
 
             guard updateStatus == kCCSuccess else {
-                try? FileManager.default.removeItem(at: tempURL)
+                removeTempFileLoggingFailure(tempURL)
                 throw HLSSegmentDecryptionError.cryptorError(status: updateStatus)
             }
 
@@ -258,7 +258,7 @@ public enum HLSSegmentDecryptor {
                     do {
                         try writeFileHandle.write(contentsOf: writeData)
                     } catch {
-                        try? FileManager.default.removeItem(at: tempURL)
+                        removeTempFileLoggingFailure(tempURL)
                         throw HLSSegmentDecryptionError.fileWriteError(tempURL.path)
                     }
                 } else {
@@ -279,7 +279,7 @@ public enum HLSSegmentDecryptor {
         )
 
         guard finalStatus == kCCSuccess else {
-            try? FileManager.default.removeItem(at: tempURL)
+            removeTempFileLoggingFailure(tempURL)
             throw HLSSegmentDecryptionError.cryptorError(status: finalStatus)
         }
 
@@ -290,7 +290,7 @@ public enum HLSSegmentDecryptor {
                 do {
                     try writeFileHandle.write(contentsOf: writeData)
                 } catch {
-                    try? FileManager.default.removeItem(at: tempURL)
+                    removeTempFileLoggingFailure(tempURL)
                     throw HLSSegmentDecryptionError.fileWriteError(tempURL.path)
                 }
             } else {
@@ -301,7 +301,7 @@ public enum HLSSegmentDecryptor {
             #endif
         }
 
-        try? writeFileHandle.close()
+        closeFileHandleLoggingFailure(writeFileHandle, label: "writeFileHandle")
 
         if FileManager.default.fileExists(atPath: destinationURL.path) {
             do {
@@ -311,7 +311,7 @@ public enum HLSSegmentDecryptor {
                     try FileManager.default.removeItem(at: destinationURL)
                     try FileManager.default.moveItem(at: tempURL, to: destinationURL)
                 } catch {
-                    try? FileManager.default.removeItem(at: tempURL)
+                    removeTempFileLoggingFailure(tempURL)
                     throw HLSSegmentDecryptionError.fileWriteError(destinationURL.path)
                 }
             }
@@ -319,13 +319,35 @@ public enum HLSSegmentDecryptor {
             do {
                 try FileManager.default.moveItem(at: tempURL, to: destinationURL)
             } catch {
-                try? FileManager.default.removeItem(at: tempURL)
+                removeTempFileLoggingFailure(tempURL)
                 throw HLSSegmentDecryptionError.fileWriteError(destinationURL.path)
             }
         }
         #else
         throw HLSSegmentDecryptionError.commonCryptoUnavailable
         #endif
+    }
+
+    private static func removeTempFileLoggingFailure(_ url: URL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            PipelineLogger.shared.log(
+                stage: .persistence,
+                message: "[HLSSegmentDecryptor] Failed to remove temporary file \(url.path): \(error.localizedDescription)"
+            )
+        }
+    }
+
+    private static func closeFileHandleLoggingFailure(_ handle: FileHandle, label: String) {
+        do {
+            try handle.close()
+        } catch {
+            PipelineLogger.shared.log(
+                stage: .persistence,
+                message: "[HLSSegmentDecryptor] Failed to close \(label): \(error.localizedDescription)"
+            )
+        }
     }
 
     #if canImport(CommonCrypto)
