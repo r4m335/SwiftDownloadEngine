@@ -384,6 +384,7 @@ public struct SwiftDownloadEngineApp: App {
             vm.errorMessage = storageFallbackError
         }
         Task { await engine.setStreamingOrchestrator(orchestrator) }
+        AppIntentCommandBridge.activeHandler = vm
         _viewModel = StateObject(wrappedValue: vm)
     }
 
@@ -443,6 +444,7 @@ public struct SwiftDownloadEngineApp: App {
             streamingOrchestrator: orchestrator
         )
         Task { await engine.setStreamingOrchestrator(orchestrator) }
+        AppIntentCommandBridge.activeHandler = vm
         _viewModel = StateObject(wrappedValue: vm)
     }
 
@@ -491,6 +493,7 @@ public struct SwiftDownloadEngineApp: App {
                     _ = await LiveStreamRecorder.shared.checkForInterruptedRecordings()
                     await viewModel.reconcileSchedule()
                     consumeSharedPayloads()
+                    await consumePendingIntentCommands()
                 }
             case .background:
                 #if canImport(UIKit) && !os(watchOS)
@@ -579,6 +582,14 @@ public struct SwiftDownloadEngineApp: App {
         guard let latest = payloads.last else { return }
         viewModel.addDownloadPrefilledURL = latest.urlString
         viewModel.showAddDownloadSheet = true
+    }
+
+    @MainActor
+    private func consumePendingIntentCommands() async {
+        let commands = AppIntentCommandBridge.consumePendingCommands()
+        for command in commands {
+            await viewModel.handleIntentCommand(command)
+        }
     }
 }
 #endif

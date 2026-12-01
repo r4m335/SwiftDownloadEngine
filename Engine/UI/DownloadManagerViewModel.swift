@@ -23,7 +23,7 @@ import Combine
 /// - Configurable Settings & Persistence: Manages concurrency limits, request budgets, and bandwidth throttling, persisted via `UserDefaults`.
 /// - Robust Edge-Case Handling: Validates input domains, sanitizes limits, manages stream lifecycle restarts, and surfaces user-facing errors.
 @MainActor
-public final class DownloadManagerViewModel: ObservableObject {
+public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandHandling {
     public let engine: DownloadEngine
     public let torrentEngine: TorrentEngine?
     public private(set) var downloadsDirectoryURL: URL
@@ -2016,6 +2016,18 @@ public final class DownloadManagerViewModel: ObservableObject {
         updated.save(to: userDefaults)
         self.appSettings = updated
         DownloadNotificationManager.notificationPolicy = policy
+    }
+
+    public func handleIntentCommand(_ command: AppIntentCommand) async {
+        switch command {
+        case .addDownload(let urlString):
+            self.addDownloadPrefilledURL = urlString
+            self.showAddDownloadSheet = true
+        case .pauseAll:
+            await pauseAll()
+        case .resumeAll:
+            await resumeAll()
+        }
     }
 
     // MARK: - Power Awareness, Archive Extraction & Queue Backup
