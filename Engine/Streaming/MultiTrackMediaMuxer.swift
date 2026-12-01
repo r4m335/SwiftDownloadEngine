@@ -4,7 +4,7 @@ import Foundation
 import AVFoundation
 
 enum MultiTrackMediaMuxer {
-    private final class MuxState {
+    final class MuxState {
         let lock = NSLock()
         var appendFailed = false
         var lastError: String? = nil

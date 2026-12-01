@@ -399,7 +399,7 @@ public enum MPEGTSRemuxer {
                         reader.cancelReading()
                     } else {
                         writer.startSession(atSourceTime: .zero)
-                        let state = MuxState()
+                        let state = MultiTrackMediaMuxer.MuxState()
 
                         await withCheckedContinuation { continuation in
                             var resumed = false
