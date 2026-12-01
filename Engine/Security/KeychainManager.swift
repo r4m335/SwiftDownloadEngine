@@ -49,13 +49,15 @@ public final class KeychainManager: Sendable {
         ]
 
         let attributes: [String: Any] = [
-            kSecValueData as String: passwordData
+            kSecValueData as String: passwordData,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
         ]
 
         let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
             var newQuery = query
             newQuery[kSecValueData as String] = passwordData
+            newQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
             let addStatus = SecItemAdd(newQuery as CFDictionary, nil)
             return addStatus == errSecSuccess
         }
@@ -151,13 +153,15 @@ public final class KeychainManager: Sendable {
         ]
 
         let attributes: [String: Any] = [
-            kSecValueData as String: data
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
         ]
 
         let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
             var newQuery = query
             newQuery[kSecValueData as String] = data
+            newQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
             let addStatus = SecItemAdd(newQuery as CFDictionary, nil)
             return addStatus == errSecSuccess
         }
