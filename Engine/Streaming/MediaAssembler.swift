@@ -382,7 +382,6 @@ public enum MediaAssembler {
     }
 
 #if canImport(AVFoundation)
-#if canImport(AVFoundation)
     static func publishOutput(
         from temporaryURL: URL,
         to destinationURL: URL
