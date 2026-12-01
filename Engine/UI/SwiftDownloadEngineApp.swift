@@ -449,6 +449,9 @@ public struct SwiftDownloadEngineApp: App {
     public var body: some Scene {
         WindowGroup {
             DownloadManagerAppView(viewModel: viewModel)
+                .onOpenURL { incomingURL in
+                    handleIncomingURL(incomingURL)
+                }
         }
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
@@ -487,6 +490,7 @@ public struct SwiftDownloadEngineApp: App {
                     }
                     _ = await LiveStreamRecorder.shared.checkForInterruptedRecordings()
                     await viewModel.reconcileSchedule()
+                    consumeSharedPayloads()
                 }
             case .background:
                 #if canImport(UIKit) && !os(watchOS)
@@ -538,6 +542,26 @@ public struct SwiftDownloadEngineApp: App {
                 break
             }
         }
+    }
+    @MainActor
+    private func handleIncomingURL(_ incomingURL: URL) {
+        guard let action = ShareExtensionHandoff.parseIncomingURL(incomingURL) else { return }
+        switch action {
+        case .httpDownload(let url):
+            viewModel.addDownloadPrefilledURL = url.absoluteString
+            viewModel.showAddDownloadSheet = true
+        case .magnet(let uri):
+            viewModel.addDownloadPrefilledURL = uri
+            viewModel.showAddDownloadSheet = true
+        }
+    }
+
+    @MainActor
+    private func consumeSharedPayloads() {
+        let payloads = ShareExtensionHandoff.consumePendingPayloads()
+        guard let latest = payloads.last else { return }
+        viewModel.addDownloadPrefilledURL = latest.urlString
+        viewModel.showAddDownloadSheet = true
     }
 }
 #endif
