@@ -275,12 +275,12 @@ extension BrowserViewModel {
         let settings = AppSettings.load()
         guard settings.enableRenameTemplate else { return fallbackFilename }
         let resolutionLabel = resolutionHeight.map { "\($0)p" }
-        let pageTitle = currentTitle.isEmpty ? nil : currentTitle
+        let titleValue = pageTitle.isEmpty ? nil : pageTitle
         let host = currentURL?.host ?? url.host
         return DownloadRenameTemplate.render(
             template: settings.renameTemplate,
             context: DownloadRenameContext(
-                title: pageTitle,
+                title: titleValue,
                 resolution: resolutionLabel,
                 domain: host,
                 originalFilename: fallbackFilename
