@@ -116,7 +116,7 @@ final class ParityFeaturesTests: XCTestCase {
         settings.throttleOnLowPowerMode = true
         settings.save(to: defaults)
 
-        let engine = DownloadEngine(storageDirectoryURL: storageDir)
+        let engine = try DownloadEngine(storageDirectoryURL: storageDir)
         let vm = DownloadManagerViewModel(
             engine: engine,
             downloadsDirectory: storageDir,
