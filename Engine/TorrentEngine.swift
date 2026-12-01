@@ -384,8 +384,11 @@ public actor TorrentEngine {
         isSequential: Bool = false
     ) async throws -> TorrentTask {
         guard isRunning else { throw TorrentEngineError.sessionNotRunning }
+        if let size = FileManager.default.fileSize(atPath: fileURL.path), size > 20 * 1024 * 1024 {
+            throw TorrentEngineError.invalidTorrentFile("Torrent file exceeds 20MB: \(size) bytes")
+        }
         do {
-            let fileData = try Data(contentsOf: fileURL)
+            let fileData = try Data(contentsOf: fileURL, options: .alwaysMapped)
             if let parsed = Self.extractBencodedInfo(from: fileData),
                let sched = scheduler,
                let dup = await sched.isDuplicate(infoHash: parsed.infoHash, source: fileURL.path) {

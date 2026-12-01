@@ -1278,21 +1278,7 @@ private struct LIDMediaThumbnailView: View {
             return
         }
         let targetURL = url
-        let image: UIImage? = await Task.detached(priority: .utility) {
-            let asset = AVURLAsset(url: targetURL)
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 320, height: 180)
-            let time = CMTime(seconds: 1.5, preferredTimescale: 600)
-            if let cgImage = try? generator.copyCGImage(at: time, actualTime: nil) {
-                return UIImage(cgImage: cgImage)
-            }
-            let zeroTime = CMTime.zero
-            if let cgImage = try? generator.copyCGImage(at: zeroTime, actualTime: nil) {
-                return UIImage(cgImage: cgImage)
-            }
-            return nil
-        }.value
+        let image: UIImage? = await Self.generateVideoThumbnail(for: targetURL)
 
         if let generated = image {
             LIDThumbnailCache.shared.setImage(generated, for: url)
@@ -1302,5 +1288,23 @@ private struct LIDMediaThumbnailView: View {
         }
         #endif
     }
+
+    #if canImport(UIKit) && canImport(AVFoundation)
+    nonisolated private static func generateVideoThumbnail(for targetURL: URL) async -> UIImage? {
+        let asset = AVURLAsset(url: targetURL)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 320, height: 180)
+        let time = CMTime(seconds: 1.5, preferredTimescale: 600)
+        if let cgImage = try? generator.copyCGImage(at: time, actualTime: nil) {
+            return UIImage(cgImage: cgImage)
+        }
+        let zeroTime = CMTime.zero
+        if let cgImage = try? generator.copyCGImage(at: zeroTime, actualTime: nil) {
+            return UIImage(cgImage: cgImage)
+        }
+        return nil
+    }
+    #endif
 }
 #endif

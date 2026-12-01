@@ -2057,14 +2057,16 @@ public final class DownloadManagerViewModel: ObservableObject {
 
         let destinationDir = archiveURL.deletingPathExtension()
         do {
-            let extracted = try await Task.detached(priority: .userInitiated) {
-                try ArchiveExtractor.extract(archiveURL: archiveURL, to: destinationDir)
-            }.value
+            let extracted = try await Self.runArchiveExtraction(archiveURL: archiveURL, to: destinationDir)
             await refreshSnapshots()
             showNotification("Extracted \(extracted.count) file(s) to '\(destinationDir.lastPathComponent)'.")
         } catch {
             errorMessage = "Archive extraction failed: \(error.localizedDescription)"
         }
+    }
+
+    nonisolated private static func runArchiveExtraction(archiveURL: URL, to destinationDir: URL) async throws -> [URL] {
+        try ArchiveExtractor.extract(archiveURL: archiveURL, to: destinationDir)
     }
 
     /// Exports the current download queue as a versioned JSON backup.

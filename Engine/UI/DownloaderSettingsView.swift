@@ -507,7 +507,11 @@ public struct DownloaderSettingsView: View {
                     if didAccess { url.stopAccessingSecurityScopedResource() }
                 }
                 do {
-                    let data = try Data(contentsOf: url)
+                    if let size = FileManager.default.fileSize(atPath: url.path), size > 20 * 1024 * 1024 {
+                        queueBackupFeedback = L10n.tr("Queue backup file exceeds 20 MB.")
+                        return
+                    }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
                     Task {
                         do {
                             let report = try await viewModel.importQueueDataWithReport(data, autoStart: false)

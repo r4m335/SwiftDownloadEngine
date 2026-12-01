@@ -473,3 +473,4 @@
 "Failed Downloads" = "Fehlgeschlagene Downloads";
 "BitTorrent Transfers" = "BitTorrent-Übertragungen";
 "Lifecycle Transitions" = "Statusübergänge";
+"Queue backup file exceeds 20 MB." = "Die Backup-Datei überschreitet 20 MB.";
