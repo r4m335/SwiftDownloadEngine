@@ -467,3 +467,4 @@
 "Import Queue Backup..." = "Importer une sauvegarde de la file...";
 "Queue backup exported." = "Sauvegarde de la file exportée.";
 "Imported %lld queued item(s)." = "%lld élément(s) importé(s) dans la file.";
+"Imported %lld queued item(s). %lld had authentication headers stripped and may require sign-in." = "%lld élément(s) importé(s). %lld ont perdu leurs en-têtes d'authentification et peuvent nécessiter une reconnexion.";

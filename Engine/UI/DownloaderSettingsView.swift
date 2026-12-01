@@ -510,8 +510,16 @@ public struct DownloaderSettingsView: View {
                     let data = try Data(contentsOf: url)
                     Task {
                         do {
-                            let count = try await viewModel.importQueueData(data, autoStart: false)
-                            queueBackupFeedback = L10n.tr("Imported %lld queued item(s).", Int64(count))
+                            let report = try await viewModel.importQueueDataWithReport(data, autoStart: false)
+                            if report.authWarningCount > 0 {
+                                queueBackupFeedback = L10n.tr(
+                                    "Imported %lld queued item(s). %lld had authentication headers stripped and may require sign-in.",
+                                    Int64(report.importedItems.count),
+                                    Int64(report.authWarningCount)
+                                )
+                            } else {
+                                queueBackupFeedback = L10n.tr("Imported %lld queued item(s).", Int64(report.importedItems.count))
+                            }
                         } catch {
                             queueBackupFeedback = error.localizedDescription
                         }

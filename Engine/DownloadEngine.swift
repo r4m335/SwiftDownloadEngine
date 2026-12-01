@@ -874,8 +874,21 @@ public actor DownloadEngine {
         destinationDirectory: URL? = nil,
         autoStart: Bool = false
     ) async throws -> [QueueItem] {
+        try await importQueueDataWithReport(
+            data,
+            destinationDirectory: destinationDirectory,
+            autoStart: autoStart
+        ).importedItems
+    }
+
+    /// Imports entries from a `QueueExportManifest` JSON payload and reports entries whose credentials were stripped.
+    public func importQueueDataWithReport(
+        _ data: Data,
+        destinationDirectory: URL? = nil,
+        autoStart: Bool = false
+    ) async throws -> QueueImportReport {
         let dir = destinationDirectory ?? DownloadsDirectoryManager.defaultDownloadsDirectory()
-        return try await queueManager.importQueueData(
+        return try await queueManager.importQueueDataWithReport(
             data,
             destinationDirectory: dir,
             autoStart: autoStart

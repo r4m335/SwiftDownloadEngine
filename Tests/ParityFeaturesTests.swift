@@ -153,6 +153,58 @@ final class ParityFeaturesTests: XCTestCase {
         XCTAssertEqual(importedCount, 1)
     }
 
+    func testQueueImportClampsThreadCountAndReportsStrippedAuthentication() async throws {
+        let storageDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("QueueClampTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: storageDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: storageDir) }
+
+        let qm1 = DownloadQueueManager(storageDirectoryURL: storageDir.appendingPathComponent("q1"))
+        let reqAuth = DownloadRequest(
+            id: "auth-item",
+            url: URL(string: "https://example.com/private.bin")!,
+            destinationURL: storageDir.appendingPathComponent("private.bin"),
+            headers: ["Authorization": "Bearer secret-token", "Cookie": "sid=abc", "X-Custom": "keep"],
+            configuredThreadCount: 8
+        )
+        _ = try await qm1.add(reqAuth, autoStart: false)
+        let exported = try await qm1.exportQueueData()
+
+        // Inject an extreme thread count (5000) and a zero thread count entry into the manifest JSON
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(QueueExportManifest.self, from: exported)
+        XCTAssertTrue(decoded.entries.first?.requiresAuthentication == true)
+
+        let extremeEntry = QueueExportEntry(
+            id: "extreme-threads",
+            url: URL(string: "https://example.com/extreme.bin")!,
+            destinationFileName: "extreme.bin",
+            configuredThreadCount: 5000
+        )
+        let zeroEntry = QueueExportEntry(
+            id: "zero-threads",
+            url: URL(string: "https://example.com/zero.bin")!,
+            destinationFileName: "zero.bin",
+            configuredThreadCount: 0
+        )
+        let modifiedManifest = QueueExportManifest(entries: decoded.entries + [extremeEntry, zeroEntry])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let modifiedData = try encoder.encode(modifiedManifest)
+
+        let qm2 = DownloadQueueManager(storageDirectoryURL: storageDir.appendingPathComponent("q2"))
+        let report = try await qm2.importQueueDataWithReport(modifiedData, destinationDirectory: storageDir, autoStart: false)
+        XCTAssertEqual(report.importedItems.count, 3)
+        XCTAssertEqual(report.authWarningEntryIDs, ["auth-item"])
+
+        let importedExtreme = await qm2.item(for: "extreme-threads")
+        XCTAssertEqual(importedExtreme?.request.configuredThreadCount, DownloadQueueManager.maxImportedThreadCount)
+
+        let importedZero = await qm2.item(for: "zero-threads")
+        XCTAssertEqual(importedZero?.request.configuredThreadCount, 1)
+    }
+
     func testArchiveExtractorRejectsCRCMismatchEncryptionLimitsAndOverwrite() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("ArchiveHardening-\(UUID().uuidString)", isDirectory: true)

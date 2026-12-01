@@ -2064,14 +2064,24 @@ public final class DownloadManagerViewModel: ObservableObject {
     /// Imports queued downloads from a `QueueExportManifest` JSON backup.
     @discardableResult
     public func importQueueData(_ data: Data, autoStart: Bool = false) async throws -> Int {
-        let imported = try await engine.importQueueData(
+        let report = try await importQueueDataWithReport(data, autoStart: autoStart)
+        return report.importedItems.count
+    }
+
+    /// Imports queued downloads from a `QueueExportManifest` JSON backup and returns the full import report.
+    public func importQueueDataWithReport(_ data: Data, autoStart: Bool = false) async throws -> QueueImportReport {
+        let report = try await engine.importQueueDataWithReport(
             data,
             destinationDirectory: downloadsDirectoryURL,
             autoStart: autoStart
         )
         await refreshSnapshots()
-        showNotification("Imported \(imported.count) queued download(s).")
-        return imported.count
+        if report.authWarningCount > 0 {
+            showNotification("Imported \(report.importedItems.count) queued download(s). \(report.authWarningCount) item(s) had authentication headers stripped and may fail until re-authenticated.")
+        } else {
+            showNotification("Imported \(report.importedItems.count) queued download(s).")
+        }
+        return report
     }
 
     public func updateSettings(
