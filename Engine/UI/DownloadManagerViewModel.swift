@@ -730,6 +730,9 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         if let selected = selectedTransfer, let updated = sorted.first(where: { $0.id == selected.id }) {
             self.selectedTransfer = updated
         }
+
+        let widgetSnapshot = ActiveDownloadsWidgetStore.buildSnapshot(from: sorted)
+        ActiveDownloadsWidgetStore.saveSnapshot(widgetSnapshot)
     }
 
     private func handleEngineEvent(_ event: DownloadEvent) {

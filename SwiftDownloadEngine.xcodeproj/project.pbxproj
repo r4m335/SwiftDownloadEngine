@@ -13,6 +13,8 @@
 		A10000000000000000000023 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* PrivacyInfo.xcprivacy */; };
 		B10000000000000000000020 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* ShareViewController.swift */; };
 		B10000000000000000000021 /* SwiftDownloadEngineShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* SwiftDownloadEngineShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C10000000000000000000020 /* ActiveDownloadsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000010 /* ActiveDownloadsWidget.swift */; };
+		C10000000000000000000021 /* SwiftDownloadEngineWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000012 /* SwiftDownloadEngineWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -22,6 +24,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = B10000000000000000000040;
 			remoteInfo = SwiftDownloadEngineShareExtension;
+		};
+		C10000000000000000000080 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C10000000000000000000040;
+			remoteInfo = SwiftDownloadEngineWidgetExtension;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -33,6 +42,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				B10000000000000000000021 /* SwiftDownloadEngineShareExtension.appex in Embed App Extensions */,
+				C10000000000000000000021 /* SwiftDownloadEngineWidgetExtension.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -48,6 +58,9 @@
 		B10000000000000000000010 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		B10000000000000000000011 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000000000000000000012 /* SwiftDownloadEngineShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SwiftDownloadEngineShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000010 /* ActiveDownloadsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveDownloadsWidget.swift; sourceTree = "<group>"; };
+		C10000000000000000000011 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C10000000000000000000012 /* SwiftDownloadEngineWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SwiftDownloadEngineWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -66,6 +79,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000000000000000000051 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -74,6 +94,7 @@
 			children = (
 				A10000000000000000000003 /* iOSApp */,
 				B10000000000000000000003 /* iOSAppShareExtension */,
+				C10000000000000000000003 /* iOSAppWidgetExtension */,
 				A10000000000000000000005 /* Frameworks */,
 				A10000000000000000000004 /* Products */,
 			);
@@ -86,6 +107,15 @@
 				B10000000000000000000011 /* Info.plist */,
 			);
 			path = iOSAppShareExtension;
+			sourceTree = "<group>";
+		};
+		C10000000000000000000003 /* iOSAppWidgetExtension */ = {
+			isa = PBXGroup;
+			children = (
+				C10000000000000000000010 /* ActiveDownloadsWidget.swift */,
+				C10000000000000000000011 /* Info.plist */,
+			);
+			path = iOSAppWidgetExtension;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000003 /* iOSApp */ = {
@@ -104,6 +134,7 @@
 			children = (
 				A10000000000000000000012 /* SwiftDownloadEngine.app */,
 				B10000000000000000000012 /* SwiftDownloadEngineShareExtension.appex */,
+				C10000000000000000000012 /* SwiftDownloadEngineWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -131,6 +162,7 @@
 			);
 			dependencies = (
 				B10000000000000000000081 /* PBXTargetDependency */,
+				C10000000000000000000081 /* PBXTargetDependency */,
 			);
 			name = SwiftDownloadEngine;
 			packageProductDependencies = (
@@ -155,6 +187,23 @@
 			name = SwiftDownloadEngineShareExtension;
 			productName = SwiftDownloadEngineShareExtension;
 			productReference = B10000000000000000000012 /* SwiftDownloadEngineShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C10000000000000000000040 /* SwiftDownloadEngineWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000000000000000000070 /* Build configuration list for PBXNativeTarget "SwiftDownloadEngineWidgetExtension" */;
+			buildPhases = (
+				C10000000000000000000050 /* Sources */,
+				C10000000000000000000051 /* Frameworks */,
+				C10000000000000000000052 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SwiftDownloadEngineWidgetExtension;
+			productName = SwiftDownloadEngineWidgetExtension;
+			productReference = C10000000000000000000012 /* SwiftDownloadEngineWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -193,6 +242,7 @@
 			targets = (
 				A10000000000000000000040 /* SwiftDownloadEngine */,
 				B10000000000000000000040 /* SwiftDownloadEngineShareExtension */,
+				C10000000000000000000040 /* SwiftDownloadEngineWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -208,6 +258,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		B10000000000000000000052 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000000000000000000052 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -233,6 +290,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000000000000000000050 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000000000000000000020 /* ActiveDownloadsWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -240,6 +305,11 @@
 			isa = PBXTargetDependency;
 			target = B10000000000000000000040 /* SwiftDownloadEngineShareExtension */;
 			targetProxy = B10000000000000000000080 /* PBXContainerItemProxy */;
+		};
+		C10000000000000000000081 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C10000000000000000000040 /* SwiftDownloadEngineWidgetExtension */;
+			targetProxy = C10000000000000000000080 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -482,6 +552,54 @@
 			};
 			name = Release;
 		};
+		C10000000000000000000071 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = iOSAppWidgetExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.r4m335.SwiftDownloadEngine.WidgetExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C10000000000000000000072 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = iOSAppWidgetExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.r4m335.SwiftDownloadEngine.WidgetExtension;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -508,6 +626,15 @@
 			buildConfigurations = (
 				B10000000000000000000071 /* Debug */,
 				B10000000000000000000072 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000000000000000000070 /* Build configuration list for PBXNativeTarget "SwiftDownloadEngineWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C10000000000000000000071 /* Debug */,
+				C10000000000000000000072 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
