@@ -248,6 +248,14 @@ public struct AddDownloadView: View {
             torrentInputMode = .magnet
             magnetURI = prefilledURL
             processMagnetURI(prefilledURL)
+        } else if let fileURL = URL(string: prefilledURL),
+                  fileURL.isFileURL,
+                  fileURL.pathExtension.lowercased() == "torrent" {
+            downloadType = .torrent
+            torrentInputMode = .file
+            selectedTorrentURL = fileURL
+            selectedTorrentFilename = fileURL.lastPathComponent
+            processSelectedTorrentFile(url: fileURL)
         } else {
             downloadType = .http
             httpInputMode = .single

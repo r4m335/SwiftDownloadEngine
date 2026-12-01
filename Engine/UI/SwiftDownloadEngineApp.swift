@@ -553,6 +553,23 @@ public struct SwiftDownloadEngineApp: App {
         case .magnet(let uri):
             viewModel.addDownloadPrefilledURL = uri
             viewModel.showAddDownloadSheet = true
+        case .torrentFile(let fileURL):
+            let didAccess = fileURL.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess { fileURL.stopAccessingSecurityScopedResource() }
+            }
+            let inboxCopy = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Incoming-\(UUID().uuidString)-\(fileURL.lastPathComponent)")
+            do {
+                if FileManager.default.fileExists(atPath: inboxCopy.path) {
+                    try FileManager.default.removeItem(at: inboxCopy)
+                }
+                try FileManager.default.copyItem(at: fileURL, to: inboxCopy)
+                viewModel.addDownloadPrefilledURL = inboxCopy.absoluteString
+            } catch {
+                viewModel.addDownloadPrefilledURL = fileURL.absoluteString
+            }
+            viewModel.showAddDownloadSheet = true
         }
     }
 

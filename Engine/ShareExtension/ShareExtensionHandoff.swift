@@ -4,6 +4,7 @@ import Foundation
 public enum ShareExtensionIncomingAction: Equatable, Sendable {
     case httpDownload(URL)
     case magnet(String)
+    case torrentFile(URL)
 }
 
 /// Codable payload written by the iOS Share Extension into the shared App Group container.
@@ -51,8 +52,11 @@ public enum ShareExtensionHandoff {
         return components.url
     }
 
-    /// Parses an incoming URL from `.onOpenURL` (either `swiftdownloadengine://...`, `magnet:?...`, or `http(s)://...`).
+    /// Parses an incoming URL from `.onOpenURL` (`swiftdownloadengine://...`, `magnet:?...`, `http(s)://...`, or `.torrent` file URL).
     public static func parseIncomingURL(_ incomingURL: URL) -> ShareExtensionIncomingAction? {
+        if incomingURL.isFileURL, incomingURL.pathExtension.lowercased() == "torrent" {
+            return .torrentFile(incomingURL)
+        }
         let scheme = incomingURL.scheme?.lowercased() ?? ""
         if scheme == "magnet" {
             return .magnet(incomingURL.absoluteString)

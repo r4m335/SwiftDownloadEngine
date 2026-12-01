@@ -22,6 +22,12 @@ final class ShareExtensionHandoffTests: XCTestCase {
     func testRejectsUnsupportedSchemes() {
         XCTAssertNil(ShareExtensionHandoff.makeHandoffURL(for: URL(string: "javascript:alert(1)")!))
         XCTAssertNil(ShareExtensionHandoff.parseIncomingURL(URL(string: "swiftdownloadengine://download?url=file:///etc/passwd")!))
+        XCTAssertNil(ShareExtensionHandoff.parseIncomingURL(URL(fileURLWithPath: "/tmp/notes.txt")))
+    }
+
+    func testParsesTorrentFileURL() {
+        let torrentURL = URL(fileURLWithPath: "/tmp/ubuntu-24.04.torrent")
+        XCTAssertEqual(ShareExtensionHandoff.parseIncomingURL(torrentURL), .torrentFile(torrentURL))
     }
 
     func testPendingPayloadEnqueueAndConsume() {
