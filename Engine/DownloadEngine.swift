@@ -874,7 +874,7 @@ public actor DownloadEngine {
         destinationDirectory: URL? = nil,
         autoStart: Bool = false
     ) async throws -> [QueueItem] {
-        let dir = destinationDirectory ?? configuration.defaultDestinationDirectory
+        let dir = destinationDirectory ?? DownloadsDirectoryManager.defaultDownloadsDirectory()
         return try await queueManager.importQueueData(
             data,
             destinationDirectory: dir,
