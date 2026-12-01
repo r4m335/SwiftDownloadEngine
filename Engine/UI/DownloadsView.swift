@@ -797,6 +797,7 @@ public struct DownloadsView: View {
                 onOpen: { triggerHaptic(.light); openTransferFile(transfer) },
                 onStreamOnline: { triggerHaptic(.light); streamTransferOnline(transfer) },
                 onOpenInPlayer: { triggerHaptic(.light); openTransferInPlayer(transfer) },
+                onExtractArchive: { triggerHaptic(.medium); Task { await viewModel.extractArchive(for: transfer) } },
                 onSaveToFiles: { triggerHaptic(.light); saveTransferToFiles(transfer) },
                 onShare: { triggerHaptic(.light); shareTransferFile(transfer) },
                 onCopyLink: { triggerHaptic(.light); copyTransferLink(transfer) },

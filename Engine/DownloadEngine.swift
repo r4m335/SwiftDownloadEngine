@@ -862,6 +862,26 @@ public actor DownloadEngine {
         try await coordinator.reconcileBackgroundTransfers()
     }
 
+    /// Exports the current queue into a versioned JSON manifest with sensitive headers stripped.
+    public func exportQueueData(includeCompleted: Bool = true) async throws -> Data {
+        try await queueManager.exportQueueData(includeCompleted: includeCompleted)
+    }
+
+    /// Imports entries from a `QueueExportManifest` JSON payload into the queue.
+    @discardableResult
+    public func importQueueData(
+        _ data: Data,
+        destinationDirectory: URL? = nil,
+        autoStart: Bool = false
+    ) async throws -> [QueueItem] {
+        let dir = destinationDirectory ?? configuration.defaultDestinationDirectory
+        return try await queueManager.importQueueData(
+            data,
+            destinationDirectory: dir,
+            autoStart: autoStart
+        )
+    }
+
     // MARK: - Resource & Bandwidth Throttling Configuration
 
     /// Updates the global in-flight HTTP request limit across all downloads.

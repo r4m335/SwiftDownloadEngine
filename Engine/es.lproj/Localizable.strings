@@ -457,3 +457,13 @@
 "Link copied to clipboard" = "Enlace copiado al portapapeles";
 "Added '%@' to schedule" = "'%@' añadido a la programación";
 "Removed '%@' from schedule" = "'%@' quitado de la programación";
+
+"Extract Archive" = "Extraer archivo";
+"Power & Queue Backup" = "Energía y copia de cola";
+"Reduces concurrent downloads to 1 when Low Power Mode or low battery (<20%) is active, and lets you export or restore your download queue as JSON." = "Reduce las descargas simultáneas a 1 con modo de bajo consumo o batería baja (<20%) y permite exportar o restaurar la cola en JSON.";
+"Throttle in Low Power Mode" = "Limitar en modo de bajo consumo";
+"Power Throttling Status" = "Estado de limitación energética";
+"Export Queue Backup..." = "Exportar copia de la cola...";
+"Import Queue Backup..." = "Importar copia de la cola...";
+"Queue backup exported." = "Copia de la cola exportada.";
+"Imported %lld queued item(s)." = "Se importaron %lld elemento(s) en cola.";

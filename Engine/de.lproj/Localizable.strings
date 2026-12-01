@@ -457,3 +457,13 @@
 "Link copied to clipboard" = "Link in Zwischenablage kopiert";
 "Added '%@' to schedule" = "'%@' zum Zeitplan hinzugefügt";
 "Removed '%@' from schedule" = "'%@' aus Zeitplan entfernt";
+
+"Extract Archive" = "Archiv entpacken";
+"Power & Queue Backup" = "Energie & Warteschlangen-Backup";
+"Reduces concurrent downloads to 1 when Low Power Mode or low battery (<20%) is active, and lets you export or restore your download queue as JSON." = "Begrenzt gleichzeitige Downloads bei Stromsparmodus oder niedrigem Akku (<20 %) auf 1 und ermöglicht JSON-Backup der Warteschlange.";
+"Throttle in Low Power Mode" = "Im Stromsparmodus drosseln";
+"Power Throttling Status" = "Energiedrosselung-Status";
+"Export Queue Backup..." = "Warteschlangen-Backup exportieren...";
+"Import Queue Backup..." = "Warteschlangen-Backup importieren...";
+"Queue backup exported." = "Warteschlangen-Backup exportiert.";
+"Imported %lld queued item(s)." = "%lld Element(e) in die Warteschlange importiert.";

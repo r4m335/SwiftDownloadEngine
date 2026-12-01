@@ -117,10 +117,15 @@ public final class DownloadManagerViewModel: ObservableObject {
     // Recovery & Link Refresh Management
     public let recoveryManager: DownloadRecoveryManager
     public let streamingOrchestrator: StreamingDownloadOrchestrator?
+    public let powerStateMonitor: PowerStateMonitor
+    @Published public private(set) var isPowerThrottlingActive: Bool = false
 
     private var eventTask: Task<Void, Never>? = nil
     private var torrentRefreshTask: Task<Void, Never>? = nil
     private var bandwidthSamplingTask: Task<Void, Never>? = nil
+    #if canImport(Combine)
+    private var powerStateCancellable: AnyCancellable? = nil
+    #endif
 
 #if canImport(BackgroundTasks) && os(iOS) && SDE_ENABLE_BG_CONTINUED_PROCESSING
     private let continuedProcessingCoordinator: ContinuedProcessingTaskCoordinator
@@ -161,11 +166,13 @@ public final class DownloadManagerViewModel: ObservableObject {
         torrentEngine: TorrentEngine? = nil,
         downloadsDirectory: URL? = nil,
         userDefaults: UserDefaults = .standard,
-        streamingOrchestrator: StreamingDownloadOrchestrator? = nil
+        streamingOrchestrator: StreamingDownloadOrchestrator? = nil,
+        powerStateMonitor: PowerStateMonitor? = nil
     ) {
         self.engine = engine
         self.torrentEngine = torrentEngine
         self.streamingOrchestrator = streamingOrchestrator
+        self.powerStateMonitor = powerStateMonitor ?? PowerStateMonitor()
         let loadedSettingsAtInit = AppSettings.load(from: userDefaults)
         let resolvedDirectory: URL
         var directoryFallbackError: String? = nil
@@ -284,7 +291,16 @@ public final class DownloadManagerViewModel: ObservableObject {
 
         Task { [weak self] in
             await self?.loadScheduleRules()
+            await self?.applyPowerStatePolicy()
         }
+
+        #if canImport(Combine)
+        self.powerStateCancellable = self.powerStateMonitor.objectWillChange.sink { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.applyPowerStatePolicy()
+            }
+        }
+        #endif
     }
 
     /// Resolves the destination directory for a specific category based on current AppSettings.
@@ -1988,6 +2004,74 @@ public final class DownloadManagerViewModel: ObservableObject {
         self.maxConcurrentTorrents = newSettings.maxConcurrentTorrents
         self.defaultTorrentPriority = newSettings.defaultTorrentPriority
         self.defaultSeedingPreference = engineConfig.defaultSeedingPreference
+        await applyPowerStatePolicy()
+    }
+
+    // MARK: - Power Awareness, Archive Extraction & Queue Backup
+
+    /// Applies Low Power Mode and battery-aware concurrency throttling based on `PowerStateMonitor`.
+    public func applyPowerStatePolicy() async {
+        let shouldThrottle = appSettings.throttleOnLowPowerMode && powerStateMonitor.shouldThrottleBackgroundWork
+        guard shouldThrottle != isPowerThrottlingActive else { return }
+
+        isPowerThrottlingActive = shouldThrottle
+        let targetConcurrency = shouldThrottle ? 1 : max(1, appSettings.maxConcurrentDownloads)
+        do {
+            try await engine.setMaxConcurrentDownloads(targetConcurrency)
+            self.maxConcurrentDownloads = targetConcurrency
+            if shouldThrottle {
+                showNotification("Low Power throttling active: concurrent downloads limited to 1.")
+            } else {
+                showNotification("Power throttling cleared: concurrency restored to \(targetConcurrency).")
+            }
+        } catch {
+            PipelineLogger.shared.log(
+                stage: .queue,
+                message: "[DownloadManagerViewModel] Failed to apply power throttling concurrency: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    /// Extracts a completed `.zip` transfer into a sibling folder using `ArchiveExtractor`.
+    public func extractArchive(for transfer: UnifiedTransfer) async {
+        let archiveURL = transfer.destinationURL
+        guard ArchiveExtractor.canExtract(url: archiveURL) else {
+            errorMessage = "Only .zip archives can be extracted."
+            return
+        }
+        guard FileManager.default.fileExists(atPath: archiveURL.path) else {
+            errorMessage = "Archive file not found at '\(archiveURL.lastPathComponent)'."
+            return
+        }
+
+        let destinationDir = archiveURL.deletingPathExtension()
+        do {
+            let extracted = try await Task.detached(priority: .userInitiated) {
+                try ArchiveExtractor.extract(archiveURL: archiveURL, to: destinationDir)
+            }.value
+            await refreshSnapshots()
+            showNotification("Extracted \(extracted.count) file(s) to '\(destinationDir.lastPathComponent)'.")
+        } catch {
+            errorMessage = "Archive extraction failed: \(error.localizedDescription)"
+        }
+    }
+
+    /// Exports the current download queue as a versioned JSON backup.
+    public func exportQueueData(includeCompleted: Bool = true) async throws -> Data {
+        try await engine.exportQueueData(includeCompleted: includeCompleted)
+    }
+
+    /// Imports queued downloads from a `QueueExportManifest` JSON backup.
+    @discardableResult
+    public func importQueueData(_ data: Data, autoStart: Bool = false) async throws -> Int {
+        let imported = try await engine.importQueueData(
+            data,
+            destinationDirectory: downloadsDirectoryURL,
+            autoStart: autoStart
+        )
+        await refreshSnapshots()
+        showNotification("Imported \(imported.count) queued download(s).")
+        return imported.count
     }
 
     public func updateSettings(

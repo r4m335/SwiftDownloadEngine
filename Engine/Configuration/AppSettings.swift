@@ -134,6 +134,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var allowCellular: Bool
     public var allowExpensiveNetwork: Bool
     public var allowConstrainedNetwork: Bool
+    public var throttleOnLowPowerMode: Bool
     public var enableGlobalSpeedLimit: Bool
     public var globalSpeedLimitKBps: Int
     public var globalBandwidthLimitBytes: Int64?
@@ -190,6 +191,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         allowCellular: true,
         allowExpensiveNetwork: true,
         allowConstrainedNetwork: false,
+        throttleOnLowPowerMode: true,
         enableGlobalSpeedLimit: false,
         globalSpeedLimitKBps: 2048,
         globalBandwidthLimitBytes: nil,
@@ -235,6 +237,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         allowCellular: Bool = true,
         allowExpensiveNetwork: Bool = true,
         allowConstrainedNetwork: Bool = false,
+        throttleOnLowPowerMode: Bool = true,
         enableGlobalSpeedLimit: Bool = false,
         globalSpeedLimitKBps: Int = 2048,
         globalBandwidthLimitBytes: Int64? = nil,
@@ -278,6 +281,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.allowCellular = allowCellular
         self.allowExpensiveNetwork = allowExpensiveNetwork
         self.allowConstrainedNetwork = allowConstrainedNetwork
+        self.throttleOnLowPowerMode = throttleOnLowPowerMode
         self.enableGlobalSpeedLimit = enableGlobalSpeedLimit
         self.globalSpeedLimitKBps = max(64, globalSpeedLimitKBps)
         self.globalBandwidthLimitBytes = globalBandwidthLimitBytes
@@ -324,6 +328,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.allowCellular = try container.decodeIfPresent(Bool.self, forKey: .allowCellular) ?? true
         self.allowExpensiveNetwork = try container.decodeIfPresent(Bool.self, forKey: .allowExpensiveNetwork) ?? true
         self.allowConstrainedNetwork = try container.decodeIfPresent(Bool.self, forKey: .allowConstrainedNetwork) ?? false
+        self.throttleOnLowPowerMode = try container.decodeIfPresent(Bool.self, forKey: .throttleOnLowPowerMode) ?? true
         self.enableGlobalSpeedLimit = try container.decodeIfPresent(Bool.self, forKey: .enableGlobalSpeedLimit) ?? false
         self.globalSpeedLimitKBps = try container.decodeIfPresent(Int.self, forKey: .globalSpeedLimitKBps) ?? 2048
         self.globalBandwidthLimitBytes = try container.decodeIfPresent(Int64.self, forKey: .globalBandwidthLimitBytes)

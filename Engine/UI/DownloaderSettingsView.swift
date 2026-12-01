@@ -4,6 +4,9 @@ import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(UniformTypeIdentifiers)
+import UniformTypeIdentifiers
+#endif
 
 /// Dedicated sub-settings screen for download engine concurrency, network execution,
 /// bandwidth limits, BitTorrent policies, storage routing, scheduling, and Keychain credentials.
@@ -18,6 +21,7 @@ public struct DownloaderSettingsView: View {
     @State private var allowCellular: Bool = true
     @State private var allowExpensiveNetwork: Bool = true
     @State private var allowConstrainedNetwork: Bool = false
+    @State private var throttleOnLowPowerMode: Bool = true
 
     // Keychain Sensitive Authentication & Proxy
     @State private var authServer: String = ""
@@ -62,6 +66,10 @@ public struct DownloaderSettingsView: View {
     @State private var showingSavedAlert: Bool = false
     @State private var statusMessage: String? = nil
     @State private var showingDiagnostics: Bool = false
+    @State private var isExportingQueue: Bool = false
+    @State private var isImportingQueue: Bool = false
+    @State private var exportedQueueData: Data = Data()
+    @State private var queueBackupFeedback: String? = nil
 
     public init(viewModel: DownloadManagerViewModel) {
         self.viewModel = viewModel
@@ -399,7 +407,50 @@ public struct DownloaderSettingsView: View {
                 }
             }
 
-            // Section 9: Pipeline Diagnostics & Remote Debugging
+            // Section 9: Power Awareness & Queue Backup
+            Section(
+                header: Text(L10n.tr("Power & Queue Backup")),
+                footer: Text(L10n.tr("Reduces concurrent downloads to 1 when Low Power Mode or low battery (<20%) is active, and lets you export or restore your download queue as JSON."))
+            ) {
+                Toggle(L10n.tr("Throttle in Low Power Mode"), isOn: $throttleOnLowPowerMode)
+
+                HStack {
+                    Text(L10n.tr("Power Throttling Status"))
+                    Spacer()
+                    Text(viewModel.isPowerThrottlingActive ? L10n.tr("Active") : L10n.tr("Normal"))
+                        .font(.caption)
+                        .foregroundColor(viewModel.isPowerThrottlingActive ? .orange : .secondary)
+                }
+
+                #if canImport(UniformTypeIdentifiers)
+                Button {
+                    Task {
+                        do {
+                            exportedQueueData = try await viewModel.exportQueueData(includeCompleted: true)
+                            isExportingQueue = true
+                        } catch {
+                            queueBackupFeedback = error.localizedDescription
+                        }
+                    }
+                } label: {
+                    Label(L10n.tr("Export Queue Backup..."), systemImage: "square.and.arrow.up")
+                }
+
+                Button {
+                    isImportingQueue = true
+                } label: {
+                    Label(L10n.tr("Import Queue Backup..."), systemImage: "square.and.arrow.down")
+                }
+                #endif
+
+                if let queueBackupFeedback {
+                    Text(queueBackupFeedback)
+                        .font(.caption)
+                        .foregroundColor(.blue)
+                }
+            }
+
+            // Section 10: Pipeline Diagnostics & Remote Debugging
             Section(
                 header: Text(L10n.tr("Diagnostics & Remote Debugging")),
                 footer: Text(L10n.tr("Inspect in-memory diagnostic logs for HLS, DASH, HTTP and BitTorrent transfers with sensitive tokens and cookies redacted."))
@@ -429,6 +480,50 @@ public struct DownloaderSettingsView: View {
         .sheet(isPresented: $showingDiagnostics) {
             DiagnosticLogView(configuration: viewModel.activeEngineConfiguration)
         }
+        #if canImport(UniformTypeIdentifiers)
+        .fileExporter(
+            isPresented: $isExportingQueue,
+            document: QueueBackupJSONDocument(data: exportedQueueData),
+            contentType: .json,
+            defaultFilename: "download-queue-backup.json"
+        ) { result in
+            switch result {
+            case .success:
+                queueBackupFeedback = L10n.tr("Queue backup exported.")
+            case .failure(let error):
+                queueBackupFeedback = error.localizedDescription
+            }
+        }
+        .fileImporter(
+            isPresented: $isImportingQueue,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let didAccess = url.startAccessingSecurityScopedResource()
+                defer {
+                    if didAccess { url.stopAccessingSecurityScopedResource() }
+                }
+                do {
+                    let data = try Data(contentsOf: url)
+                    Task {
+                        do {
+                            let count = try await viewModel.importQueueData(data, autoStart: false)
+                            queueBackupFeedback = L10n.tr("Imported %lld queued item(s).", Int64(count))
+                        } catch {
+                            queueBackupFeedback = error.localizedDescription
+                        }
+                    }
+                } catch {
+                    queueBackupFeedback = error.localizedDescription
+                }
+            case .failure(let error):
+                queueBackupFeedback = error.localizedDescription
+            }
+        }
+        #endif
         .onAppear {
             loadCurrentSettings()
         }
@@ -450,6 +545,7 @@ public struct DownloaderSettingsView: View {
         self.allowCellular = settings.allowCellular
         self.allowExpensiveNetwork = settings.allowExpensiveNetwork
         self.allowConstrainedNetwork = settings.allowConstrainedNetwork
+        self.throttleOnLowPowerMode = settings.throttleOnLowPowerMode
 
         self.maxConcurrentTorrents = settings.maxConcurrentTorrents
         self.defaultTorrentPriority = settings.defaultTorrentPriority
@@ -495,6 +591,7 @@ public struct DownloaderSettingsView: View {
         updated.allowCellular = allowCellular
         updated.allowExpensiveNetwork = allowExpensiveNetwork
         updated.allowConstrainedNetwork = allowConstrainedNetwork
+        updated.throttleOnLowPowerMode = throttleOnLowPowerMode
         updated.enableGlobalSpeedLimit = enableGlobalSpeedLimit
         updated.globalSpeedLimitKBps = speedKB
         updated.maxConcurrentTorrents = maxConcurrentTorrents
@@ -559,4 +656,23 @@ public struct DownloaderSettingsView: View {
         keychainFeedbackMessage = "Cleared credentials for \(cleanHost)."
     }
 }
+
+#if canImport(UniformTypeIdentifiers)
+private struct QueueBackupJSONDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+
+    init(data: Data = Data()) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        self.data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+#endif
 #endif

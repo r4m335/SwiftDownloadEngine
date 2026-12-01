@@ -254,6 +254,7 @@ public struct UnifiedTransferRowView: View {
     public let onOpen: () -> Void
     public var onStreamOnline: () -> Void = {}
     public var onOpenInPlayer: () -> Void = {}
+    public var onExtractArchive: () -> Void = {}
     public let onSaveToFiles: () -> Void
     public let onShare: () -> Void
     public let onCopyLink: () -> Void
@@ -275,6 +276,7 @@ public struct UnifiedTransferRowView: View {
         onOpen: @escaping () -> Void = {},
         onStreamOnline: @escaping () -> Void = {},
         onOpenInPlayer: @escaping () -> Void = {},
+        onExtractArchive: @escaping () -> Void = {},
         onSaveToFiles: @escaping () -> Void = {},
         onShare: @escaping () -> Void = {},
         onCopyLink: @escaping () -> Void = {},
@@ -295,6 +297,7 @@ public struct UnifiedTransferRowView: View {
         self.onOpen = onOpen
         self.onStreamOnline = onStreamOnline
         self.onOpenInPlayer = onOpenInPlayer
+        self.onExtractArchive = onExtractArchive
         self.onSaveToFiles = onSaveToFiles
         self.onShare = onShare
         self.onCopyLink = onCopyLink
@@ -353,6 +356,7 @@ public struct UnifiedTransferRowView: View {
                         onOpen: onOpen,
                         onStreamOnline: onStreamOnline,
                         onOpenInPlayer: onOpenInPlayer,
+                        onExtractArchive: onExtractArchive,
                         onSaveToFiles: onSaveToFiles,
                         onShare: onShare,
                         onCopyLink: onCopyLink,
@@ -468,6 +472,7 @@ public struct UnifiedTransferRowView: View {
                 onOpen: onOpen,
                 onStreamOnline: onStreamOnline,
                 onOpenInPlayer: onOpenInPlayer,
+                onExtractArchive: onExtractArchive,
                 onSaveToFiles: onSaveToFiles,
                 onShare: onShare,
                 onCopyLink: onCopyLink,
@@ -572,6 +577,7 @@ private struct StableTransferRowMenu: View, Equatable {
     let onOpen: () -> Void
     let onStreamOnline: () -> Void
     let onOpenInPlayer: () -> Void
+    let onExtractArchive: () -> Void
     let onSaveToFiles: () -> Void
     let onShare: () -> Void
     let onCopyLink: () -> Void
@@ -601,6 +607,7 @@ private struct StableTransferRowMenu: View, Equatable {
                 onOpen: onOpen,
                 onStreamOnline: onStreamOnline,
                 onOpenInPlayer: onOpenInPlayer,
+                onExtractArchive: onExtractArchive,
                 onSaveToFiles: onSaveToFiles,
                 onShare: onShare,
                 onCopyLink: onCopyLink,
@@ -628,6 +635,7 @@ public struct UnifiedTransferMenuContent: View {
     public let onOpen: () -> Void
     public var onStreamOnline: () -> Void = {}
     public var onOpenInPlayer: () -> Void = {}
+    public var onExtractArchive: () -> Void = {}
     public let onSaveToFiles: () -> Void
     public let onShare: () -> Void
     public let onCopyLink: () -> Void
@@ -647,6 +655,7 @@ public struct UnifiedTransferMenuContent: View {
         onOpen: @escaping () -> Void = {},
         onStreamOnline: @escaping () -> Void = {},
         onOpenInPlayer: @escaping () -> Void = {},
+        onExtractArchive: @escaping () -> Void = {},
         onSaveToFiles: @escaping () -> Void = {},
         onShare: @escaping () -> Void = {},
         onCopyLink: @escaping () -> Void = {},
@@ -665,6 +674,7 @@ public struct UnifiedTransferMenuContent: View {
         self.onOpen = onOpen
         self.onStreamOnline = onStreamOnline
         self.onOpenInPlayer = onOpenInPlayer
+        self.onExtractArchive = onExtractArchive
         self.onSaveToFiles = onSaveToFiles
         self.onShare = onShare
         self.onCopyLink = onCopyLink
@@ -719,6 +729,11 @@ public struct UnifiedTransferMenuContent: View {
                 Button(action: onOpen) {
                     Label("Open File", systemImage: "doc.text")
                 }
+                if ArchiveExtractor.canExtract(url: transfer.destinationURL) {
+                    Button(action: onExtractArchive) {
+                        Label(L10n.tr("Extract Archive"), systemImage: "archivebox")
+                    }
+                }
                 Button(action: onSaveToFiles) {
                     Label("Save to Files", systemImage: "folder")
                 }
@@ -771,6 +786,7 @@ public struct DownloadRowView: View {
     public let onOpen: () -> Void
     public var onStreamOnline: () -> Void = {}
     public var onOpenInPlayer: () -> Void = {}
+    public var onExtractArchive: () -> Void = {}
     public let onSaveToFiles: () -> Void
     public let onShare: () -> Void
     public let onCopyLink: () -> Void
@@ -792,6 +808,7 @@ public struct DownloadRowView: View {
         onOpen: @escaping () -> Void = {},
         onStreamOnline: @escaping () -> Void = {},
         onOpenInPlayer: @escaping () -> Void = {},
+        onExtractArchive: @escaping () -> Void = {},
         onSaveToFiles: @escaping () -> Void = {},
         onShare: @escaping () -> Void = {},
         onCopyLink: @escaping () -> Void = {},
@@ -812,6 +829,7 @@ public struct DownloadRowView: View {
         self.onOpen = onOpen
         self.onStreamOnline = onStreamOnline
         self.onOpenInPlayer = onOpenInPlayer
+        self.onExtractArchive = onExtractArchive
         self.onSaveToFiles = onSaveToFiles
         self.onShare = onShare
         self.onCopyLink = onCopyLink

@@ -458,3 +458,13 @@
 "Link copied to clipboard" = "Link copied to clipboard";
 "Added '%@' to schedule" = "Added '%@' to schedule";
 "Removed '%@' from schedule" = "Removed '%@' from schedule";
+
+"Extract Archive" = "Extract Archive";
+"Power & Queue Backup" = "Power & Queue Backup";
+"Reduces concurrent downloads to 1 when Low Power Mode or low battery (<20%) is active, and lets you export or restore your download queue as JSON." = "Reduces concurrent downloads to 1 when Low Power Mode or low battery (<20%) is active, and lets you export or restore your download queue as JSON.";
+"Throttle in Low Power Mode" = "Throttle in Low Power Mode";
+"Power Throttling Status" = "Power Throttling Status";
+"Export Queue Backup..." = "Export Queue Backup...";
+"Import Queue Backup..." = "Import Queue Backup...";
+"Queue backup exported." = "Queue backup exported.";
+"Imported %lld queued item(s)." = "Imported %lld queued item(s).";

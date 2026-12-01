@@ -94,6 +94,65 @@ final class ParityFeaturesTests: XCTestCase {
         XCTAssertFalse(monitor.shouldThrottleBackgroundWork)
     }
 
+    @MainActor
+    func testDownloadManagerViewModelWiresPowerStateMonitorAndQueueBackup() async throws {
+        var lowPower = false
+        let monitor = PowerStateMonitor(
+            lowPowerProvider: { lowPower },
+            batteryProvider: { (0.90, true) }
+        )
+
+        let storageDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ParityVMTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: storageDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: storageDir) }
+
+        let suiteName = "ParityVMTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var settings = AppSettings.default
+        settings.maxConcurrentDownloads = 4
+        settings.throttleOnLowPowerMode = true
+        settings.save(to: defaults)
+
+        let engine = DownloadEngine(storageDirectoryURL: storageDir)
+        let vm = DownloadManagerViewModel(
+            engine: engine,
+            downloadsDirectory: storageDir,
+            userDefaults: defaults,
+            powerStateMonitor: monitor
+        )
+
+        await vm.applyPowerStatePolicy()
+        XCTAssertFalse(vm.isPowerThrottlingActive)
+        XCTAssertEqual(vm.maxConcurrentDownloads, 4)
+
+        lowPower = true
+        monitor.refresh()
+        await vm.applyPowerStatePolicy()
+        XCTAssertTrue(vm.isPowerThrottlingActive)
+        XCTAssertEqual(vm.maxConcurrentDownloads, 1)
+
+        lowPower = false
+        monitor.refresh()
+        await vm.applyPowerStatePolicy()
+        XCTAssertFalse(vm.isPowerThrottlingActive)
+        XCTAssertEqual(vm.maxConcurrentDownloads, 4)
+
+        // Queue export/import via ViewModel -> DownloadEngine -> DownloadQueueManager
+        let req = DownloadRequest(
+            id: "vm-export-1",
+            url: URL(string: "https://example.com/archive.zip")!,
+            destinationURL: storageDir.appendingPathComponent("archive.zip")
+        )
+        _ = try await engine.queueManager.add(req, autoStart: false)
+        let exported = try await vm.exportQueueData()
+        try await engine.queueManager.removeFromQueue(id: "vm-export-1", deleteDestinationFile: false)
+        let importedCount = try await vm.importQueueData(exported, autoStart: false)
+        XCTAssertEqual(importedCount, 1)
+    }
+
     private func makeSingleStoredZIP(filename: String, payload: Data) -> Data {
         let nameData = Data(filename.utf8)
         var out = Data()
