@@ -20,6 +20,8 @@ public struct DownloadManagerAppView: View {
     @State private var isKeyboardVisible: Bool = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var splitSelectedTransferID: String? = nil
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
+    @State private var showingOnboarding: Bool = false
 
     public init(engine: DownloadEngine, downloadsDirectory: URL? = nil) {
         let hlsPersistenceStore: HLSPersistenceStore?
@@ -73,6 +75,15 @@ public struct DownloadManagerAppView: View {
         }
         .onAppear {
             visitedTabs.insert(viewModel.selectedTab)
+            if !hasCompletedOnboarding {
+                showingOnboarding = true
+            }
+        }
+        .sheet(isPresented: $showingOnboarding) {
+            OnboardingView(downloadsDirectoryURL: viewModel.downloadsDirectoryURL) {
+                hasCompletedOnboarding = true
+                showingOnboarding = false
+            }
         }
         .onChange(of: viewModel.selectedTab) { newTab in
             visitedTabs.insert(newTab)
