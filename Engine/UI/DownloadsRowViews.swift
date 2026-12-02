@@ -20,6 +20,7 @@ public struct DownloadMenuContent: View {
     public let onCopyLink: () -> Void
     public let onVerifyIntegrity: () -> Void
     public let onShowDetails: () -> Void
+    public var onWhyIsItSlow: () -> Void = {}
     public let onPause: () -> Void
     public let onResume: () -> Void
     public let onRetry: () -> Void
@@ -36,6 +37,7 @@ public struct DownloadMenuContent: View {
         onCopyLink: @escaping () -> Void = {},
         onVerifyIntegrity: @escaping () -> Void = {},
         onShowDetails: @escaping () -> Void = {},
+        onWhyIsItSlow: @escaping () -> Void = {},
         onPause: @escaping () -> Void = {},
         onResume: @escaping () -> Void = {},
         onRetry: @escaping () -> Void = {},
@@ -51,6 +53,7 @@ public struct DownloadMenuContent: View {
         self.onCopyLink = onCopyLink
         self.onVerifyIntegrity = onVerifyIntegrity
         self.onShowDetails = onShowDetails
+        self.onWhyIsItSlow = onWhyIsItSlow
         self.onPause = onPause
         self.onResume = onResume
         self.onRetry = onRetry
@@ -607,6 +610,7 @@ private struct StableTransferRowMenu: View, Equatable {
     let onShare: () -> Void
     let onCopyLink: () -> Void
     let onShowDetails: () -> Void
+    let onWhyIsItSlow: () -> Void
     let onPause: () -> Void
     let onResume: () -> Void
     let onRetry: () -> Void
@@ -825,6 +829,7 @@ public struct DownloadRowView: View {
     public let onCopyLink: () -> Void
     public let onVerifyIntegrity: () -> Void
     public let onShowDetails: () -> Void
+    public var onWhyIsItSlow: () -> Void = {}
     public let onPause: () -> Void
     public let onResume: () -> Void
     public let onRetry: () -> Void
@@ -847,6 +852,7 @@ public struct DownloadRowView: View {
         onCopyLink: @escaping () -> Void = {},
         onVerifyIntegrity: @escaping () -> Void = {},
         onShowDetails: @escaping () -> Void = {},
+        onWhyIsItSlow: @escaping () -> Void = {},
         onPause: @escaping () -> Void = {},
         onResume: @escaping () -> Void = {},
         onRetry: @escaping () -> Void = {},
@@ -868,6 +874,7 @@ public struct DownloadRowView: View {
         self.onCopyLink = onCopyLink
         self.onVerifyIntegrity = onVerifyIntegrity
         self.onShowDetails = onShowDetails
+        self.onWhyIsItSlow = onWhyIsItSlow
         self.onPause = onPause
         self.onResume = onResume
         self.onRetry = onRetry
