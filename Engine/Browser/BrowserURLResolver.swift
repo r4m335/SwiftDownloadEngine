@@ -220,6 +220,34 @@ public struct BrowserURLResolver {
         return SearchURLBuilder.buildURL(query: trimmed, template: template)
     }
 
+    /// Returns an `https://` version of an `http://` URL for non-local/non-private hosts,
+    /// or `nil` if the URL is already HTTPS, non-HTTP, or targets localhost/local network.
+    public static func upgradedHTTPSURL(for url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "http",
+              let host = url.host?.lowercased(),
+              !host.isEmpty,
+              !isLocalOrPrivateHost(host) else {
+            return nil
+        }
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        components?.scheme = "https"
+        return components?.url
+    }
+
+    private static func isLocalOrPrivateHost(_ host: String) -> Bool {
+        if host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasSuffix(".local") {
+            return true
+        }
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        if parts.count == 4 {
+            if parts[0] == 10 { return true }
+            if parts[0] == 192 && parts[1] == 168 { return true }
+            if parts[0] == 172 && (16...31).contains(parts[1]) { return true }
+            if parts[0] == 169 && parts[1] == 254 { return true }
+        }
+        return false
+    }
+
     /// Resolves user text input using a built-in search engine.
     public static func resolve(
         input: String,

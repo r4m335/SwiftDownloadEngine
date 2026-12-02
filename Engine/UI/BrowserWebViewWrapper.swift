@@ -201,6 +201,9 @@ final class BrowserWebViewSession {
         config.userContentController.addUserScript(BrowserFrameBustingDefense.makeUserScript())
         // Media playback optimization (ManagedMediaSource & playsinline activation)
         config.userContentController.addUserScript(BrowserMediaPlaybackOptimization.makeUserScript())
+        if #available(iOS 14.5, macOS 11.3, *) {
+            config.upgradeKnownHostsToHTTPS = true
+        }
 
         let webView = WKWebView(frame: .zero, configuration: config)
         #if os(iOS)
@@ -253,6 +256,8 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     // Navigation generation to drop late/stale callbacks from superseded navigations
     public private(set) var navigationGeneration: UInt64 = 0
     public private(set) var activeNavigationTarget: URL?
+    private var httpsUpgradeFallbackHosts: Set<String> = []
+    private var pendingHTTPSUpgrades: [String: URL] = [:]
 
     public init(viewModel: BrowserViewModel, tabID: UUID? = nil) {
         self.viewModel = viewModel
@@ -380,6 +385,9 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let currentURL = webView.url
+        if let key = currentURL?.absoluteString {
+            pendingHTTPSUpgrades.removeValue(forKey: key)
+        }
         let capturedGen = self.navigationGeneration
         BrowserDiagnosticLogger.shared.log(
             category: .navigation,
@@ -518,6 +526,21 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
     public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let nsError = error as NSError
+        let failedURL = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
+        if let failedURL,
+           let originalHTTP = pendingHTTPSUpgrades.removeValue(forKey: failedURL.absoluteString) {
+            if let host = originalHTTP.host?.lowercased() {
+                httpsUpgradeFallbackHosts.insert(host)
+            }
+            BrowserDiagnosticLogger.shared.log(
+                category: .navigation,
+                message: "HTTPS upgrade failed; falling back to HTTP for \(originalHTTP.host ?? originalHTTP.absoluteString)",
+                url: originalHTTP,
+                tabID: tabID
+            )
+            webView.load(URLRequest(url: originalHTTP))
+            return
+        }
         let capturedGen = self.navigationGeneration
         BrowserDiagnosticLogger.shared.log(
             category: .navigation,
@@ -927,6 +950,18 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 guard let self, let vm = self.viewModel else { return }
                 vm.presentMagnetLink(magnet, sourcePageURL: webView?.url)
             }
+            return
+        }
+
+        // Try HTTPS first for main-frame GET requests to http:// URLs (falling back to HTTP if TLS fails)
+        if navigationAction.targetFrame?.isMainFrame == true,
+           (navigationAction.request.httpMethod?.uppercased() ?? "GET") == "GET",
+           let host = url.host?.lowercased(),
+           !httpsUpgradeFallbackHosts.contains(host),
+           let upgradedURL = BrowserURLResolver.upgradedHTTPSURL(for: url) {
+            pendingHTTPSUpgrades[upgradedURL.absoluteString] = url
+            decisionHandler(.cancel)
+            webView.load(URLRequest(url: upgradedURL))
             return
         }
 
