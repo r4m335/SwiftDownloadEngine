@@ -138,8 +138,14 @@ public struct DownloadsView: View {
         #endif
     }
 
-    public init(viewModel: DownloadManagerViewModel) {
+    public var onSelectTransferForDetail: ((UnifiedTransfer) -> Void)?
+
+    public init(
+        viewModel: DownloadManagerViewModel,
+        onSelectTransferForDetail: ((UnifiedTransfer) -> Void)? = nil
+    ) {
         self.viewModel = viewModel
+        self.onSelectTransferForDetail = onSelectTransferForDetail
     }
 
     public var body: some View {
@@ -1322,7 +1328,11 @@ public struct DownloadsView: View {
     }
 
     private func showTransferDetails(_ transfer: UnifiedTransfer) {
-        selectedTransferForDetails = transfer
+        if let onSelectTransferForDetail {
+            onSelectTransferForDetail(transfer)
+        } else {
+            selectedTransferForDetails = transfer
+        }
     }
 
     private func pauseTransfer(_ transfer: UnifiedTransfer) {

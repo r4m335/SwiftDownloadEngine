@@ -18,6 +18,8 @@ public struct DownloadManagerAppView: View {
     @State private var scrubLocationX: CGFloat? = nil
     @State private var lastScrubbedIndex: Int? = nil
     @State private var isKeyboardVisible: Bool = false
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var splitSelectedTransferID: String? = nil
 
     public init(engine: DownloadEngine, downloadsDirectory: URL? = nil) {
         let hlsPersistenceStore: HLSPersistenceStore?
@@ -58,6 +60,161 @@ public struct DownloadManagerAppView: View {
     }
 
     public var body: some View {
+        Group {
+            #if os(iOS) || os(macOS)
+            if #available(iOS 16.0, macOS 13.0, *), horizontalSizeClass == .regular {
+                iPadSplitLayoutBody
+            } else {
+                compactTabLayoutBody
+            }
+            #else
+            compactTabLayoutBody
+            #endif
+        }
+        .onAppear {
+            visitedTabs.insert(viewModel.selectedTab)
+        }
+        .onChange(of: viewModel.selectedTab) { newTab in
+            visitedTabs.insert(newTab)
+        }
+        .task {
+            // Automatically begin observing real-time engine events
+            await viewModel.startObserving()
+        }
+    }
+
+    @available(iOS 16.0, macOS 13.0, *)
+    @ViewBuilder
+    private var iPadSplitLayoutBody: some View {
+        if viewModel.selectedTab == 0 {
+            NavigationSplitView {
+                iPadSidebar
+            } content: {
+                DownloadsView(
+                    viewModel: viewModel,
+                    onSelectTransferForDetail: { transfer in
+                        splitSelectedTransferID = transfer.id
+                    }
+                )
+            } detail: {
+                if let selectedID = splitSelectedTransferID,
+                   let transfer = viewModel.unifiedTransfers.first(where: { $0.id == selectedID }) {
+                    DownloadDetailsView(viewModel: viewModel, transfer: transfer)
+                } else {
+                    VStack(spacing: 12) {
+                        Image(systemName: "arrow.down.doc")
+                            .scaledFont(size: 44, weight: .light)
+                            .foregroundColor(.secondary)
+                        Text(L10n.tr("Select a Download"))
+                            .font(.headline)
+                        Text(L10n.tr("Choose a transfer from the list to inspect progress, chunks, trackers, and file details."))
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 320)
+                    }
+                    .padding()
+                }
+            }
+        } else {
+            NavigationSplitView {
+                iPadSidebar
+            } detail: {
+                switch viewModel.selectedTab {
+                case 1:
+                    BrowserView(viewModel: viewModel, onDownloadInitiated: {
+                        viewModel.selectedTab = 0
+                    }, onOpenAddDownload: { url in
+                        viewModel.addDownloadPrefilledURL = url.absoluteString
+                        viewModel.showAddDownloadSheet = true
+                        viewModel.selectedTab = 0
+                    }, onOpenDownloads: {
+                        viewModel.selectedTab = 0
+                    })
+                case 2:
+                    LIDPlayerLibraryView(
+                        baseDirectory: viewModel.downloadsDirectoryURL,
+                        knownTransfers: viewModel.unifiedTransfers
+                    )
+                default:
+                    SettingsView(viewModel: viewModel)
+                }
+            }
+        }
+    }
+
+    @available(iOS 16.0, macOS 13.0, *)
+    private var iPadSidebar: some View {
+        List {
+            Section(header: Text(L10n.tr("Library & Tools"))) {
+                ForEach(tabItems, id: \.index) { item in
+                    Button {
+                        viewModel.selectedTab = item.index
+                    } label: {
+                        HStack {
+                            Label(item.title, systemImage: viewModel.selectedTab == item.index ? item.activeIcon : item.icon)
+                                .fontWeight(viewModel.selectedTab == item.index ? .semibold : .regular)
+                            Spacer()
+                            if item.badgeCount > 0 {
+                                Text("\(item.badgeCount)")
+                                    .font(.caption2.bold())
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(item.badgeColor))
+                            }
+                        }
+                    }
+                    .listRowBackground(viewModel.selectedTab == item.index ? Color.accentColor.opacity(0.14) : Color.clear)
+                }
+            }
+
+            Section(header: Text(L10n.tr("Download Filters"))) {
+                let quickFilters: [(DownloadFilter, String)] = [
+                    (.all, "tray.full"),
+                    (.active, "arrow.down.circle"),
+                    (.paused, "pause.circle"),
+                    (.completed, "checkmark.circle"),
+                    (.failed, "exclamationmark.triangle"),
+                    (.torrents, "antenna.radiowaves.left.and.right")
+                ]
+                ForEach(quickFilters, id: \.0) { filter, icon in
+                    Button {
+                        viewModel.selectedTab = 0
+                        viewModel.selectedCategory = nil
+                        viewModel.selectedFilter = filter
+                    } label: {
+                        Label(L10n.tr(filter.rawValue), systemImage: icon)
+                    }
+                    .listRowBackground(
+                        viewModel.selectedTab == 0 && viewModel.selectedCategory == nil && viewModel.selectedFilter == filter
+                            ? Color.accentColor.opacity(0.14)
+                            : Color.clear
+                    )
+                }
+            }
+
+            Section(header: Text(L10n.tr("Categories"))) {
+                ForEach(DownloadCategory.allCases) { category in
+                    Button {
+                        viewModel.selectedTab = 0
+                        viewModel.selectedFilter = .all
+                        viewModel.selectedCategory = category
+                    } label: {
+                        Label(category.displayName, systemImage: category.iconName)
+                    }
+                    .listRowBackground(
+                        viewModel.selectedTab == 0 && viewModel.selectedCategory == category
+                            ? Color.accentColor.opacity(0.14)
+                            : Color.clear
+                    )
+                }
+            }
+        }
+        .navigationTitle("LID Manager")
+    }
+
+    private var compactTabLayoutBody: some View {
         ZStack(alignment: .bottom) {
             ZStack {
                 if visitedTabs.contains(0) || viewModel.selectedTab == 0 {
@@ -107,12 +264,6 @@ public struct DownloadManagerAppView: View {
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .onAppear {
-            visitedTabs.insert(viewModel.selectedTab)
-        }
-        .onChange(of: viewModel.selectedTab) { newTab in
-            visitedTabs.insert(newTab)
-        }
         #if canImport(UIKit)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeOut(duration: 0.18)) {
@@ -125,10 +276,6 @@ public struct DownloadManagerAppView: View {
             }
         }
         #endif
-        .task {
-            // Automatically begin observing real-time engine events
-            await viewModel.startObserving()
-        }
     }
 
     private struct AppTabDescriptor {
