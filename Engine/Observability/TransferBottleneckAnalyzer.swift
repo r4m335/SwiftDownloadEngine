@@ -113,7 +113,7 @@ public enum TransferBottleneckAnalyzer: Sendable {
         }
 
         // 3. Wi-Fi or cellular rules
-        if !networkPolicy.allowsCellular || !appSettings.allowCellular {
+        if !networkPolicy.allowsCellularAccess || !appSettings.allowCellular {
             factors.append(TransferBottleneckFactor(
                 id: "wifi_only",
                 title: "Wi-Fi Only Rule Active",
@@ -123,7 +123,7 @@ public enum TransferBottleneckAnalyzer: Sendable {
                 icon: "wifi",
                 severity: isOnCellularOrExpensive ? .limiting : .warning
             ))
-        } else if isConstrainedNetwork && (!networkPolicy.allowsConstrainedNetwork || !appSettings.allowConstrainedNetwork) {
+        } else if isConstrainedNetwork && (!networkPolicy.allowsConstrainedNetworkAccess || !appSettings.allowConstrainedNetwork) {
             factors.append(TransferBottleneckFactor(
                 id: "low_data_mode",
                 title: "Low Data Mode Restriction",
