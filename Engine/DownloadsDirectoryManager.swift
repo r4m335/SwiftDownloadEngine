@@ -450,5 +450,73 @@ public enum DownloadsDirectoryManager: Sendable {
         PipelineLogger.shared.log("[FileSystem] Auto-moved completed download '\(sourceURL.lastPathComponent)' to '\(sanitized)/\(targetURL.lastPathComponent)'")
         return targetURL
     }
+
+    /// Represents a file or folder inside the app's downloads directory tree.
+    public struct DirectoryEntry: Identifiable, Equatable, Sendable {
+        public let url: URL
+        public let name: String
+        public let isDirectory: Bool
+        public let sizeBytes: Int64
+        public let modificationDate: Date?
+        public let category: DownloadCategory
+
+        public var id: String { url.standardizedFileURL.path }
+
+        public init(
+            url: URL,
+            name: String,
+            isDirectory: Bool,
+            sizeBytes: Int64,
+            modificationDate: Date?,
+            category: DownloadCategory
+        ) {
+            self.url = url
+            self.name = name
+            self.isDirectory = isDirectory
+            self.sizeBytes = sizeBytes
+            self.modificationDate = modificationDate
+            self.category = category
+        }
+    }
+
+    /// Lists non-hidden folders and files directly inside `directory`, sorted folders-first then by name.
+    public static func listDirectoryEntries(
+        in directory: URL,
+        fileManager: FileManager = .default
+    ) -> [DirectoryEntry] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+
+        let entries: [DirectoryEntry] = contents.compactMap { url in
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let isDir = values?.isDirectory ?? false
+            let size = isDir ? 0 : Int64(values?.fileSize ?? 0)
+            let modDate = values?.contentModificationDate
+            let category: DownloadCategory = isDir
+                ? .others
+                : DownloadCategoryClassifier.classify(url: url, mimeType: nil)
+            return DirectoryEntry(
+                url: url,
+                name: url.lastPathComponent,
+                isDirectory: isDir,
+                sizeBytes: size,
+                modificationDate: modDate,
+                category: category
+            )
+        }
+
+        return entries.sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory {
+                return lhs.isDirectory && !rhs.isDirectory
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
 }
 

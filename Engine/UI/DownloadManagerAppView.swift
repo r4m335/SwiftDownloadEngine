@@ -162,9 +162,9 @@ public struct DownloadManagerAppView: View {
             ),
             AppTabDescriptor(
                 index: 2,
-                title: L10n.tr("Media", comment: "Main tab title"),
-                icon: "play.rectangle",
-                activeIcon: "play.rectangle.fill",
+                title: L10n.tr("Files", comment: "Main tab title"),
+                icon: "folder",
+                activeIcon: "folder.fill",
                 badgeCount: 0,
                 badgeColor: .blue
             ),

@@ -484,3 +484,15 @@
 "Category Default" = "Predeterminada de categoría";
 "Create New Folder" = "Crear nueva carpeta";
 "Enter a name for the new folder inside the Downloads directory." = "Introduce un nombre para la nueva carpeta dentro del directorio de descargas.";
+
+"Files" = "Archivos";
+"Storage Overview" = "Resumen de almacenamiento";
+"Completed Downloads" = "Descargas completadas";
+"Leftover Partial Files" = "Archivos parciales residuales";
+"Device Free Space" = "Espacio libre del dispositivo";
+"Space by Category" = "Espacio por categoría";
+"Storage used by completed downloads in each category." = "Almacenamiento usado por las descargas completadas en cada categoría.";
+"Clear" = "Limpiar";
+"Cleanup" = "Limpieza";
+"Clear Leftover Partial Files" = "Limpiar archivos parciales";
+"Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Elimina archivos .part y .tmp huérfanos sin afectar las transferencias activas o pausadas.";

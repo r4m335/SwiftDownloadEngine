@@ -485,3 +485,15 @@
 "Category Default" = "Category Default";
 "Create New Folder" = "Create New Folder";
 "Enter a name for the new folder inside the Downloads directory." = "Enter a name for the new folder inside the Downloads directory.";
+
+"Files" = "Files";
+"Storage Overview" = "Storage Overview";
+"Completed Downloads" = "Completed Downloads";
+"Leftover Partial Files" = "Leftover Partial Files";
+"Device Free Space" = "Device Free Space";
+"Space by Category" = "Space by Category";
+"Storage used by completed downloads in each category." = "Storage used by completed downloads in each category.";
+"Clear" = "Clear";
+"Cleanup" = "Cleanup";
+"Clear Leftover Partial Files" = "Clear Leftover Partial Files";
+"Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Removes orphaned .part and .tmp files without affecting active or paused transfers.";

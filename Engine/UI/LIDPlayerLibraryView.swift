@@ -11,8 +11,10 @@ import UIKit
 import AVFoundation
 #endif
 
-/// Tab sections in the unified player library.
+/// Tab sections in the unified files & media library.
 public enum LIDLibrarySection: String, CaseIterable, Identifiable {
+    case files = "Files"
+    case storage = "Storage"
     case all = "All Media"
     case continueWatching = "Continue Watching"
     case folders = "Folders"
@@ -24,9 +26,11 @@ public enum LIDLibrarySection: String, CaseIterable, Identifiable {
 
     public var icon: String {
         switch self {
+        case .files: return "folder.fill"
+        case .storage: return "internaldrive.fill"
         case .all: return "film.stack"
         case .continueWatching: return "play.circle"
-        case .folders: return "folder.fill"
+        case .folders: return "folder.badge.gearshape"
         case .playlists: return "music.note.list"
         case .favorites: return "star.fill"
         case .history: return "clock.arrow.circlepath"
@@ -44,10 +48,23 @@ public struct LIDPlayerLibraryView: View {
     @ObservedObject public var libraryStore: LIDLibraryStore
     public let historyStore: LIDPlaybackHistoryStore
 
-    @State private var selectedSection: LIDLibrarySection = .all
+    @State private var selectedSection: LIDLibrarySection = .files
     @State private var mediaFilter: LIDMediaType = .all
     @State private var searchText: String = ""
     @AppStorage("mediaLibraryGridView") private var isGridView: Bool = false
+
+    // Files browser & Storage usage state
+    @State private var currentBrowseDirectory: URL? = nil
+    @State private var directoryEntries: [DownloadsDirectoryManager.DirectoryEntry] = []
+    @State private var storageReport: StorageUsageReport? = nil
+    @State private var showCreateDiskFolderAlert: Bool = false
+    @State private var newDiskFolderName: String = ""
+    @State private var showClearPartialAlert: Bool = false
+    @State private var categoryToClear: DownloadCategory? = nil
+    @State private var storageFeedbackMessage: String? = nil
+    @State private var diskEntryToRename: DownloadsDirectoryManager.DirectoryEntry? = nil
+    @State private var diskRenameText: String = ""
+    @State private var diskEntryToDelete: DownloadsDirectoryManager.DirectoryEntry? = nil
 
     // Playback presentation
     @State private var activePlaybackURL: URL? = nil
@@ -140,6 +157,10 @@ public struct LIDPlayerLibraryView: View {
 
                     // Main Content
                     switch selectedSection {
+                    case .files:
+                        filesBrowserView
+                    case .storage:
+                        storageUsageView
                     case .all:
                         allMediaListView
                     case .continueWatching:
@@ -154,11 +175,11 @@ public struct LIDPlayerLibraryView: View {
                         historyListView
                     }
                 }
-                .navigationTitle("Media Library")
+                .navigationTitle("Files & Media")
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(onDismiss == nil ? .large : .inline)
                 #endif
-                .searchable(text: $searchText, prompt: "Search videos & audio...")
+                .searchable(text: $searchText, prompt: "Search files, videos & audio...")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         if let dismiss = onDismiss {
@@ -309,6 +330,91 @@ public struct LIDPlayerLibraryView: View {
                 }
             } message: {
                 Text(L10n.tr("Are you sure you want to clear your entire watch history?"))
+            }
+            .alert("New Folder", isPresented: $showCreateDiskFolderAlert) {
+                TextField("Folder Name", text: $newDiskFolderName)
+                Button("Cancel", role: .cancel) { newDiskFolderName = "" }
+                Button("Create") {
+                    let targetDir = currentBrowseDirectory ?? baseDirectory
+                    _ = try? DownloadsDirectoryManager.createCustomFolder(named: newDiskFolderName, in: targetDir)
+                    newDiskFolderName = ""
+                    refreshFilesAndStorage()
+                }
+            } message: {
+                Text(L10n.tr("Enter a name for the new folder."))
+            }
+            .alert("Rename Item", isPresented: Binding(
+                get: { diskEntryToRename != nil },
+                set: { if !$0 { diskEntryToRename = nil } }
+            )) {
+                TextField("New Name", text: $diskRenameText)
+                Button("Cancel", role: .cancel) { diskEntryToRename = nil }
+                Button("Rename") {
+                    if let entry = diskEntryToRename {
+                        let trimmed = diskRenameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty {
+                            let dest = entry.url.deletingLastPathComponent().appendingPathComponent(trimmed)
+                            try? FileManager.default.moveItem(at: entry.url, to: dest)
+                            refreshFilesAndStorage()
+                            Task { await refreshLibrary() }
+                        }
+                        diskEntryToRename = nil
+                    }
+                }
+            }
+            .alert("Delete Item", isPresented: Binding(
+                get: { diskEntryToDelete != nil },
+                set: { if !$0 { diskEntryToDelete = nil } }
+            )) {
+                Button("Cancel", role: .cancel) { diskEntryToDelete = nil }
+                Button("Delete", role: .destructive) {
+                    if let entry = diskEntryToDelete {
+                        try? FileManager.default.removeItem(at: entry.url)
+                        diskEntryToDelete = nil
+                        refreshFilesAndStorage()
+                        Task { await refreshLibrary() }
+                    }
+                }
+            } message: {
+                Text(L10n.tr("Are you sure you want to permanently delete '%@'?", diskEntryToDelete?.name ?? ""))
+            }
+            .alert("Clear Leftover Partial Files", isPresented: $showClearPartialAlert) {
+                Button("Cancel", role: .cancel) {}
+                Button("Clear", role: .destructive) {
+                    let result = StorageUsageAnalyzer.clearPartialFiles(
+                        in: baseDirectory,
+                        activeDestinationPaths: activeTransferDestinationPaths()
+                    )
+                    let freed = ByteCountFormatter.string(fromByteCount: result.freedBytes, countStyle: .file)
+                    storageFeedbackMessage = result.deletedFileCount > 0
+                        ? "Cleared \(result.deletedFileCount) partial file\(result.deletedFileCount == 1 ? "" : "s") (\(freed))."
+                        : "No leftover partial files to clear."
+                    refreshFilesAndStorage()
+                }
+            } message: {
+                Text(L10n.tr("Remove leftover .part and .tmp files that are not part of any active download?"))
+            }
+            .alert("Clear Category Files", isPresented: Binding(
+                get: { categoryToClear != nil },
+                set: { if !$0 { categoryToClear = nil } }
+            )) {
+                Button("Cancel", role: .cancel) { categoryToClear = nil }
+                Button("Clear", role: .destructive) {
+                    if let cat = categoryToClear {
+                        let result = StorageUsageAnalyzer.clearCategoryFiles(
+                            cat,
+                            in: baseDirectory,
+                            activeDestinationPaths: activeTransferDestinationPaths()
+                        )
+                        let freed = ByteCountFormatter.string(fromByteCount: result.freedBytes, countStyle: .file)
+                        storageFeedbackMessage = "Removed \(result.deletedFileCount) \(cat.displayName.lowercased()) file\(result.deletedFileCount == 1 ? "" : "s") (\(freed))."
+                        categoryToClear = nil
+                        refreshFilesAndStorage()
+                        Task { await refreshLibrary() }
+                    }
+                }
+            } message: {
+                Text(L10n.tr("Permanently delete all completed files in %@?", categoryToClear?.displayName ?? ""))
             }
     }
 
@@ -1059,6 +1165,258 @@ public struct LIDPlayerLibraryView: View {
     private func refreshLibrary() async {
         _ = await libraryStore.scanLibrary(in: baseDirectory, knownTransfers: knownTransfers)
         await refreshHistory()
+        refreshFilesAndStorage()
+    }
+
+    private func refreshFilesAndStorage() {
+        let dir = currentBrowseDirectory ?? baseDirectory
+        directoryEntries = DownloadsDirectoryManager.listDirectoryEntries(in: dir)
+        storageReport = StorageUsageAnalyzer.analyze(
+            in: baseDirectory,
+            activeDestinationPaths: activeTransferDestinationPaths()
+        )
+    }
+
+    private func activeTransferDestinationPaths() -> Set<String> {
+        var paths: Set<String> = []
+        for transfer in knownTransfers where transfer.state != .completed && transfer.state != .cancelled && transfer.state != .failed {
+            paths.insert(transfer.destinationURL.standardizedFileURL.path)
+        }
+        return paths
+    }
+
+    // MARK: - Files Browser & Storage Usage Views
+
+    @ViewBuilder
+    private var filesBrowserView: some View {
+        let activeDir = currentBrowseDirectory ?? baseDirectory
+        let isAtRoot = activeDir.standardizedFileURL == baseDirectory.standardizedFileURL
+        let filteredEntries: [DownloadsDirectoryManager.DirectoryEntry] = {
+            if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return directoryEntries
+            }
+            let q = searchText.lowercased()
+            return directoryEntries.filter { $0.name.lowercased().contains(q) }
+        }()
+
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                if !isAtRoot {
+                    Button {
+                        let parent = activeDir.deletingLastPathComponent()
+                        currentBrowseDirectory = parent.standardizedFileURL == baseDirectory.standardizedFileURL ? nil : parent
+                        refreshFilesAndStorage()
+                    } label: {
+                        Label("Back", systemImage: "chevron.left")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+
+                Text(isAtRoot ? "Downloads" : activeDir.lastPathComponent)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+
+                Spacer()
+
+                Button {
+                    newDiskFolderName = ""
+                    showCreateDiskFolderAlert = true
+                } label: {
+                    Label("New Folder", systemImage: "folder.badge.plus")
+                        .font(.caption.weight(.semibold))
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .background(Color.secondary.opacity(0.08))
+
+            if filteredEntries.isEmpty {
+                emptyStateView(
+                    icon: "folder",
+                    title: searchText.isEmpty ? "Folder is Empty" : "No Matching Files",
+                    subtitle: searchText.isEmpty
+                        ? "Downloaded files and created folders will appear here."
+                        : "Try a different search term."
+                )
+            } else {
+                List {
+                    ForEach(filteredEntries) { entry in
+                        Button {
+                            if entry.isDirectory {
+                                currentBrowseDirectory = entry.url
+                                refreshFilesAndStorage()
+                            } else if entry.url.isPlayableMedia {
+                                activePlaybackTitle = entry.name
+                                activePlaybackURL = entry.url
+                            } else {
+                                #if canImport(UIKit) && !os(watchOS)
+                                shareMediaFile(url: entry.url)
+                                #endif
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: entry.isDirectory ? "folder.fill" : entry.category.iconName)
+                                    .scaledFont(size: 20, weight: .medium)
+                                    .foregroundColor(entry.isDirectory ? .blue : .accentColor)
+                                    .frame(width: 30)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(entry.name)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundColor(.primary)
+                                        .lineLimit(1)
+
+                                    HStack(spacing: 8) {
+                                        if entry.isDirectory {
+                                            Text("Folder")
+                                        } else {
+                                            Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
+                                            Text("•")
+                                            Text(entry.category.displayName)
+                                        }
+                                    }
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                }
+
+                                Spacer()
+
+                                if entry.isDirectory {
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .contextMenu {
+                            if !entry.isDirectory {
+                                #if canImport(UIKit) && !os(watchOS)
+                                Button {
+                                    shareMediaFile(url: entry.url)
+                                } label: {
+                                    Label("Share / Export", systemImage: "square.and.arrow.up")
+                                }
+                                #endif
+                            }
+                            Button {
+                                diskRenameText = entry.name
+                                diskEntryToRename = entry
+                            } label: {
+                                Label("Rename", systemImage: "pencil")
+                            }
+                            Button(role: .destructive) {
+                                diskEntryToDelete = entry
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                diskEntryToDelete = entry
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var storageUsageView: some View {
+        let report = storageReport ?? StorageUsageAnalyzer.analyze(
+            in: baseDirectory,
+            activeDestinationPaths: activeTransferDestinationPaths()
+        )
+        List {
+            Section(header: Text(L10n.tr("Storage Overview"))) {
+                HStack {
+                    Label(L10n.tr("Completed Downloads"), systemImage: "arrow.down.circle.fill")
+                    Spacer()
+                    Text("\(ByteCountFormatter.string(fromByteCount: report.totalDownloadsBytes, countStyle: .file)) (\(report.totalDownloadsCount))")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
+
+                HStack {
+                    Label(L10n.tr("Leftover Partial Files"), systemImage: "doc.badge.clock")
+                    Spacer()
+                    Text("\(ByteCountFormatter.string(fromByteCount: report.partialFilesBytes, countStyle: .file)) (\(report.partialFiles.count))")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundColor(report.partialFilesBytes > 0 ? .orange : .secondary)
+                }
+
+                if let freeBytes = report.freeSpaceBytes {
+                    HStack {
+                        Label(L10n.tr("Device Free Space"), systemImage: "internaldrive")
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: freeBytes, countStyle: .file))
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundColor(.green)
+                    }
+                }
+            }
+
+            Section(
+                header: Text(L10n.tr("Space by Category")),
+                footer: Text(L10n.tr("Storage used by completed downloads in each category."))
+            ) {
+                ForEach(report.categoryUsages) { usage in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label(usage.category.displayName, systemImage: usage.category.iconName)
+                            Spacer()
+                            Text("\(ByteCountFormatter.string(fromByteCount: usage.bytes, countStyle: .file)) • \(usage.fileCount)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundColor(.secondary)
+                            if usage.bytes > 0 {
+                                Button(L10n.tr("Clear")) {
+                                    categoryToClear = usage.category
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.red)
+                                .buttonStyle(.borderless)
+                            }
+                        }
+
+                        if report.totalDownloadsBytes > 0 {
+                            ProgressView(value: Double(usage.bytes), total: Double(report.totalDownloadsBytes))
+                                .tint(.blue)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+
+            Section(
+                header: Text(L10n.tr("Cleanup")),
+                footer: Text(L10n.tr("Removes orphaned .part and .tmp files without affecting active or paused transfers."))
+            ) {
+                Button(role: .destructive) {
+                    showClearPartialAlert = true
+                } label: {
+                    HStack {
+                        Label(L10n.tr("Clear Leftover Partial Files"), systemImage: "trash")
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: report.partialFilesBytes, countStyle: .file))
+                            .font(.caption.monospacedDigit())
+                    }
+                }
+                .disabled(report.partialFiles.isEmpty)
+
+                if let msg = storageFeedbackMessage {
+                    Text(msg)
+                        .font(.caption)
+                        .foregroundColor(.blue)
+                }
+            }
+        }
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        #endif
     }
 
     private func refreshHistory() async {
