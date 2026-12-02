@@ -478,3 +478,9 @@
 "Use Rename Template for Streams" = "Usar plantilla de nombre para flujos";
 "Rename Template ({title}, {resolution}, {domain}, {date})" = "Plantilla ({title}, {resolution}, {domain}, {date})";
 "Preview: %@" = "Vista previa: %@";
+
+"Auto-Move on Completion" = "Mover automáticamente al completar";
+"Default Completion Folder" = "Carpeta de destino predeterminada";
+"Category Default" = "Predeterminada de categoría";
+"Create New Folder" = "Crear nueva carpeta";
+"Enter a name for the new folder inside the Downloads directory." = "Introduce un nombre para la nueva carpeta dentro del directorio de descargas.";

@@ -119,7 +119,7 @@ extension EngineConfiguration {
 public struct DownloadRequest: Sendable, Equatable, Codable {
     public let id: String
     public var url: URL
-    public let destinationURL: URL
+    public var destinationURL: URL
     public var headers: [String: String]
     /// Runtime headers may include browser credentials; this controls whether those
     /// sensitive values are copied into the durable download record.

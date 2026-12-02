@@ -478,3 +478,9 @@
 "Use Rename Template for Streams" = "Umbenennungsvorlage für Streams nutzen";
 "Rename Template ({title}, {resolution}, {domain}, {date})" = "Vorlage ({title}, {resolution}, {domain}, {date})";
 "Preview: %@" = "Vorschau: %@";
+
+"Auto-Move on Completion" = "Nach Abschluss automatisch verschieben";
+"Default Completion Folder" = "Standard-Zielordner";
+"Category Default" = "Kategorie-Standard";
+"Create New Folder" = "Neuen Ordner erstellen";
+"Enter a name for the new folder inside the Downloads directory." = "Geben Sie einen Namen für den neuen Ordner im Downloads-Verzeichnis ein.";

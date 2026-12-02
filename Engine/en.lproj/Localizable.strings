@@ -479,3 +479,9 @@
 "Use Rename Template for Streams" = "Use Rename Template for Streams";
 "Rename Template ({title}, {resolution}, {domain}, {date})" = "Rename Template ({title}, {resolution}, {domain}, {date})";
 "Preview: %@" = "Preview: %@";
+
+"Auto-Move on Completion" = "Auto-Move on Completion";
+"Default Completion Folder" = "Default Completion Folder";
+"Category Default" = "Category Default";
+"Create New Folder" = "Create New Folder";
+"Enter a name for the new folder inside the Downloads directory." = "Enter a name for the new folder inside the Downloads directory.";

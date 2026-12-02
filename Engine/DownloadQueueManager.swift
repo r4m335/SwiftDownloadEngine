@@ -409,6 +409,15 @@ public actor DownloadQueueManager {
         return item
     }
 
+    /// Updates the destination URL of a queued or completed download and persists the manifest.
+    public func updateDestinationURL(id: String, newDestinationURL: URL) {
+        guard var item = items[id] else { return }
+        item.request.destinationURL = newDestinationURL
+        items[id] = item
+        persistQueue()
+        notifyQueueChanged()
+    }
+
     /// Registers an active streaming download (e.g. HLS or DASH) into the queue.
     @discardableResult
     public func addActiveStreamingDownload(record: DownloadRecord) throws -> QueueItem {

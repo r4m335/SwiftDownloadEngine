@@ -122,6 +122,7 @@ public enum DownloadsDirectoryManager: Sendable {
     public enum Error: LocalizedError, Equatable, Sendable {
         case unwritableDirectory(path: String, underlyingError: String)
         case directoryIsAFile(path: String)
+        case invalidFolderName(name: String)
         case allCandidatesFailed(testedPaths: [String], lastError: String)
 
         public var errorDescription: String? {
@@ -130,6 +131,8 @@ public enum DownloadsDirectoryManager: Sendable {
                 return "Downloads directory at '\(path)' is not writable: \(underlyingError)"
             case .directoryIsAFile(let path):
                 return "Downloads destination at '\(path)' already exists as a regular file, not a directory."
+            case .invalidFolderName(let name):
+                return "Folder name '\(name)' is invalid or contains unsupported path characters."
             case .allCandidatesFailed(let paths, let lastError):
                 return "Failed to initialize a writable downloads directory (tested: \(paths.joined(separator: ", "))): \(lastError)"
             }
@@ -358,6 +361,94 @@ public enum DownloadsDirectoryManager: Sendable {
     /// Resolves the default destination downloads directory with defensive validation and fallback cascades.
     public static func defaultDownloadsDirectory() -> URL {
         resolveDefaultDownloadsDirectory().url
+    }
+
+    /// Sanitizes a user-provided folder name, stripping path separators and rejecting relative traversal tokens.
+    public static func sanitizeFolderName(_ rawName: String) -> String? {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let invalidCharacters = CharacterSet(charactersIn: "/\\:\0")
+            .union(.controlCharacters)
+        let cleaned = trimmed.components(separatedBy: invalidCharacters).joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !cleaned.isEmpty,
+              cleaned != ".",
+              cleaned != "..",
+              !cleaned.hasPrefix(".") else {
+            return nil
+        }
+        return cleaned
+    }
+
+    /// Creates and validates a user-named folder inside the app's downloads directory.
+    @discardableResult
+    public static func createCustomFolder(
+        named rawName: String,
+        in baseDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) throws -> URL {
+        guard let sanitized = sanitizeFolderName(rawName) else {
+            throw Error.invalidFolderName(name: rawName)
+        }
+        let base = try (baseDirectory ?? validatedDownloadsDirectory(fileManager: fileManager))
+        let folderURL = base.appendingPathComponent(sanitized, isDirectory: true)
+        return try ensureDirectoryExistsAndWritable(folderURL, fileManager: fileManager)
+    }
+
+    /// Lists all non-hidden subfolder names inside the downloads directory, sorted case-insensitively.
+    public static func listSubfolders(
+        in baseDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) -> [String] {
+        guard let base = try? (baseDirectory ?? validatedDownloadsDirectory(fileManager: fileManager)),
+              let contents = try? fileManager.contentsOfDirectory(
+                at: base,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+              ) else {
+            return []
+        }
+
+        return contents.compactMap { url -> String? in
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
+            guard values?.isDirectory == true else { return nil }
+            return url.lastPathComponent
+        }
+        .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// Atomically moves a completed download file into the specified subfolder inside `baseDirectory`.
+    /// Returns the original URL unchanged if the file is already inside the target subfolder or missing.
+    @discardableResult
+    public static func moveCompletedFile(
+        at sourceURL: URL,
+        toSubfolder subfolderName: String,
+        in baseDirectory: URL? = nil,
+        fileManager: FileManager = .default
+    ) throws -> URL {
+        guard fileManager.fileExists(atPath: sourceURL.path) else {
+            return sourceURL
+        }
+        guard let sanitized = sanitizeFolderName(subfolderName) else {
+            throw Error.invalidFolderName(name: subfolderName)
+        }
+        let base = try (baseDirectory ?? validatedDownloadsDirectory(fileManager: fileManager))
+        let targetDir = base.appendingPathComponent(sanitized, isDirectory: true)
+
+        if sourceURL.deletingLastPathComponent().standardizedFileURL == targetDir.standardizedFileURL {
+            return sourceURL
+        }
+
+        _ = try ensureDirectoryExistsAndWritable(targetDir, fileManager: fileManager)
+        let targetURL = FileConflictResolver.uniqueDestinationURL(
+            desiredFilename: sourceURL.lastPathComponent,
+            directory: targetDir
+        )
+        try fileManager.moveItem(at: sourceURL, to: targetURL)
+        PipelineLogger.shared.log("[FileSystem] Auto-moved completed download '\(sourceURL.lastPathComponent)' to '\(sanitized)/\(targetURL.lastPathComponent)'")
+        return targetURL
     }
 }
 

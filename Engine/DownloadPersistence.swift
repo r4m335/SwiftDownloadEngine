@@ -146,7 +146,7 @@ public struct DownloadRecord: Codable, Equatable, Identifiable, Sendable, Schema
     public var tag: String { id }
     public var originalURL: URL
     public var resolvedURL: URL?
-    public let destinationURL: URL
+    public var destinationURL: URL
     public var totalSize: Int64
     public var state: DownloadState
     public var storageMode: DownloadStorageMode

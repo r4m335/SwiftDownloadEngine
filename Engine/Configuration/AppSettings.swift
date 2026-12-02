@@ -158,6 +158,10 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
 
     // Download File Categorization & Routing (Phase 3 Milestone 3.3)
     public var isAutomaticCategorizationEnabled: Bool
+    public var autoMoveOnCompletion: Bool
+    public var categoryFolderMappings: [String: String]
+    public var customFolders: [String]
+    public var defaultAutoMoveFolder: String?
     public var defaultDownloadDirectoryBookmark: Data?
 
     // Interactive Download Sorting & Grouping (Phase 4 Milestone 4.4)
@@ -214,6 +218,10 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         isPopupBlockerEnabled: true,
         adBlockerWhitelistedDomains: [],
         isAutomaticCategorizationEnabled: true,
+        autoMoveOnCompletion: false,
+        categoryFolderMappings: [:],
+        customFolders: [],
+        defaultAutoMoveFolder: nil,
         defaultDownloadDirectoryBookmark: nil,
         downloadSortOrder: .dateAddedDesc,
         downloadGroupingOption: .none,
@@ -263,6 +271,10 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         isPopupBlockerEnabled: Bool = true,
         adBlockerWhitelistedDomains: [String] = [],
         isAutomaticCategorizationEnabled: Bool = true,
+        autoMoveOnCompletion: Bool = false,
+        categoryFolderMappings: [String: String] = [:],
+        customFolders: [String] = [],
+        defaultAutoMoveFolder: String? = nil,
         defaultDownloadDirectoryBookmark: Data? = nil,
         downloadSortOrder: DownloadSortOrder = .dateAddedDesc,
         downloadGroupingOption: DownloadGroupingOption = .none,
@@ -312,6 +324,10 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.isPopupBlockerEnabled = isPopupBlockerEnabled
         self.adBlockerWhitelistedDomains = adBlockerWhitelistedDomains
         self.isAutomaticCategorizationEnabled = isAutomaticCategorizationEnabled
+        self.autoMoveOnCompletion = autoMoveOnCompletion
+        self.categoryFolderMappings = categoryFolderMappings
+        self.customFolders = customFolders
+        self.defaultAutoMoveFolder = defaultAutoMoveFolder
         self.defaultDownloadDirectoryBookmark = defaultDownloadDirectoryBookmark
         self.downloadSortOrder = downloadSortOrder
         self.downloadGroupingOption = downloadGroupingOption
@@ -365,6 +381,10 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.isPopupBlockerEnabled = try container.decodeIfPresent(Bool.self, forKey: .isPopupBlockerEnabled) ?? true
         self.adBlockerWhitelistedDomains = try container.decodeIfPresent([String].self, forKey: .adBlockerWhitelistedDomains) ?? []
         self.isAutomaticCategorizationEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAutomaticCategorizationEnabled) ?? true
+        self.autoMoveOnCompletion = try container.decodeIfPresent(Bool.self, forKey: .autoMoveOnCompletion) ?? false
+        self.categoryFolderMappings = try container.decodeIfPresent([String: String].self, forKey: .categoryFolderMappings) ?? [:]
+        self.customFolders = try container.decodeIfPresent([String].self, forKey: .customFolders) ?? []
+        self.defaultAutoMoveFolder = try container.decodeIfPresent(String.self, forKey: .defaultAutoMoveFolder)
         self.defaultDownloadDirectoryBookmark = try container.decodeIfPresent(Data.self, forKey: .defaultDownloadDirectoryBookmark)
         self.downloadSortOrder = try container.decodeIfPresent(DownloadSortOrder.self, forKey: .downloadSortOrder) ?? .dateAddedDesc
         self.downloadGroupingOption = try container.decodeIfPresent(DownloadGroupingOption.self, forKey: .downloadGroupingOption) ?? .none
@@ -406,9 +426,47 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         return browserSearchEngine.displayName
     }
 
-    /// Resolves the effective subfolder name for a category.
+    /// Resolves the effective subfolder name for a category, honoring any user-configured custom folder mapping.
     public func subfolderName(for category: DownloadCategory) -> String {
-        category.defaultSubfolderName
+        if let mapped = categoryFolderMappings[category.rawValue],
+           let sanitized = DownloadsDirectoryManager.sanitizeFolderName(mapped) {
+            return sanitized
+        }
+        return category.defaultSubfolderName
+    }
+
+    /// Assigns a custom subfolder name for a category, or clears the override when `name` is nil/empty or matches the default.
+    public mutating func setSubfolderName(_ name: String?, for category: DownloadCategory) {
+        guard let raw = name, let sanitized = DownloadsDirectoryManager.sanitizeFolderName(raw) else {
+            categoryFolderMappings.removeValue(forKey: category.rawValue)
+            return
+        }
+        if sanitized == category.defaultSubfolderName {
+            categoryFolderMappings.removeValue(forKey: category.rawValue)
+        } else {
+            categoryFolderMappings[category.rawValue] = sanitized
+        }
+    }
+
+    /// Resolves the destination subfolder name used when auto-moving a completed download for a given category.
+    public func autoMoveDestinationSubfolder(for category: DownloadCategory) -> String {
+        if let mapped = categoryFolderMappings[category.rawValue],
+           let sanitized = DownloadsDirectoryManager.sanitizeFolderName(mapped) {
+            return sanitized
+        }
+        if let defaultFolder = defaultAutoMoveFolder,
+           let sanitizedDefault = DownloadsDirectoryManager.sanitizeFolderName(defaultFolder) {
+            return sanitizedDefault
+        }
+        return category.defaultSubfolderName
+    }
+
+    /// Registers a user-created custom folder name in settings if valid and not already present.
+    public mutating func registerCustomFolder(_ name: String) {
+        guard let sanitized = DownloadsDirectoryManager.sanitizeFolderName(name) else { return }
+        if !customFolders.contains(where: { $0.caseInsensitiveCompare(sanitized) == .orderedSame }) {
+            customFolders.append(sanitized)
+        }
     }
 
     /// Maps UI AppSettings into the engine layer's decoupled EngineConfiguration.

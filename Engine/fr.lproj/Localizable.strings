@@ -478,3 +478,9 @@
 "Use Rename Template for Streams" = "Utiliser un modèle de nommage pour les flux";
 "Rename Template ({title}, {resolution}, {domain}, {date})" = "Modèle ({title}, {resolution}, {domain}, {date})";
 "Preview: %@" = "Aperçu : %@";
+
+"Auto-Move on Completion" = "Déplacement auto à la fin";
+"Default Completion Folder" = "Dossier de destination par défaut";
+"Category Default" = "Par défaut de la catégorie";
+"Create New Folder" = "Créer un nouveau dossier";
+"Enter a name for the new folder inside the Downloads directory." = "Entrez un nom pour le nouveau dossier dans le répertoire Téléchargements.";

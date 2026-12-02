@@ -333,6 +333,35 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         return organized.count
     }
 
+    /// Creates a user-named folder inside the app's downloads directory and registers it in settings.
+    @discardableResult
+    public func createCustomFolder(named name: String) async throws -> URL {
+        let folderURL = try DownloadsDirectoryManager.createCustomFolder(
+            named: name,
+            in: downloadsDirectoryURL
+        )
+        var updated = appSettings
+        updated.registerCustomFolder(folderURL.lastPathComponent)
+        try await applySettings(updated)
+        return folderURL
+    }
+
+    /// Returns all available subfolder names in the app's downloads directory (category defaults, custom folders, and on-disk folders).
+    public func availableDownloadSubfolders() -> [String] {
+        var seen: Set<String> = []
+        var result: [String] = []
+        let candidates = DownloadCategory.allCases.map { appSettings.subfolderName(for: $0) }
+            + appSettings.customFolders
+            + DownloadsDirectoryManager.listSubfolders(in: downloadsDirectoryURL)
+        for name in candidates {
+            let key = name.lowercased()
+            if seen.insert(key).inserted {
+                result.append(name)
+            }
+        }
+        return result.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
     // MARK: - Event Subscription & Synchronization
 
     /// Starts observing asynchronous events from `DownloadEngine` and `TorrentEngine`.
@@ -786,11 +815,47 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             )
 
         case .completed(let snap):
-            upsertSnapshot(snap)
+            var finalSnap = snap
+            if appSettings.autoMoveOnCompletion {
+                let category = DownloadCategoryClassifier.classify(
+                    mimeType: nil,
+                    filename: snap.destinationURL.lastPathComponent
+                )
+                let targetSubfolder = appSettings.autoMoveDestinationSubfolder(for: category)
+                if let movedURL = try? DownloadsDirectoryManager.moveCompletedFile(
+                    at: snap.destinationURL,
+                    toSubfolder: targetSubfolder,
+                    in: downloadsDirectoryURL
+                ), movedURL != snap.destinationURL {
+                    finalSnap = DownloadSnapshot(
+                        id: snap.id,
+                        url: snap.url,
+                        destinationURL: movedURL,
+                        state: snap.state,
+                        priority: snap.priority,
+                        completedBytes: snap.completedBytes,
+                        totalBytes: snap.totalBytes,
+                        progressFraction: snap.progressFraction,
+                        currentBytesPerSecond: snap.currentBytesPerSecond,
+                        averageBytesPerSecond: snap.averageBytesPerSecond,
+                        elapsedTime: snap.elapsedTime,
+                        estimatedTimeRemaining: snap.estimatedTimeRemaining,
+                        failureReason: snap.failureReason,
+                        checksumOutcome: snap.checksumOutcome,
+                        enqueuedAt: snap.enqueuedAt,
+                        transportPolicy: snap.transportPolicy,
+                        networkPolicy: snap.networkPolicy
+                    )
+                    Task { [weak self] in
+                        await self?.downloadEngine.updateDestinationURL(id: snap.id, newDestinationURL: movedURL)
+                    }
+                }
+            }
+            upsertSnapshot(finalSnap)
             DownloadNotificationManager.postDownloadCompletedNotification(
-                filename: snap.destinationURL.lastPathComponent,
-                downloadID: snap.id,
-                destinationURL: snap.destinationURL
+                filename: finalSnap.destinationURL.lastPathComponent,
+                downloadID: finalSnap.id,
+                destinationURL: finalSnap.destinationURL
             )
 
         case .failed(let snap, let error):

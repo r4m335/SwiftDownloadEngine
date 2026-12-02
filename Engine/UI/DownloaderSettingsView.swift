@@ -53,6 +53,13 @@ public struct DownloaderSettingsView: View {
 
     // Download File Categorization
     @State private var isAutomaticCategorizationEnabled: Bool = true
+    @State private var autoMoveOnCompletion: Bool = false
+    @State private var categoryFolderMappings: [DownloadCategory: String] = [:]
+    @State private var defaultAutoMoveFolder: String = ""
+    @State private var availableSubfolders: [String] = []
+    @State private var showingCreateFolderAlert: Bool = false
+    @State private var newFolderName: String = ""
+    @State private var folderFeedbackMessage: String? = nil
     @State private var isOrganizingDownloads: Bool = false
     @State private var organizeFeedbackMessage: String? = nil
 
@@ -261,16 +268,46 @@ public struct DownloaderSettingsView: View {
 
                 Toggle("Automatic File Categorization", isOn: $isAutomaticCategorizationEnabled)
 
-                if isAutomaticCategorizationEnabled {
-                    ForEach(DownloadCategory.allCases) { category in
-                        HStack {
-                            Label(category.displayName, systemImage: category.iconName)
-                            Spacer()
-                            Text(L10n.tr("Downloads/%@/", String(describing: viewModel.appSettings.subfolderName(for: category))))
-                                .font(.caption.monospaced())
-                                .foregroundColor(.secondary)
+                Toggle("Auto-Move on Completion", isOn: $autoMoveOnCompletion)
+
+                if autoMoveOnCompletion {
+                    Picker(L10n.tr("Default Completion Folder"), selection: $defaultAutoMoveFolder) {
+                        Text(L10n.tr("Category Default")).tag("")
+                        ForEach(availableSubfolders, id: \.self) { folder in
+                            Text(L10n.tr("Downloads/%@/", folder)).tag(folder)
                         }
                     }
+                }
+
+                if isAutomaticCategorizationEnabled || autoMoveOnCompletion {
+                    ForEach(DownloadCategory.allCases) { category in
+                        Picker(selection: Binding(
+                            get: { categoryFolderMappings[category] ?? category.defaultSubfolderName },
+                            set: { categoryFolderMappings[category] = $0 }
+                        )) {
+                            Text(L10n.tr("Downloads/%@/", category.defaultSubfolderName))
+                                .tag(category.defaultSubfolderName)
+                            ForEach(availableSubfolders.filter { $0 != category.defaultSubfolderName }, id: \.self) { folder in
+                                Text(L10n.tr("Downloads/%@/", folder)).tag(folder)
+                            }
+                        } label: {
+                            Label(category.displayName, systemImage: category.iconName)
+                        }
+                    }
+                }
+
+                Button {
+                    newFolderName = ""
+                    folderFeedbackMessage = nil
+                    showingCreateFolderAlert = true
+                } label: {
+                    Label(L10n.tr("Create New Folder"), systemImage: "folder.badge.plus")
+                }
+
+                if let folderMsg = folderFeedbackMessage {
+                    Text(folderMsg)
+                        .font(.caption)
+                        .foregroundColor(.blue)
                 }
 
                 Button {
@@ -502,6 +539,24 @@ public struct DownloaderSettingsView: View {
             }
         }
         .navigationTitle("Downloader Settings")
+        .alert(L10n.tr("New Folder"), isPresented: $showingCreateFolderAlert) {
+            TextField(L10n.tr("Folder Name"), text: $newFolderName)
+            Button(L10n.tr("Create")) {
+                let candidate = newFolderName
+                Task { @MainActor in
+                    do {
+                        let created = try await viewModel.createCustomFolder(named: candidate)
+                        availableSubfolders = viewModel.availableDownloadSubfolders()
+                        folderFeedbackMessage = "Created folder 'Downloads/\(created.lastPathComponent)/'."
+                    } catch {
+                        folderFeedbackMessage = error.localizedDescription
+                    }
+                }
+            }
+            Button(L10n.tr("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.tr("Enter a name for the new folder inside the Downloads directory."))
+        }
         .sheet(isPresented: $showingDiagnostics) {
             DiagnosticLogView(configuration: viewModel.activeEngineConfiguration)
         }
@@ -599,6 +654,14 @@ public struct DownloaderSettingsView: View {
         self.enableTorrentUploadLimit = settings.enableTorrentUploadLimit
         self.torrentUploadLimitKBps = String(settings.torrentUploadLimitKBps)
         self.isAutomaticCategorizationEnabled = settings.isAutomaticCategorizationEnabled
+        self.autoMoveOnCompletion = settings.autoMoveOnCompletion
+        self.defaultAutoMoveFolder = settings.defaultAutoMoveFolder ?? ""
+        var mappings: [DownloadCategory: String] = [:]
+        for category in DownloadCategory.allCases {
+            mappings[category] = settings.subfolderName(for: category)
+        }
+        self.categoryFolderMappings = mappings
+        self.availableSubfolders = viewModel.availableDownloadSubfolders()
         self.proxyEnabled = settings.proxyEnabled
         self.proxyHost = settings.proxyHost
         self.proxyPortText = String(settings.proxyPort)
@@ -644,6 +707,11 @@ public struct DownloaderSettingsView: View {
         updated.targetRatio = targetRatio
         updated.targetDurationMinutes = targetDurationMinutes
         updated.isAutomaticCategorizationEnabled = isAutomaticCategorizationEnabled
+        updated.autoMoveOnCompletion = autoMoveOnCompletion
+        updated.defaultAutoMoveFolder = defaultAutoMoveFolder.isEmpty ? nil : defaultAutoMoveFolder
+        for category in DownloadCategory.allCases {
+            updated.setSubfolderName(categoryFolderMappings[category], for: category)
+        }
         updated.proxyEnabled = proxyEnabled
         updated.proxyHost = proxyHost.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.proxyPort = max(1, min(65535, Int(proxyPortText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 8080))
