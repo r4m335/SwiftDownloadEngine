@@ -683,6 +683,10 @@ public actor TorrentEngine {
         _sessionUploadLimit = bytesPerSecond
     }
 
+    public func setEncryptionPolicy(_ policy: TorrentEncryptionPolicy) async throws {}
+
+    public func applyIPFilter(ranges: [IPFilterRange]) async throws {}
+
     public func sessionDownloadLimit() async -> Int {
         _sessionDownloadLimit
     }
