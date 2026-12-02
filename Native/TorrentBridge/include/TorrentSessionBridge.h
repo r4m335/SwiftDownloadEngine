@@ -380,6 +380,11 @@ NS_SWIFT_NAME(TorrentSessionBridge)
 - (BOOL)setEncryptionPolicy:(NSInteger)policy
                       error:(NSError * _Nullable * _Nullable)error NS_SWIFT_NAME(setEncryptionPolicy(_:));
 
+/// Applies an IPv4 peer blocklist from packed little-endian (uint32_t start, uint32_t end) pairs.
+/// Passing empty data clears the active IP filter.
+- (BOOL)applyIPFilterPackedRanges:(NSData *)packedRanges
+                            error:(NSError * _Nullable * _Nullable)error NS_SWIFT_NAME(applyIPFilter(packedRanges:));
+
 /// Returns the current global session download rate limit in bytes per second (0 = unlimited).
 - (NSInteger)sessionDownloadLimit NS_SWIFT_NAME(sessionDownloadLimit());
 

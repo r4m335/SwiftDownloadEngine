@@ -145,6 +145,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var enableTorrentUploadLimit: Bool
     public var torrentUploadLimitKBps: Int
     public var torrentEncryptionPolicy: TorrentEncryptionPolicy
+    public var ipFilterEnabled: Bool
+    public var ipFilterURL: String
     public var seedingMode: SeedingMode
     public var targetRatio: Double
     public var targetDurationMinutes: Int
@@ -210,6 +212,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         enableTorrentUploadLimit: false,
         torrentUploadLimitKBps: 512,
         torrentEncryptionPolicy: .enabled,
+        ipFilterEnabled: false,
+        ipFilterURL: "",
         seedingMode: .ratio,
         targetRatio: 1.0,
         targetDurationMinutes: 60,
@@ -264,6 +268,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         enableTorrentUploadLimit: Bool = false,
         torrentUploadLimitKBps: Int = 512,
         torrentEncryptionPolicy: TorrentEncryptionPolicy = .enabled,
+        ipFilterEnabled: Bool = false,
+        ipFilterURL: String = "",
         seedingMode: SeedingMode = .ratio,
         targetRatio: Double = 1.0,
         targetDurationMinutes: Int = 60,
@@ -318,6 +324,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.enableTorrentUploadLimit = enableTorrentUploadLimit
         self.torrentUploadLimitKBps = max(16, torrentUploadLimitKBps)
         self.torrentEncryptionPolicy = torrentEncryptionPolicy
+        self.ipFilterEnabled = ipFilterEnabled
+        self.ipFilterURL = ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines)
         self.seedingMode = seedingMode
         self.targetRatio = targetRatio
         self.targetDurationMinutes = targetDurationMinutes
@@ -376,6 +384,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.enableTorrentUploadLimit = try container.decodeIfPresent(Bool.self, forKey: .enableTorrentUploadLimit) ?? false
         self.torrentUploadLimitKBps = max(16, try container.decodeIfPresent(Int.self, forKey: .torrentUploadLimitKBps) ?? 512)
         self.torrentEncryptionPolicy = try container.decodeIfPresent(TorrentEncryptionPolicy.self, forKey: .torrentEncryptionPolicy) ?? .enabled
+        self.ipFilterEnabled = try container.decodeIfPresent(Bool.self, forKey: .ipFilterEnabled) ?? false
+        self.ipFilterURL = try container.decodeIfPresent(String.self, forKey: .ipFilterURL) ?? ""
         self.seedingMode = try container.decodeIfPresent(SeedingMode.self, forKey: .seedingMode) ?? .ratio
         self.targetRatio = try container.decodeIfPresent(Double.self, forKey: .targetRatio) ?? 1.0
         self.targetDurationMinutes = try container.decodeIfPresent(Int.self, forKey: .targetDurationMinutes) ?? 60
@@ -506,6 +516,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
             ),
             torrentUploadRateLimit: enableTorrentUploadLimit ? max(16, torrentUploadLimitKBps) * 1024 : nil,
             torrentEncryptionPolicy: torrentEncryptionPolicy,
+            ipFilterEnabled: ipFilterEnabled,
             proxyEnabled: proxyEnabled,
             proxyHost: proxyHost,
             proxyPort: proxyPort

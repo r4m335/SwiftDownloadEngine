@@ -52,6 +52,7 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var torrentDownloadRateLimit: Int?
     public var torrentUploadRateLimit: Int?
     public var torrentEncryptionPolicy: TorrentEncryptionPolicy
+    public var ipFilterEnabled: Bool
     public var proxyEnabled: Bool
     public var proxyHost: String
     public var proxyPort: Int
@@ -120,6 +121,7 @@ public struct EngineConfiguration: Sendable, Equatable {
         torrentDownloadRateLimit: Int? = nil,
         torrentUploadRateLimit: Int? = nil,
         torrentEncryptionPolicy: TorrentEncryptionPolicy = .enabled,
+        ipFilterEnabled: Bool = false,
         proxyEnabled: Bool = false,
         proxyHost: String = "",
         proxyPort: Int = 8080
@@ -141,6 +143,7 @@ public struct EngineConfiguration: Sendable, Equatable {
         self.torrentDownloadRateLimit = torrentDownloadRateLimit
         self.torrentUploadRateLimit = torrentUploadRateLimit
         self.torrentEncryptionPolicy = torrentEncryptionPolicy
+        self.ipFilterEnabled = ipFilterEnabled
         self.proxyEnabled = proxyEnabled
         self.proxyHost = proxyHost
         self.proxyPort = proxyPort

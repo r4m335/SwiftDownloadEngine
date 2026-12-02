@@ -11,11 +11,13 @@
 #include <map>
 #include <mutex>
 #include <cstdint>
+#include <cstring>
 #include <algorithm>
 
 #include <libtorrent/version.hpp>
 #include <libtorrent/session.hpp>
 #include <libtorrent/settings_pack.hpp>
+#include <libtorrent/ip_filter.hpp>
 #include <libtorrent/alert_types.hpp>
 #include <libtorrent/magnet_uri.hpp>
 #include <libtorrent/load_torrent.hpp>
@@ -1469,6 +1471,32 @@ static std::string infoHashToHex(const libtorrent::info_hash_t &ih) {
         pack.set_bool(libtorrent::settings_pack::prefer_rc4, true);
     }
     _session->apply_settings(pack);
+    return YES;
+}
+
+- (BOOL)applyIPFilterPackedRanges:(NSData *)packedRanges error:(NSError * _Nullable * _Nullable)error {
+    std::lock_guard<std::mutex> lock(_sessionMutex);
+    if (!_session) {
+        if (error) {
+            *error = [NSError errorWithDomain:@"com.r4m335.TorrentSessionBridge"
+                                         code:2001
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Torrent session is not running"}];
+        }
+        return NO;
+    }
+    libtorrent::ip_filter filter;
+    const NSUInteger count = packedRanges.length / 8;
+    const uint8_t *bytes = static_cast<const uint8_t *>(packedRanges.bytes);
+    for (NSUInteger i = 0; i < count; ++i) {
+        uint32_t start = 0;
+        uint32_t end = 0;
+        std::memcpy(&start, bytes + (i * 8), sizeof(uint32_t));
+        std::memcpy(&end, bytes + (i * 8) + 4, sizeof(uint32_t));
+        if (start <= end) {
+            filter.add_rule(libtorrent::address_v4(start), libtorrent::address_v4(end), libtorrent::ip_filter::blocked);
+        }
+    }
+    _session->set_ip_filter(filter);
     return YES;
 }
 

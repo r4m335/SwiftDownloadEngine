@@ -501,3 +501,9 @@
 "Disabled" = "Désactivé";
 "Enabled (Prefer Encrypted)" = "Activé (préférer chiffré)";
 "Forced (Encrypted Only)" = "Forcé (chiffré uniquement)";
+
+"Enable IP Blocklist (.dat / .p2p)" = "Activer la liste de blocage IP (.dat / .p2p)";
+"Blocklist URL (optional)" = "URL de la liste de blocage (optionnel)";
+"Refresh from URL" = "Actualiser depuis l'URL";
+"Import File" = "Importer un fichier";
+"Enter a valid http:// or https:// blocklist URL." = "Entrez une URL http:// ou https:// valide.";

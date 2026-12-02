@@ -46,6 +46,11 @@ public struct DownloaderSettingsView: View {
     @State private var enableTorrentUploadLimit: Bool = false
     @State private var torrentUploadLimitKBps: String = "512"
     @State private var torrentEncryptionPolicy: TorrentEncryptionPolicy = .enabled
+    @State private var ipFilterEnabled: Bool = false
+    @State private var ipFilterURL: String = ""
+    @State private var isImportingIPFilter: Bool = false
+    @State private var isRefreshingIPFilter: Bool = false
+    @State private var ipFilterFeedbackMessage: String? = nil
 
     // Seeding Settings
     @State private var seedingMode: SeedingMode = .ratio
@@ -186,6 +191,79 @@ public struct DownloaderSettingsView: View {
                     Picker(L10n.tr("Encryption Policy"), selection: $torrentEncryptionPolicy) {
                         ForEach(TorrentEncryptionPolicy.allCases) { policy in
                             Text(L10n.tr(policy.displayName)).tag(policy)
+                        }
+                    }
+
+                    Toggle(L10n.tr("Enable IP Blocklist (.dat / .p2p)"), isOn: $ipFilterEnabled)
+
+                    if ipFilterEnabled {
+                        TextField(L10n.tr("Blocklist URL (optional)"), text: $ipFilterURL)
+                            #if canImport(UIKit)
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                            #endif
+                            .disableAutocorrection(true)
+
+                        HStack {
+                            Button {
+                                guard let url = URL(string: ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+                                      url.scheme?.lowercased() == "http" || url.scheme?.lowercased() == "https" else {
+                                    ipFilterFeedbackMessage = L10n.tr("Enter a valid http:// or https:// blocklist URL.")
+                                    return
+                                }
+                                Task { @MainActor in
+                                    isRefreshingIPFilter = true
+                                    defer { isRefreshingIPFilter = false }
+                                    do {
+                                        let count = try await viewModel.refreshIPFilter(from: url)
+                                        ipFilterFeedbackMessage = "Loaded \(count) IP blocklist rules from URL."
+                                    } catch {
+                                        ipFilterFeedbackMessage = "Refresh failed: \(error.localizedDescription)"
+                                    }
+                                }
+                            } label: {
+                                Label(L10n.tr("Refresh from URL"), systemImage: "arrow.clockwise")
+                            }
+                            .disabled(isRefreshingIPFilter || ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                            Spacer()
+
+                            Button {
+                                isImportingIPFilter = true
+                            } label: {
+                                Label(L10n.tr("Import File"), systemImage: "doc.badge.plus")
+                            }
+                            #if canImport(UniformTypeIdentifiers)
+                            .fileImporter(
+                                isPresented: $isImportingIPFilter,
+                                allowedContentTypes: [.data, .plainText],
+                                allowsMultipleSelection: false
+                            ) { result in
+                                switch result {
+                                case .success(let urls):
+                                    guard let url = urls.first else { return }
+                                    let didAccess = url.startAccessingSecurityScopedResource()
+                                    defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+                                    Task { @MainActor in
+                                        do {
+                                            let count = try await viewModel.importIPFilter(from: url)
+                                            ipFilterFeedbackMessage = "Imported \(count) IP blocklist rules."
+                                        } catch {
+                                            ipFilterFeedbackMessage = "Import failed: \(error.localizedDescription)"
+                                        }
+                                    }
+                                case .failure(let error):
+                                    ipFilterFeedbackMessage = error.localizedDescription
+                                }
+                            }
+                            #endif
+                        }
+                        .buttonStyle(.borderless)
+
+                        if let msg = ipFilterFeedbackMessage {
+                            Text(msg)
+                                .font(.caption)
+                                .foregroundColor(.blue)
                         }
                     }
 
@@ -661,6 +739,8 @@ public struct DownloaderSettingsView: View {
         self.enableTorrentUploadLimit = settings.enableTorrentUploadLimit
         self.torrentUploadLimitKBps = String(settings.torrentUploadLimitKBps)
         self.torrentEncryptionPolicy = settings.torrentEncryptionPolicy
+        self.ipFilterEnabled = settings.ipFilterEnabled
+        self.ipFilterURL = settings.ipFilterURL
         self.isAutomaticCategorizationEnabled = settings.isAutomaticCategorizationEnabled
         self.autoMoveOnCompletion = settings.autoMoveOnCompletion
         self.defaultAutoMoveFolder = settings.defaultAutoMoveFolder ?? ""
@@ -712,6 +792,8 @@ public struct DownloaderSettingsView: View {
         updated.enableTorrentUploadLimit = enableTorrentUploadLimit
         updated.torrentUploadLimitKBps = max(16, Int(torrentUploadLimitKBps) ?? 512)
         updated.torrentEncryptionPolicy = torrentEncryptionPolicy
+        updated.ipFilterEnabled = ipFilterEnabled
+        updated.ipFilterURL = ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.seedingMode = seedingMode
         updated.targetRatio = targetRatio
         updated.targetDurationMinutes = targetDurationMinutes

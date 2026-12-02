@@ -1837,6 +1837,26 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         try await retryTorrent(infoHash: task.infoHash)
     }
 
+    /// Imports a `.dat` or `.p2p` IP blocklist file, applies it to the active torrent session if enabled, and returns the rule count.
+    @discardableResult
+    public func importIPFilter(from fileURL: URL) async throws -> Int {
+        let ranges = try TorrentIPFilterStore.importBlocklist(from: fileURL)
+        if appSettings.ipFilterEnabled, let te = torrentEngine {
+            try await te.applyIPFilter(ranges: ranges)
+        }
+        return ranges.count
+    }
+
+    /// Downloads and refreshes the IP blocklist from a remote URL, applying it to the active torrent session if enabled.
+    @discardableResult
+    public func refreshIPFilter(from remoteURL: URL) async throws -> Int {
+        let ranges = try await TorrentIPFilterStore.refreshBlocklist(from: remoteURL)
+        if appSettings.ipFilterEnabled, let te = torrentEngine {
+            try await te.applyIPFilter(ranges: ranges)
+        }
+        return ranges.count
+    }
+
     /// Configures and persists the default seeding preference for new torrents.
     public func updateSeedingSettings(defaultPreference: SeedingPreference) {
         self.defaultSeedingPreference = defaultPreference

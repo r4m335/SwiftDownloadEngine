@@ -108,6 +108,10 @@ public actor TorrentEngine {
             await logAsync("updateConfiguration.setEncryptionPolicy") {
                 try await setEncryptionPolicy(newConfig.torrentEncryptionPolicy)
             }
+            let ranges = newConfig.ipFilterEnabled ? TorrentIPFilterStore.loadRanges() : []
+            await logAsync("updateConfiguration.applyIPFilter") {
+                try await applyIPFilter(ranges: ranges)
+            }
         }
     }
 
@@ -191,6 +195,12 @@ public actor TorrentEngine {
         }
         await logAsync("start.setEncryptionPolicy") {
             try await setEncryptionPolicy(configuration.torrentEncryptionPolicy)
+        }
+        if configuration.ipFilterEnabled {
+            let ranges = TorrentIPFilterStore.loadRanges()
+            await logAsync("start.applyIPFilter") {
+                try await applyIPFilter(ranges: ranges)
+            }
         }
 
         // 6. Start periodic fast-resume persistence
@@ -1005,6 +1015,11 @@ public actor TorrentEngine {
         case .forced: rawPolicy = 2
         }
         try bridge.setEncryptionPolicy(rawPolicy)
+    }
+
+    public func applyIPFilter(ranges: [IPFilterRange]) async throws {
+        let packed = TorrentIPFilterParser.packRanges(ranges)
+        try bridge.applyIPFilter(packedRanges: packed)
     }
 
     public func sessionDownloadLimit() async -> Int {
