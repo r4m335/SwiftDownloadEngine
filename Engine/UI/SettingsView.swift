@@ -12,6 +12,7 @@ public struct SettingsView: View {
     @AppStorage("downloadsCompactMode") private var downloadsCompactMode: Bool = false
     @AppStorage("mediaLibraryGridView") private var mediaLibraryGridView: Bool = false
     @State private var notificationStatus: NotificationPermissionStatus = .notDetermined
+    @State private var searchText: String = ""
 
     public init(viewModel: DownloadManagerViewModel) {
         self.viewModel = viewModel
@@ -20,6 +21,32 @@ public struct SettingsView: View {
     public var body: some View {
         NavigationView {
             List {
+                if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let groups = SettingsSearchIndex.groupedResults(for: searchText)
+                    if groups.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.title2)
+                                .foregroundColor(.secondary)
+                            Text(L10n.tr("No Matching Settings"))
+                                .font(.headline)
+                            Text(L10n.tr("Try searching for proxy, encryption, ad blocker, notifications, or folders."))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                    } else {
+                        ForEach(groups) { group in
+                            Section(header: Text(L10n.tr(group.sectionTitle))) {
+                                ForEach(group.items) { item in
+                                    searchResultRow(for: item)
+                                }
+                            }
+                        }
+                    }
+                } else {
                 Section(header: Text(L10n.tr("Preferences Categories"))) {
                     // Category 1: Downloader
                     NavigationLink {
@@ -165,7 +192,9 @@ public struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 }
+                }
             }
+            .searchable(text: $searchText, prompt: L10n.tr("Search settings..."))
             .task {
                 notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
             }
@@ -204,6 +233,81 @@ public struct SettingsView: View {
                 viewModel.updateNotificationPolicy(policy)
             }
         )
+    }
+
+    @ViewBuilder
+    private func searchResultRow(for item: SettingsSearchItem) -> some View {
+        switch item.destination {
+        case .downloader:
+            NavigationLink {
+                DownloaderSettingsView(viewModel: viewModel)
+            } label: {
+                searchRowLabel(item)
+            }
+        case .browser:
+            NavigationLink {
+                BrowserSettingsView(viewModel: viewModel)
+            } label: {
+                searchRowLabel(item)
+            }
+        case .mediaPlayer:
+            NavigationLink {
+                MediaPlayerSettingsView()
+            } label: {
+                searchRowLabel(item)
+            }
+        case .about:
+            NavigationLink {
+                AboutView()
+            } label: {
+                searchRowLabel(item)
+            }
+        case .privacy:
+            NavigationLink {
+                AppPrivacyView()
+            } label: {
+                searchRowLabel(item)
+            }
+        case .licenses:
+            NavigationLink {
+                OpenSourceLicensesView()
+            } label: {
+                searchRowLabel(item)
+            }
+        case .interfaceAndNotifications:
+            if item.id == "ui.compact" {
+                Toggle(isOn: $downloadsCompactMode) {
+                    Label(L10n.tr(item.title), systemImage: item.icon)
+                }
+            } else if item.id == "ui.grid" {
+                Toggle(isOn: $mediaLibraryGridView) {
+                    Label(L10n.tr(item.title), systemImage: item.icon)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle(L10n.tr("Completed Downloads"), isOn: notificationPolicyBinding(\.notifyOnCompleted))
+                    Toggle(L10n.tr("Failed Downloads"), isOn: notificationPolicyBinding(\.notifyOnFailed))
+                    Toggle(L10n.tr("BitTorrent Transfers"), isOn: notificationPolicyBinding(\.notifyOnTorrentTransfers))
+                }
+            }
+        }
+    }
+
+    private func searchRowLabel(_ item: SettingsSearchItem) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: item.icon)
+                .foregroundColor(.accentColor)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.tr(item.title))
+                    .font(.subheadline.weight(.medium))
+                Text(L10n.tr(item.subtitle))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 
