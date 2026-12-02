@@ -1179,8 +1179,13 @@ public struct LIDPlayerLibraryView: View {
 
     private func activeTransferDestinationPaths() -> Set<String> {
         var paths: Set<String> = []
-        for transfer in knownTransfers where transfer.state != .completed && transfer.state != .cancelled && transfer.state != .failed {
-            paths.insert(transfer.destinationURL.standardizedFileURL.path)
+        for transfer in knownTransfers {
+            switch transfer.state {
+            case .completed, .seeding, .failed:
+                continue
+            default:
+                paths.insert(transfer.destinationURL.standardizedFileURL.path)
+            }
         }
         return paths
     }
@@ -1235,7 +1240,7 @@ public struct LIDPlayerLibraryView: View {
                 emptyStateView(
                     icon: "folder",
                     title: searchText.isEmpty ? "Folder is Empty" : "No Matching Files",
-                    subtitle: searchText.isEmpty
+                    message: searchText.isEmpty
                         ? "Downloaded files and created folders will appear here."
                         : "Try a different search term."
                 )
