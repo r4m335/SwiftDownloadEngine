@@ -52,6 +52,7 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
     public weak var delegate: LIDMediaEngineDelegate?
     public var activeSessionId: String = "IDLE"
     public var activeSessionGeneration: UInt64 = 0
+    private var currentMediaIsTS: Bool = false
 
     public var videoTrackCount: Int {
         player.videoTracks.count
@@ -185,18 +186,22 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
             return
         }
 
-        // Permit hardware decoding when supported, with fast seek recovery & low-latency frame sync
+        // Permit hardware decoding when supported, without aggressive frame-skipping that freezes video on seeks
+        let ext = targetURL.pathExtension.lowercased()
+        let isTransportStream = (ext == "ts" || ext == "m2ts" || ext == "mts")
+        self.currentMediaIsTS = isTransportStream
+
         var mediaOptions: [String: Any] = [
             ":avcodec-hw": "any",
-            ":avcodec-fast": true,
-            ":avcodec-hurry-up": true,
-            ":drop-late-frames": true,
-            ":skip-frames": true,
-            ":file-caching": 300,
-            ":network-caching": 1000
+            ":drop-late-frames": false,
+            ":skip-frames": false,
+            ":file-caching": 500,
+            ":network-caching": 1500,
+            ":clock-jitter": 5000
         ]
-        if targetURL.pathExtension.lowercased() == "ts" {
-            mediaOptions[":ts-trust-pcr"] = true
+        if isTransportStream {
+            mediaOptions[":ts-trust-pcr"] = false
+            mediaOptions[":ts-seek-percent"] = true
         }
         media.addOptions(mediaOptions)
 
@@ -299,8 +304,16 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
             return
         }
         let clampedSeconds = max(0.0, min(durationSeconds, seconds))
-        let targetMillis = Int64((clampedSeconds * 1000.0).rounded())
-        player.time = VLCTime(number: NSNumber(value: targetMillis))
+        if currentMediaIsTS || !player.isSeekable {
+            let fraction = Float(clampedSeconds / max(0.001, durationSeconds))
+            player.position = max(0.0, min(1.0, fraction))
+        } else {
+            let targetMillis = Int64((clampedSeconds * 1000.0).rounded())
+            player.time = VLCTime(number: NSNumber(value: targetMillis))
+        }
+        if playbackState == .playing && !player.isPlaying {
+            player.play()
+        }
         self.currentPositionSeconds = clampedSeconds
         delegate?.engineDidUpdateTime(self, currentSeconds: clampedSeconds, durationSeconds: durationSeconds)
     }
@@ -644,6 +657,7 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol {
     public weak var delegate: LIDMediaEngineDelegate?
     public var activeSessionId: String = "IDLE"
     public var activeSessionGeneration: UInt64 = 0
+    private var currentMediaIsTS: Bool = false
     public var videoTrackCount: Int { 1 }
     public var hasAttachedDrawable: Bool { true }
 
