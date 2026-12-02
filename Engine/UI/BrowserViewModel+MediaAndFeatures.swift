@@ -1489,6 +1489,10 @@ extension BrowserViewModel {
     }
 }
 
+#if canImport(CoreLocation)
+import CoreLocation
+#endif
+
 extension BrowserViewModel: BrowserMediaURLResolver, BrowserPermissionProviding {
     public func requestPermission(
         type: BrowserPermissionType,
@@ -1498,6 +1502,9 @@ extension BrowserViewModel: BrowserMediaURLResolver, BrowserPermissionProviding 
     ) {
         let store = self.sitePermissionsStore
         if let stored = store.permission(for: originHost, type: type) {
+            if stored == .grant && type == .geolocation {
+                ensureAppLocationAuthorizationIfNeeded()
+            }
             completionHandler(stored)
             return
         }
@@ -1514,6 +1521,9 @@ extension BrowserViewModel: BrowserMediaURLResolver, BrowserPermissionProviding 
                     if decision != .prompt {
                         store.setPermission(decision, for: originHost, type: type)
                     }
+                    if decision == .grant && type == .geolocation {
+                        self?.ensureAppLocationAuthorizationIfNeeded()
+                    }
                     completionHandler(decision)
                     Task { @MainActor in
                         self?.permissionPrompt = nil
@@ -1521,6 +1531,15 @@ extension BrowserViewModel: BrowserMediaURLResolver, BrowserPermissionProviding 
                 }
             )
         }
+    }
+
+    private func ensureAppLocationAuthorizationIfNeeded() {
+        #if os(iOS) && canImport(CoreLocation)
+        let manager = CLLocationManager()
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        }
+        #endif
     }
 }
 #endif

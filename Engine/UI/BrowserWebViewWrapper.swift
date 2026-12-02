@@ -737,11 +737,43 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         case .cameraAndMicrophone: permType = .cameraAndMicrophone
         @unknown default: permType = .cameraAndMicrophone
         }
+        decideWebKitPermission(
+            type: permType,
+            origin: origin,
+            frame: frame,
+            logPrefix: "media capture",
+            decisionHandler: decisionHandler
+        )
+    }
 
+    @available(iOS 17.4, macOS 14.4, *)
+    public func webView(
+        _ webView: WKWebView,
+        requestGeolocationPermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        decideWebKitPermission(
+            type: .geolocation,
+            origin: origin,
+            frame: frame,
+            logPrefix: "geolocation",
+            decisionHandler: decisionHandler
+        )
+    }
+
+    @available(iOS 15.0, macOS 12.0, *)
+    private func decideWebKitPermission(
+        type permType: BrowserPermissionType,
+        origin: WKSecurityOrigin,
+        frame: WKFrameInfo,
+        logPrefix: String,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
         let dLogger = viewModel?.diagnosticLogger ?? BrowserDiagnosticLogger.shared
         dLogger.log(
             category: .policy,
-            message: "Requesting media capture permission: \(permType.rawValue) for origin \(origin.host)",
+            message: "Requesting \(logPrefix) permission: \(permType.rawValue) for origin \(origin.host)",
             url: frame.request.url,
             tabID: tabID
         )
