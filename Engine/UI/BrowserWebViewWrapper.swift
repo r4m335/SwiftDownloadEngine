@@ -203,6 +203,11 @@ final class BrowserWebViewSession {
         config.userContentController.addUserScript(BrowserMediaPlaybackOptimization.makeUserScript())
 
         let webView = WKWebView(frame: .zero, configuration: config)
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            webView.isFindInteractionEnabled = true
+        }
+        #endif
         webView.customUserAgent = isDesktop
             ? BrowserViewModel.defaultDesktopUserAgent
             : BrowserViewModel.defaultMobileUserAgent

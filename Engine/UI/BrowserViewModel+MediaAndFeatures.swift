@@ -480,10 +480,26 @@ extension BrowserViewModel {
     // MARK: - Find in Page (Milestone B.3)
 
     public func openFindInPage() {
+        #if os(iOS) && canImport(WebKit)
+        if #available(iOS 16.0, *),
+           let webView,
+           webView.isFindInteractionEnabled,
+           let findInteraction = webView.findInteraction {
+            findInteraction.presentFindNavigator(showingReplace: false)
+            return
+        }
+        #endif
         isShowingFindInPage = true
     }
 
     public func closeFindInPage() {
+        #if os(iOS) && canImport(WebKit)
+        if #available(iOS 16.0, *),
+           let webView,
+           webView.isFindInteractionEnabled {
+            webView.findInteraction?.dismissFindNavigator()
+        }
+        #endif
         isShowingFindInPage = false
         findInPageQuery = ""
         findInPageResult = BrowserFindInPageResult()
