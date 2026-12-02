@@ -201,6 +201,11 @@ final class BrowserWebViewSession {
         config.userContentController.addUserScript(BrowserFrameBustingDefense.makeUserScript())
         // Media playback optimization (ManagedMediaSource & playsinline activation)
         config.userContentController.addUserScript(BrowserMediaPlaybackOptimization.makeUserScript())
+        if viewModel.isAdBlockerEnabled {
+            config.userContentController.addUserScript(
+                BrowserAdShieldScriptlets.makeUserScript(whitelistedDomains: viewModel.adBlockerWhitelistedDomains)
+            )
+        }
         if #available(iOS 14.5, macOS 11.3, *) {
             config.upgradeKnownHostsToHTTPS = true
         }

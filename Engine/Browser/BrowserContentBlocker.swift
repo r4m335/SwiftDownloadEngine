@@ -270,13 +270,39 @@ public enum ContentBlockerDefaultRules {
 
         var rules: [ContentBlockerRule] = []
 
-        // 1. High-frequency advertising networks & ad exchanges
+        // 1. High-frequency advertising networks, video ad servers & ad exchanges
         let adDomains = [
             "*doubleclick.net*",
             "*googleadservices.com*",
             "*googlesyndication.com*",
             "*adservice.google.*",
+            "*pagead2.googlesyndication.com*",
+            "*imasdk.googleapis.com*",
+            "*s0.2mdn.net*",
             "*admob.com*",
+            "*amazon-adsystem.com*",
+            "*ads.yahoo.com*",
+            "*advertising.com*",
+            "*adform.net*",
+            "*adroll.com*",
+            "*bidswitch.net*",
+            "*casalemedia.com*",
+            "*contextweb.com*",
+            "*indexexchange.com*",
+            "*lijit.com*",
+            "*media.net*",
+            "*moatads.com*",
+            "*omtrdc.net*",
+            "*quantcast.com*",
+            "*sharethrough.com*",
+            "*smartadserver.com*",
+            "*sovrn.com*",
+            "*spotxchange.com*",
+            "*teads.tv*",
+            "*triplelift.com*",
+            "*turn.com*",
+            "*yieldmo.com*",
+            "*zedo.com*",
             "*taboola.com*",
             "*outbrain.com*",
             "*popads.net*",
@@ -301,13 +327,39 @@ public enum ContentBlockerDefaultRules {
             "*rubiconproject.com*",
             "*pubmatic.com*",
             "*serving-sys.com*",
-            "*zergnet.com*"
+            "*zergnet.com*",
+            "*juicyads.com*",
+            "*ero-advertising.com*",
+            "*hilltopads.net*",
+            "*admaven.com*",
+            "*monetag.com*"
         ]
 
         for domainPattern in adDomains {
             rules.append(ContentBlockerRule(
                 trigger: ContentBlockerTrigger(
                     urlFilter: domainPattern,
+                    unlessDomain: unless
+                ),
+                action: .block()
+            ))
+        }
+
+        // 1b. YouTube ad & ad-telemetry endpoints
+        let youtubeAdPatterns = [
+            ".*youtube\\.com/api/stats/ads.*",
+            ".*youtube\\.com/pagead/.*",
+            ".*youtube\\.com/ptracking.*",
+            ".*youtube\\.com/get_midroll_.*",
+            ".*youtube\\.com/youtubei/v1/player/ad_break.*",
+            ".*googlevideo\\.com/videoplayback.*[&?]ctier=L.*",
+            ".*googlevideo\\.com/videoplayback.*[&?]oad=.*"
+        ]
+
+        for pattern in youtubeAdPatterns {
+            rules.append(ContentBlockerRule(
+                trigger: ContentBlockerTrigger(
+                    urlFilter: pattern,
                     unlessDomain: unless
                 ),
                 action: .block()
@@ -331,13 +383,19 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
-        // 3. Cosmetic element hiding: suppress aggressive empty ad boxes and floating overlays
+        // 3. Cosmetic element hiding: suppress ad boxes, YouTube ad slots, and floating overlays
         let cosmeticSelectors = [
             ".ad, .ads, .ad-banner, .ad-container, .ad-wrapper, .ad-box, .advertisement",
             "[id^='ad-'], [id^='ad_'], [class^='ad-'], [class^='ad_']",
             "[id*='popunder'], [class*='popunder'], [id*='interstitial']",
             ".sponsored-content, .promoted-post, .taboola-ad, .outbrain-ad",
-            "iframe[src*='doubleclick'], iframe[src*='googleads']"
+            "iframe[src*='doubleclick'], iframe[src*='googleads'], iframe[id*='google_ads']",
+            "ins.adsbygoogle, .adsbygoogle, [data-ad-slot], [data-ad-client], [id*='google_ads']",
+            "ytd-ad-slot-renderer, ytd-banner-promo-renderer, ytd-promoted-sparkles-web-renderer",
+            "ytd-display-ad-renderer, ytd-companion-slot-renderer, ytd-in-feed-ad-layout-renderer",
+            "ytd-player-legacy-desktop-watch-ads-renderer, ytd-mealbar-promo-renderer",
+            "ytm-promoted-sparkles-web-renderer, ytm-companion-slot-renderer",
+            "#player-ads, #masthead-ad, .ytp-ad-module, .ytp-ad-overlay-container, .ytp-ad-image-overlay"
         ]
 
         for selector in cosmeticSelectors {
@@ -379,7 +437,20 @@ public enum ContentBlockerDefaultRules {
             "*datadoghq-browser-agent.com*",
             "*yandex.ru/metrika*",
             "*mc.yandex.ru*",
-            "*clarity.ms*"
+            "*clarity.ms*",
+            "*connect.facebook.net/signals/*",
+            "*facebook.com/tr*",
+            "*analytics.tiktok.com*",
+            "*ads-twitter.com*",
+            "*analytics.twitter.com*",
+            "*bat.bing.com*",
+            "*pixel.advertising.com*",
+            "*app.adjust.com*",
+            "*app.appsflyer.com*",
+            "*amplitude.com*",
+            "*heapanalytics.com*",
+            "*fullstory.com*",
+            "*logrocket.com*"
         ]
 
         for domain in trackerDomains {
