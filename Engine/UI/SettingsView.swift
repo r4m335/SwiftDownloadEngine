@@ -170,6 +170,28 @@ public struct SettingsView: View {
                         )
                     }
 
+                    NavigationLink {
+                        TermsOfUseView()
+                    } label: {
+                        SettingsCategoryRow(
+                            title: "Terms of Use",
+                            subtitle: "Acceptable use, content policy & disclaimers",
+                            icon: "doc.plaintext.fill",
+                            gradient: [.indigo, .blue]
+                        )
+                    }
+
+                    NavigationLink {
+                        TakedownContactView()
+                    } label: {
+                        SettingsCategoryRow(
+                            title: "Takedown & Contact",
+                            subtitle: "Content policy & legal contact address",
+                            icon: "envelope.badge.shield.half.filled",
+                            gradient: [.orange, .red]
+                        )
+                    }
+
                     HStack {
                         Text(L10n.tr("Application"))
                         Spacer()
@@ -271,6 +293,18 @@ public struct SettingsView: View {
         case .licenses:
             NavigationLink {
                 OpenSourceLicensesView()
+            } label: {
+                searchRowLabel(item)
+            }
+        case .terms:
+            NavigationLink {
+                TermsOfUseView()
+            } label: {
+                searchRowLabel(item)
+            }
+        case .takedown:
+            NavigationLink {
+                TakedownContactView()
             } label: {
                 searchRowLabel(item)
             }

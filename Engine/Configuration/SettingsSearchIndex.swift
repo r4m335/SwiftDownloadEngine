@@ -9,6 +9,8 @@ public enum SettingsSearchDestination: String, CaseIterable, Sendable {
     case about
     case privacy
     case licenses
+    case terms
+    case takedown
 }
 
 /// Searchable entry representing a settings section or row across root and sub-settings screens.
@@ -247,6 +249,24 @@ public enum SettingsSearchIndex: Sendable {
             icon: "doc.text.fill",
             keywords: ["license", "mit", "bsd", "lgpl", "unrar", "vlckit", "libtorrent"],
             destination: .licenses
+        ),
+        SettingsSearchItem(
+            id: "sys.terms",
+            section: "About & System",
+            title: "Terms of Use",
+            subtitle: "Acceptable use, content policy & disclaimers",
+            icon: "doc.plaintext.fill",
+            keywords: ["terms", "legal", "policy", "disclaimer"],
+            destination: .terms
+        ),
+        SettingsSearchItem(
+            id: "sys.takedown",
+            section: "About & System",
+            title: "Takedown & Contact",
+            subtitle: "Content policy, DMCA notices & legal contact address",
+            icon: "envelope.badge.shield.half.filled",
+            keywords: ["takedown", "dmca", "abuse", "contact", "email", "legal"],
+            destination: .takedown
         )
     ]
 

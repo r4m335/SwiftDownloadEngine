@@ -95,6 +95,42 @@ public struct AboutView: View {
                     }
                     .padding(.vertical, 4)
                 }
+
+                NavigationLink {
+                    TermsOfUseView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "doc.plaintext.fill")
+                            .foregroundColor(.indigo)
+                            .scaledFont(size: 18)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.tr("Terms of Use"))
+                                .font(.body)
+                            Text(L10n.tr("Acceptable use, content policy & liability"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                NavigationLink {
+                    TakedownContactView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "envelope.badge.shield.half.filled")
+                            .foregroundColor(.orange)
+                            .scaledFont(size: 18)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.tr("Takedown & Contact"))
+                                .font(.body)
+                            Text(L10n.tr("Content policy & legal contact address"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
             }
 
             Section(header: Text(L10n.tr("Project Information"))) {
