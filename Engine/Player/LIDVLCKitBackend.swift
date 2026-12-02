@@ -305,7 +305,7 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
         }
         let clampedSeconds = max(0.0, min(durationSeconds, seconds))
         if currentMediaIsTS || !player.isSeekable {
-            let fraction = Float(clampedSeconds / max(0.001, durationSeconds))
+            let fraction = clampedSeconds / max(0.001, durationSeconds)
             player.position = max(0.0, min(1.0, fraction))
         } else {
             let targetMillis = Int64((clampedSeconds * 1000.0).rounded())
