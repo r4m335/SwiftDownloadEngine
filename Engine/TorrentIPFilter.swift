@@ -20,7 +20,8 @@ public struct IPFilterRange: Equatable, Sendable {
     }
 }
 
-/// Parses eMule/uTorrent `.dat`, PeerGuardian `.p2p`, single IPv4, and CIDR blocklist files.
+/// Parses eMule/uTorrent `.dat`, PeerGuardian `.p2p`, single IPv4, and CIDR blocklist files
+/// for `libtorrent::ip_filter` peer address blocking.
 public enum TorrentIPFilterParser: Sendable {
     /// Parses blocklist text into inclusive IPv4 ranges.
     public static func parse(text: String) -> [IPFilterRange] {
