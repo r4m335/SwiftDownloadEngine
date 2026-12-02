@@ -203,7 +203,7 @@ final class BrowserWebViewSession {
         config.userContentController.addUserScript(BrowserMediaPlaybackOptimization.makeUserScript())
         if viewModel.isAdBlockerEnabled {
             config.userContentController.addUserScript(
-                BrowserAdShieldScriptlets.makeUserScript(whitelistedDomains: viewModel.adBlockerWhitelistedDomains)
+                BrowserAdShieldScriptlets.makeUserScript(whitelistedDomains: Array(viewModel.adBlockerWhitelistedDomains))
             )
         }
         if #available(iOS 14.5, macOS 11.3, *) {
