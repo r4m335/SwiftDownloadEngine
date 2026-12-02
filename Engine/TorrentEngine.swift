@@ -104,6 +104,11 @@ public actor TorrentEngine {
         await logAsync("updateConfiguration.setSessionUploadLimit") {
             try await setSessionUploadLimit(newConfig.torrentUploadRateLimit ?? 0)
         }
+        if isRunning {
+            await logAsync("updateConfiguration.setEncryptionPolicy") {
+                try await setEncryptionPolicy(newConfig.torrentEncryptionPolicy)
+            }
+        }
     }
 
     /// Starts the native session, restores persisted torrents with fast-resume, and starts queue scheduling.
@@ -183,6 +188,9 @@ public actor TorrentEngine {
         }
         if let ul = configuration.torrentUploadRateLimit {
             logBridge("start.setUploadLimit") { try bridge.setUploadLimit(ul) }
+        }
+        await logAsync("start.setEncryptionPolicy") {
+            try await setEncryptionPolicy(configuration.torrentEncryptionPolicy)
         }
 
         // 6. Start periodic fast-resume persistence
@@ -987,6 +995,16 @@ public actor TorrentEngine {
 
     public func setSessionUploadLimit(_ bytesPerSecond: Int) async throws {
         try bridge.setUploadLimit(bytesPerSecond)
+    }
+
+    public func setEncryptionPolicy(_ policy: TorrentEncryptionPolicy) async throws {
+        let rawPolicy: Int
+        switch policy {
+        case .disabled: rawPolicy = 0
+        case .enabled: rawPolicy = 1
+        case .forced: rawPolicy = 2
+        }
+        try bridge.setEncryptionPolicy(rawPolicy)
     }
 
     public func sessionDownloadLimit() async -> Int {

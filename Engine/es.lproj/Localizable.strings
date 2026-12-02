@@ -496,3 +496,8 @@
 "Cleanup" = "Limpieza";
 "Clear Leftover Partial Files" = "Limpiar archivos parciales";
 "Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Elimina archivos .part y .tmp huérfanos sin afectar las transferencias activas o pausadas.";
+
+"Encryption Policy" = "Política de cifrado";
+"Disabled" = "Desactivado";
+"Enabled (Prefer Encrypted)" = "Activado (preferir cifrado)";
+"Forced (Encrypted Only)" = "Forzado (solo cifrado)";

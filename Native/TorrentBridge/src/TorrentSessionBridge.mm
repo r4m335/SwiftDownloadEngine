@@ -1441,6 +1441,37 @@ static std::string infoHashToHex(const libtorrent::info_hash_t &ih) {
     return YES;
 }
 
+- (BOOL)setEncryptionPolicy:(NSInteger)policy error:(NSError * _Nullable * _Nullable)error {
+    std::lock_guard<std::mutex> lock(_sessionMutex);
+    if (!_session) {
+        if (error) {
+            *error = [NSError errorWithDomain:@"com.r4m335.TorrentSessionBridge"
+                                         code:2001
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Torrent session is not running"}];
+        }
+        return NO;
+    }
+    libtorrent::settings_pack pack;
+    if (policy == 0) {
+        pack.set_int(libtorrent::settings_pack::out_enc_policy, libtorrent::settings_pack::pe_disabled);
+        pack.set_int(libtorrent::settings_pack::in_enc_policy, libtorrent::settings_pack::pe_disabled);
+        pack.set_int(libtorrent::settings_pack::allowed_enc_level, libtorrent::settings_pack::pe_plaintext);
+        pack.set_bool(libtorrent::settings_pack::prefer_rc4, false);
+    } else if (policy == 2) {
+        pack.set_int(libtorrent::settings_pack::out_enc_policy, libtorrent::settings_pack::pe_forced);
+        pack.set_int(libtorrent::settings_pack::in_enc_policy, libtorrent::settings_pack::pe_forced);
+        pack.set_int(libtorrent::settings_pack::allowed_enc_level, libtorrent::settings_pack::pe_rc4);
+        pack.set_bool(libtorrent::settings_pack::prefer_rc4, true);
+    } else {
+        pack.set_int(libtorrent::settings_pack::out_enc_policy, libtorrent::settings_pack::pe_enabled);
+        pack.set_int(libtorrent::settings_pack::in_enc_policy, libtorrent::settings_pack::pe_enabled);
+        pack.set_int(libtorrent::settings_pack::allowed_enc_level, libtorrent::settings_pack::pe_both);
+        pack.set_bool(libtorrent::settings_pack::prefer_rc4, true);
+    }
+    _session->apply_settings(pack);
+    return YES;
+}
+
 - (NSInteger)sessionDownloadLimit {
     std::lock_guard<std::mutex> lock(_sessionMutex);
     if (!_session) return 0;

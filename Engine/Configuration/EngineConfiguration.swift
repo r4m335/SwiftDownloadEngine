@@ -17,6 +17,23 @@ public typealias DuplicateConflictPolicy = DuplicateNamingRule
 
 /// Plain immutable configuration model used strictly within the core engine layer.
 /// In accordance with clean iOS architecture, the engine NEVER reads directly from UI preferences (UserDefaults / AppSettings).
+/// Protocol encryption policy for BitTorrent peer connections (libtorrent MSE/PE).
+public enum TorrentEncryptionPolicy: String, CaseIterable, Identifiable, Codable, Sendable {
+    case disabled = "disabled"
+    case enabled = "enabled"
+    case forced = "forced"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .disabled: return "Disabled"
+        case .enabled: return "Enabled (Prefer Encrypted)"
+        case .forced: return "Forced (Encrypted Only)"
+        }
+    }
+}
+
 public struct EngineConfiguration: Sendable, Equatable {
     public var maxConcurrentDownloads: Int
     public var maxGlobalRequests: Int
@@ -34,6 +51,7 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var defaultSeedingPreference: SeedingPreference
     public var torrentDownloadRateLimit: Int?
     public var torrentUploadRateLimit: Int?
+    public var torrentEncryptionPolicy: TorrentEncryptionPolicy
     public var proxyEnabled: Bool
     public var proxyHost: String
     public var proxyPort: Int
@@ -101,6 +119,7 @@ public struct EngineConfiguration: Sendable, Equatable {
         defaultSeedingPreference: SeedingPreference = SeedingPreference(mode: .ratio, targetRatio: 1.0, targetDurationSeconds: 3600),
         torrentDownloadRateLimit: Int? = nil,
         torrentUploadRateLimit: Int? = nil,
+        torrentEncryptionPolicy: TorrentEncryptionPolicy = .enabled,
         proxyEnabled: Bool = false,
         proxyHost: String = "",
         proxyPort: Int = 8080
@@ -121,6 +140,7 @@ public struct EngineConfiguration: Sendable, Equatable {
         self.defaultSeedingPreference = defaultSeedingPreference
         self.torrentDownloadRateLimit = torrentDownloadRateLimit
         self.torrentUploadRateLimit = torrentUploadRateLimit
+        self.torrentEncryptionPolicy = torrentEncryptionPolicy
         self.proxyEnabled = proxyEnabled
         self.proxyHost = proxyHost
         self.proxyPort = proxyPort

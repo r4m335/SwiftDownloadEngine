@@ -45,6 +45,7 @@ public struct DownloaderSettingsView: View {
     @State private var defaultTorrentPriority: TorrentPriority = .normal
     @State private var enableTorrentUploadLimit: Bool = false
     @State private var torrentUploadLimitKBps: String = "512"
+    @State private var torrentEncryptionPolicy: TorrentEncryptionPolicy = .enabled
 
     // Seeding Settings
     @State private var seedingMode: SeedingMode = .ratio
@@ -180,6 +181,12 @@ public struct DownloaderSettingsView: View {
                         Text(L10n.tr("Low")).tag(TorrentPriority.low)
                         Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
                         Text(L10n.tr("High")).tag(TorrentPriority.high)
+                    }
+
+                    Picker(L10n.tr("Encryption Policy"), selection: $torrentEncryptionPolicy) {
+                        ForEach(TorrentEncryptionPolicy.allCases) { policy in
+                            Text(L10n.tr(policy.displayName)).tag(policy)
+                        }
                     }
 
                     Toggle(L10n.tr("Limit Torrent Upload Speed"), isOn: $enableTorrentUploadLimit)
@@ -653,6 +660,7 @@ public struct DownloaderSettingsView: View {
         self.defaultTorrentPriority = settings.defaultTorrentPriority
         self.enableTorrentUploadLimit = settings.enableTorrentUploadLimit
         self.torrentUploadLimitKBps = String(settings.torrentUploadLimitKBps)
+        self.torrentEncryptionPolicy = settings.torrentEncryptionPolicy
         self.isAutomaticCategorizationEnabled = settings.isAutomaticCategorizationEnabled
         self.autoMoveOnCompletion = settings.autoMoveOnCompletion
         self.defaultAutoMoveFolder = settings.defaultAutoMoveFolder ?? ""
@@ -703,6 +711,7 @@ public struct DownloaderSettingsView: View {
         updated.defaultTorrentPriority = defaultTorrentPriority
         updated.enableTorrentUploadLimit = enableTorrentUploadLimit
         updated.torrentUploadLimitKBps = max(16, Int(torrentUploadLimitKBps) ?? 512)
+        updated.torrentEncryptionPolicy = torrentEncryptionPolicy
         updated.seedingMode = seedingMode
         updated.targetRatio = targetRatio
         updated.targetDurationMinutes = targetDurationMinutes

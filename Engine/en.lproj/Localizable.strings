@@ -497,3 +497,8 @@
 "Cleanup" = "Cleanup";
 "Clear Leftover Partial Files" = "Clear Leftover Partial Files";
 "Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Removes orphaned .part and .tmp files without affecting active or paused transfers.";
+
+"Encryption Policy" = "Encryption Policy";
+"Disabled" = "Disabled";
+"Enabled (Prefer Encrypted)" = "Enabled (Prefer Encrypted)";
+"Forced (Encrypted Only)" = "Forced (Encrypted Only)";

@@ -376,6 +376,10 @@ NS_SWIFT_NAME(TorrentSessionBridge)
 - (BOOL)setSessionUploadLimit:(NSInteger)bytesPerSecond
                         error:(NSError * _Nullable * _Nullable)error NS_SWIFT_NAME(setUploadLimit(_:));
 
+/// Sets the BitTorrent protocol encryption policy (0 = disabled, 1 = enabled, 2 = forced).
+- (BOOL)setEncryptionPolicy:(NSInteger)policy
+                      error:(NSError * _Nullable * _Nullable)error NS_SWIFT_NAME(setEncryptionPolicy(_:));
+
 /// Returns the current global session download rate limit in bytes per second (0 = unlimited).
 - (NSInteger)sessionDownloadLimit NS_SWIFT_NAME(sessionDownloadLimit());
 
