@@ -847,7 +847,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                         networkPolicy: snap.networkPolicy
                     )
                     Task { [weak self] in
-                        await self?.downloadEngine.updateDestinationURL(id: snap.id, newDestinationURL: movedURL)
+                        await self?.engine.updateDestinationURL(id: snap.id, newDestinationURL: movedURL)
                     }
                 }
             }
