@@ -51,7 +51,7 @@ final class BottleneckAnalyzerTests: XCTestCase {
             isTorrent: false,
             canResume: false,
             transferSpeedLimitBps: nil,
-            networkPolicy: .default,
+            networkPolicy: DownloadNetworkPolicy(),
             appSettings: settings,
             isLowPowerMode: true,
             batteryLevel: 0.15,
