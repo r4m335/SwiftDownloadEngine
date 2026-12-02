@@ -81,6 +81,10 @@ public struct DownloadMenuContent: View {
             Button(action: onShowDetails) {
                 Label("Show Details", systemImage: "info.circle")
             }
+
+            Button(action: onWhyIsItSlow) {
+                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+            }
             Divider()
             Button(action: onRemoveQueue) {
                 Label("Remove from Queue", systemImage: "minus.circle")
@@ -99,6 +103,10 @@ public struct DownloadMenuContent: View {
             Button(action: onShowDetails) {
                 Label("Show Details", systemImage: "info.circle")
             }
+
+            Button(action: onWhyIsItSlow) {
+                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+            }
             Divider()
             Button(action: onCancel) {
                 Label("Cancel Transfer", systemImage: "xmark.circle")
@@ -116,6 +124,10 @@ public struct DownloadMenuContent: View {
             }
             Button(action: onShowDetails) {
                 Label("Show Details", systemImage: "info.circle")
+            }
+
+            Button(action: onWhyIsItSlow) {
+                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
             }
             Divider()
             Button(action: onRemoveQueue) {
@@ -145,6 +157,10 @@ public struct DownloadMenuContent: View {
             Button(action: onShowDetails) {
                 Label("Show Details", systemImage: "info.circle")
             }
+
+            Button(action: onWhyIsItSlow) {
+                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+            }
             Divider()
             Button(action: onRemoveQueue) {
                 Label("Remove from Queue", systemImage: "minus.circle")
@@ -164,6 +180,10 @@ public struct DownloadMenuContent: View {
             }
             Button(action: onShowDetails) {
                 Label("Show Details", systemImage: "info.circle")
+            }
+
+            Button(action: onWhyIsItSlow) {
+                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
             }
             Divider()
             Button(action: onRemoveQueue) {
@@ -259,6 +279,7 @@ public struct UnifiedTransferRowView: View {
     public let onShare: () -> Void
     public let onCopyLink: () -> Void
     public let onShowDetails: () -> Void
+    public var onWhyIsItSlow: () -> Void = {}
     public let onPause: () -> Void
     public let onResume: () -> Void
     public var onRetry: () -> Void = {}
@@ -281,6 +302,7 @@ public struct UnifiedTransferRowView: View {
         onShare: @escaping () -> Void = {},
         onCopyLink: @escaping () -> Void = {},
         onShowDetails: @escaping () -> Void = {},
+        onWhyIsItSlow: @escaping () -> Void = {},
         onPause: @escaping () -> Void = {},
         onResume: @escaping () -> Void = {},
         onRetry: @escaping () -> Void = {},
@@ -302,6 +324,7 @@ public struct UnifiedTransferRowView: View {
         self.onShare = onShare
         self.onCopyLink = onCopyLink
         self.onShowDetails = onShowDetails
+        self.onWhyIsItSlow = onWhyIsItSlow
         self.onPause = onPause
         self.onResume = onResume
         self.onRetry = onRetry
@@ -361,6 +384,7 @@ public struct UnifiedTransferRowView: View {
                         onShare: onShare,
                         onCopyLink: onCopyLink,
                         onShowDetails: onShowDetails,
+                        onWhyIsItSlow: onWhyIsItSlow,
                         onPause: onPause,
                         onResume: onResume,
                         onRetry: onRetry,
@@ -477,6 +501,7 @@ public struct UnifiedTransferRowView: View {
                 onShare: onShare,
                 onCopyLink: onCopyLink,
                 onShowDetails: onShowDetails,
+                onWhyIsItSlow: onWhyIsItSlow,
                 onPause: onPause,
                 onResume: onResume,
                 onRetry: onRetry,
@@ -612,6 +637,7 @@ private struct StableTransferRowMenu: View, Equatable {
                 onShare: onShare,
                 onCopyLink: onCopyLink,
                 onShowDetails: onShowDetails,
+                onWhyIsItSlow: onWhyIsItSlow,
                 onPause: onPause,
                 onResume: onResume,
                 onRetry: onRetry,
@@ -640,6 +666,7 @@ public struct UnifiedTransferMenuContent: View {
     public let onShare: () -> Void
     public let onCopyLink: () -> Void
     public let onShowDetails: () -> Void
+    public var onWhyIsItSlow: () -> Void = {}
     public let onPause: () -> Void
     public let onResume: () -> Void
     public var onRetry: () -> Void = {}
@@ -660,6 +687,7 @@ public struct UnifiedTransferMenuContent: View {
         onShare: @escaping () -> Void = {},
         onCopyLink: @escaping () -> Void = {},
         onShowDetails: @escaping () -> Void = {},
+        onWhyIsItSlow: @escaping () -> Void = {},
         onPause: @escaping () -> Void = {},
         onResume: @escaping () -> Void = {},
         onRetry: @escaping () -> Void = {},
@@ -679,6 +707,7 @@ public struct UnifiedTransferMenuContent: View {
         self.onShare = onShare
         self.onCopyLink = onCopyLink
         self.onShowDetails = onShowDetails
+        self.onWhyIsItSlow = onWhyIsItSlow
         self.onPause = onPause
         self.onResume = onResume
         self.onRetry = onRetry
@@ -761,6 +790,10 @@ public struct UnifiedTransferMenuContent: View {
 
             Button(action: onShowDetails) {
                 Label("Show Details", systemImage: "info.circle")
+            }
+
+            Button(action: onWhyIsItSlow) {
+                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
             }
 
             Divider()

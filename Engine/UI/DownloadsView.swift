@@ -49,6 +49,7 @@ public enum ActiveSheet: Identifiable {
     case diagnostics
     case mediaLibrary
     case updateDownloadLink(UnifiedTransfer)
+    case whyIsItSlow(UnifiedTransfer)
 
     public var id: String {
         switch self {
@@ -64,6 +65,8 @@ public enum ActiveSheet: Identifiable {
             return "mediaLibrary"
         case .updateDownloadLink(let transfer):
             return "updateDownloadLink_\(transfer.id)"
+        case .whyIsItSlow(let transfer):
+            return "whyIsItSlow_\(transfer.id)"
         }
     }
 }
@@ -346,6 +349,14 @@ public struct DownloadsView: View {
                     )
                 case .updateDownloadLink(let transfer):
                     UpdateDownloadLinkSheet(
+                        viewModel: viewModel,
+                        transfer: transfer,
+                        onDismiss: {
+                            activeSheet = nil
+                        }
+                    )
+                case .whyIsItSlow(let transfer):
+                    WhyIsItSlowSheet(
                         viewModel: viewModel,
                         transfer: transfer,
                         onDismiss: {
@@ -808,6 +819,7 @@ public struct DownloadsView: View {
                 onShare: { triggerHaptic(.light); shareTransferFile(transfer) },
                 onCopyLink: { triggerHaptic(.light); copyTransferLink(transfer) },
                 onShowDetails: { showTransferDetails(transfer) },
+                onWhyIsItSlow: { activeSheet = .whyIsItSlow(transfer) },
                 onPause: { triggerHaptic(.medium); pauseTransfer(transfer) },
                 onResume: { triggerHaptic(.medium); resumeTransfer(transfer) },
                 onRetry: {

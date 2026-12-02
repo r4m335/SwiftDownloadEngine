@@ -1496,6 +1496,9 @@ public actor DownloadCoordinator {
                     throw DownloadCoordinatorError.linkExpired(url: request.url)
                 }
                 if httpResponse.statusCode == 429 {
+                    if let host = request.url.host {
+                        HostCapabilitiesStore.shared.recordHostCapabilities(host: host, rateLimited: true)
+                    }
                     let retryAfter = HTTPRangeProbe.parseRetryAfter(httpResponse.value(forHTTPHeaderField: "Retry-After"))
                     throw DownloadCoordinatorError.rateLimited(url: request.url, retryAfter: retryAfter)
                 }

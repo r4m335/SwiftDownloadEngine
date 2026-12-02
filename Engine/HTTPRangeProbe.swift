@@ -284,6 +284,9 @@ final class HTTPRangeProbe: Sendable {
             PipelineLogger.shared.log("[HTTPRangeProbe] 403 Forbidden: status=\(statusCode), cf-mitigated=\(headers["cf-mitigated"] ?? "none"), headers=\(headers)")
             throw HTTPRangeProbeError.forbidden(finalURL)
         case 429:
+            if let host = finalURL.host {
+                HostCapabilitiesStore.shared.recordHostCapabilities(host: host, rateLimited: true)
+            }
             let retryAfter = Self.parseRetryAfter(headers["retry-after"])
             throw HTTPRangeProbeError.rateLimited(finalURL, retryAfterSeconds: retryAfter)
         case 416:
@@ -303,6 +306,12 @@ final class HTTPRangeProbe: Sendable {
         let supportsRange = (statusCode == 206)
         let acceptRangesHeader = headers["accept-ranges"]?.lowercased()
         let canResume = supportsRange || (statusCode == 200 && acceptRangesHeader == "bytes")
+        if let host = finalURL.host {
+            HostCapabilitiesStore.shared.recordHostCapabilities(
+                host: host,
+                supportsByteRanges: canResume
+            )
+        }
 
         // 2. Length Calculation
         let totalSize = Self.parseTotalSize(statusCode: statusCode, headers: headers)
