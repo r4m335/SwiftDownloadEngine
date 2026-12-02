@@ -1190,6 +1190,20 @@ public struct LIDPlayerLibraryView: View {
         return paths
     }
 
+    private func compressDiskEntry(_ entry: DownloadsDirectoryManager.DirectoryEntry, format: ArchiveExtractor.CreationFormat) {
+        let parent = entry.url.deletingLastPathComponent()
+        let baseName = entry.isDirectory ? entry.name : entry.url.deletingPathExtension().lastPathComponent
+        let desiredFilename = "\(baseName).\(format.fileExtension)"
+        let targetURL = FileConflictResolver.uniqueDestinationURL(desiredFilename: desiredFilename, directory: parent)
+        do {
+            try ArchiveExtractor.createArchive(from: entry.url, to: targetURL, format: format)
+            storageFeedbackMessage = "Saved '\(targetURL.lastPathComponent)'."
+            refreshFilesAndStorage()
+        } catch {
+            storageFeedbackMessage = "Compression failed: \(error.localizedDescription)"
+        }
+    }
+
     // MARK: - Files Browser & Storage Usage Views
 
     @ViewBuilder
@@ -1296,6 +1310,26 @@ public struct LIDPlayerLibraryView: View {
                         }
                         .contextMenu {
                             if !entry.isDirectory {
+                                if ArchiveExtractor.canExtract(url: entry.url) {
+                                    Button {
+                                        let destDir = entry.url.deletingLastPathComponent()
+                                            .appendingPathComponent(entry.url.deletingPathExtension().lastPathComponent, isDirectory: true)
+                                        do {
+                                            let extracted = try ArchiveExtractor.extract(
+                                                archiveURL: entry.url,
+                                                to: destDir,
+                                                overwritePolicy: .overwrite
+                                            )
+                                            storageFeedbackMessage = "Extracted \(extracted.count) file\(extracted.count == 1 ? "" : "s") to '\(destDir.lastPathComponent)/'."
+                                            refreshFilesAndStorage()
+                                            Task { await refreshLibrary() }
+                                        } catch {
+                                            storageFeedbackMessage = "Extraction failed: \(error.localizedDescription)"
+                                        }
+                                    } label: {
+                                        Label("Extract Here", systemImage: "archivebox")
+                                    }
+                                }
                                 #if canImport(UIKit) && !os(watchOS)
                                 Button {
                                     shareMediaFile(url: entry.url)
@@ -1303,6 +1337,20 @@ public struct LIDPlayerLibraryView: View {
                                     Label("Share / Export", systemImage: "square.and.arrow.up")
                                 }
                                 #endif
+                            }
+                            Menu {
+                                Button {
+                                    compressDiskEntry(entry, format: .zip)
+                                } label: {
+                                    Label("Save as .zip", systemImage: "doc.zipper")
+                                }
+                                Button {
+                                    compressDiskEntry(entry, format: .tarGz)
+                                } label: {
+                                    Label("Save as .tar.gz", systemImage: "archivebox.fill")
+                                }
+                            } label: {
+                                Label("Compress", systemImage: "doc.zipper")
                             }
                             Button {
                                 diskRenameText = entry.name

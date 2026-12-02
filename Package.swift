@@ -8,7 +8,10 @@ let hasLibTorrent = FileManager.default.fileExists(atPath: frameworkRelativePath
 let vlcFrameworkRelativePath = "Frameworks/VLCKit.xcframework"
 let hasVLCKit = FileManager.default.fileExists(atPath: vlcFrameworkRelativePath)
 
-var engineDependencies: [Target.Dependency] = ["DownloadLiveActivityKit"]
+var engineDependencies: [Target.Dependency] = [
+    "DownloadLiveActivityKit",
+    .product(name: "Unrar", package: "Unrar.swift")
+]
 if hasLibTorrent {
     engineDependencies.append("LibTorrent")
 }
@@ -73,6 +76,8 @@ let package = Package(
             targets: ["DownloadLiveActivityKit"]
         ),
     ],
-    dependencies: [],
+    dependencies: [
+        .package(url: "https://github.com/mtgto/Unrar.swift.git", from: "0.5.4")
+    ],
     targets: packageTargets
 )

@@ -129,9 +129,25 @@ public enum OpenSourceLicensesRegistry {
         complianceNotes: "Not linked in iOS build. Disabled explicitly during libtorrent configuration (-DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=TRUE) in favor of Apple native CommonCrypto and Security frameworks."
     )
 
+    public static let unrarSwift = OpenSourceLicense(
+        id: "unrar-swift",
+        name: "Unrar.swift & UnRAR",
+        version: "0.5.4",
+        licenseName: "MIT License + UnRAR Freeware License",
+        spdxIdentifier: "MIT / UnRAR",
+        copyright: "Copyright (c) 2021 mtgto (Swift wrapper, MIT)\nCopyright (c) Alexander Roshal / RARLAB (UnRAR C++ source)",
+        summary: "Unrar.swift is MIT-licensed. The underlying RARLAB UnRAR C++ library is free for extraction/decompression in both freeware and commercial software, provided the copyright notice is preserved and it is not used to recreate the RAR compression algorithm.",
+        sourceURL: "https://github.com/mtgto/Unrar.swift",
+        licenseURL: "https://github.com/mtgto/Unrar.swift/blob/main/Sources/Cunrar/license.txt",
+        isDynamicallyLinked: false,
+        isOfficialLGPLBuild: false,
+        isLinked: true,
+        complianceNotes: "Used strictly for RAR archive extraction. RAR compression is proprietary and not implemented; archive creation uses open ZIP and tar.gz formats."
+    )
+
     /// Returns the complete array of licenses ordered for display.
     public static var allLicenses: [OpenSourceLicense] {
-        [swiftDownloadEngine, libtorrent, vlckit, boost, openssl]
+        [swiftDownloadEngine, libtorrent, vlckit, unrarSwift, boost, openssl]
     }
 
     /// Returns only components actively linked into the compiled binary.

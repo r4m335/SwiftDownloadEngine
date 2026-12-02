@@ -2125,11 +2125,11 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         }
     }
 
-    /// Extracts a completed `.zip` transfer into a sibling folder using `ArchiveExtractor`.
+    /// Extracts a completed `.zip` or `.rar` transfer into a sibling folder using `ArchiveExtractor`.
     public func extractArchive(for transfer: UnifiedTransfer) async {
         let archiveURL = transfer.destinationURL
         guard ArchiveExtractor.canExtract(url: archiveURL) else {
-            errorMessage = "Only .zip archives can be extracted."
+            errorMessage = "Only .zip and .rar archives can be extracted."
             return
         }
         guard FileManager.default.fileExists(atPath: archiveURL.path) else {
