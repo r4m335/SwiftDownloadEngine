@@ -192,6 +192,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var proxyEnabled: Bool
     public var proxyHost: String
     public var proxyPort: Int
+    public var enableBatchAndPatternDownloads: Bool
 
     public static let `default` = AppSettings(
         version: currentVersion,
@@ -249,7 +250,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         maxConcurrentDownloadsPerHost: 2,
         proxyEnabled: false,
         proxyHost: "",
-        proxyPort: 8080
+        proxyPort: 8080,
+        enableBatchAndPatternDownloads: false
     )
 
     public init(
@@ -308,7 +310,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         maxConcurrentDownloadsPerHost: Int = 2,
         proxyEnabled: Bool = false,
         proxyHost: String = "",
-        proxyPort: Int = 8080
+        proxyPort: Int = 8080,
+        enableBatchAndPatternDownloads: Bool = false
     ) {
         self.version = version
         self.maxConcurrentDownloads = max(1, maxConcurrentDownloads)
@@ -368,6 +371,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.proxyEnabled = proxyEnabled
         self.proxyHost = proxyHost.trimmingCharacters(in: .whitespacesAndNewlines)
         self.proxyPort = max(1, min(65535, proxyPort))
+        self.enableBatchAndPatternDownloads = enableBatchAndPatternDownloads
     }
 
     public init(from decoder: Decoder) throws {
@@ -432,6 +436,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.proxyEnabled = try container.decodeIfPresent(Bool.self, forKey: .proxyEnabled) ?? false
         self.proxyHost = try container.decodeIfPresent(String.self, forKey: .proxyHost) ?? ""
         self.proxyPort = max(1, min(65535, try container.decodeIfPresent(Int.self, forKey: .proxyPort) ?? 8080))
+        self.enableBatchAndPatternDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableBatchAndPatternDownloads) ?? false
     }
 
     /// Resolves the URL template of the currently active search engine (built-in or custom).

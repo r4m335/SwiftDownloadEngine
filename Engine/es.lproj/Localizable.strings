@@ -533,3 +533,8 @@
 "Torrents can only be downloaded while the app is in the foreground. iOS terminates background sockets. HTTP/HTTPS downloads will run via background scheduling." = "Los torrents solo pueden descargarse mientras la app está en primer plano. iOS cierra los sockets en segundo plano. Las descargas HTTP/HTTPS se ejecutarán mediante programación en segundo plano.";
 "When the app goes to the background outside the window, scheduled HTTP downloads are handed to URLSession and requested to start at the next window. iOS start times are approximate; stop times are requested via BGAppRefreshTask and reconciled when iOS wakes the app or on next foreground." = "Cuando la app pasa a segundo plano fuera de la ventana, las descargas HTTP programadas se entregan a URLSession para iniciarse en la siguiente ventana. Las horas de inicio en iOS son aproximadas; las de detención se solicitan mediante BGAppRefreshTask y se reconcilian al despertar la app o volver a primer plano.";
 "OK" = "Aceptar";
+"Multiple URL & Pattern Downloads" = "Descargas de múltiples URL y patrones";
+"Paste one URL per line (https://...)" = "Pega una URL por línea (https://...)";
+"Paste" = "Pegar";
+"Import .txt" = "Importar .txt";
+"Clear" = "Limpiar";

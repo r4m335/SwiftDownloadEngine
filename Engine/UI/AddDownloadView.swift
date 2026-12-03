@@ -110,6 +110,9 @@ public struct AddDownloadView: View {
     private var navigationTitle: String {
         switch downloadType {
         case .http:
+            guard viewModel.appSettings.enableBatchAndPatternDownloads else {
+                return L10n.tr("Add HTTP Download")
+            }
             switch httpInputMode {
             case .single: return L10n.tr("Add HTTP Download")
             case .batch: return L10n.tr("Batch / Multi-Link Import")
@@ -269,22 +272,27 @@ public struct AddDownloadView: View {
 
     @ViewBuilder
     private var httpFormContent: some View {
-        Section(header: Text(L10n.tr("HTTP Input Mode"))) {
-            Picker(L10n.tr("Mode"), selection: $httpInputMode) {
-                ForEach(HTTPInputMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
+        let batchEnabled = viewModel.appSettings.enableBatchAndPatternDownloads
+        if batchEnabled {
+            Section(header: Text(L10n.tr("HTTP Input Mode"))) {
+                Picker(L10n.tr("Mode"), selection: $httpInputMode) {
+                    ForEach(HTTPInputMode.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
                 }
+                .pickerStyle(SegmentedPickerStyle())
             }
-            .pickerStyle(SegmentedPickerStyle())
-        }
 
-        switch httpInputMode {
-        case .single:
+            switch httpInputMode {
+            case .single:
+                httpSingleURLSections
+            case .batch:
+                httpBatchTextSections
+            case .pattern:
+                httpPatternExpansionSections
+            }
+        } else {
             httpSingleURLSections
-        case .batch:
-            httpBatchTextSections
-        case .pattern:
-            httpPatternExpansionSections
         }
     }
 
@@ -674,17 +682,48 @@ public struct AddDownloadView: View {
 
     @ViewBuilder
     private var httpBatchTextSections: some View {
-        Section(header: Text(L10n.tr("Multi-Link Text Import"))) {
-            VStack(alignment: .leading, spacing: 8) {
-                TextEditor(text: $multiLineText)
-                    .frame(minHeight: 120, maxHeight: 180)
-                    .font(.system(.caption, design: .monospaced))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
-                    )
+        let nonEmptyLineCount = multiLineText
+            .split(whereSeparator: \.isNewline)
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .count
 
-                HStack(spacing: 12) {
+        Section(
+            header: HStack {
+                Text(L10n.tr("Multi-Link Text Import"))
+                Spacer()
+                if nonEmptyLineCount > 0 {
+                    Text("\(nonEmptyLineCount)")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.15))
+                        .foregroundColor(.accentColor)
+                        .clipShape(Capsule())
+                }
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                ZStack(alignment: .topLeading) {
+                    TextEditor(text: $multiLineText)
+                        .frame(minHeight: 130, maxHeight: 200)
+                        .font(.system(.caption, design: .monospaced))
+                        .padding(4)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
+                        )
+
+                    if multiLineText.isEmpty {
+                        Text(L10n.tr("Paste one URL per line (https://...)"))
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundColor(.secondary.opacity(0.7))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 12)
+                            .allowsHitTesting(false)
+                    }
+                }
+
+                HStack(spacing: 8) {
                     #if canImport(UIKit)
                     Button {
                         if let pasteboard = UIPasteboard.general.string {
@@ -692,8 +731,8 @@ public struct AddDownloadView: View {
                             parseBatchText()
                         }
                     } label: {
-                        Label(L10n.tr("Paste URLs"), systemImage: "doc.on.clipboard")
-                            .font(.caption)
+                        Label(L10n.tr("Paste"), systemImage: "doc.on.clipboard")
+                            .font(.caption.weight(.medium))
                     }
                     .buttonStyle(.bordered)
                     #elseif canImport(AppKit)
@@ -703,8 +742,8 @@ public struct AddDownloadView: View {
                             parseBatchText()
                         }
                     } label: {
-                        Label(L10n.tr("Paste URLs"), systemImage: "doc.on.clipboard")
-                            .font(.caption)
+                        Label(L10n.tr("Paste"), systemImage: "doc.on.clipboard")
+                            .font(.caption.weight(.medium))
                     }
                     .buttonStyle(.bordered)
                     #endif
@@ -713,30 +752,49 @@ public struct AddDownloadView: View {
                     Button {
                         isShowingTextFileImporter = true
                     } label: {
-                        Label(L10n.tr("Import .txt..."), systemImage: "folder")
-                            .font(.caption)
+                        Label(L10n.tr("Import .txt"), systemImage: "folder")
+                            .font(.caption.weight(.medium))
                     }
                     .buttonStyle(.bordered)
                     #endif
 
                     Spacer()
 
-                    Button {
-                        parseBatchText()
-                    } label: {
-                        HStack {
-                            if isParsingBatch {
-                                ProgressView()
-                                    .padding(.trailing, 4)
-                            }
-                            Label(L10n.tr("Parse Links"), systemImage: "arrow.triangle.2.circlepath")
+                    if !multiLineText.isEmpty {
+                        Button(role: .destructive) {
+                            multiLineText = ""
+                            batchItems = []
+                            batchRejectedEntries = []
+                            batchDuplicateCount = 0
+                            errorMessage = nil
+                            successMessage = nil
+                        } label: {
+                            Label(L10n.tr("Clear"), systemImage: "trash")
+                                .font(.caption.weight(.medium))
                         }
-                        .font(.caption.bold())
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(multiLineText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isParsingBatch)
                 }
+
+                Button {
+                    parseBatchText()
+                } label: {
+                    HStack {
+                        Spacer()
+                        if isParsingBatch {
+                            ProgressView()
+                                .padding(.trailing, 4)
+                        }
+                        Label(L10n.tr("Parse Links"), systemImage: "arrow.triangle.2.circlepath")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                    }
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(multiLineText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isParsingBatch)
             }
+            .padding(.vertical, 4)
 
             batchStatusMessages
         }

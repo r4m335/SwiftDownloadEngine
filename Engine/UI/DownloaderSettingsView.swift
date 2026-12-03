@@ -19,6 +19,7 @@ public struct DownloaderSettingsView: View {
     @State private var maxRetryAttempts: Int = 3
     @State private var duplicateNamingRule: DuplicateNamingRule = .autoRename
     @State private var enableRenameTemplate: Bool = false
+    @State private var enableBatchAndPatternDownloads: Bool = false
     @State private var renameTemplate: String = DownloadRenameTemplate.defaultTemplate
     @State private var allowCellular: Bool = true
     @State private var allowExpensiveNetwork: Bool = true
@@ -118,6 +119,8 @@ public struct DownloaderSettingsView: View {
                         Text(rule.rawValue).tag(rule)
                     }
                 }
+
+                Toggle(L10n.tr("Multiple URL & Pattern Downloads"), isOn: $enableBatchAndPatternDownloads)
 
                 Toggle(L10n.tr("Use Rename Template for Streams"), isOn: $enableRenameTemplate)
 
@@ -720,6 +723,7 @@ public struct DownloaderSettingsView: View {
         self.maxRetryAttempts = settings.maxRetryAttempts
         self.duplicateNamingRule = settings.duplicateNamingRule
         self.enableRenameTemplate = settings.enableRenameTemplate
+        self.enableBatchAndPatternDownloads = settings.enableBatchAndPatternDownloads
         self.renameTemplate = settings.renameTemplate
         self.allowCellular = settings.allowCellular
         self.allowExpensiveNetwork = settings.allowExpensiveNetwork
@@ -779,6 +783,7 @@ public struct DownloaderSettingsView: View {
         updated.maxRetryAttempts = maxRetryAttempts
         updated.duplicateNamingRule = duplicateNamingRule
         updated.enableRenameTemplate = enableRenameTemplate
+        updated.enableBatchAndPatternDownloads = enableBatchAndPatternDownloads
         let cleanTemplate = renameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.renameTemplate = cleanTemplate.isEmpty ? DownloadRenameTemplate.defaultTemplate : cleanTemplate
         updated.allowCellular = allowCellular
