@@ -1372,7 +1372,11 @@ public struct LIDPlayerView: View {
         Section(header: Text(L10n.tr("Audio Output"))) {
             Toggle(isOn: Binding(
                 get: { engine.isMuted },
-                set: { engine.isMuted = $0 }
+                set: { newValue in
+                    if newValue != engine.isMuted {
+                        engine.toggleMute()
+                    }
+                }
             )) {
                 Label(L10n.tr("Mute Audio"), systemImage: engine.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
             }
@@ -1523,7 +1527,7 @@ public struct LIDPlayerView: View {
                 Spacer()
                 HStack(spacing: 10) {
                     Button("-100ms") {
-                        adjustSubtitleDelay(by: -0.1)
+                        engine.setSubtitleDelay(seconds: engine.trackManager.subtitleDelay - 0.1)
                     }
                     .buttonStyle(.bordered)
                     .font(.caption.monospacedDigit())
@@ -1533,7 +1537,7 @@ public struct LIDPlayerView: View {
                         .frame(minWidth: 56)
 
                     Button("+100ms") {
-                        adjustSubtitleDelay(by: 0.1)
+                        engine.setSubtitleDelay(seconds: engine.trackManager.subtitleDelay + 0.1)
                     }
                     .buttonStyle(.bordered)
                     .font(.caption.monospacedDigit())
