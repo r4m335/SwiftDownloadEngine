@@ -25,7 +25,6 @@ extension BrowserViewModel {
             mseCaptureErrorMessage = support.reason + " Prefer HLS/DASH manifest discovery when available."
         }
     }
-    #endif
 
     public func shouldSuppressDuplicatePrompt(for url: URL) -> Bool {
         interceptionManager.shouldSuppressDuplicate(for: url, isSheetPresented: isShowingDownloadSheet)

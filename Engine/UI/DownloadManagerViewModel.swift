@@ -122,7 +122,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     @Published public internal(set) var isPowerThrottlingActive: Bool = false
 
     private var eventTask: Task<Void, Never>? = nil
-    private var torrentRefreshTask: Task<Void, Never>? = nil
+    internal var torrentRefreshTask: Task<Void, Never>? = nil
     private var bandwidthSamplingTask: Task<Void, Never>? = nil
     #if canImport(Combine)
     private var powerStateCancellable: AnyCancellable? = nil

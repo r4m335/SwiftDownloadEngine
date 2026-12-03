@@ -46,7 +46,7 @@ extension DownloadManagerViewModel {
     }
 
     /// Resolves the active streaming orchestrator either directly or via the underlying engine.
-    private func resolveStreamingOrchestrator() async -> StreamingDownloadOrchestrator? {
+    internal func resolveStreamingOrchestrator() async -> StreamingDownloadOrchestrator? {
         if let direct = self.streamingOrchestrator {
             return direct
         }
