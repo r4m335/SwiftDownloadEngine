@@ -814,7 +814,7 @@ public actor DownloadPersistenceStore {
             at: dir,
             includingPropertiesForKeys: nil,
             options: .skipsHiddenFiles
-        ).filter }) { $0.pathExtension == "json" }) ?? []
+        ).filter { $0.pathExtension == "json" } })) ?? []
 
         var results: [ScheduleRule] = []
         for fileURL in fileURLs {
