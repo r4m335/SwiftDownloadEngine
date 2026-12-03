@@ -511,10 +511,10 @@ public struct DiagnosticLogView: View {
 /// to `PipelineLogger` instead of silently discarding it with `try?`.
 @discardableResult
 public func tryLogged<T>(
-    _ context: String = #function,
+    _ body: () throws -> T?,
+    context: String = #function,
     file: String = #fileID,
-    line: Int = #line,
-    _ body: () throws -> T?
+    line: Int = #line
 ) -> T? {
     do {
         return try body()
@@ -530,10 +530,10 @@ public func tryLogged<T>(
 /// to `PipelineLogger` instead of silently discarding it.
 @discardableResult
 public func tryLoggedAsync<T>(
-    _ context: String = #function,
+    _ body: () async throws -> T?,
+    context: String = #function,
     file: String = #fileID,
-    line: Int = #line,
-    _ body: () async throws -> T?
+    line: Int = #line
 ) async -> T? {
     do {
         return try await body()
