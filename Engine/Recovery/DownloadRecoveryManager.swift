@@ -32,6 +32,7 @@ public final class DownloadRecoveryManager: ObservableObject {
     public let streamingOrchestrator: StreamingDownloadOrchestrator?
     private let engine: DownloadEngine
     private let persistenceStore: DownloadPersistenceStore
+    private let keychainManager: KeychainManager
 
     @Published public var activeSession: LinkRefreshSession? = nil
     @Published public var recoveryAlertMessage: String? = nil
@@ -41,15 +42,18 @@ public final class DownloadRecoveryManager: ObservableObject {
         persistenceStore: DownloadPersistenceStore,
         hlsPersistenceStore: HLSPersistenceStore? = nil,
         streamingOrchestrator: StreamingDownloadOrchestrator? = nil,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        keychainManager: KeychainManager = .shared
     ) {
         self.engine = engine
         self.persistenceStore = persistenceStore
         self.streamingOrchestrator = streamingOrchestrator
+        self.keychainManager = keychainManager
         self.linkRefresher = DownloadLinkRefresher(
             session: session,
             persistenceStore: persistenceStore,
-            queueManager: engine.queueManager
+            queueManager: engine.queueManager,
+            keychainManager: keychainManager
         )
         self.hlsRecoveryCoordinator = HLSRecoveryCoordinator(
             hlsPersistenceStore: hlsPersistenceStore,
@@ -106,7 +110,7 @@ public final class DownloadRecoveryManager: ObservableObject {
                 return l != "authorization" && l != "cookie" && l != "proxy-authorization"
             }
             if !sameOrigin {
-                KeychainManager.shared.deleteCredentials(forDownloadId: transferID)
+                keychainManager.deleteCredentials(forDownloadId: transferID)
                 var sanitizedRecord = record
                 sanitizedRecord.headers = headersToUpdate
                 do {

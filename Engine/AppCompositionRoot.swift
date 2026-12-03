@@ -549,7 +549,8 @@ public final class AppCompositionRoot {
             userDefaults: userDefaults,
             streamingOrchestrator: streamingOrchestrator,
             hostCapabilitiesStore: hostCapabilitiesStore,
-            libraryStore: libraryStore
+            libraryStore: libraryStore,
+            keychainManager: keychainManager
         )
     }
 

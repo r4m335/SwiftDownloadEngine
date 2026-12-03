@@ -32,17 +32,20 @@ public final class DownloadLinkRefresher: Sendable {
     private let persistenceStore: DownloadPersistenceStore
     private let queueManager: DownloadQueueManager?
     private let identityVerifier: DownloadIdentityVerifier
+    private let keychainManager: KeychainManager
 
     public init(
         session: URLSession = .shared,
         persistenceStore: DownloadPersistenceStore,
         queueManager: DownloadQueueManager? = nil,
-        identityVerifier: DownloadIdentityVerifier = DownloadIdentityVerifier()
+        identityVerifier: DownloadIdentityVerifier = DownloadIdentityVerifier(),
+        keychainManager: KeychainManager = .shared
     ) {
         self.session = session
         self.persistenceStore = persistenceStore
         self.queueManager = queueManager
         self.identityVerifier = identityVerifier
+        self.keychainManager = keychainManager
     }
 
     /// Validates and updates a download's URL.
@@ -60,9 +63,9 @@ public final class DownloadLinkRefresher: Sendable {
 
         let sameOrigin = isSameOrigin(record.originalURL, newURL)
         if !sameOrigin {
-            KeychainManager.shared.deleteCredentials(forDownloadId: id)
+            keychainManager.deleteCredentials(forDownloadId: id)
             if let host = record.originalURL.host {
-                KeychainManager.shared.deleteCredentials(forHost: host)
+                keychainManager.deleteCredentials(forHost: host)
             }
             for k in Array(record.headers.keys) {
                 let lower = k.lowercased()
@@ -233,9 +236,9 @@ public final class DownloadLinkRefresher: Sendable {
     ) -> [String: String]? {
         let sameOrigin = isSameOrigin(originalURL, newURL)
         if !sameOrigin {
-            KeychainManager.shared.deleteCredentials(forDownloadId: downloadID)
+            keychainManager.deleteCredentials(forDownloadId: downloadID)
             if let host = originalURL.host {
-                KeychainManager.shared.deleteCredentials(forHost: host)
+                keychainManager.deleteCredentials(forHost: host)
             }
         }
 

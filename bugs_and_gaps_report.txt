@@ -75,7 +75,7 @@ Generated: 2026-12-03 (Final Audit at commit e81e1db — 214 Swift files in Engi
 - Files & exact counts in `Engine/`:
   - `PipelineLogger.shared`: 979 call sites
   - `BrowserDiagnosticLogger.shared`: 42 call sites
-  - `KeychainManager.shared`: 37 call sites
+  - `KeychainManager.shared`: 30 call sites (`DownloadLinkRefresher`, `DownloadRecoveryManager`, `DownloadManagerViewModel`, and `DownloaderSettingsView` now use injected `keychainManager`)
   - Apple/system framework `.shared` singletons (`UIApplication.shared` [23], `HTTPCookieStorage.shared` [15], `BGTaskScheduler.shared` [5], `URLSession.shared` [4], `NSWorkspace.shared` [4], `MXMetricManager.shared` [2], `MPRemoteCommandCenter.shared` [1], `VLCLibrary.shared` [1], `LIDVLCLoggingBridge.shared` [1], `WidgetCenter.shared` [1])
 - Details: While stateful feature singletons (`HostCapabilitiesStore`,
   `LIDPlaybackEngine`, `LIDNowPlayingCoordinator`, `LIDOrientationManager`,

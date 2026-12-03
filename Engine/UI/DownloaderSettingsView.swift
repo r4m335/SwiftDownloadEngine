@@ -836,7 +836,7 @@ public struct DownloaderSettingsView: View {
         let cleanUser = authUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanHost.isEmpty, !cleanUser.isEmpty, !authPassword.isEmpty else { return }
 
-        let success = KeychainManager.shared.storeInternetPassword(
+        let success = viewModel.keychainManager.storeInternetPassword(
             username: cleanUser,
             password: authPassword,
             server: cleanHost
@@ -854,7 +854,7 @@ public struct DownloaderSettingsView: View {
         guard !cleanHost.isEmpty else { return }
         let cleanUser = authUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         if !cleanUser.isEmpty {
-            _ = KeychainManager.shared.deleteInternetPassword(server: cleanHost)
+            _ = viewModel.keychainManager.deleteInternetPassword(server: cleanHost)
         }
         authUsername = ""
         authPassword = ""
