@@ -589,6 +589,12 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         guard let targetTabID else { return }
         if targetTabID == activeTabID {
             self.webView = webView
+            if canGoBack != webView.canGoBack {
+                canGoBack = webView.canGoBack
+            }
+            if canGoForward != webView.canGoForward {
+                canGoForward = webView.canGoForward
+            }
         }
         recordTabAccess(targetTabID)
         let consumed = consumePendingNavigation(for: targetTabID) { request in
@@ -1450,6 +1456,42 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         publishTabState()
         if tabID == activeTabID {
             estimatedProgress = webView.estimatedProgress
+        }
+    }
+
+    func updateWebViewNavigationHistory(for tabID: UUID, webView: WKWebView) {
+        guard var tab = tabManager.tab(withID: tabID) else { return }
+        var changed = false
+        if tab.canGoBack != webView.canGoBack {
+            tab.canGoBack = webView.canGoBack
+            changed = true
+        }
+        if tab.canGoForward != webView.canGoForward {
+            tab.canGoForward = webView.canGoForward
+            changed = true
+        }
+        if let current = webView.url, current.absoluteString != "about:blank", tab.url != current {
+            tab.url = current
+            changed = true
+        }
+        if changed {
+            _ = tabManager.updateTab(tab)
+            publishTabState()
+        }
+        if tabID == activeTabID {
+            if self.webView !== webView {
+                self.webView = webView
+            }
+            if canGoBack != webView.canGoBack {
+                canGoBack = webView.canGoBack
+            }
+            if canGoForward != webView.canGoForward {
+                canGoForward = webView.canGoForward
+            }
+            if let current = webView.url, current.absoluteString != "about:blank", currentURL != current {
+                currentURL = current
+                urlInputText = current.absoluteString
+            }
         }
     }
 

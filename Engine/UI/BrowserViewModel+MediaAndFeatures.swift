@@ -1005,17 +1005,38 @@ extension BrowserViewModel {
     }
     #endif
 
+    #if canImport(WebKit)
+    private var activeSessionWebView: WKWebView? {
+        if let activeTabID, let sessionWebView = tabSessions[activeTabID]?.webView {
+            return sessionWebView
+        }
+        return webView
+    }
+    #endif
+
     public func goBack() {
         errorMessage = nil
         #if canImport(WebKit)
-        webView?.goBack()
+        guard let targetWebView = activeSessionWebView else { return }
+        if self.webView !== targetWebView {
+            self.webView = targetWebView
+        }
+        targetWebView.goBack()
+        canGoBack = targetWebView.canGoBack
+        canGoForward = targetWebView.canGoForward
         #endif
     }
 
     public func goForward() {
         errorMessage = nil
         #if canImport(WebKit)
-        webView?.goForward()
+        guard let targetWebView = activeSessionWebView else { return }
+        if self.webView !== targetWebView {
+            self.webView = targetWebView
+        }
+        targetWebView.goForward()
+        canGoBack = targetWebView.canGoBack
+        canGoForward = targetWebView.canGoForward
         #endif
     }
 

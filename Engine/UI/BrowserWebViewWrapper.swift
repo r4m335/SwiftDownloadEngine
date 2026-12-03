@@ -238,6 +238,7 @@ final class BrowserWebViewSession {
     }
 
     func tearDown() {
+        coordinator.invalidateObservers()
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
@@ -255,6 +256,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     public weak var viewModel: BrowserViewModel?
     let tabID: UUID?
     var progressObserver: NSKeyValueObservation?
+    var navigationObservers: [NSKeyValueObservation] = []
     let redirectLoopDetector = BrowserRedirectLoopDetector()
     var lastScrollOffsetY: CGFloat = 0
 
@@ -271,7 +273,14 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     }
 
     deinit {
+        invalidateObservers()
+    }
+
+    public func invalidateObservers() {
         progressObserver?.invalidate()
+        progressObserver = nil
+        navigationObservers.forEach { $0.invalidate() }
+        navigationObservers.removeAll()
     }
 
     public func startNavigation(generation: UInt64, target: URL?) {
@@ -280,6 +289,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     }
 
     public func setupProgressObserver(for webView: WKWebView) {
+        invalidateObservers()
         progressObserver = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in
                 guard let self, let vm = self.viewModel else { return }
@@ -290,6 +300,26 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 }
             }
         }
+        let handleHistoryChange: @Sendable (WKWebView) -> Void = { [weak self] wv in
+            Task { @MainActor in
+                guard let self, let vm = self.viewModel else { return }
+                if let tabID = self.tabID {
+                    vm.updateWebViewNavigationHistory(for: tabID, webView: wv)
+                } else {
+                    vm.canGoBack = wv.canGoBack
+                    vm.canGoForward = wv.canGoForward
+                    if let url = wv.url, url.absoluteString != "about:blank" {
+                        vm.currentURL = url
+                        vm.urlInputText = url.absoluteString
+                    }
+                }
+            }
+        }
+        navigationObservers = [
+            webView.observe(\.canGoBack, options: [.new]) { wv, _ in handleHistoryChange(wv) },
+            webView.observe(\.canGoForward, options: [.new]) { wv, _ in handleHistoryChange(wv) },
+            webView.observe(\.url, options: [.new]) { wv, _ in handleHistoryChange(wv) }
+        ]
     }
 
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
