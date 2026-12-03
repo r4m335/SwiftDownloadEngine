@@ -65,6 +65,15 @@ public struct LIDPlayerLibraryView: View {
     @State private var diskEntryToRename: DownloadsDirectoryManager.DirectoryEntry? = nil
     @State private var diskRenameText: String = ""
     @State private var diskEntryToDelete: DownloadsDirectoryManager.DirectoryEntry? = nil
+    @State private var isFilesSelectionMode: Bool = false
+    @State private var selectedFileIDs: Set<String> = []
+    @State private var fileClipboardURLs: [URL] = []
+    @State private var fileClipboardOperation: FileClipboardOperation = .copy
+    @State private var fileSortOption: FileSortOption = .name
+    @State private var fileSortAscending: Bool = true
+    @State private var fileCategoryFilter: FileCategoryFilter = .all
+    @State private var showBulkDeleteFilesAlert: Bool = false
+    @State private var inspectedDiskEntry: DownloadsDirectoryManager.DirectoryEntry? = nil
 
     // Playback presentation
     @State private var activePlaybackURL: URL? = nil
@@ -387,6 +396,17 @@ public struct LIDPlayerLibraryView: View {
                 }
             } message: {
                 Text(L10n.tr("Are you sure you want to permanently delete '%@'?", diskEntryToDelete?.name ?? ""))
+            }
+            .alert(L10n.tr("Delete Selected Items"), isPresented: $showBulkDeleteFilesAlert) {
+                Button(L10n.tr("Cancel"), role: .cancel) {}
+                Button(L10n.tr("Delete"), role: .destructive) {
+                    deleteSelectedFiles()
+                }
+            } message: {
+                Text(L10n.tr("Are you sure you want to permanently delete %@ selected item(s)?", String(describing: selectedFileIDs.count)))
+            }
+            .sheet(item: $inspectedDiskEntry) { entry in
+                FileDetailsSheet(entry: entry)
             }
             .alert(L10n.tr("Clear Leftover Partial Files"), isPresented: $showClearPartialAlert) {
                 Button(L10n.tr("Cancel"), role: .cancel) {}
@@ -746,7 +766,7 @@ public struct LIDPlayerLibraryView: View {
 
         #if canImport(UIKit)
         Button {
-            shareMediaFile(url: item.url)
+            shareMediaFiles(urls: [item.url])
         } label: {
             Label(L10n.tr("Share"), systemImage: "square.and.arrow.up")
         }
@@ -1216,6 +1236,168 @@ public struct LIDPlayerLibraryView: View {
 
     // MARK: - Files Browser & Storage Usage Views
 
+    private func extractDiskArchive(_ entry: DownloadsDirectoryManager.DirectoryEntry) {
+        let destDir = entry.url.deletingLastPathComponent()
+            .appendingPathComponent(entry.url.deletingPathExtension().lastPathComponent, isDirectory: true)
+        do {
+            let extracted = try ArchiveExtractor.extract(
+                archiveURL: entry.url,
+                to: destDir,
+                overwritePolicy: .overwrite
+            )
+            storageFeedbackMessage = "Extracted \(extracted.count) file\(extracted.count == 1 ? "" : "s") to '\(destDir.lastPathComponent)/'."
+            refreshFilesAndStorage()
+            Task { await refreshLibrary() }
+        } catch {
+            storageFeedbackMessage = "Extraction failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func duplicateDiskEntry(_ entry: DownloadsDirectoryManager.DirectoryEntry) {
+        let parent = entry.url.deletingLastPathComponent()
+        let dest = FileConflictResolver.uniqueDestinationURL(desiredFilename: entry.name, directory: parent)
+        do {
+            try FileManager.default.copyItem(at: entry.url, to: dest)
+            storageFeedbackMessage = "Duplicated as '\(dest.lastPathComponent)'."
+            refreshFilesAndStorage()
+            Task { await refreshLibrary() }
+        } catch {
+            storageFeedbackMessage = "Duplicate failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func pasteClipboardItems(into destinationDir: URL) {
+        guard !fileClipboardURLs.isEmpty else { return }
+        let fm = FileManager.default
+        let stdDestPath = destinationDir.standardizedFileURL.path
+        var succeeded = 0
+        var lastError: String? = nil
+
+        for src in fileClipboardURLs {
+            let stdSrcPath = src.standardizedFileURL.path
+            if fileClipboardOperation == .move && (stdDestPath == stdSrcPath || stdDestPath.hasPrefix(stdSrcPath + "/")) {
+                lastError = "Cannot move a folder into itself."
+                continue
+            }
+            let target = FileConflictResolver.uniqueDestinationURL(desiredFilename: src.lastPathComponent, directory: destinationDir)
+            do {
+                switch fileClipboardOperation {
+                case .copy:
+                    try fm.copyItem(at: src, to: target)
+                case .move:
+                    try fm.moveItem(at: src, to: target)
+                }
+                succeeded += 1
+            } catch {
+                lastError = error.localizedDescription
+            }
+        }
+
+        fileClipboardURLs.removeAll()
+        if succeeded > 0 {
+            let verb = fileClipboardOperation == .copy ? "Copied" : "Moved"
+            storageFeedbackMessage = "\(verb) \(succeeded) item\(succeeded == 1 ? "" : "s")."
+        } else if let lastError {
+            storageFeedbackMessage = lastError
+        }
+        refreshFilesAndStorage()
+        Task { await refreshLibrary() }
+    }
+
+    private func selectedDiskEntries() -> [DownloadsDirectoryManager.DirectoryEntry] {
+        directoryEntries.filter { selectedFileIDs.contains($0.id) }
+    }
+
+    private func compressSelectedFiles() {
+        let selected = selectedDiskEntries()
+        guard !selected.isEmpty else { return }
+        if selected.count == 1, let single = selected.first {
+            compressDiskEntry(single, format: .zip)
+            isFilesSelectionMode = false
+            selectedFileIDs.removeAll()
+            return
+        }
+        let parent = currentBrowseDirectory ?? baseDirectory
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("zip-stage-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
+            for entry in selected {
+                let dest = tempDir.appendingPathComponent(entry.name)
+                try FileManager.default.copyItem(at: entry.url, to: dest)
+            }
+            let targetURL = FileConflictResolver.uniqueDestinationURL(desiredFilename: "Archive.zip", directory: parent)
+            try ArchiveExtractor.createArchive(from: tempDir, to: targetURL, format: .zip)
+            storageFeedbackMessage = "Saved '\(targetURL.lastPathComponent)'."
+            isFilesSelectionMode = false
+            selectedFileIDs.removeAll()
+            refreshFilesAndStorage()
+        } catch {
+            storageFeedbackMessage = "Compression failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func deleteSelectedFiles() {
+        let selected = selectedDiskEntries()
+        guard !selected.isEmpty else { return }
+        var deleted = 0
+        for entry in selected {
+            do {
+                try FileManager.default.removeItem(at: entry.url)
+                deleted += 1
+            } catch {
+                storageFeedbackMessage = "Failed to delete '\(entry.name)': \(error.localizedDescription)"
+            }
+        }
+        isFilesSelectionMode = false
+        selectedFileIDs.removeAll()
+        if deleted > 0 {
+            storageFeedbackMessage = "Deleted \(deleted) item\(deleted == 1 ? "" : "s")."
+        }
+        refreshFilesAndStorage()
+        Task { await refreshLibrary() }
+    }
+
+    private func filteredAndSortedFiles() -> [DownloadsDirectoryManager.DirectoryEntry] {
+        let cleanSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filtered = directoryEntries.filter { entry in
+            let matchesSearch = cleanSearch.isEmpty || entry.name.lowercased().contains(cleanSearch)
+            let matchesCategory: Bool = {
+                switch fileCategoryFilter {
+                case .all: return true
+                case .folders: return entry.isDirectory
+                case .videos: return !entry.isDirectory && entry.category == .video
+                case .audio: return !entry.isDirectory && entry.category == .audio
+                case .documents: return !entry.isDirectory && entry.category == .documents
+                case .archives: return !entry.isDirectory && entry.category == .archives
+                case .images: return !entry.isDirectory && entry.category == .images
+                }
+            }()
+            return matchesSearch && matchesCategory
+        }
+        return filtered.sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory {
+                return lhs.isDirectory
+            }
+            let ordered: Bool
+            switch fileSortOption {
+            case .name:
+                ordered = lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            case .date:
+                ordered = (lhs.modificationDate ?? .distantPast) < (rhs.modificationDate ?? .distantPast)
+            case .size:
+                ordered = lhs.sizeBytes < rhs.sizeBytes
+            case .type:
+                if lhs.category != rhs.category {
+                    ordered = lhs.category.displayName.localizedCaseInsensitiveCompare(rhs.category.displayName) == .orderedAscending
+                } else {
+                    ordered = lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+                }
+            }
+            return fileSortAscending ? ordered : !ordered
+        }
+    }
+
     private func navigateUpDirectory() {
         let activeDir = currentBrowseDirectory ?? baseDirectory
         guard activeDir.standardizedFileURL != baseDirectory.standardizedFileURL else { return }
@@ -1230,43 +1412,167 @@ public struct LIDPlayerLibraryView: View {
     private var filesBrowserView: some View {
         let activeDir = currentBrowseDirectory ?? baseDirectory
         let isAtRoot = activeDir.standardizedFileURL == baseDirectory.standardizedFileURL
-        let filteredEntries: [DownloadsDirectoryManager.DirectoryEntry] = {
-            if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return directoryEntries
-            }
-            let q = searchText.lowercased()
-            return directoryEntries.filter { $0.name.lowercased().contains(q) }
-        }()
+        let filteredEntries = filteredAndSortedFiles()
 
         VStack(spacing: 0) {
+            // Top Action Bar (Back / Selection / Sort / Select / New Folder)
             HStack(spacing: 10) {
-                if !isAtRoot {
-                    Button {
-                        navigateUpDirectory()
-                    } label: {
-                        Label(L10n.tr("Back"), systemImage: "chevron.left")
-                            .font(.subheadline.weight(.semibold))
+                if isFilesSelectionMode {
+                    Button(L10n.tr("Done")) {
+                        isFilesSelectionMode = false
+                        selectedFileIDs.removeAll()
                     }
-                }
-
-                Text(isAtRoot ? "Downloads" : activeDir.lastPathComponent)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
 
-                Spacer()
+                    Text(L10n.tr("%@ selected", String(describing: selectedFileIDs.count)))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.secondary)
 
-                Button {
-                    newDiskFolderName = ""
-                    showCreateDiskFolderAlert = true
-                } label: {
-                    Label(L10n.tr("New Folder"), systemImage: "folder.badge.plus")
-                        .font(.caption.weight(.semibold))
+                    Spacer()
+
+                    Button(selectedFileIDs.count == filteredEntries.count && !filteredEntries.isEmpty ? L10n.tr("Deselect All") : L10n.tr("Select All")) {
+                        if selectedFileIDs.count == filteredEntries.count {
+                            selectedFileIDs.removeAll()
+                        } else {
+                            selectedFileIDs = Set(filteredEntries.map(\.id))
+                        }
+                    }
+                    .font(.caption.weight(.semibold))
+                } else {
+                    if !isAtRoot {
+                        Button {
+                            navigateUpDirectory()
+                        } label: {
+                            Label(L10n.tr("Back"), systemImage: "chevron.left")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+
+                    Text(isAtRoot ? L10n.tr("Downloads") : activeDir.lastPathComponent)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+
+                    Spacer()
+
+                    Menu {
+                        ForEach(FileSortOption.allCases, id: \.self) { option in
+                            Button {
+                                if fileSortOption == option {
+                                    fileSortAscending.toggle()
+                                } else {
+                                    fileSortOption = option
+                                    fileSortAscending = (option == .name || option == .type)
+                                }
+                            } label: {
+                                if fileSortOption == option {
+                                    Label(option.displayName, systemImage: fileSortAscending ? "chevron.up" : "chevron.down")
+                                } else {
+                                    Text(option.displayName)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down.circle")
+                            .font(.subheadline)
+                    }
+
+                    if !filteredEntries.isEmpty {
+                        Button {
+                            isFilesSelectionMode = true
+                            selectedFileIDs.removeAll()
+                        } label: {
+                            Text(L10n.tr("Select"))
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+
+                    Button {
+                        newDiskFolderName = ""
+                        showCreateDiskFolderAlert = true
+                    } label: {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.subheadline)
+                    }
                 }
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
             .background(Color.secondary.opacity(0.08))
+
+            // Samsung My Files Category Filter Chips
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(FileCategoryFilter.allCases, id: \.self) { filter in
+                        let isActive = fileCategoryFilter == filter
+                        Button {
+                            fileCategoryFilter = filter
+                        } label: {
+                            Text(filter.displayName)
+                                .font(.caption.weight(isActive ? .semibold : .regular))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(isActive ? Color.accentColor : Color.secondary.opacity(0.14))
+                                .foregroundColor(isActive ? .white : .primary)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+            }
+            .background(Color.secondary.opacity(0.04))
+
+            // Copy / Move Paste Banner
+            if !fileClipboardURLs.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: fileClipboardOperation == .copy ? "doc.on.doc.fill" : "scissors")
+                        .foregroundColor(.accentColor)
+                    Text(fileClipboardOperation == .copy
+                         ? L10n.tr("Copy %@ item(s)", String(describing: fileClipboardURLs.count))
+                         : L10n.tr("Move %@ item(s)", String(describing: fileClipboardURLs.count)))
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer()
+                    Button(L10n.tr("Cancel")) {
+                        fileClipboardURLs.removeAll()
+                    }
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    Button(fileClipboardOperation == .copy ? L10n.tr("Copy Here") : L10n.tr("Move Here")) {
+                        pasteClipboardItems(into: activeDir)
+                    }
+                    .font(.caption.weight(.bold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(Color.accentColor.opacity(0.1))
+            }
+
+            // Operation Feedback Banner
+            if let feedback = storageFeedbackMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle.fill")
+                        .foregroundColor(.accentColor)
+                    Text(feedback)
+                        .font(.caption)
+                        .lineLimit(2)
+                    Spacer()
+                    Button {
+                        storageFeedbackMessage = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+                .background(Color.secondary.opacity(0.1))
+            }
 
             if filteredEntries.isEmpty {
                 emptyStateView(
@@ -1279,8 +1585,15 @@ public struct LIDPlayerLibraryView: View {
             } else {
                 List {
                     ForEach(filteredEntries) { entry in
+                        let isSelected = selectedFileIDs.contains(entry.id)
                         Button {
-                            if entry.isDirectory {
+                            if isFilesSelectionMode {
+                                if isSelected {
+                                    selectedFileIDs.remove(entry.id)
+                                } else {
+                                    selectedFileIDs.insert(entry.id)
+                                }
+                            } else if entry.isDirectory {
                                 currentBrowseDirectory = entry.url
                                 refreshFilesAndStorage()
                             } else if entry.url.isPlayableMedia {
@@ -1288,11 +1601,17 @@ public struct LIDPlayerLibraryView: View {
                                 activePlaybackURL = entry.url
                             } else {
                                 #if canImport(UIKit) && !os(watchOS)
-                                shareMediaFile(url: entry.url)
+                                shareMediaFiles(urls: [entry.url])
                                 #endif
                             }
                         } label: {
                             HStack(spacing: 12) {
+                                if isFilesSelectionMode {
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3)
+                                        .foregroundColor(isSelected ? .accentColor : .secondary)
+                                }
+
                                 Image(systemName: entry.isDirectory ? "folder.fill" : entry.category.iconName)
                                     .scaledFont(size: 20, weight: .medium)
                                     .foregroundColor(entry.isDirectory ? .blue : .accentColor)
@@ -1312,6 +1631,10 @@ public struct LIDPlayerLibraryView: View {
                                             Text("•")
                                             Text(entry.category.displayName)
                                         }
+                                        if let modDate = entry.modificationDate {
+                                            Text("•")
+                                            Text(modDate, style: .date)
+                                        }
                                     }
                                     .font(.caption)
                                     .foregroundColor(.secondary)
@@ -1319,42 +1642,44 @@ public struct LIDPlayerLibraryView: View {
 
                                 Spacer()
 
-                                if entry.isDirectory {
+                                if entry.isDirectory && !isFilesSelectionMode {
                                     Image(systemName: "chevron.right")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
                             }
+                            .contentShape(Rectangle())
                         }
                         .contextMenu {
-                            if !entry.isDirectory {
-                                if ArchiveExtractor.canExtract(url: entry.url) {
-                                    Button {
-                                        let destDir = entry.url.deletingLastPathComponent()
-                                            .appendingPathComponent(entry.url.deletingPathExtension().lastPathComponent, isDirectory: true)
-                                        do {
-                                            let extracted = try ArchiveExtractor.extract(
-                                                archiveURL: entry.url,
-                                                to: destDir,
-                                                overwritePolicy: .overwrite
-                                            )
-                                            storageFeedbackMessage = "Extracted \(extracted.count) file\(extracted.count == 1 ? "" : "s") to '\(destDir.lastPathComponent)/'."
-                                            refreshFilesAndStorage()
-                                            Task { await refreshLibrary() }
-                                        } catch {
-                                            storageFeedbackMessage = "Extraction failed: \(error.localizedDescription)"
-                                        }
-                                    } label: {
-                                        Label(L10n.tr("Extract Here"), systemImage: "archivebox")
-                                    }
-                                }
-                                #if canImport(UIKit) && !os(watchOS)
+                            if !entry.isDirectory && ArchiveExtractor.canExtract(url: entry.url) {
                                 Button {
-                                    shareMediaFile(url: entry.url)
+                                    extractDiskArchive(entry)
                                 } label: {
-                                    Label(L10n.tr("Share / Export"), systemImage: "square.and.arrow.up")
+                                    Label(L10n.tr("Extract Here"), systemImage: "archivebox")
                                 }
-                                #endif
+                            }
+                            Button {
+                                fileClipboardURLs = [entry.url]
+                                fileClipboardOperation = .copy
+                            } label: {
+                                Label(L10n.tr("Copy"), systemImage: "doc.on.doc")
+                            }
+                            Button {
+                                fileClipboardURLs = [entry.url]
+                                fileClipboardOperation = .move
+                            } label: {
+                                Label(L10n.tr("Move"), systemImage: "scissors")
+                            }
+                            Button {
+                                duplicateDiskEntry(entry)
+                            } label: {
+                                Label(L10n.tr("Duplicate"), systemImage: "plus.square.on.square")
+                            }
+                            Button {
+                                diskRenameText = entry.name
+                                diskEntryToRename = entry
+                            } label: {
+                                Label(L10n.tr("Rename"), systemImage: "pencil")
                             }
                             Menu {
                                 Button {
@@ -1371,10 +1696,24 @@ public struct LIDPlayerLibraryView: View {
                                 Label(L10n.tr("Compress"), systemImage: "doc.zipper")
                             }
                             Button {
-                                diskRenameText = entry.name
-                                diskEntryToRename = entry
+                                inspectedDiskEntry = entry
                             } label: {
-                                Label(L10n.tr("Rename"), systemImage: "pencil")
+                                Label(L10n.tr("Details"), systemImage: "info.circle")
+                            }
+                            #if canImport(UIKit) && !os(watchOS)
+                            if !entry.isDirectory {
+                                Button {
+                                    shareMediaFiles(urls: [entry.url])
+                                } label: {
+                                    Label(L10n.tr("Share / Export"), systemImage: "square.and.arrow.up")
+                                }
+                            }
+                            #endif
+                            Button {
+                                isFilesSelectionMode = true
+                                selectedFileIDs = [entry.id]
+                            } label: {
+                                Label(L10n.tr("Select"), systemImage: "checkmark.circle")
                             }
                             Button(role: .destructive) {
                                 diskEntryToDelete = entry
@@ -1392,6 +1731,80 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
                 .listStyle(.plain)
+            }
+
+            // Samsung My Files Multi-Select Bottom Action Bar
+            if isFilesSelectionMode {
+                let hasSelection = !selectedFileIDs.isEmpty
+                HStack(spacing: 0) {
+                    Button {
+                        fileClipboardURLs = selectedDiskEntries().map(\.url)
+                        fileClipboardOperation = .copy
+                        isFilesSelectionMode = false
+                        selectedFileIDs.removeAll()
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "doc.on.doc")
+                            Text(L10n.tr("Copy")).font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .disabled(!hasSelection)
+
+                    Button {
+                        fileClipboardURLs = selectedDiskEntries().map(\.url)
+                        fileClipboardOperation = .move
+                        isFilesSelectionMode = false
+                        selectedFileIDs.removeAll()
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "scissors")
+                            Text(L10n.tr("Move")).font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .disabled(!hasSelection)
+
+                    Button {
+                        compressSelectedFiles()
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "doc.zipper")
+                            Text(L10n.tr("Zip")).font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .disabled(!hasSelection)
+
+                    #if canImport(UIKit) && !os(watchOS)
+                    Button {
+                        let urls = selectedDiskEntries().filter { !$0.isDirectory }.map(\.url)
+                        if !urls.isEmpty {
+                            shareMediaFiles(urls: urls)
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "square.and.arrow.up")
+                            Text(L10n.tr("Share")).font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .disabled(selectedDiskEntries().filter { !$0.isDirectory }.isEmpty)
+                    #endif
+
+                    Button(role: .destructive) {
+                        showBulkDeleteFilesAlert = true
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: "trash")
+                            Text(L10n.tr("Delete")).font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .disabled(!hasSelection)
+                }
+                .padding(.vertical, 8)
+                .background(.ultraThinMaterial)
             }
         }
         .coordinateSpace(name: "filesBrowserContent")
@@ -1529,13 +1942,112 @@ public struct LIDPlayerLibraryView: View {
 
     #if canImport(UIKit) && !os(watchOS)
     @MainActor
-    private func shareMediaFile(url: URL) {
-        guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+    private func shareMediaFiles(urls: [URL]) {
+        guard !urls.isEmpty,
+              let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let rootVC = windowScene.windows.first?.rootViewController else { return }
-        let activityVC = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let activityVC = UIActivityViewController(activityItems: urls, applicationActivities: nil)
         rootVC.present(activityVC, animated: true)
     }
     #endif
+}
+
+private enum FileClipboardOperation {
+    case copy
+    case move
+}
+
+private enum FileSortOption: CaseIterable {
+    case name
+    case date
+    case size
+    case type
+
+    var displayName: String {
+        switch self {
+        case .name: return L10n.tr("Name")
+        case .date: return L10n.tr("Date")
+        case .size: return L10n.tr("Size")
+        case .type: return L10n.tr("Type")
+        }
+    }
+}
+
+private enum FileCategoryFilter: CaseIterable {
+    case all
+    case folders
+    case videos
+    case audio
+    case archives
+    case documents
+    case images
+
+    var displayName: String {
+        switch self {
+        case .all: return L10n.tr("All")
+        case .folders: return L10n.tr("Folders")
+        case .videos: return L10n.tr("Videos")
+        case .audio: return L10n.tr("Audio")
+        case .archives: return L10n.tr("Archives")
+        case .documents: return L10n.tr("Documents")
+        case .images: return L10n.tr("Images")
+        }
+    }
+}
+
+private struct FileDetailsSheet: View {
+    let entry: DownloadsDirectoryManager.DirectoryEntry
+    @Environment(\.presentationMode) private var presentationMode
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section(header: Text(L10n.tr("General"))) {
+                    detailRow(label: L10n.tr("Name"), value: entry.name)
+                    detailRow(label: L10n.tr("Type"), value: entry.isDirectory ? L10n.tr("Folder") : entry.category.displayName)
+                    if !entry.isDirectory {
+                        detailRow(
+                            label: L10n.tr("Size"),
+                            value: "\(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) (\(entry.sizeBytes) B)"
+                        )
+                    }
+                    if let modDate = entry.modificationDate {
+                        HStack {
+                            Text(L10n.tr("Modified"))
+                            Spacer()
+                            Text(modDate, style: .date)
+                            Text(modDate, style: .time)
+                        }
+                        .foregroundColor(.secondary)
+                    }
+                }
+                Section(header: Text(L10n.tr("Location"))) {
+                    Text(entry.url.path)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                }
+            }
+            .navigationTitle(L10n.tr("File Details"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("Done")) {
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                }
+            }
+        }
+        .modernStackNavigation()
+    }
+
+    private func detailRow(label: String, value: String) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Text(value)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.trailing)
+        }
+    }
 }
 
 /// Helper wrapper for Identifiable sheet presentation.

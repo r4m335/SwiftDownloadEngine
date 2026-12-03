@@ -89,6 +89,32 @@
 "Choose the default interface orientation when launching full-screen playback." = "Elige la orientación predeterminada al iniciar la reproducción a pantalla completa.";
 "Choose whether to move '%@' to Trash for safe recovery or delete permanently." = "Elige si deseas mover '%@' a la Papelera para recuperarlo o eliminarlo permanentemente.";
 "Clear" = "Limpiar";
+"Delete Selected Items" = "Eliminar elementos seleccionados";
+"Are you sure you want to permanently delete %@ selected item(s)?" = "¿Seguro que deseas eliminar permanentemente %@ elemento(s) seleccionado(s)?";
+"Copy %@ item(s)" = "Copiar %@ elemento(s)";
+"Move %@ item(s)" = "Mover %@ elemento(s)";
+"Copy Here" = "Copiar aquí";
+"Move Here" = "Mover aquí";
+"Copy" = "Copiar";
+"Move" = "Mover";
+"Duplicate" = "Duplicar";
+"Details" = "Detalles";
+"Zip" = "Comprimir";
+"Share" = "Compartir";
+"File Details" = "Detalles del archivo";
+"General" = "General";
+"Name" = "Nombre";
+"Type" = "Tipo";
+"Size" = "Tamaño";
+"Modified" = "Modificado";
+"Location" = "Ubicación";
+"Date" = "Fecha";
+"Folders" = "Carpetas";
+"Videos" = "Videos";
+"Audio" = "Audio";
+"Archives" = "Archivos";
+"Documents" = "Documentos";
+"Images" = "Imágenes";
 "Clear Browsing Data Now" = "Borrar datos de navegación ahora";
 "Close" = "Cerrar";
 "Close Player" = "Cerrar reproductor";
@@ -171,7 +197,6 @@
 "Failed" = "Fallido";
 "Fetching manifest and extracting available resolutions." = "Obteniendo manifiesto y extrayendo resoluciones disponibles.";
 "Fetching torrent metadata..." = "Obteniendo metadatos del torrent...";
-"File Details" = "Detalles del archivo";
 "File Properties" = "Propiedades del archivo";
 "Filename" = "Nombre de archivo";
 "Files & Selective Download" = "Archivos y descarga selectiva";
@@ -334,7 +359,6 @@
 "Select the time range of browsing history to remove." = "Selecciona el intervalo de tiempo del historial a eliminar.";
 "Settings" = "Ajustes";
 "Settings Schema" = "Esquema de ajustes";
-"Share" = "Compartir";
 "Share File" = "Compartir archivo";
 "Shields Active" = "Escudos activos";
 "Shields Disabled" = "Escudos desactivados";
@@ -487,12 +511,10 @@
 
 "Files" = "Archivos";
 "Storage Overview" = "Resumen de almacenamiento";
-"Completed Downloads" = "Descargas completadas";
 "Leftover Partial Files" = "Archivos parciales residuales";
 "Device Free Space" = "Espacio libre del dispositivo";
 "Space by Category" = "Espacio por categoría";
 "Storage used by completed downloads in each category." = "Almacenamiento usado por las descargas completadas en cada categoría.";
-"Clear" = "Limpiar";
 "Cleanup" = "Limpieza";
 "Clear Leftover Partial Files" = "Limpiar archivos parciales";
 "Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Elimina archivos .part y .tmp huérfanos sin afectar las transferencias activas o pausadas.";
@@ -537,4 +559,3 @@
 "Paste one URL per line (https://...)" = "Pega una URL por línea (https://...)";
 "Paste" = "Pegar";
 "Import .txt" = "Importar .txt";
-"Clear" = "Limpiar";

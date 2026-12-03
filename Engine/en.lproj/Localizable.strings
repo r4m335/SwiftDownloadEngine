@@ -89,6 +89,32 @@
 "Choose the default interface orientation when launching full-screen playback." = "Choose the default interface orientation when launching full-screen playback.";
 "Choose whether to move '%@' to Trash for safe recovery or delete permanently." = "Choose whether to move '%@' to Trash for safe recovery or delete permanently.";
 "Clear" = "Clear";
+"Delete Selected Items" = "Delete Selected Items";
+"Are you sure you want to permanently delete %@ selected item(s)?" = "Are you sure you want to permanently delete %@ selected item(s)?";
+"Copy %@ item(s)" = "Copy %@ item(s)";
+"Move %@ item(s)" = "Move %@ item(s)";
+"Copy Here" = "Copy Here";
+"Move Here" = "Move Here";
+"Copy" = "Copy";
+"Move" = "Move";
+"Duplicate" = "Duplicate";
+"Details" = "Details";
+"Zip" = "Zip";
+"Share" = "Share";
+"File Details" = "File Details";
+"General" = "General";
+"Name" = "Name";
+"Type" = "Type";
+"Size" = "Size";
+"Modified" = "Modified";
+"Location" = "Location";
+"Date" = "Date";
+"Folders" = "Folders";
+"Videos" = "Videos";
+"Audio" = "Audio";
+"Archives" = "Archives";
+"Documents" = "Documents";
+"Images" = "Images";
 "Clear Browsing Data Now" = "Clear Browsing Data Now";
 "Close" = "Close";
 "Close Player" = "Close Player";
@@ -171,7 +197,6 @@
 "Failed" = "Failed";
 "Fetching manifest and extracting available resolutions." = "Fetching manifest and extracting available resolutions.";
 "Fetching torrent metadata..." = "Fetching torrent metadata...";
-"File Details" = "File Details";
 "File Properties" = "File Properties";
 "Filename" = "Filename";
 "Files & Selective Download" = "Files & Selective Download";
@@ -334,7 +359,6 @@
 "Select the time range of browsing history to remove." = "Select the time range of browsing history to remove.";
 "Settings" = "Settings";
 "Settings Schema" = "Settings Schema";
-"Share" = "Share";
 "Share File" = "Share File";
 "Shields Active" = "Shields Active";
 "Shields Disabled" = "Shields Disabled";
@@ -488,12 +512,10 @@
 
 "Files" = "Files";
 "Storage Overview" = "Storage Overview";
-"Completed Downloads" = "Completed Downloads";
 "Leftover Partial Files" = "Leftover Partial Files";
 "Device Free Space" = "Device Free Space";
 "Space by Category" = "Space by Category";
 "Storage used by completed downloads in each category." = "Storage used by completed downloads in each category.";
-"Clear" = "Clear";
 "Cleanup" = "Cleanup";
 "Clear Leftover Partial Files" = "Clear Leftover Partial Files";
 "Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Removes orphaned .part and .tmp files without affecting active or paused transfers.";
@@ -538,4 +560,3 @@
 "Paste one URL per line (https://...)" = "Paste one URL per line (https://...)";
 "Paste" = "Paste";
 "Import .txt" = "Import .txt";
-"Clear" = "Clear";

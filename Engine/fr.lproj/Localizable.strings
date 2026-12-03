@@ -89,6 +89,32 @@
 "Choose the default interface orientation when launching full-screen playback." = "Choisissez l'orientation par défaut lors du lancement de la lecture plein écran.";
 "Choose whether to move '%@' to Trash for safe recovery or delete permanently." = "Choisissez de déplacer '%@' vers la corbeille ou de le supprimer définitivement.";
 "Clear" = "Effacer";
+"Delete Selected Items" = "Supprimer les éléments sélectionnés";
+"Are you sure you want to permanently delete %@ selected item(s)?" = "Voulez-vous vraiment supprimer définitivement %@ élément(s) sélectionné(s) ?";
+"Copy %@ item(s)" = "Copier %@ élément(s)";
+"Move %@ item(s)" = "Déplacer %@ élément(s)";
+"Copy Here" = "Copier ici";
+"Move Here" = "Déplacer ici";
+"Copy" = "Copier";
+"Move" = "Déplacer";
+"Duplicate" = "Dupliquer";
+"Details" = "Détails";
+"Zip" = "Compresser";
+"Share" = "Partager";
+"File Details" = "Détails du fichier";
+"General" = "Général";
+"Name" = "Nom";
+"Type" = "Type";
+"Size" = "Taille";
+"Modified" = "Modifié";
+"Location" = "Emplacement";
+"Date" = "Date";
+"Folders" = "Dossiers";
+"Videos" = "Vidéos";
+"Audio" = "Audio";
+"Archives" = "Archives";
+"Documents" = "Documents";
+"Images" = "Images";
 "Clear Browsing Data Now" = "Effacer les données de navigation";
 "Close" = "Fermer";
 "Close Player" = "Fermer le lecteur";
@@ -171,7 +197,6 @@
 "Failed" = "Échoué";
 "Fetching manifest and extracting available resolutions." = "Récupération du manifeste et extraction des résolutions disponibles.";
 "Fetching torrent metadata..." = "Récupération des métadonnées du torrent...";
-"File Details" = "Détails du fichier";
 "File Properties" = "Propriétés du fichier";
 "Filename" = "Nom du fichier";
 "Files & Selective Download" = "Fichiers et téléchargement sélectif";
@@ -334,7 +359,6 @@
 "Select the time range of browsing history to remove." = "Sélectionnez la plage temporelle de l'historique à supprimer.";
 "Settings" = "Paramètres";
 "Settings Schema" = "Schéma des paramètres";
-"Share" = "Partager";
 "Share File" = "Partager le fichier";
 "Shields Active" = "Boucliers actifs";
 "Shields Disabled" = "Boucliers désactivés";
@@ -487,12 +511,10 @@
 
 "Files" = "Fichiers";
 "Storage Overview" = "Aperçu du stockage";
-"Completed Downloads" = "Téléchargements terminés";
 "Leftover Partial Files" = "Fichiers partiels résiduels";
 "Device Free Space" = "Espace libre sur l'appareil";
 "Space by Category" = "Espace par catégorie";
 "Storage used by completed downloads in each category." = "Espace utilisé par les téléchargements terminés dans chaque catégorie.";
-"Clear" = "Effacer";
 "Cleanup" = "Nettoyage";
 "Clear Leftover Partial Files" = "Effacer les fichiers partiels";
 "Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Supprime les fichiers .part et .tmp orphelins sans affecter les transferts actifs ou en pause.";
@@ -537,4 +559,3 @@
 "Paste one URL per line (https://...)" = "Collez une URL par ligne (https://...)";
 "Paste" = "Coller";
 "Import .txt" = "Importer .txt";
-"Clear" = "Effacer";
