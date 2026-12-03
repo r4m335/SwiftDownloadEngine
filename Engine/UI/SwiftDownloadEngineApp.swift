@@ -400,6 +400,13 @@ public struct SwiftDownloadEngineApp: App {
 
     /// Primary designated initializer allowing custom view model injection (e.g., testing or preview).
     public init(viewModel: DownloadManagerViewModel) {
+        self.playbackEngine = LIDPlaybackEngine(nowPlayingCoordinator: LIDNowPlayingCoordinator())
+        self.liveStreamRecorder = LiveStreamRecorder()
+        #if canImport(UIKit) && !os(watchOS)
+        if AppDelegate.orientationManager == nil {
+            AppDelegate.orientationManager = LIDOrientationManager()
+        }
+        #endif
         if let orchestrator = viewModel.streamingOrchestrator {
             Task { await viewModel.engine.setStreamingOrchestrator(orchestrator) }
         } else {
@@ -428,6 +435,13 @@ public struct SwiftDownloadEngineApp: App {
 
     /// Designated initializer accepting explicit engines.
     public init(engine: DownloadEngine, torrentEngine: TorrentEngine? = nil, downloadsDirectory: URL? = nil) {
+        self.playbackEngine = LIDPlaybackEngine(nowPlayingCoordinator: LIDNowPlayingCoordinator())
+        self.liveStreamRecorder = LiveStreamRecorder()
+        #if canImport(UIKit) && !os(watchOS)
+        if AppDelegate.orientationManager == nil {
+            AppDelegate.orientationManager = LIDOrientationManager()
+        }
+        #endif
         let hlsPersistenceStore = tryLogged({ try HLSPersistenceStore(
             storageDirectoryURL: engine.persistenceStore.storageDirectoryURL
         ) })
