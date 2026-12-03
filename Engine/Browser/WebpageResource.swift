@@ -1225,7 +1225,7 @@ extension WebpageResource {
             title: title,
             suggestedFilename: finalFilename,
             resourceType: inferredType,
-            mimeType: effectiveMime,
+            mimeType: mimeType,
             estimatedSize: estimatedSize,
             isSupported: availability == .downloadable || availability == .requiresPlanning || availability == .captureCandidate,
             requestContext: requestContext,
