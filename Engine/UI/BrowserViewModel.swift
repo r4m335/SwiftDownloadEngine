@@ -96,11 +96,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         for candidate in mediaCandidates {
             guard candidate.kind != .unknown, candidate.availability != .unsupported else { continue }
             let url = candidate.httpURL ?? URL(string: candidate.rawURL) ?? candidate.url
-            let ext = url?.pathExtension.lowercased()
+            let ext = url.pathExtension.lowercased()
             if ext == "ts" || ext == "m4s" { continue }
             if let mime = candidate.mimeType?.lowercased(), mime.contains("mp2t") || mime.contains("iso.segment") { continue }
 
-            let key = (url?.absoluteString ?? candidate.rawURL).lowercased()
+            let key = url.absoluteString.lowercased()
             if !seenKeys.contains(key) {
                 seenKeys.insert(key)
                 count += 1
@@ -2084,10 +2084,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             if !candidate.suggestedFilename.isEmpty {
                 return candidate.suggestedFilename
             }
-            if let url {
-                return BrowserURLResolver.suggestedFilename(from: url)
-            }
-            return "download.bin"
+            return BrowserURLResolver.suggestedFilename(from: url)
         }()
         downloadCandidateFilename = resolvedFilename
         downloadCandidateRequestContext = candidate.requestContext
@@ -2095,20 +2092,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         downloadCandidateThreads = 6
         downloadCandidateSpeedLimitKBps = ""
         isShowingDownloadSheet = true
-    }
-
-    public func promptDownload(
-        for resource: WebpageResource,
-        customFilename: String? = nil
-    ) {
-        activeDownloadResource = resource
-        let matchedCandidate = mediaCandidates.first { cand in
-            cand.id == resource.id ||
-            cand.rawURL.caseInsensitiveCompare(resource.url.absoluteString) == .orderedSame ||
-            (cand.httpURL != nil && cand.url == resource.url)
-        }
-        let candidate = matchedCandidate ?? BrowserMediaCandidateClassifier.classify(resource: resource)
-        promptDownload(for: candidate, customFilename: customFilename ?? resource.suggestedFilename)
     }
 
     public func promptDownload(
@@ -2145,20 +2128,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         return rm.matcher.match(resource: resource, transfers: transfers)
     }
 
-    public func matchingTransferDot(for candidate: BrowserMediaCandidate) -> DownloadStatusDot? {
-        if let res = candidate.toWebpageResource() {
-            return matchingTransferDot(for: res)
-        }
-        return nil
-    }
-
-    public func matchingTransfer(for candidate: BrowserMediaCandidate) -> DownloadMatchResult? {
-        if let res = candidate.toWebpageResource() {
-            return matchingTransfer(for: res)
-        }
-        return nil
-    }
-
     /// Synchronizes all media candidates captured dynamically during video playback
     /// directly into discoveredResources, ensuring the resource grabber can display
     /// grabbed links immediately without waiting for DOM evaluation or showing a blocking spinner.
@@ -2177,16 +2146,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             inspectCurrentPageResources(includeNonVideo: false)
         } else {
             expandStreamingManifests()
-        }
-    }
-
-    public func promptDownloadFromInspector(for candidate: BrowserMediaCandidate) {
-        if let res = candidate.toWebpageResource() {
-            activeDownloadResource = res
-            activeDownloadCandidate = candidate
-            promptDownloadFromInspector(for: res)
-        } else {
-            promptDownload(for: candidate)
         }
     }
 
@@ -2245,16 +2204,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
     }
 
-    /// Prefills the global Add Download sheet with this candidate's URL and dismisses the inspector.
-    public func sendToGlobalAddDownload(for candidate: BrowserMediaCandidate) {
-        if let res = candidate.toWebpageResource() {
-            sendToGlobalAddDownload(for: res)
-        } else if let url = candidate.httpURL ?? URL(string: candidate.rawURL) {
-            isShowingResourceInspector = false
-            onOpenAddDownload?(url)
-        }
-    }
-
     /// Prefills the global Add Download sheet with this resource's URL and dismisses the inspector.
     public func sendToGlobalAddDownload(for resource: WebpageResource) {
         isShowingResourceInspector = false
@@ -2296,7 +2245,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
                     candidateContext = newerMaster.requestContext
                 }
                 // If variant's exactURI did not match a separate candidate, propagate query token from master
-                if refreshedExactURI == nil, let exact = exactURI, let parentQuery = newerMaster.url?.query {
+                if refreshedExactURI == nil, let exact = exactURI, let parentQuery = newerMaster.url.query {
                     refreshedExactURI = exact.mergingParentQuery(parentQuery)
                 }
             }
@@ -2399,13 +2348,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         inspectCurrentPageResources()
     }
 
-    /// Refreshes expired or expiring signed media tokens for a candidate from the active webpage.
-    public func refreshResourceToken(for candidate: BrowserMediaCandidate) {
-        if let res = candidate.toWebpageResource() {
-            refreshResourceToken(for: res)
-        }
-    }
-
     public func executeDecision(_ decision: BrowserDownloadDecision) {
         switch decision.action {
         case .streaming(let manifestURL, _, let suggestedFilename, let cachedText, let requestContext):
@@ -2464,19 +2406,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             self.blobCaptureErrorMessage = reason
             self.mseCaptureErrorMessage = reason
         }
-    }
-
-    public func promptStreamingDownload(
-        for candidate: BrowserMediaCandidate,
-        customFilename: String? = nil,
-        transportPolicy: HTTPTransportPolicy? = nil
-    ) {
-        guard let resource = candidate.toWebpageResource() else {
-            let errorMsg = "This media candidate is not a recognized streaming manifest."
-            streamingErrorMessage = errorMsg
-            return
-        }
-        promptStreamingDownload(for: resource, customFilename: customFilename, transportPolicy: transportPolicy)
     }
 
     public func promptStreamingDownload(

@@ -17,8 +17,10 @@ extension BrowserViewModel {
 
     public func presentQualityPicker(for resource: WebpageResource, preloadedOptions: [StreamQualityOption]? = nil) {
         qualityPickerTargetResource = resource
-        qualityPickerTargetCandidate = nil
-        let baseFilename = resource.suggestedFilename.isEmpty ? "video.mp4" : resource.suggestedFilename
+        qualityPickerTargetCandidate = resource
+        let baseFilename = resource.suggestedFilename.isEmpty
+            ? BrowserURLResolver.suggestedFilename(from: resource.url)
+            : resource.suggestedFilename
         qualityPickerFilename = baseFilename
         selectedQualityOption = nil
         qualityInspectionError = nil
@@ -42,50 +44,6 @@ extension BrowserViewModel {
                     url: resource.url,
                     mimeType: resource.mimeType,
                     requestContext: resource.requestContext
-                )
-                self.qualityPickerOptions = options
-                self.selectedQualityOption = options.first
-                self.isInspectingQualities = false
-            } catch {
-                self.qualityInspectionError = error.localizedDescription
-                self.isInspectingQualities = false
-            }
-        }
-    }
-
-    public func presentQualityPicker(for candidate: BrowserMediaCandidate, preloadedOptions: [StreamQualityOption]? = nil) {
-        qualityPickerTargetCandidate = candidate
-        qualityPickerTargetResource = candidate.toWebpageResource()
-        let url = candidate.httpURL ?? URL(string: candidate.rawURL) ?? candidate.url
-        let baseFilename = candidate.suggestedFilename.isEmpty ? (url.map { BrowserURLResolver.suggestedFilename(from: $0) } ?? "video.mp4") : candidate.suggestedFilename
-        qualityPickerFilename = baseFilename
-        selectedQualityOption = nil
-        qualityInspectionError = nil
-        isShowingQualityPicker = true
-
-        if let preloaded = preloadedOptions, !preloaded.isEmpty {
-            self.qualityPickerOptions = preloaded
-            self.selectedQualityOption = preloaded.first
-            self.isInspectingQualities = false
-            return
-        }
-
-        qualityPickerOptions = []
-        isInspectingQualities = true
-
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            guard let targetURL = url else {
-                self.qualityInspectionError = "Invalid streaming candidate URL."
-                self.isInspectingQualities = false
-                return
-            }
-            do {
-                let options = try await StreamQualityInspector.inspect(
-                    manifestText: candidate.cachedManifestText ?? "",
-                    url: targetURL,
-                    mimeType: candidate.mimeType,
-                    requestContext: candidate.requestContext
                 )
                 self.qualityPickerOptions = options
                 self.selectedQualityOption = options.first
