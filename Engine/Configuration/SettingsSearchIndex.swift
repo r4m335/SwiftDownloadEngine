@@ -167,9 +167,9 @@ public enum SettingsSearchIndex: Sendable {
             id: "br.shields",
             section: "Browser",
             title: "Privacy Shields & Ad Blocker",
-            subtitle: "YouTube & web ad blocking, tracker protection, cookies & popup blocker",
+            subtitle: "YouTube & web ad blocking, tracker protection, cookies, popup & redirect rules",
             icon: "shield.lefthalf.filled",
-            keywords: ["adblock", "youtube", "tracker", "cookie", "popup", "whitelist"],
+            keywords: ["adblock", "youtube", "tracker", "cookie", "popup", "whitelist", "redirect", "blocklist", "allowlist"],
             destination: .browser
         ),
         SettingsSearchItem(

@@ -99,6 +99,22 @@ public struct BrowserSettingsView: View {
                 Toggle("Block Annoyances & Cookie Notices", isOn: $isAnnoyanceBlockerEnabled)
                 Toggle("Block Popups & Hijack Redirects", isOn: $isPopupBlockerEnabled)
 
+                NavigationLink {
+                    RedirectRulesSettingsView(viewModel: viewModel)
+                } label: {
+                    HStack {
+                        Label("Redirect Blocklist & Allowlist", systemImage: "arrow.triangle.branch")
+                        Spacer()
+                        let blockedCount = viewModel.appSettings.redirectBlockedDomains.count
+                        let allowedCount = viewModel.appSettings.redirectAllowedDomains.count
+                        if blockedCount > 0 || allowedCount > 0 {
+                            Text("\(blockedCount) / \(allowedCount)")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+
                 Picker("Cookie Policy", selection: $cookiePolicy) {
                     ForEach(BrowserCookiePolicy.allCases) { policy in
                         Text(policy.displayName).tag(policy)
@@ -258,6 +274,180 @@ public struct BrowserSettingsView: View {
 
             try? await viewModel.applySettings(updated)
             showingSavedAlert = true
+        }
+    }
+}
+
+/// Dedicated settings screen for managing permanent redirect blocklist and allowlist domains.
+public struct RedirectRulesSettingsView: View {
+    @ObservedObject public var viewModel: DownloadManagerViewModel
+
+    @State private var newBlockedDomain: String = ""
+    @State private var newAllowedDomain: String = ""
+    @State private var blockedDomains: [String] = []
+    @State private var allowedDomains: [String] = []
+
+    public init(viewModel: DownloadManagerViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        Form {
+            Section(
+                header: Text(L10n.tr("Always Block Redirects To")),
+                footer: Text(L10n.tr("Automatic redirects and popups to these domains are blocked silently without prompting."))
+            ) {
+                HStack(spacing: 8) {
+                    TextField("example.com", text: $newBlockedDomain)
+                        #if canImport(UIKit)
+                        .autocapitalization(.none)
+                        .keyboardType(.URL)
+                        #endif
+                        .disableAutocorrection(true)
+                        .onSubmit {
+                            addBlockedDomain()
+                        }
+
+                    Button(L10n.tr("Add")) {
+                        addBlockedDomain()
+                    }
+                    .disabled(BrowserDomainMatcher.normalizeDomain(newBlockedDomain).isEmpty)
+                }
+
+                if blockedDomains.isEmpty {
+                    Text(L10n.tr("No permanently blocked redirect domains."))
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(blockedDomains, id: \.self) { domain in
+                        HStack {
+                            Image(systemName: "hand.raised.fill")
+                                .foregroundColor(.red)
+                                .font(.caption)
+                            Text(domain)
+                                .font(.subheadline)
+                            Spacer()
+                            Button {
+                                removeBlockedDomain(domain)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundColor(.red)
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .onDelete { offsets in
+                        let toRemove = offsets.map { blockedDomains[$0] }
+                        blockedDomains.removeAll { toRemove.contains($0) }
+                        persistRules()
+                    }
+                }
+            }
+
+            Section(
+                header: Text(L10n.tr("Always Allow Redirects To")),
+                footer: Text(L10n.tr("Redirects and popups to these domains are allowed automatically without confirmation."))
+            ) {
+                HStack(spacing: 8) {
+                    TextField("trusted-site.com", text: $newAllowedDomain)
+                        #if canImport(UIKit)
+                        .autocapitalization(.none)
+                        .keyboardType(.URL)
+                        #endif
+                        .disableAutocorrection(true)
+                        .onSubmit {
+                            addAllowedDomain()
+                        }
+
+                    Button(L10n.tr("Add")) {
+                        addAllowedDomain()
+                    }
+                    .disabled(BrowserDomainMatcher.normalizeDomain(newAllowedDomain).isEmpty)
+                }
+
+                if allowedDomains.isEmpty {
+                    Text(L10n.tr("No always-allowed redirect domains."))
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(allowedDomains, id: \.self) { domain in
+                        HStack {
+                            Image(systemName: "checkmark.shield.fill")
+                                .foregroundColor(.green)
+                                .font(.caption)
+                            Text(domain)
+                                .font(.subheadline)
+                            Spacer()
+                            Button {
+                                removeAllowedDomain(domain)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundColor(.red)
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .onDelete { offsets in
+                        let toRemove = offsets.map { allowedDomains[$0] }
+                        allowedDomains.removeAll { toRemove.contains($0) }
+                        persistRules()
+                    }
+                }
+            }
+        }
+        .navigationTitle("Redirect Rules")
+        .onAppear {
+            loadRules()
+        }
+    }
+
+    private func loadRules() {
+        blockedDomains = viewModel.appSettings.redirectBlockedDomains.sorted()
+        allowedDomains = viewModel.appSettings.redirectAllowedDomains.sorted()
+    }
+
+    private func addBlockedDomain() {
+        let normalized = BrowserDomainMatcher.normalizeDomain(newBlockedDomain)
+        guard !normalized.isEmpty else { return }
+        if !blockedDomains.contains(normalized) {
+            blockedDomains.append(normalized)
+            blockedDomains.sort()
+        }
+        allowedDomains.removeAll { $0 == normalized }
+        newBlockedDomain = ""
+        persistRules()
+    }
+
+    private func removeBlockedDomain(_ domain: String) {
+        blockedDomains.removeAll { $0 == domain }
+        persistRules()
+    }
+
+    private func addAllowedDomain() {
+        let normalized = BrowserDomainMatcher.normalizeDomain(newAllowedDomain)
+        guard !normalized.isEmpty else { return }
+        if !allowedDomains.contains(normalized) {
+            allowedDomains.append(normalized)
+            allowedDomains.sort()
+        }
+        blockedDomains.removeAll { $0 == normalized }
+        newAllowedDomain = ""
+        persistRules()
+    }
+
+    private func removeAllowedDomain(_ domain: String) {
+        allowedDomains.removeAll { $0 == domain }
+        persistRules()
+    }
+
+    private func persistRules() {
+        var updated = viewModel.appSettings
+        updated.redirectBlockedDomains = blockedDomains
+        updated.redirectAllowedDomains = allowedDomains
+        Task { @MainActor in
+            try? await viewModel.applySettings(updated)
         }
     }
 }

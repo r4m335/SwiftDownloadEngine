@@ -133,6 +133,34 @@ public struct BrowserRedirectSheet: View {
                 }
                 .buttonStyle(.plain)
 
+                HStack(spacing: 8) {
+                    Button {
+                        viewModel.alwaysAllowRedirect(prompt, inNewTab: true)
+                        presentationMode.wrappedValue.dismiss()
+                    } label: {
+                        Label("Always Allow", systemImage: "checkmark.shield.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.green)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(Color.green.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        viewModel.permanentlyBlockRedirect(prompt)
+                        presentationMode.wrappedValue.dismiss()
+                    } label: {
+                        Label("Always Block", systemImage: "hand.raised.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.red)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Button(role: .cancel) {
                     viewModel.cancelRedirectPrompt()
                     presentationMode.wrappedValue.dismiss()
@@ -156,7 +184,7 @@ public struct BrowserRedirectSheet: View {
         #if os(iOS)
         if #available(iOS 16.0, *) {
             content
-                .presentationDetents([.fraction(0.68), .large])
+                .presentationDetents([.fraction(0.76), .large])
                 .presentationDragIndicator(.visible)
         } else {
             content

@@ -454,6 +454,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var cookiePolicy: BrowserCookiePolicy = .blockThirdParty
     @Published public var isPopupBlockerEnabled: Bool = true
     @Published public var adBlockerWhitelistedDomains: Set<String> = []
+    @Published public var redirectBlockedDomains: Set<String> = []
+    @Published public var redirectAllowedDomains: Set<String> = []
     @Published public var isShowingShieldSheet: Bool = false
     @Published public var isShowingClearDataSheet: Bool = false
 
@@ -685,6 +687,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.cookiePolicy = initialSettings.cookiePolicy
         self.isPopupBlockerEnabled = initialSettings.isPopupBlockerEnabled
         self.adBlockerWhitelistedDomains = Set(initialSettings.adBlockerWhitelistedDomains)
+        self.redirectBlockedDomains = Set(initialSettings.redirectBlockedDomains)
+        self.redirectAllowedDomains = Set(initialSettings.redirectAllowedDomains)
         self.selectedSearchEngine = initialSettings.browserSearchEngine
         self.activeSearchEngineID = initialSettings.activeSearchEngineID
         self.customSearchEngines = initialSettings.customSearchEngines
@@ -1189,6 +1193,52 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     public func cancelRedirectPrompt() {
         self.redirectPrompt = nil
+    }
+
+    public func permanentlyBlockRedirect(_ prompt: BrowserRedirectPrompt) {
+        let target = prompt.destinationURL.host ?? prompt.destinationURL.absoluteString
+        blockRedirectDomain(target)
+        self.redirectPrompt = nil
+    }
+
+    public func alwaysAllowRedirect(_ prompt: BrowserRedirectPrompt, inNewTab: Bool = true) {
+        let target = prompt.destinationURL.host ?? prompt.destinationURL.absoluteString
+        allowRedirectDomain(target)
+        if inNewTab {
+            confirmRedirectInNewTab(prompt)
+        } else {
+            confirmRedirectInCurrentTab(prompt)
+        }
+    }
+
+    public func blockRedirectDomain(_ domainOrHost: String) {
+        let normalized = BrowserDomainMatcher.normalizeDomain(domainOrHost)
+        guard !normalized.isEmpty else { return }
+        redirectBlockedDomains.insert(normalized)
+        redirectAllowedDomains.remove(normalized)
+        persistShieldSettings()
+    }
+
+    public func allowRedirectDomain(_ domainOrHost: String) {
+        let normalized = BrowserDomainMatcher.normalizeDomain(domainOrHost)
+        guard !normalized.isEmpty else { return }
+        redirectAllowedDomains.insert(normalized)
+        redirectBlockedDomains.remove(normalized)
+        persistShieldSettings()
+    }
+
+    public func removeBlockedRedirectDomain(_ domainOrHost: String) {
+        let normalized = BrowserDomainMatcher.normalizeDomain(domainOrHost)
+        guard !normalized.isEmpty else { return }
+        redirectBlockedDomains.remove(normalized)
+        persistShieldSettings()
+    }
+
+    public func removeAllowedRedirectDomain(_ domainOrHost: String) {
+        let normalized = BrowserDomainMatcher.normalizeDomain(domainOrHost)
+        guard !normalized.isEmpty else { return }
+        redirectAllowedDomains.remove(normalized)
+        persistShieldSettings()
     }
 
     public func recordTabOrigin(_ host: String, for tabID: UUID?) {

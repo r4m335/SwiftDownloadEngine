@@ -626,12 +626,16 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         let destURL = navigationAction.request.url
         let isUserInitiated = navigationAction.navigationType == .linkActivated
         let isPopupBlockerEnabled = viewModel?.isPopupBlockerEnabled ?? true
+        let redirectBlockedDomains = Array(viewModel?.redirectBlockedDomains ?? [])
+        let redirectAllowedDomains = Array(viewModel?.redirectAllowedDomains ?? [])
 
         let decision = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
             destinationURL: destURL,
             currentURL: webView.url,
             isUserInitiated: isUserInitiated,
-            isPopupBlockerEnabled: isPopupBlockerEnabled
+            isPopupBlockerEnabled: isPopupBlockerEnabled,
+            redirectBlockedDomains: redirectBlockedDomains,
+            redirectAllowedDomains: redirectAllowedDomains
         )
 
         BrowserDiagnosticLogger.shared.log(
@@ -1018,13 +1022,17 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         let isPopupBlockerEnabled = viewModel?.isPopupBlockerEnabled ?? true
         let originChain = viewModel?.activeTabOriginChain ?? []
+        let redirectBlockedDomains = Array(viewModel?.redirectBlockedDomains ?? [])
+        let redirectAllowedDomains = Array(viewModel?.redirectAllowedDomains ?? [])
         let decision = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: url,
             currentURL: webView.url,
             navigationType: navigationAction.navigationType.rawValue,
             isTargetFrameNil: navigationAction.targetFrame == nil,
             isPopupBlockerEnabled: isPopupBlockerEnabled,
-            originChain: originChain
+            originChain: originChain,
+            redirectBlockedDomains: redirectBlockedDomains,
+            redirectAllowedDomains: redirectAllowedDomains
         )
 
         switch decision {

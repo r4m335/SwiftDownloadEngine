@@ -1026,13 +1026,32 @@ public enum BrowserPopupPolicyEvaluator {
         return false
     }
 
+    private static func redirectTargetIdentifier(for url: URL) -> String {
+        if let host = url.host, !host.isEmpty {
+            return host
+        }
+        return url.absoluteString
+    }
+
     /// Evaluates a `createWebViewWith` window.open or secondary window request.
     public static func evaluateWindowOpen(
         destinationURL: URL?,
         currentURL: URL?,
         isUserInitiated: Bool,
-        isPopupBlockerEnabled: Bool
+        isPopupBlockerEnabled: Bool,
+        redirectBlockedDomains: [String] = [],
+        redirectAllowedDomains: [String] = []
     ) -> BrowserNavigationDecision {
+        if !isUserInitiated, let destinationURL = destinationURL {
+            let target = redirectTargetIdentifier(for: destinationURL)
+            if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectBlockedDomains) {
+                return .blockPopunder
+            }
+            if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectAllowedDomains) {
+                return .openInNewTab
+            }
+        }
+
         guard isPopupBlockerEnabled else {
             return isUserInitiated ? .openInNewTab : .allowSameTab
         }
@@ -1068,12 +1087,21 @@ public enum BrowserPopupPolicyEvaluator {
         navigationType: Int,
         isTargetFrameNil: Bool,
         isPopupBlockerEnabled: Bool,
-        originChain: Set<String> = []
+        originChain: Set<String> = [],
+        redirectBlockedDomains: [String] = [],
+        redirectAllowedDomains: [String] = []
     ) -> BrowserNavigationDecision {
         let scheme = destinationURL.scheme?.lowercased() ?? ""
+        let target = redirectTargetIdentifier(for: destinationURL)
 
         // 1. External custom app scheme (e.g. tel:, sms:, itms-appss:, whatsapp:)
         if scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" && scheme != "data" && scheme != "magnet" {
+            if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectBlockedDomains) {
+                return .blockPopunder
+            }
+            if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectAllowedDomains) {
+                return .allowSameTab
+            }
             let isSuspicious = isSuspiciousExternalRedirect(url: destinationURL)
             return .promptExternalScheme(isSuspicious: isSuspicious)
         }
@@ -1097,6 +1125,14 @@ public enum BrowserPopupPolicyEvaluator {
               let currentHost = currentURL.host,
               !currentHost.isEmpty,
               currentURL.scheme != "about" else {
+            return .allowSameTab
+        }
+
+        // 4.5. User-configured permanent redirect rules (blocklist / allowlist)
+        if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectBlockedDomains) {
+            return .blockPopunder
+        }
+        if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectAllowedDomains) {
             return .allowSameTab
         }
 

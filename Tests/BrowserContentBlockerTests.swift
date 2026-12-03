@@ -447,6 +447,105 @@ final class BrowserContentBlockerTests: XCTestCase {
         XCTAssertNil(vm.redirectPrompt)
     }
 
+    func testEvaluateWindowOpen_RedirectBlocklistAndAllowlist() {
+        let blocked = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+            destinationURL: URL(string: "https://sub.annoying-redirect.com/ad")!,
+            currentURL: URL(string: "https://origin.com")!,
+            isUserInitiated: false,
+            isPopupBlockerEnabled: true,
+            redirectBlockedDomains: ["annoying-redirect.com"],
+            redirectAllowedDomains: []
+        )
+        XCTAssertEqual(blocked, .blockPopunder)
+
+        let allowed = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+            destinationURL: URL(string: "https://sub.trusted-partner.com/view")!,
+            currentURL: URL(string: "https://origin.com")!,
+            isUserInitiated: false,
+            isPopupBlockerEnabled: true,
+            redirectBlockedDomains: [],
+            redirectAllowedDomains: ["trusted-partner.com"]
+        )
+        XCTAssertEqual(allowed, .openInNewTab)
+    }
+
+    func testEvaluateNavigation_RedirectBlocklistAndAllowlist() {
+        let blocked = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: URL(string: "https://sub.blocked-target.com/landing")!,
+            currentURL: URL(string: "https://origin.com")!,
+            navigationType: 5,
+            isTargetFrameNil: false,
+            isPopupBlockerEnabled: true,
+            redirectBlockedDomains: ["blocked-target.com"],
+            redirectAllowedDomains: []
+        )
+        XCTAssertEqual(blocked, .blockPopunder)
+
+        let allowed = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: URL(string: "https://sub.allowed-target.com/auth")!,
+            currentURL: URL(string: "https://origin.com")!,
+            navigationType: 5,
+            isTargetFrameNil: false,
+            isPopupBlockerEnabled: true,
+            redirectBlockedDomains: [],
+            redirectAllowedDomains: ["allowed-target.com"]
+        )
+        XCTAssertEqual(allowed, .allowSameTab)
+    }
+
+    @MainActor
+    func testBrowserViewModelRedirectBlocklistAndAllowlistManagement() {
+        let vm = BrowserViewModel()
+        let blockedURL = URL(string: "https://www.spam-redirect.com/offer")!
+        let allowedURL = URL(string: "https://www.trusted-redirect.com/login")!
+        let origin = URL(string: "https://source-site.com")!
+
+        // Permanently block from prompt
+        vm.promptRedirectConfirmation(
+            destinationURL: blockedURL,
+            originURL: origin,
+            sourceTabID: nil,
+            reason: .automaticCrossDomainRedirect,
+            isSuspicious: false
+        )
+        if let prompt = vm.redirectPrompt {
+            vm.permanentlyBlockRedirect(prompt)
+        } else {
+            XCTFail("Expected redirectPrompt")
+        }
+        XCTAssertNil(vm.redirectPrompt)
+        XCTAssertTrue(vm.redirectBlockedDomains.contains("spam-redirect.com"))
+        XCTAssertFalse(vm.redirectAllowedDomains.contains("spam-redirect.com"))
+
+        // Always allow from prompt
+        vm.promptRedirectConfirmation(
+            destinationURL: allowedURL,
+            originURL: origin,
+            sourceTabID: nil,
+            reason: .automaticCrossDomainRedirect,
+            isSuspicious: false
+        )
+        if let prompt = vm.redirectPrompt {
+            vm.alwaysAllowRedirect(prompt)
+        } else {
+            XCTFail("Expected redirectPrompt")
+        }
+        XCTAssertNil(vm.redirectPrompt)
+        XCTAssertTrue(vm.redirectAllowedDomains.contains("trusted-redirect.com"))
+        XCTAssertFalse(vm.redirectBlockedDomains.contains("trusted-redirect.com"))
+
+        // Mutual exclusivity when moving a domain from blocklist to allowlist
+        vm.allowRedirectDomain("spam-redirect.com")
+        XCTAssertTrue(vm.redirectAllowedDomains.contains("spam-redirect.com"))
+        XCTAssertFalse(vm.redirectBlockedDomains.contains("spam-redirect.com"))
+
+        // Removal
+        vm.removeAllowedRedirectDomain("spam-redirect.com")
+        vm.removeAllowedRedirectDomain("trusted-redirect.com")
+        XCTAssertFalse(vm.redirectAllowedDomains.contains("spam-redirect.com"))
+        XCTAssertFalse(vm.redirectAllowedDomains.contains("trusted-redirect.com"))
+    }
+
     #if canImport(WebKit)
     @MainActor
     func testContentBlockerGranularApplyAndLegacyFallback() {

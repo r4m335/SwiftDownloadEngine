@@ -350,6 +350,8 @@ extension BrowserViewModel {
         current.cookiePolicy = cookiePolicy
         current.isPopupBlockerEnabled = isPopupBlockerEnabled
         current.adBlockerWhitelistedDomains = Array(adBlockerWhitelistedDomains)
+        current.redirectBlockedDomains = Array(redirectBlockedDomains).sorted()
+        current.redirectAllowedDomains = Array(redirectAllowedDomains).sorted()
         current.save()
         if let vm = downloadDelegate as? DownloadManagerViewModel {
             vm.appSettings = current
@@ -378,6 +380,8 @@ extension BrowserViewModel {
         self.cookiePolicy = currentSettings.cookiePolicy
         self.isPopupBlockerEnabled = currentSettings.isPopupBlockerEnabled
         self.adBlockerWhitelistedDomains = Set(currentSettings.adBlockerWhitelistedDomains)
+        self.redirectBlockedDomains = Set(currentSettings.redirectBlockedDomains)
+        self.redirectAllowedDomains = Set(currentSettings.redirectAllowedDomains)
         self.selectedSearchEngine = currentSettings.browserSearchEngine
         self.activeSearchEngineID = currentSettings.activeSearchEngineID
         self.customSearchEngines = currentSettings.customSearchEngines
