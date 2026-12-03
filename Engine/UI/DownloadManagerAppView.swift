@@ -62,6 +62,17 @@ public struct DownloadManagerAppView: View {
         }.count
     }
 
+    private func markOnboardingCompleted() {
+        hasCompletedOnboarding = true
+        showingOnboarding = false
+        if !viewModel.appSettings.hasCompletedOnboarding {
+            var updated = viewModel.appSettings
+            updated.hasCompletedOnboarding = true
+            updated.save(to: viewModel.userDefaults)
+            viewModel.appSettings = updated
+        }
+    }
+
     public var body: some View {
         Group {
             #if os(iOS) || os(macOS)
@@ -76,14 +87,15 @@ public struct DownloadManagerAppView: View {
         }
         .onAppear {
             visitedTabs.insert(viewModel.selectedTab)
-            if !hasCompletedOnboarding {
+            if !hasCompletedOnboarding && !viewModel.appSettings.hasCompletedOnboarding {
                 showingOnboarding = true
             }
         }
-        .sheet(isPresented: $showingOnboarding) {
+        .sheet(isPresented: $showingOnboarding, onDismiss: {
+            markOnboardingCompleted()
+        }) {
             OnboardingView(downloadsDirectoryURL: viewModel.downloadsDirectoryURL) {
-                hasCompletedOnboarding = true
-                showingOnboarding = false
+                markOnboardingCompleted()
             }
         }
         .onChange(of: viewModel.selectedTab) { newTab in

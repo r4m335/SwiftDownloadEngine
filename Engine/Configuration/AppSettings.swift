@@ -160,6 +160,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var adBlockerWhitelistedDomains: [String]
     public var redirectBlockedDomains: [String]
     public var redirectAllowedDomains: [String]
+    public var hasCompletedOnboarding: Bool
 
     // Download File Categorization & Routing (Phase 3 Milestone 3.3)
     public var isAutomaticCategorizationEnabled: Bool
@@ -227,6 +228,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         adBlockerWhitelistedDomains: [],
         redirectBlockedDomains: [],
         redirectAllowedDomains: [],
+        hasCompletedOnboarding: false,
         isAutomaticCategorizationEnabled: true,
         autoMoveOnCompletion: false,
         categoryFolderMappings: [:],
@@ -285,6 +287,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         adBlockerWhitelistedDomains: [String] = [],
         redirectBlockedDomains: [String] = [],
         redirectAllowedDomains: [String] = [],
+        hasCompletedOnboarding: Bool = false,
         isAutomaticCategorizationEnabled: Bool = true,
         autoMoveOnCompletion: Bool = false,
         categoryFolderMappings: [String: String] = [:],
@@ -343,6 +346,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.adBlockerWhitelistedDomains = adBlockerWhitelistedDomains
         self.redirectBlockedDomains = redirectBlockedDomains
         self.redirectAllowedDomains = redirectAllowedDomains
+        self.hasCompletedOnboarding = hasCompletedOnboarding
         self.isAutomaticCategorizationEnabled = isAutomaticCategorizationEnabled
         self.autoMoveOnCompletion = autoMoveOnCompletion
         self.categoryFolderMappings = categoryFolderMappings
@@ -405,6 +409,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.adBlockerWhitelistedDomains = try container.decodeIfPresent([String].self, forKey: .adBlockerWhitelistedDomains) ?? []
         self.redirectBlockedDomains = try container.decodeIfPresent([String].self, forKey: .redirectBlockedDomains) ?? []
         self.redirectAllowedDomains = try container.decodeIfPresent([String].self, forKey: .redirectAllowedDomains) ?? []
+        self.hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? false
         self.isAutomaticCategorizationEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAutomaticCategorizationEnabled) ?? true
         self.autoMoveOnCompletion = try container.decodeIfPresent(Bool.self, forKey: .autoMoveOnCompletion) ?? false
         self.categoryFolderMappings = try container.decodeIfPresent([String: String].self, forKey: .categoryFolderMappings) ?? [:]

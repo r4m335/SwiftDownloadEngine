@@ -280,4 +280,19 @@ final class PlayerAndBrowserSettingsIntegrationTests: XCTestCase {
         let allPassed = BrowserMediaDiscoveryBridge.filter(candidates: [candVideo, candDoc], using: disabledFilter)
         XCTAssertEqual(allPassed.count, 2)
     }
+
+    func testOnboardingCompletionPersistenceInAppSettings() {
+        let suiteName = "TestOnboarding_\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var settings = AppSettings.load(from: defaults)
+        XCTAssertFalse(settings.hasCompletedOnboarding)
+
+        settings.hasCompletedOnboarding = true
+        settings.save(to: defaults)
+
+        let reloaded = AppSettings.load(from: defaults)
+        XCTAssertTrue(reloaded.hasCompletedOnboarding)
+    }
 }
