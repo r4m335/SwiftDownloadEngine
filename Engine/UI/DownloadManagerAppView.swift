@@ -246,14 +246,26 @@ public struct DownloadManagerAppView: View {
         .navigationTitle(L10n.tr("LID Manager"))
     }
 
+    @ViewBuilder
+    private func withCompactTabBarClearance<Content: View>(_ content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !isKeyboardVisible {
+                    Color.clear.frame(height: 72)
+                }
+            }
+    }
+
     private var compactTabLayoutBody: some View {
         ZStack(alignment: .bottom) {
             ZStack {
                 if visitedTabs.contains(0) || viewModel.selectedTab == 0 {
-                    DownloadsView(viewModel: viewModel, libraryStore: viewModel.libraryStore)
-                        .opacity(viewModel.selectedTab == 0 ? 1 : 0)
-                        .allowsHitTesting(viewModel.selectedTab == 0)
-                        .zIndex(viewModel.selectedTab == 0 ? 1 : 0)
+                    withCompactTabBarClearance(
+                        DownloadsView(viewModel: viewModel, libraryStore: viewModel.libraryStore)
+                    )
+                    .opacity(viewModel.selectedTab == 0 ? 1 : 0)
+                    .allowsHitTesting(viewModel.selectedTab == 0)
+                    .zIndex(viewModel.selectedTab == 0 ? 1 : 0)
                 }
 
                 if visitedTabs.contains(1) || viewModel.selectedTab == 1 {
@@ -276,9 +288,11 @@ public struct DownloadManagerAppView: View {
                 }
 
                 if visitedTabs.contains(2) || viewModel.selectedTab == 2 {
-                    LIDPlayerLibraryView(
-                        baseDirectory: viewModel.downloadsDirectoryURL,
-                        knownTransfers: viewModel.unifiedTransfers
+                    withCompactTabBarClearance(
+                        LIDPlayerLibraryView(
+                            baseDirectory: viewModel.downloadsDirectoryURL,
+                            knownTransfers: viewModel.unifiedTransfers
+                        )
                     )
                     .opacity(viewModel.selectedTab == 2 ? 1 : 0)
                     .allowsHitTesting(viewModel.selectedTab == 2)
@@ -286,10 +300,12 @@ public struct DownloadManagerAppView: View {
                 }
 
                 if visitedTabs.contains(3) || viewModel.selectedTab == 3 {
-                    SettingsView(viewModel: viewModel)
-                        .opacity(viewModel.selectedTab == 3 ? 1 : 0)
-                        .allowsHitTesting(viewModel.selectedTab == 3)
-                        .zIndex(viewModel.selectedTab == 3 ? 1 : 0)
+                    withCompactTabBarClearance(
+                        SettingsView(viewModel: viewModel)
+                    )
+                    .opacity(viewModel.selectedTab == 3 ? 1 : 0)
+                    .allowsHitTesting(viewModel.selectedTab == 3)
+                    .zIndex(viewModel.selectedTab == 3 ? 1 : 0)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
