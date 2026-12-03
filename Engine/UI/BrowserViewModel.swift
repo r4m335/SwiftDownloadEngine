@@ -725,6 +725,16 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             self.isScanningResources = self.discoveryCoordinator.isScanningResources
             self.resourceScanError = self.discoveryCoordinator.resourceScanError
         }
+        discoveryCoordinator.pageTitleProvider = { [weak self] tabID in
+            guard let self else { return nil }
+            if let tabID, let tab = self.tabManager.tab(withID: tabID) {
+                let title = tab.displayName
+                if title != "New Tab" && !title.isEmpty {
+                    return title
+                }
+            }
+            return self.pageTitle.isEmpty ? nil : self.pageTitle
+        }
 
         #if canImport(WebKit)
         let blocker = self.contentBlocker

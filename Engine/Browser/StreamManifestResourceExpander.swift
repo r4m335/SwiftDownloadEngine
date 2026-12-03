@@ -577,11 +577,31 @@ public actor StreamManifestResourceExpander {
             return raw
         }
 
+        // Try original resource title if it is specific (not generic stream label or URL)
+        let genericTitles: Set<String> = genericStems.union([
+            "hls stream", "dash stream", "live stream", "streaming video",
+            "video stream", "untitled", "new tab", "video"
+        ])
+        let rawTitle = (masterResource.title as NSString).deletingPathExtension
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowerTitle = rawTitle.lowercased()
+        if !rawTitle.isEmpty,
+           !genericTitles.contains(lowerTitle),
+           !lowerTitle.hasPrefix("http://"),
+           !lowerTitle.hasPrefix("https://") {
+            let sanitizedTitle = sanitizeFilenameStem(rawTitle)
+            if !sanitizedTitle.isEmpty && !genericStems.contains(sanitizedTitle.lowercased()) {
+                return sanitizedTitle
+            }
+        }
+
         // Try meaningful parent path component from URL (e.g. .../big_buck_bunny/master.m3u8)
         let pathComponents = masterResource.url.pathComponents.dropFirst().dropLast().reversed()
         let ignoredSegments: Set<String> = [
             "hls", "dash", "v1", "v2", "v3", "stream", "streams", "media", "video",
-            "videos", "cdn", "api", "live", "vod", "manifest", "manifests", "playlist", "assets"
+            "videos", "cdn", "api", "live", "vod", "manifest", "manifests", "playlist", "assets",
+            "embed", "watch", "player", "play", "edge", "public", "content", "files",
+            "videoplayback", "storage", "bucket"
         ]
         for segment in pathComponents {
             let clean = segment.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -614,7 +634,16 @@ public actor StreamManifestResourceExpander {
             }
         }
 
-        return raw.isEmpty ? "video" : raw
+        if let host = (masterResource.requestContext?.pageURL?.host ?? masterResource.url.host)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) {
+            let cleanHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            let sanitizedHost = sanitizeFilenameStem(cleanHost)
+            if !sanitizedHost.isEmpty {
+                return sanitizedHost
+            }
+        }
+
+        return "video"
     }
 
     private static func sanitizeFilenameStem(_ raw: String) -> String {

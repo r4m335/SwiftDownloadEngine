@@ -52,6 +52,7 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
     @Published public var telemetry = DiscoveryTelemetry()
 
     public var onStateChanged: (() -> Void)?
+    public var pageTitleProvider: ((UUID?) -> String?)?
 
     public struct TabDocumentKey: Hashable, Sendable {
         public let tabID: UUID
@@ -739,9 +740,12 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
                     self.activeProbeTasks[targetTabID]?.removeAll { $0.isCancelled }
                 }
             }
+            let resolvedPageTitle = (pageTitle?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                ? pageTitle
+                : self.pageTitleProvider?(targetTabID)
             for manifest in targets {
                 if Task.isCancelled { break }
-                let expanded = await self.streamManifestExpander.expand(manifestResource: manifest, tabID: targetTabID, pageTitle: pageTitle)
+                let expanded = await self.streamManifestExpander.expand(manifestResource: manifest, tabID: targetTabID, pageTitle: resolvedPageTitle)
                 if Task.isCancelled { break }
                 guard expanded.count > 1 || (expanded.count == 1 && expanded[0].id != manifest.id) else {
                     continue

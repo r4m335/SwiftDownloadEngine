@@ -55,7 +55,8 @@ public struct BrowserResourceInspectorSheet: View {
     public static func eligibleResources(
         in discoveredResources: [WebpageResource],
         variantURLs: Set<String>? = nil,
-        showsAllResources: Bool = false
+        showsAllResources: Bool = false,
+        pageTitle: String? = nil
     ) -> [WebpageResource] {
         let hasStreamingManifest = discoveredResources.contains(where: { $0.isStreamingManifest })
         let sequentialChunkIDs = WebpageResourceExtractor.detectSequentialSegmentChunks(in: discoveredResources)
@@ -113,7 +114,11 @@ public struct BrowserResourceInspectorSheet: View {
             // Expand master playlist synchronously if text is present and it hasn't already been expanded into discoveredResources
             if isUnexpandedMaster && !hasOwnExpandedVariants,
                let text = res.manifestText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let syncResult = StreamManifestResourceExpander.expandSynchronously(masterResource: res, manifestText: text)
+                let syncResult = StreamManifestResourceExpander.expandSynchronously(
+                    masterResource: res,
+                    manifestText: text,
+                    pageTitle: pageTitle
+                )
                 if !syncResult.variants.isEmpty && (syncResult.variants.count > 1 || syncResult.variants[0].id != res.id) {
                     expanded.append(contentsOf: syncResult.variants)
                     if showsAllResources {
@@ -137,11 +142,24 @@ public struct BrowserResourceInspectorSheet: View {
         return expanded
     }
 
+    private var activePageTitle: String? {
+        if !viewModel.pageTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return viewModel.pageTitle
+        }
+        if let tabTitle = viewModel.activeTab?.displayName,
+           tabTitle != "New Tab",
+           !tabTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return tabTitle
+        }
+        return nil
+    }
+
     private var eligibleResources: [WebpageResource] {
         Self.eligibleResources(
             in: viewModel.discoveredResources,
             variantURLs: knownHLSVariantURLs,
-            showsAllResources: showsAllResources
+            showsAllResources: showsAllResources,
+            pageTitle: activePageTitle
         )
     }
 
@@ -165,9 +183,10 @@ public struct BrowserResourceInspectorSheet: View {
         searchText: String = "",
         sortOption: ResourceSortOption = .newest,
         sortDirection: SortDirection = .descending,
-        variantMetadataMap: [String: HLSVariantStreamItem] = [:]
+        variantMetadataMap: [String: HLSVariantStreamItem] = [:],
+        pageTitle: String? = nil
     ) -> [WebpageResource] {
-        let base = eligibleResources(in: discoveredResources, variantURLs: variantURLs, showsAllResources: showsAllResources)
+        let base = eligibleResources(in: discoveredResources, variantURLs: variantURLs, showsAllResources: showsAllResources, pageTitle: pageTitle)
         let hasStreamingManifest = base.contains(where: { $0.isStreamingManifest })
         let cleanSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let resources = base.filter { res in
@@ -224,7 +243,8 @@ public struct BrowserResourceInspectorSheet: View {
             searchText: searchText,
             sortOption: sortOption,
             sortDirection: sortDirection,
-            variantMetadataMap: variantMetadataMap
+            variantMetadataMap: variantMetadataMap,
+            pageTitle: activePageTitle
         )
     }
 
