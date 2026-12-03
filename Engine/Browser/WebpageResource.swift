@@ -1112,20 +1112,7 @@ extension WebpageResource {
 
     /// Evaluates whether this resource's URL has expired based on query parameters.
     public var isExpired: Bool {
-        let target = finalURL ?? url
-        return DirectMediaTransferPlanner.isURLExpired(target)
-    }
-
-    /// Evaluates whether this resource's URL will expire within the given threshold (default 300 seconds).
-    public func isExpiringSoon(thresholdSeconds: TimeInterval = 300, now: Date = Date()) -> Bool {
-        let target = finalURL ?? url
-        return DirectMediaTransferPlanner.isURLExpiringSoon(target, thresholdSeconds: thresholdSeconds, now: now)
-    }
-
-    /// Extracted expiration date from signed token parameters if present.
-    public var expirationDate: Date? {
-        let target = finalURL ?? url
-        return DirectMediaTransferPlanner.urlExpirationDate(target)
+        isExpired(now: Date())
     }
 
     /// Unified initializer matching the legacy `BrowserMediaCandidate` signature.
