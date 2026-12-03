@@ -161,10 +161,12 @@ public struct OpenSourceLicenseDetailView: View {
             }
 
             Section(header: Text(L10n.tr("Official References"))) {
-                Link(destination: URL(string: license.licenseURL) ?? URL(string: "https://opensource.org")!) {
-                    HStack {
-                        Label(L10n.tr("View Standard License Text"), systemImage: "arrow.up.right.square")
-                        Spacer()
+                if let licenseURL = URL(string: license.licenseURL) ?? URL(string: "https://opensource.org") {
+                    Link(destination: licenseURL) {
+                        HStack {
+                            Label(L10n.tr("View Standard License Text"), systemImage: "arrow.up.right.square")
+                            Spacer()
+                        }
                     }
                 }
 

@@ -276,7 +276,7 @@ extension BrowserViewModel {
         if didRefresh {
             let targetURL = isVariant ? (refreshedExactURI ?? exactURI ?? refreshedMasterURL ?? masterURL) : (refreshedMasterURL ?? resource.url)
             let baseContext = candidateContext ?? resource.requestContext
-            let effectivePageURL = baseContext?.pageURL ?? currentURL ?? URL(string: "about:blank")!
+            let effectivePageURL = baseContext?.pageURL ?? currentURL ?? URL(string: "about:blank") ?? URL(fileURLWithPath: "/")
             let effectiveUserAgent = baseContext?.userAgent ?? BrowserViewModel.defaultDesktopUserAgent
             let effectiveCookies = baseContext?.cookies ?? []
             let effectiveCustomHeaders = baseContext?.customHeaders ?? [:]

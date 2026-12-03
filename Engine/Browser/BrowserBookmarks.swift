@@ -158,10 +158,14 @@ public final class BrowserBookmarkStore {
 
     private func setDefaultBookmarksIfNeeded() {
         if bookmarks.isEmpty {
-            bookmarks = [
-                BrowserBookmarkItem(title: "DuckDuckGo", url: URL(string: "https://duckduckgo.com")!),
-                BrowserBookmarkItem(title: "Wikipedia", url: URL(string: "https://www.wikipedia.org")!)
+            let defaults: [(String, String)] = [
+                ("DuckDuckGo", "https://duckduckgo.com"),
+                ("Wikipedia", "https://www.wikipedia.org")
             ]
+            bookmarks = defaults.compactMap { title, urlString in
+                guard let url = URL(string: urlString) else { return nil }
+                return BrowserBookmarkItem(title: title, url: url)
+            }
         }
     }
 

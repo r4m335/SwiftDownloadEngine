@@ -129,43 +129,16 @@ public final class QuickAccessStore {
 
     /// Sensible default shortcuts provided to new users or when resetting shortcuts.
     public static let defaultShortcuts: [QuickAccessShortcut] = [
-        QuickAccessShortcut(
-            id: "default-duckduckgo",
-            name: "DuckDuckGo",
-            url: URL(string: "https://duckduckgo.com")!,
-            displayOrder: 0
-        ),
-        QuickAccessShortcut(
-            id: "default-wikipedia",
-            name: "Wikipedia",
-            url: URL(string: "https://www.wikipedia.org")!,
-            displayOrder: 1
-        ),
-        QuickAccessShortcut(
-            id: "default-github",
-            name: "GitHub",
-            url: URL(string: "https://github.com")!,
-            displayOrder: 2
-        ),
-        QuickAccessShortcut(
-            id: "default-archive",
-            name: "Internet Archive",
-            url: URL(string: "https://archive.org")!,
-            displayOrder: 3
-        ),
-        QuickAccessShortcut(
-            id: "default-cloudflare",
-            name: "Cloudflare Speed",
-            url: URL(string: "https://speed.cloudflare.com")!,
-            displayOrder: 4
-        ),
-        QuickAccessShortcut(
-            id: "default-apple",
-            name: "Apple",
-            url: URL(string: "https://www.apple.com")!,
-            displayOrder: 5
-        )
-    ]
+        ("default-duckduckgo", "DuckDuckGo", "https://duckduckgo.com", 0),
+        ("default-wikipedia", "Wikipedia", "https://www.wikipedia.org", 1),
+        ("default-github", "GitHub", "https://github.com", 2),
+        ("default-archive", "Internet Archive", "https://archive.org", 3),
+        ("default-cloudflare", "Cloudflare Speed", "https://speed.cloudflare.com", 4),
+        ("default-apple", "Apple", "https://www.apple.com", 5)
+    ].compactMap { id, name, urlString, order in
+        guard let url = URL(string: urlString) else { return nil }
+        return QuickAccessShortcut(id: id, name: name, url: url, displayOrder: order)
+    }
 
     public struct QuickAccessPayload: Codable, SchemaVersioned {
         public static let currentSchemaVersion: Int = 1

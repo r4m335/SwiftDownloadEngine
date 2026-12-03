@@ -1143,7 +1143,7 @@ extension WebpageResource {
         documentGeneration: UInt64? = nil,
         navigationGeneration: UInt64? = nil
     ) {
-        let resolvedURL = url ?? URL(string: rawURL) ?? URL(string: "about:blank")!
+        let resolvedURL = url ?? URL(string: rawURL) ?? URL(string: "about:blank") ?? URL(fileURLWithPath: "/")
         let ext = resolvedURL.pathExtension.lowercased()
         let lowerMime = mimeType?.lowercased()
         let hasExplicitMediaMime = lowerMime?.hasPrefix("video/") == true || lowerMime?.hasPrefix("audio/") == true

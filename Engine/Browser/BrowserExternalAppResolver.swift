@@ -40,37 +40,20 @@ public enum BrowserExternalAppResolver {
         let scheme = url.scheme?.lowercased() ?? ""
 
         // 1. Custom app schemes (e.g. youtube://, vnd.youtube:, twitter://, etc.)
-        if scheme == "youtube" || scheme == "vnd.youtube" {
-            let webURL = convertCustomSchemeToWebURL(url, service: "YouTube") ?? URL(string: "https://www.youtube.com")!
-            return ("YouTube", webURL)
-        }
-        if scheme == "twitter" || scheme == "x" {
-            let webURL = convertCustomSchemeToWebURL(url, service: "X") ?? URL(string: "https://x.com")!
-            return ("X", webURL)
-        }
-        if scheme == "instagram" {
-            let webURL = convertCustomSchemeToWebURL(url, service: "Instagram") ?? URL(string: "https://www.instagram.com")!
-            return ("Instagram", webURL)
-        }
-        if scheme == "reddit" {
-            let webURL = convertCustomSchemeToWebURL(url, service: "Reddit") ?? URL(string: "https://www.reddit.com")!
-            return ("Reddit", webURL)
-        }
-        if scheme == "spotify" {
-            let webURL = convertCustomSchemeToWebURL(url, service: "Spotify") ?? URL(string: "https://open.spotify.com")!
-            return ("Spotify", webURL)
-        }
-        if scheme == "whatsapp" {
-            let webURL = convertCustomSchemeToWebURL(url, service: "WhatsApp") ?? URL(string: "https://web.whatsapp.com")!
-            return ("WhatsApp", webURL)
-        }
-        if scheme == "tg" {
-            let webURL = convertCustomSchemeToWebURL(url, service: "Telegram") ?? URL(string: "https://t.me")!
-            return ("Telegram", webURL)
-        }
-        if scheme == "discord" {
-            let webURL = convertCustomSchemeToWebURL(url, service: "Discord") ?? URL(string: "https://discord.com")!
-            return ("Discord", webURL)
+        let schemeMappings: [(schemes: [String], service: String, fallback: String)] = [
+            (["youtube", "vnd.youtube"], "YouTube", "https://www.youtube.com"),
+            (["twitter", "x"], "X", "https://x.com"),
+            (["instagram"], "Instagram", "https://www.instagram.com"),
+            (["reddit"], "Reddit", "https://www.reddit.com"),
+            (["spotify"], "Spotify", "https://open.spotify.com"),
+            (["whatsapp"], "WhatsApp", "https://web.whatsapp.com"),
+            (["tg"], "Telegram", "https://t.me"),
+            (["discord"], "Discord", "https://discord.com")
+        ]
+        for mapping in schemeMappings where mapping.schemes.contains(scheme) {
+            if let webURL = convertCustomSchemeToWebURL(url, service: mapping.service) ?? URL(string: mapping.fallback) {
+                return (mapping.service, webURL)
+            }
         }
         if scheme == "itms-apps" || scheme == "itms-appss" || scheme == "itms" {
             return ("App Store", url)
