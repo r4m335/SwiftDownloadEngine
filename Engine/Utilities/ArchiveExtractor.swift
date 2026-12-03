@@ -214,18 +214,18 @@ public enum ArchiveExtractor {
                     }
                 }
             } catch {
-                tryLogged { try handle.close() }
-                tryLogged { try fm.removeItem(at: targetURL) }
+                tryLogged({ try handle.close() })
+                tryLogged({ try fm.removeItem(at: targetURL) })
                 throw ArchiveExtractorError.decompressionFailed("Failed to extract '\(entry.fileName)': \(error.localizedDescription)")
             }
 
             try handle.close()
             if let writeError {
-                tryLogged { try fm.removeItem(at: targetURL) }
+                tryLogged({ try fm.removeItem(at: targetURL) })
                 throw ArchiveExtractorError.decompressionFailed(writeError.localizedDescription)
             }
             if writtenBytes != entry.uncompressedSize {
-                tryLogged { try fm.removeItem(at: targetURL) }
+                tryLogged({ try fm.removeItem(at: targetURL) })
                 throw ArchiveExtractorError.sizeMismatch(entry: entry.fileName, expected: entry.uncompressedSize, actual: writtenBytes)
             }
 
@@ -859,7 +859,7 @@ public enum ArchiveExtractor {
                 let itemPath = itemURL.standardizedFileURL.path
                 let rel = String(itemPath.dropFirst(basePath.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
                 guard !rel.isEmpty else { continue }
-                let itemIsDir = (tryLogged { try itemURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory }) ?? false
+                let itemIsDir = (tryLogged({ try itemURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory })) ?? false
                 let fullRel = itemIsDir ? "\(rootName)/\(rel)/" : "\(rootName)/\(rel)"
                 entries.append(SourceArchiveEntry(url: itemURL, relativePath: fullRel, isDirectory: itemIsDir))
             }

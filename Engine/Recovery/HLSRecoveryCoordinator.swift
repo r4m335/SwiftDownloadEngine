@@ -39,7 +39,7 @@ public final class HLSRecoveryCoordinator: Sendable {
         }
 
         // Validate existing segment files on disk and reconcile with completed orders
-        let existingFiles = (tryLogged { try fileManager.contentsOfDirectory(atPath: record.segmentDirectoryURL.path) }) ?? []
+        let existingFiles = (tryLogged({ try fileManager.contentsOfDirectory(atPath: record.segmentDirectoryURL.path) })) ?? []
         var verifiedCompletedOrders: Set<Int> = []
         for file in existingFiles where file.hasSuffix(".part") {
             let base = (file as NSString).deletingPathExtension

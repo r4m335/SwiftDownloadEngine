@@ -851,14 +851,14 @@ public struct DownloadDetailsView: View {
             Section {
                 if transfer.state == .downloading {
                     Button {
-                        Task { @MainActor in await tryLoggedAsync { try await viewModel.pauseTransfer(id: transfer.id) } }
+                        Task { @MainActor in await tryLoggedAsync({ try await viewModel.pauseTransfer(id: transfer.id) }) }
                     } label: {
                         Label("Pause Download", systemImage: "pause.fill")
                             .foregroundColor(.orange)
                     }
                 } else if transfer.state == .paused {
                     Button {
-                        Task { @MainActor in await tryLoggedAsync { try await viewModel.resumeTransfer(id: transfer.id) } }
+                        Task { @MainActor in await tryLoggedAsync({ try await viewModel.resumeTransfer(id: transfer.id) }) }
                     } label: {
                         Label("Resume Download", systemImage: "play.fill")
                             .foregroundColor(.green)

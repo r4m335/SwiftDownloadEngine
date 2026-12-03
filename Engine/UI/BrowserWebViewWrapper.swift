@@ -954,7 +954,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         // WebKit cannot hand them to an unrelated URL-scheme handler.
         if url.scheme?.lowercased() == "magnet" {
             decisionHandler(.cancel)
-            guard let magnet = tryLogged { try MagnetLinkParser.parse(url) } else {
+            guard let magnet = tryLogged({ try MagnetLinkParser.parse(url) }) else {
                 DispatchQueue.main.async { [weak self] in
                     self?.viewModel?.errorMessage = "This magnet link is invalid or unsupported."
                 }

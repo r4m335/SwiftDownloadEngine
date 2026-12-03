@@ -52,7 +52,7 @@ public final class LIDSubtitlesWebsiteProvider: SubtitleProvider {
 
             guard http.statusCode == 200 else { return [] }
 
-            guard let json = tryLogged { try JSONSerialization.jsonObject(with: data) } as? [String: Any],
+            guard let json = tryLogged({ try JSONSerialization.jsonObject(with: data) }) as? [String: Any],
                   let resultsArray = (json["results"] as? [[String: Any]]) ?? (json["subtitles"] as? [[String: Any]]) else {
                 return []
             }

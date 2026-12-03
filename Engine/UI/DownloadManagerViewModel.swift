@@ -285,11 +285,11 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         )
 
         // Pre-create standard category subdirectories in sandbox
-        tryLogged { try DownloadsDirectoryManager.ensureAllCategoryDirectoriesExist(
+        tryLogged({ try DownloadsDirectoryManager.ensureAllCategoryDirectoriesExist(
             baseDirectory: self.downloadsDirectoryURL,
             categoryFolderMappings: nil,
             fileManager: .default
-        ) }
+        ) })
 
         Task { [weak self] in
             await self?.loadScheduleRules()
@@ -822,11 +822,11 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                     filename: snap.destinationURL.lastPathComponent
                 )
                 let targetSubfolder = appSettings.autoMoveDestinationSubfolder(for: category)
-                if let movedURL = tryLogged { try DownloadsDirectoryManager.moveCompletedFile(
+                if let movedURL = tryLogged({ try DownloadsDirectoryManager.moveCompletedFile(
                     at: snap.destinationURL,
                     toSubfolder: targetSubfolder,
                     in: downloadsDirectoryURL
-                ) }, movedURL != snap.destinationURL {
+                ) }), movedURL != snap.destinationURL {
                     finalSnap = DownloadSnapshot(
                         id: snap.id,
                         url: snap.url,
@@ -1118,7 +1118,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             targetDirectory = explicitDir
         } else if appSettings.isAutomaticCategorizationEnabled {
             let cat = category ?? DownloadCategoryClassifier.classify(mimeType: headers["Content-Type"], filename: resolvedFilename)
-            targetDirectory = (tryLogged { try categoryDownloadsDirectory(for: cat) }) ?? downloadsDirectoryURL
+            targetDirectory = (tryLogged({ try categoryDownloadsDirectory(for: cat) })) ?? downloadsDirectoryURL
         } else {
             targetDirectory = downloadsDirectoryURL
         }
@@ -1187,7 +1187,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             let cat = categoryOverride ?? item.category
             let targetDirectory: URL
             if appSettings.isAutomaticCategorizationEnabled {
-                targetDirectory = (tryLogged { try categoryDownloadsDirectory(for: cat) }) ?? downloadsDirectoryURL
+                targetDirectory = (tryLogged({ try categoryDownloadsDirectory(for: cat) })) ?? downloadsDirectoryURL
             } else {
                 targetDirectory = downloadsDirectoryURL
             }
@@ -1449,7 +1449,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         if let explicitDir = saveDirectoryURL {
             targetDir = explicitDir
         } else if appSettings.isAutomaticCategorizationEnabled {
-            targetDir = (tryLogged { try categoryDownloadsDirectory(for: .torrents) }) ?? downloadsDirectoryURL
+            targetDir = (tryLogged({ try categoryDownloadsDirectory(for: .torrents) })) ?? downloadsDirectoryURL
         } else {
             targetDir = downloadsDirectoryURL
         }
@@ -1570,7 +1570,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         if let explicitDir = saveDirectoryURL {
             targetDir = explicitDir
         } else if appSettings.isAutomaticCategorizationEnabled {
-            targetDir = (tryLogged { try categoryDownloadsDirectory(for: .torrents) }) ?? downloadsDirectoryURL
+            targetDir = (tryLogged({ try categoryDownloadsDirectory(for: .torrents) })) ?? downloadsDirectoryURL
         } else {
             targetDir = downloadsDirectoryURL
         }
@@ -1957,7 +1957,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
               let store = await orchestrator.hlsPersistenceStore else {
             return nil
         }
-        return await tryLoggedAsync { try await store.load(id: id) }
+        return await tryLoggedAsync({ try await store.load(id: id) })
     }
 
     /// Loads the durable DASH parent record used by the segment details UI.
@@ -1966,7 +1966,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
               let store = await orchestrator.dashPersistenceStore else {
             return nil
         }
-        return await tryLoggedAsync { try await store.load(id: id) }
+        return await tryLoggedAsync({ try await store.load(id: id) })
     }
 
     /// Deletes selected completed HLS segment files and refreshes the parent
@@ -2312,7 +2312,7 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
         let targetDirectory: URL
         if appSettings.isAutomaticCategorizationEnabled {
             let cat = DownloadCategoryClassifier.classify(mimeType: mimeType, filename: filename)
-            targetDirectory = (tryLogged { try categoryDownloadsDirectory(for: cat) }) ?? downloadsDirectoryURL
+            targetDirectory = (tryLogged({ try categoryDownloadsDirectory(for: cat) })) ?? downloadsDirectoryURL
         } else {
             targetDirectory = downloadsDirectoryURL
         }

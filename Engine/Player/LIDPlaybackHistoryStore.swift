@@ -15,7 +15,7 @@ public actor LIDPlaybackHistoryStore {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? FileManager.default.temporaryDirectory
             let dir = appSupport.appendingPathComponent("SwiftDownloadEngine", isDirectory: true)
-            tryLogged { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+            tryLogged({ try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) })
             self.storageURL = dir.appendingPathComponent("playback_history.json")
         }
     }

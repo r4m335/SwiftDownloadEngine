@@ -207,9 +207,9 @@ public final class QuickAccessStore {
         }
 
         if let data = defaults.data(forKey: Self.userDefaultsKey) {
-            if let payload = tryLogged { try JSONDecoder().decode(QuickAccessPayload.self, from: data) } {
+            if let payload = tryLogged({ try JSONDecoder().decode(QuickAccessPayload.self, from: data) }) {
                 return payload.shortcuts.sorted { $0.displayOrder < $1.displayOrder }
-            } else if let legacy = tryLogged { try JSONDecoder().decode([QuickAccessShortcut].self, from: data) } {
+            } else if let legacy = tryLogged({ try JSONDecoder().decode([QuickAccessShortcut].self, from: data) }) {
                 return legacy.sorted { $0.displayOrder < $1.displayOrder }
             }
         }

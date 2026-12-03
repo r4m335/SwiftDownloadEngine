@@ -514,7 +514,7 @@ public func tryLogged<T>(
     _ context: String = #function,
     file: String = #fileID,
     line: Int = #line,
-    _ body: () throws -> T
+    _ body: () throws -> T?
 ) -> T? {
     do {
         return try body()
@@ -533,7 +533,7 @@ public func tryLoggedAsync<T>(
     _ context: String = #function,
     file: String = #fileID,
     line: Int = #line,
-    _ body: () async throws -> T
+    _ body: () async throws -> T?
 ) async -> T? {
     do {
         return try await body()

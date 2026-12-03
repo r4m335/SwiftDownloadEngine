@@ -25,7 +25,7 @@ public final class BrowserTabPreviewCache {
         }
 
         if let dir = cacheDirectoryURL {
-            tryLogged { try fileManager.createDirectory(at: dir, withIntermediateDirectories: true) }
+            tryLogged({ try fileManager.createDirectory(at: dir, withIntermediateDirectories: true) })
         }
     }
 

@@ -179,10 +179,10 @@ public enum FileTypeDetector {
             return .unreadable
         }
         guard fileSize > 0 else { return .empty }
-        guard let handle = tryLogged { try FileHandle(forReadingFrom: url) } else { return .unreadable }
-        defer { tryLogged { try handle.close() } }
+        guard let handle = tryLogged({ try FileHandle(forReadingFrom: url) }) else { return .unreadable }
+        defer { tryLogged({ try handle.close() }) }
         let readLength = Int(min(Int64(headerBudget), fileSize))
-        guard let header = tryLogged { try handle.read(upToCount: readLength) }, !header.isEmpty else { return .unreadable }
+        guard let header = tryLogged({ try handle.read(upToCount: readLength) }), !header.isEmpty else { return .unreadable }
         return classify(header: header, fileSize: fileSize)
     }
 

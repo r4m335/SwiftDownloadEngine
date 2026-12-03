@@ -36,7 +36,7 @@ public final class BrowserSitePermissionsStore {
                 ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSTemporaryDirectory())
             let appDir = baseDir.appendingPathComponent("SwiftDownloadEngine", isDirectory: true)
-            tryLogged { try fileManager.createDirectory(at: appDir, withIntermediateDirectories: true) }
+            tryLogged({ try fileManager.createDirectory(at: appDir, withIntermediateDirectories: true) })
             self.persistenceURL = appDir.appendingPathComponent("lid_site_permissions.json")
         }
         loadFromDisk()

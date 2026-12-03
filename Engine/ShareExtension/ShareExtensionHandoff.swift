@@ -99,7 +99,7 @@ public enum ShareExtensionHandoff {
     ) {
         var current = readPendingPayloads(defaults: defaults)
         current.append(payload)
-        if let data = tryLogged { try JSONEncoder().encode(current) } {
+        if let data = tryLogged({ try JSONEncoder().encode(current) }) {
             defaults.set(data, forKey: pendingPayloadsDefaultsKey)
         }
     }
@@ -115,7 +115,7 @@ public enum ShareExtensionHandoff {
 
     private static func readPendingPayloads(defaults: UserDefaults) -> [ShareExtensionPayload] {
         guard let data = defaults.data(forKey: pendingPayloadsDefaultsKey),
-              let decoded = tryLogged { try JSONDecoder().decode([ShareExtensionPayload].self, from: data) } else {
+              let decoded = tryLogged({ try JSONDecoder().decode([ShareExtensionPayload].self, from: data) }) else {
             return []
         }
         return decoded

@@ -79,7 +79,7 @@ public enum HLSResourceGrouping {
         if let cached = manifestCache.object(forKey: key) {
             return cached.manifest
         }
-        guard let manifest = tryLogged { try HLSManifestParser.parse(text, baseURL: baseURL) } else { return nil }
+        guard let manifest = tryLogged({ try HLSManifestParser.parse(text, baseURL: baseURL) }) else { return nil }
         manifestCache.setObject(ManifestBox(manifest), forKey: key)
         return manifest
     }

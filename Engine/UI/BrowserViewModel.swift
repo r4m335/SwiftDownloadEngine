@@ -1727,9 +1727,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         if let tabID, activeBlobCaptureTabID != tabID { return }
         let targetTabID = activeBlobCaptureTabID
         if let targetTabID, let session = tabSessions[targetTabID] {
-            _ = tryLogged { try session.webView.evaluateJavaScript(
+            _ = tryLogged({ try session.webView.evaluateJavaScript(
                 BlobCaptureBridge.cancelCommand(transferID: captureID)
-            ) }
+            ) })
             let service = session.blobCaptureService
             Task { await service.cancel(captureID: captureID) }
         }
@@ -1916,9 +1916,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         guard let captureID = activeMSECaptureID,
               let tabID = activeMSECaptureTabID,
               let session = tabSessions[tabID] else { return }
-        _ = tryLogged { try session.webView.evaluateJavaScript(
+        _ = tryLogged({ try session.webView.evaluateJavaScript(
             BrowserMSECaptureBridge.stopCommand(captureID: captureID)
-        ) }
+        ) })
     }
 
     public func cancelMSECapture(for tabID: UUID? = nil) {
@@ -1926,9 +1926,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         if let tabID, activeMSECaptureTabID != tabID { return }
         let targetTabID = activeMSECaptureTabID
         if let targetTabID, let session = tabSessions[targetTabID] {
-            _ = tryLogged { try session.webView.evaluateJavaScript(
+            _ = tryLogged({ try session.webView.evaluateJavaScript(
                 BrowserMSECaptureBridge.cancelCommand(captureID: captureID)
-            ) }
+            ) })
             let service = session.mseCaptureService
             Task { await service.cancel(captureID: captureID) }
         }

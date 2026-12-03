@@ -879,7 +879,7 @@ public enum DASHTransferPlanner {
 
         if let sidxData {
             let sidxOffset: Int64
-            if let rangeStr = base.indexRange, let parsedRange = tryLogged { try parseRange(rangeStr) } {
+            if let rangeStr = base.indexRange, let parsedRange = tryLogged({ try parseRange(rangeStr) }) {
                 sidxOffset = parsedRange.start
             } else if let end = initByteRange?.end {
                 sidxOffset = end + 1

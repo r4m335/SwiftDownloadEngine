@@ -76,8 +76,8 @@ public struct DownloadNetworkPolicy: Codable, Sendable, Equatable, Hashable {
     }
 
     public init(from decoder: Decoder) throws {
-        if let singleValue = tryLogged { try decoder.singleValueContainer() },
-           let stringVal = tryLogged { try singleValue.decode(String.self) } {
+        if let singleValue = tryLogged({ try decoder.singleValueContainer() }),
+           let stringVal = tryLogged({ try singleValue.decode(String.self) }) {
             switch stringVal {
             case "wifiOnly":
                 self = .wifiOnly
@@ -464,7 +464,7 @@ public actor DownloadCoordinator {
         manager.onAuthenticationRequired = { [weak self] downloadID, segmentID, status in
             Task { [weak self] in
                 guard let self else { return }
-                if let rec = await tryLoggedAsync { try await self.persistenceStore.fetch(tag: downloadID) } {
+                if let rec = await tryLoggedAsync({ try await self.persistenceStore.fetch(tag: downloadID) }) {
                     _ = await self.attemptCredentialRefresh(for: rec.originalURL, downloadID: downloadID)
                 }
             }

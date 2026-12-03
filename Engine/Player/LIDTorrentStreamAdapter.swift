@@ -284,20 +284,20 @@ extension LIDTorrentStreamAdapter: AVAssetResourceLoaderDelegate {
         maxBytes: Int64
     ) -> Bool {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return false }
-        guard let handle = tryLogged { try FileHandle(forReadingFrom: fileURL) } else { return false }
-        defer { tryLogged { try handle.close() } }
+        guard let handle = tryLogged({ try FileHandle(forReadingFrom: fileURL) }) else { return false }
+        defer { tryLogged({ try handle.close() }) }
 
         let current = dataRequest.currentOffset
         let remainingToFulfill = (dataRequest.requestedOffset + Int64(dataRequest.requestedLength)) - current
         guard remainingToFulfill > 0 else { return true }
 
-        let onDiskSize = (tryLogged { try FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] } as? Int64) ?? 0
+        let onDiskSize = (tryLogged({ try FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] }) as? Int64) ?? 0
         guard onDiskSize > current else { return false }
 
         let bytesToRead = min(remainingToFulfill, onDiskSize - current)
         guard bytesToRead > 0 else { return false }
 
-        tryLogged { try handle.seek(toOffset: UInt64(current)) }
+        tryLogged({ try handle.seek(toOffset: UInt64(current)) })
         let chunk = handle.readData(ofLength: Int(bytesToRead))
         guard !chunk.isEmpty else { return false }
 

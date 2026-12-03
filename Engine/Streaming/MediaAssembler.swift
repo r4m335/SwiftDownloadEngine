@@ -757,11 +757,11 @@ public enum MediaAssembler {
         var currentTime = CMTime.zero
         for periodURL in periodURLs {
             let asset = AVURLAsset(url: periodURL)
-            let tracks = (await tryLoggedAsync { try await asset.loadTracks(withMediaType: mediaType) }) ?? []
+            let tracks = (await tryLoggedAsync({ try await asset.loadTracks(withMediaType: mediaType) })) ?? []
             guard let srcTrack = tracks.first else {
                 return nil
             }
-            let duration = (await tryLoggedAsync { try await asset.load(.duration) }) ?? .zero
+            let duration = (await tryLoggedAsync({ try await asset.load(.duration) })) ?? .zero
             guard duration.isNumeric && duration.seconds > 0 else {
                 return nil
             }

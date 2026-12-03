@@ -101,7 +101,7 @@ public final class LIDMediaInspector: Sendable {
 
         var size: Int64 = 0
         var created: Date?
-        if let attrs = tryLogged { try FileManager.default.attributesOfItem(atPath: url.path) } {
+        if let attrs = tryLogged({ try FileManager.default.attributesOfItem(atPath: url.path) }) {
             size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
             created = attrs[.creationDate] as? Date
         }
@@ -211,13 +211,13 @@ public final class LIDMediaInspector: Sendable {
 
         #if canImport(UIKit)
         var actualTime = CMTime.zero
-        if let cgImage = tryLogged { try generator.copyCGImage(at: time, actualTime: &actualTime) } {
+        if let cgImage = tryLogged({ try generator.copyCGImage(at: time, actualTime: &actualTime) }) {
             let image = UIImage(cgImage: cgImage)
             return image.jpegData(compressionQuality: 0.8)
         }
         #elseif canImport(AppKit)
         var actualTime = CMTime.zero
-        if let cgImage = tryLogged { try generator.copyCGImage(at: time, actualTime: &actualTime) } {
+        if let cgImage = tryLogged({ try generator.copyCGImage(at: time, actualTime: &actualTime) }) {
             let rep = NSBitmapImageRep(cgImage: cgImage)
             return rep.representation(using: .jpeg, properties: [:])
         }

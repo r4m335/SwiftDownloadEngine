@@ -215,8 +215,8 @@ public final class BrowserMediaDiscoveryBridge: NSObject {
         isMainFrame: Bool? = nil
     ) throws -> BrowserMediaDiscoveryObservation? {
         guard JSONSerialization.isValidJSONObject(payload),
-              let data = tryLogged { try JSONSerialization.data(withJSONObject: payload) },
-              let message = tryLogged { try JSONDecoder().decode(Message.self, from: data) } else {
+              let data = tryLogged({ try JSONSerialization.data(withJSONObject: payload) }),
+              let message = tryLogged({ try JSONDecoder().decode(Message.self, from: data) }) else {
             throw BrowserMediaDiscoveryBridgeError.malformedMessage
         }
 
@@ -479,7 +479,7 @@ public final class BrowserMediaDiscoveryBridge: NSObject {
             }
         })("\(escaped)")
         """
-        guard let result = await tryLoggedAsync { try await webView.evaluateJavaScript(script) } as? String,
+        guard let result = await tryLoggedAsync({ try await webView.evaluateJavaScript(script) }) as? String,
               let resolved = URL(string: result),
               BrowserURLResolver.isValidDownloadURL(resolved) else {
             return rawURL

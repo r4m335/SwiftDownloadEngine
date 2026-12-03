@@ -884,14 +884,14 @@ public enum TorrentIPFilterStore {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let dir = appSupport.appendingPathComponent("SwiftDownloadEngine", isDirectory: true)
-        tryLogged { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        tryLogged({ try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) })
         return dir.appendingPathComponent("ipfilter.dat", isDirectory: false)
     }
 
     public static func loadRanges(from fileURL: URL = defaultBlocklistURL) -> [IPFilterRange] {
         guard FileManager.default.fileExists(atPath: fileURL.path),
-              let content = tryLogged { try String(contentsOf: fileURL, encoding: .utf8) }
-                ?? (tryLogged { try String(contentsOf: fileURL, encoding: .isoLatin1) }) else {
+              let content = tryLogged({ try String(contentsOf: fileURL, encoding: .utf8) })
+                ?? (tryLogged({ try String(contentsOf: fileURL, encoding: .isoLatin1) })) else {
             return []
         }
         return TorrentIPFilterParser.parse(text: content)

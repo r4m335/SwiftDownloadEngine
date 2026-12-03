@@ -162,7 +162,7 @@ public enum DownloadRequestEnricher {
         let ua: String
         if let custom = webView.customUserAgent, !custom.isEmpty {
             ua = custom
-        } else if let evaluated = await tryLoggedAsync { try await webView.evaluateJavaScript("navigator.userAgent") } as? String, !evaluated.isEmpty {
+        } else if let evaluated = await tryLoggedAsync({ try await webView.evaluateJavaScript("navigator.userAgent") }) as? String, !evaluated.isEmpty {
             ua = evaluated
         } else {
             ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"

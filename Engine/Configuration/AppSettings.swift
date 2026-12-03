@@ -557,9 +557,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
             var refreshed: Data? = nil
             if isStale {
                 #if os(macOS)
-                refreshed = tryLogged { try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) }
+                refreshed = tryLogged({ try url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) })
                 #else
-                refreshed = tryLogged { try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) }
+                refreshed = tryLogged({ try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) })
                 #endif
             }
             return (url, refreshed)

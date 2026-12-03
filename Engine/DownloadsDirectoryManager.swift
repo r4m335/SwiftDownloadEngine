@@ -167,7 +167,7 @@ public enum DownloadsDirectoryManager: Sendable {
                 throw Error.directoryIsAFile(path: directory.path)
             }
             #if canImport(Darwin)
-            if let attrs = tryLogged { try fileManager.attributesOfItem(atPath: directory.path) },
+            if let attrs = tryLogged({ try fileManager.attributesOfItem(atPath: directory.path) }),
                let protection = attrs[.protectionKey] as? FileProtectionType,
                protection == .complete {
                 PipelineLogger.shared.log("[FileSystem] Warning: Directory at \(directory.path) has restrictive NSFileProtectionComplete. Upgrading to completeUntilFirstUserAuthentication.")
@@ -316,7 +316,7 @@ public enum DownloadsDirectoryManager: Sendable {
         )
 
         for item in contents {
-            let values = tryLogged { try item.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey]) }
+            let values = tryLogged({ try item.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey]) })
             if values?.isDirectory == true {
                 // Do not move existing subdirectories (Videos, Music, Documents, etc.)
                 continue
@@ -351,7 +351,7 @@ public enum DownloadsDirectoryManager: Sendable {
             return (try validatedDownloadsDirectory(), nil)
         } catch {
             let emergencyURL = FileManager.default.temporaryDirectory.appendingPathComponent("EmergencyDownloads", isDirectory: true)
-            _ = tryLogged { try FileManager.default.createDirectory(at: emergencyURL, withIntermediateDirectories: true, attributes: defaultDirectoryAttributes) }
+            _ = tryLogged({ try FileManager.default.createDirectory(at: emergencyURL, withIntermediateDirectories: true, attributes: defaultDirectoryAttributes) })
             let msg = "Downloads folder could not be accessed (\(error.localizedDescription)). Using temporary storage — files may be purged by the system."
             PipelineLogger.shared.log("[FileSystem] \(msg)")
             return (emergencyURL, msg)
@@ -402,17 +402,17 @@ public enum DownloadsDirectoryManager: Sendable {
         in baseDirectory: URL? = nil,
         fileManager: FileManager = .default
     ) -> [String] {
-        guard let base = tryLogged { try (baseDirectory ?? validatedDownloadsDirectory(fileManager: fileManager)) },
-              let contents = tryLogged { try fileManager.contentsOfDirectory(
+        guard let base = tryLogged({ try (baseDirectory ?? validatedDownloadsDirectory(fileManager: fileManager)) }),
+              let contents = tryLogged({ try fileManager.contentsOfDirectory(
                 at: base,
                 includingPropertiesForKeys: [.isDirectoryKey],
                 options: [.skipsHiddenFiles]
-              ) } else {
+              ) }) else {
             return []
         }
 
         return contents.compactMap { url -> String? in
-            let values = tryLogged { try url.resourceValues(forKeys: [.isDirectoryKey]) }
+            let values = tryLogged({ try url.resourceValues(forKeys: [.isDirectoryKey]) })
             guard values?.isDirectory == true else { return nil }
             return url.lastPathComponent
         }
@@ -485,16 +485,16 @@ public enum DownloadsDirectoryManager: Sendable {
         fileManager: FileManager = .default
     ) -> [DirectoryEntry] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
-        guard let contents = tryLogged { try fileManager.contentsOfDirectory(
+        guard let contents = tryLogged({ try fileManager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles]
-        ) } else {
+        ) }) else {
             return []
         }
 
         let entries: [DirectoryEntry] = contents.compactMap { url in
-            let values = tryLogged { try url.resourceValues(forKeys: Set(keys)) }
+            let values = tryLogged({ try url.resourceValues(forKeys: Set(keys)) })
             let isDir = values?.isDirectory ?? false
             let size = isDir ? 0 : Int64(values?.fileSize ?? 0)
             let modDate = values?.contentModificationDate

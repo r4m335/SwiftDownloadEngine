@@ -130,7 +130,7 @@ public final class ScheduleCoordinator: ObservableObject {
         }
         let request = BGAppRefreshTaskRequest(identifier: Self.scheduleReconcileTaskIdentifier)
         request.earliestBeginDate = earliestStop
-        tryLogged { try BGTaskScheduler.shared.submit(request) }
+        tryLogged({ try BGTaskScheduler.shared.submit(request) })
         #endif
     }
 
@@ -343,7 +343,7 @@ public final class ScheduleCoordinator: ObservableObject {
             var ghostIDs = Set<String>()
 
             for downloadID in rule.targetDownloadIDs {
-                let record = await tryLoggedAsync { try await persistenceStore.fetch(tag: downloadID) }
+                let record = await tryLoggedAsync({ try await persistenceStore.fetch(tag: downloadID) })
                 let engineSnapshot = await engine?.snapshot(for: downloadID)
 
                 let state: DownloadState

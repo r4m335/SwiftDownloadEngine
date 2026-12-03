@@ -867,8 +867,8 @@ public actor URLSessionStreamingSegmentExecutor: StreamingSegmentExecutor {
 
             let fileManager = FileManager.default
             let headerBytes: Data
-            if let handle = tryLogged { try FileHandle(forReadingFrom: tempURL) } {
-                headerBytes = (tryLogged { try handle.read(upToCount: 512) }) ?? Data()
+            if let handle = tryLogged({ try FileHandle(forReadingFrom: tempURL) }) {
+                headerBytes = (tryLogged({ try handle.read(upToCount: 512) })) ?? Data()
                 do {
                     try handle.close()
                 } catch {

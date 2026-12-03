@@ -92,7 +92,7 @@ public final class DownloadRecoveryManager: ObservableObject {
             )
             try await engine.resumeDownload(id: transferID)
         } else {
-            let initialRecord = await tryLoggedAsync { try await persistenceStore.fetch(tag: transferID) }
+            let initialRecord = await tryLoggedAsync({ try await persistenceStore.fetch(tag: transferID) })
             let initialURL = initialRecord?.originalURL
             let (record, _) = try await linkRefresher.refresh(
                 id: transferID,

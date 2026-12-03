@@ -667,10 +667,10 @@ public enum BrowserMSECaptureBridge {
     }
 
     private static func jsString(_ value: String) -> String {
-        let data = tryLogged { try JSONSerialization.data(
+        let data = tryLogged({ try JSONSerialization.data(
             withJSONObject: [value],
             options: [.withoutEscapingSlashes]
-        ) }
+        ) })
         let encoded = data.flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return String(encoded.dropFirst().dropLast())
     }

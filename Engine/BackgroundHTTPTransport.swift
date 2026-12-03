@@ -1035,7 +1035,7 @@ public final class BackgroundDownloadSessionManager: NSObject {
         let resumeURL = resumeDataURL(downloadID: download.id, segmentID: segment.id)
         let task: URLSessionDownloadTask
         if FileManager.default.fileExists(atPath: resumeURL.path),
-           let resumeData = tryLogged { try Data(contentsOf: resumeURL) } {
+           let resumeData = tryLogged({ try Data(contentsOf: resumeURL) }) {
             if isValidResumeData(resumeData) {
                 task = session.downloadTask(withResumeData: resumeData)
                 removeResumeDataLoggingFailure(at: resumeURL)
@@ -1123,7 +1123,7 @@ public final class BackgroundDownloadSessionManager: NSObject {
         let resumeURL = resumeDataURL(downloadID: transferID, segmentID: order)
         let task: URLSessionDownloadTask
         if FileManager.default.fileExists(atPath: resumeURL.path),
-           let resumeData = tryLogged { try Data(contentsOf: resumeURL) },
+           let resumeData = tryLogged({ try Data(contentsOf: resumeURL) }),
            isValidResumeData(resumeData) {
             task = session.downloadTask(withResumeData: resumeData)
             removeResumeDataLoggingFailure(at: resumeURL)
@@ -1398,7 +1398,7 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
 
     fileprivate func isValidResumeData(_ data: Data) -> Bool {
         // Must be a valid dictionary property list, never a bare string or array
-        guard let dict = (tryLogged { try PropertyListSerialization.propertyList(from: data, format: nil) }) as? [String: Any] else {
+        guard let dict = (tryLogged({ try PropertyListSerialization.propertyList(from: data, format: nil) })) as? [String: Any] else {
             return false
         }
         return dict["NSURLSessionResumeInfoVersion"] != nil || dict["NSURLSessionResumeCurrentRequest"] != nil || dict["NSURLSessionDownloadURL"] != nil
@@ -1683,7 +1683,7 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
                         segmentID: segmentID,
                         completedBytes: record.segmentLength
                     )
-                    if let dlRec = await tryLoggedAsync { try await persistence.fetch(tag: downloadID) }, dlRec.isAllSegmentsCompleted {
+                    if let dlRec = await tryLoggedAsync({ try await persistence.fetch(tag: downloadID) }), dlRec.isAllSegmentsCompleted {
                         let filename = dlRec.suggestedFilename ?? dlRec.destinationURL.lastPathComponent
                         DownloadNotificationManager.postDownloadCompletedNotification(filename: filename, downloadID: downloadID)
                         self.onDownloadCompleted?(downloadID, dlRec.destinationURL)
@@ -1766,7 +1766,7 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
                 // Compute reconciled segment offsets from both disk and persistence
                 let diskSize = FileManager.default.fileSize(atPath: rec.destinationPartURL.path) ?? 0
                 var persistedBytes: Int64 = 0
-                if let dlRec = await tryLoggedAsync { try await self.persistenceStore?.fetch(tag: rec.downloadID) },
+                if let dlRec = await tryLoggedAsync({ try await self.persistenceStore?.fetch(tag: rec.downloadID) }),
                    let seg = dlRec.segments.first(where: { $0.id == rec.segmentID }) {
                     persistedBytes = seg.completedBytes
                 }
@@ -1801,7 +1801,7 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
                         } catch {
                             PipelineLogger.shared.log(stage: .persistence, message: "[BackgroundDownloadSessionManager] Failed to update segment progress for \(rec.downloadID)/\(rec.segmentID): \(error.localizedDescription)")
                         }
-                        if let dlRec = await tryLoggedAsync { try await persistence.fetch(tag: rec.downloadID) }, dlRec.isAllSegmentsCompleted {
+                        if let dlRec = await tryLoggedAsync({ try await persistence.fetch(tag: rec.downloadID) }), dlRec.isAllSegmentsCompleted {
                             let filename = dlRec.suggestedFilename ?? dlRec.destinationURL.lastPathComponent
                             DownloadNotificationManager.postDownloadCompletedNotification(filename: filename, downloadID: rec.downloadID)
                             self.onDownloadCompleted?(rec.downloadID, dlRec.destinationURL)

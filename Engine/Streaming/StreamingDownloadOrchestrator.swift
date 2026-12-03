@@ -165,11 +165,11 @@ public actor StreamingDownloadOrchestrator {
         do {
             _ = try await persistence.updateState(id: id, state: state)
         } catch {
-            if let mapped = registeredTransferIDs[id], mapped != id, (await tryLoggedAsync { try await persistence.updateState(id: mapped, state: state) }) != nil {
+            if let mapped = registeredTransferIDs[id], mapped != id, (await tryLoggedAsync({ try await persistence.updateState(id: mapped, state: state) })) != nil {
                 return
             }
             for (k, v) in registeredTransferIDs where v == id {
-                if (await tryLoggedAsync { try await persistence.updateState(id: k, state: state) }) != nil {
+                if (await tryLoggedAsync({ try await persistence.updateState(id: k, state: state) })) != nil {
                     return
                 }
             }
@@ -272,9 +272,9 @@ public actor StreamingDownloadOrchestrator {
         }
 
         // 2. Reconcile committed checkpoints with disk before completing pause
-        if let hlsRec = await tryLoggedAsync { try await hlsPersistenceStore?.load(id: parentID) } {
+        if let hlsRec = await tryLoggedAsync({ try await hlsPersistenceStore?.load(id: parentID) }) {
             await reconcileCompletedSegmentsWithDisk(transferID: parentID, directory: hlsRec.segmentDirectoryURL)
-        } else if let dashRec = await tryLoggedAsync { try await dashPersistenceStore?.load(id: transferID) } {
+        } else if let dashRec = await tryLoggedAsync({ try await dashPersistenceStore?.load(id: transferID) }) {
             await reconcileDASHCompletedSegmentsWithDisk(transferID: transferID, directory: dashRec.segmentDirectoryURL)
         }
 
@@ -408,7 +408,7 @@ public actor StreamingDownloadOrchestrator {
     /// Reconciles committed segments with disk and marks any missing completed checkpoints in the HLS persistence store.
     func reconcileCompletedSegmentsWithDisk(transferID: String, directory: URL) async {
         guard let persistence = hlsPersistenceStore else { return }
-        guard let record = await tryLoggedAsync { try await persistence.load(id: transferID) } else { return }
+        guard let record = await tryLoggedAsync({ try await persistence.load(id: transferID) }) else { return }
         let proposal = proposals[transferID]
         if let resources = proposal?.resources {
             for res in resources {
@@ -423,7 +423,7 @@ public actor StreamingDownloadOrchestrator {
                 }
             }
         }
-        guard let files = tryLogged { try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]) } else { return }
+        guard let files = tryLogged({ try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]) }) else { return }
         let partFiles = files.filter { $0.pathExtension.lowercased() == "part" }
         for file in partFiles {
             let baseName = file.deletingPathExtension().lastPathComponent
@@ -444,7 +444,7 @@ public actor StreamingDownloadOrchestrator {
     /// Reconciles committed segments with disk and marks any missing completed checkpoints in the DASH persistence store.
     func reconcileDASHCompletedSegmentsWithDisk(transferID: String, directory: URL) async {
         guard let persistence = dashPersistenceStore else { return }
-        guard let record = await tryLoggedAsync { try await persistence.load(id: transferID) } else { return }
+        guard let record = await tryLoggedAsync({ try await persistence.load(id: transferID) }) else { return }
         var newlyCompleted: Set<Int> = []
         let proposal = proposals[transferID]
         if let resources = proposal?.resources {
@@ -456,7 +456,7 @@ public actor StreamingDownloadOrchestrator {
                 }
             }
         }
-        if let files = tryLogged { try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]) } {
+        if let files = tryLogged({ try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]) }) {
             let partFiles = files.filter { $0.pathExtension.lowercased() == "part" }
             for file in partFiles {
                 let baseName = file.deletingPathExtension().lastPathComponent
@@ -605,11 +605,11 @@ public actor StreamingDownloadOrchestrator {
         })
 
         for parent in parentDirectories {
-            guard let children = tryLogged { try fileManager.contentsOfDirectory(
+            guard let children = tryLogged({ try fileManager.contentsOfDirectory(
                 at: parent,
                 includingPropertiesForKeys: [.isDirectoryKey],
                 options: []
-            ) } else { continue }
+            ) }) else { continue }
             for child in children where child.lastPathComponent.hasPrefix(".assembly_temp_") {
                 let path = child.standardizedFileURL.path
                 guard !activeDirectories.contains(path) else {
@@ -618,7 +618,7 @@ public actor StreamingDownloadOrchestrator {
                 }
 
                 // Minimum age grace period: do not delete directories created or modified within 2 hours (7200 seconds)
-                let attrs = tryLogged { try fileManager.attributesOfItem(atPath: child.path) }
+                let attrs = tryLogged({ try fileManager.attributesOfItem(atPath: child.path) })
                 let modDate = (attrs?[.modificationDate] as? Date) ?? (attrs?[.creationDate] as? Date) ?? Date.distantPast
                 let age = Date().timeIntervalSince(modDate)
                 guard age > 7200 else {
@@ -913,14 +913,14 @@ public actor StreamingDownloadOrchestrator {
         // 1. Check HLS Store
         if let persistence = hlsPersistenceStore {
             let directOrParentID: String
-            if (await tryLoggedAsync { try await persistence.load(id: transferID) }) != nil {
+            if (await tryLoggedAsync({ try await persistence.load(id: transferID) })) != nil {
                 directOrParentID = transferID
-            } else if let mapped = registeredTransferIDs[transferID], (await tryLoggedAsync { try await persistence.load(id: mapped) }) != nil {
+            } else if let mapped = registeredTransferIDs[transferID], (await tryLoggedAsync({ try await persistence.load(id: mapped) })) != nil {
                 directOrParentID = mapped
             } else {
                 directOrParentID = hlsParentID(for: transferID)
             }
-            if var record = await tryLoggedAsync { try await persistence.load(id: directOrParentID) } {
+            if var record = await tryLoggedAsync({ try await persistence.load(id: directOrParentID) }) {
                 if !record.completedSegmentOrders.contains(order) {
                     do {
                         _ = try await persistence.markSegmentCompleted(id: directOrParentID, order: order)
@@ -952,14 +952,14 @@ public actor StreamingDownloadOrchestrator {
         // 2. Check DASH Store
         if let persistence = dashPersistenceStore {
             let targetID: String
-            if (await tryLoggedAsync { try await persistence.load(id: transferID) }) != nil {
+            if (await tryLoggedAsync({ try await persistence.load(id: transferID) })) != nil {
                 targetID = transferID
-            } else if let mapped = registeredTransferIDs[transferID], (await tryLoggedAsync { try await persistence.load(id: mapped) }) != nil {
+            } else if let mapped = registeredTransferIDs[transferID], (await tryLoggedAsync({ try await persistence.load(id: mapped) })) != nil {
                 targetID = mapped
             } else {
                 targetID = transferID
             }
-            if var record = await tryLoggedAsync { try await persistence.load(id: targetID) } {
+            if var record = await tryLoggedAsync({ try await persistence.load(id: targetID) }) {
                 if !record.completedSegmentOrders.contains(order) {
                     do {
                         _ = try await persistence.updateCompletedSegmentOrders(id: targetID, completedOrders: [order])
@@ -1002,8 +1002,8 @@ public actor StreamingDownloadOrchestrator {
         try DownloadManagerViewModel.ensureDirectoryExistsAndWritable(destinationDirectory)
 
         let parentHLS = hlsParentID(for: proposal)
-        let hlsRec = await tryLoggedAsync { try await hlsPersistenceStore?.load(id: parentHLS) }
-        let dashRec = await tryLoggedAsync { try await dashPersistenceStore?.load(id: proposal.transferID) }
+        let hlsRec = await tryLoggedAsync({ try await hlsPersistenceStore?.load(id: parentHLS) })
+        let dashRec = await tryLoggedAsync({ try await dashPersistenceStore?.load(id: proposal.transferID) })
         let completedOrders = hlsRec?.completedSegmentOrders ?? dashRec?.completedSegmentOrders ?? []
 
         var records: [BackgroundDownloadTaskRecord] = []
@@ -1040,11 +1040,11 @@ public actor StreamingDownloadOrchestrator {
             guard proposal.transportPolicy == .foreground else { continue }
 
             var segmentDir: URL? = nil
-            if let hlsRec = await tryLoggedAsync { try await hlsPersistenceStore?.load(id: parentID) } {
+            if let hlsRec = await tryLoggedAsync({ try await hlsPersistenceStore?.load(id: parentID) }) {
                 segmentDir = hlsRec.segmentDirectoryURL
-            } else if let hlsRec = await tryLoggedAsync { try await hlsPersistenceStore?.load(id: id) } {
+            } else if let hlsRec = await tryLoggedAsync({ try await hlsPersistenceStore?.load(id: id) }) {
                 segmentDir = hlsRec.segmentDirectoryURL
-            } else if let dashRec = await tryLoggedAsync { try await dashPersistenceStore?.load(id: proposal.transferID) } {
+            } else if let dashRec = await tryLoggedAsync({ try await dashPersistenceStore?.load(id: proposal.transferID) }) {
                 segmentDir = dashRec.segmentDirectoryURL
             }
             guard let dir = segmentDir else { continue }

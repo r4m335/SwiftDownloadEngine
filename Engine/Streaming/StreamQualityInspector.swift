@@ -49,7 +49,7 @@ public enum StreamQualityInspector {
             return try inspectDASH(manifestText: cleanText, baseURL: url, durationSeconds: nil)
         } else {
             var durationSeconds: Double? = nil
-            if let manifest = tryLogged { try HLSManifestParser.parse(cleanText, baseURL: url) } {
+            if let manifest = tryLogged({ try HLSManifestParser.parse(cleanText, baseURL: url) }) {
                 if manifest.playlistType == .media {
                     let totalSec = manifest.segments.reduce(0.0) { $0 + $1.duration }
                     if totalSec > 0 { durationSeconds = totalSec }

@@ -77,7 +77,7 @@ public actor DASHPersistenceStore {
     public init(inMemory: Bool) {
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("DASHTransfers_\(UUID().uuidString)", isDirectory: true)
-        tryLogged { try FileManager.default.createDirectory(at: tempURL, withIntermediateDirectories: true) }
+        tryLogged({ try FileManager.default.createDirectory(at: tempURL, withIntermediateDirectories: true) })
         self.storageDirectoryURL = tempURL
 
         let enc = JSONEncoder()
@@ -155,7 +155,7 @@ public actor DASHPersistenceStore {
                     stage: .persistence,
                     message: "[DASHPersistenceStore] Quarantined corrupted record at \(fileURL.path): \(error.localizedDescription)"
                 )
-                tryLogged { try quarantineCorruptedFile(fileURL) }
+                tryLogged({ try quarantineCorruptedFile(fileURL) })
                 _ = fallbackID
             }
         }

@@ -142,10 +142,10 @@ public final class BrowserSessionStore {
         // 2. Failover: Attempt recovery from backup
         if FileManager.default.fileExists(atPath: backupFileURL.path) {
             do {
-                if let backupData = tryLogged { try Data(contentsOf: backupFileURL) } {
+                if let backupData = tryLogged({ try Data(contentsOf: backupFileURL) }) {
                     let decoder = JSONDecoder()
                     let recoveredSession: BrowserSavedSession
-                    if let direct = tryLogged { try decoder.decode(BrowserSavedSession.self, from: backupData) } {
+                    if let direct = tryLogged({ try decoder.decode(BrowserSavedSession.self, from: backupData) }) {
                         recoveredSession = direct
                     } else {
                         recoveredSession = try Self.decodeLegacySession(from: backupData)
@@ -183,7 +183,7 @@ public final class BrowserSessionStore {
             var savedAt: Date
         }
 
-        if let v1 = tryLogged { try JSONDecoder().decode(LegacySavedSessionV1.self, from: data) } {
+        if let v1 = tryLogged({ try JSONDecoder().decode(LegacySavedSessionV1.self, from: data) }) {
             return BrowserSavedSession(
                 schemaVersion: 1,
                 activeTabID: v1.activeTabID,

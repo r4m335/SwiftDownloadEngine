@@ -1909,7 +1909,7 @@ public struct LIDPlayerView: View {
         guard playerSettings.autoLoadSubtitles else { return }
         let baseName = mediaURL.deletingPathExtension().lastPathComponent
         let dir = mediaURL.deletingLastPathComponent()
-        guard let files = tryLogged { try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) } else { return }
+        guard let files = tryLogged({ try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) }) else { return }
         for f in files {
             let ext = f.pathExtension.lowercased()
             if (ext == "srt" || ext == "vtt") && f.lastPathComponent.lowercased().contains(baseName.lowercased()) {

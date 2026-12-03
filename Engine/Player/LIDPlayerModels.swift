@@ -119,7 +119,7 @@ public enum LIDPlayerSource: Equatable, Sendable {
             } else {
                 var preferences = resource.hlsVariantPreferences
                 if preferences == nil, let text = resource.manifestText,
-                   let manifest = tryLogged { try HLSManifestParser.parse(text, baseURL: resource.url) },
+                   let manifest = tryLogged({ try HLSManifestParser.parse(text, baseURL: resource.url) }),
                    manifest.playlistType == .master,
                    let best = manifest.variants.max(by: { $0.bandwidth < $1.bandwidth }) {
                     preferences = HLSVariantSelectionPreferences(

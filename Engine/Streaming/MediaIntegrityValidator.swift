@@ -442,13 +442,13 @@ public enum MediaIntegrityValidator {
                 reason: "File size (\(fileSize) bytes) is not a multiple of the 188-byte MPEG-TS packet size."
             )
         }
-        guard let handle = tryLogged { try FileHandle(forReadingFrom: fileURL) } else {
+        guard let handle = tryLogged({ try FileHandle(forReadingFrom: fileURL) }) else {
             return .integrityFailure(
                 detectedType: .mpegTS,
                 reason: "File could not be opened for reading."
             )
         }
-        defer { tryLogged { try handle.close() } }
+        defer { tryLogged({ try handle.close() }) }
 
         let packetsPerBuffer = 256
         let bufferSize = 188 * packetsPerBuffer
@@ -641,13 +641,13 @@ public enum MediaIntegrityValidator {
             )
         }
         let fileSize = UInt64(fileSizeInt)
-        guard let handle = tryLogged { try FileHandle(forReadingFrom: fileURL) } else {
+        guard let handle = tryLogged({ try FileHandle(forReadingFrom: fileURL) }) else {
             return .integrityFailure(
                 detectedType: .fragmentedMP4,
                 reason: "File could not be opened for reading."
             )
         }
-        defer { tryLogged { try handle.close() } }
+        defer { tryLogged({ try handle.close() }) }
 
         var foundBoxTypes = Set<String>()
         var totalMDATBytes: UInt64 = 0
@@ -771,7 +771,7 @@ public enum MediaIntegrityValidator {
         // Check track declarations: if moov has children, it must declare tracks or mvex
         if foundBoxTypes.contains("moov") && trakCount == 0 && !hasMovieExtends {
             // Note: if moov payload is 0 (minimal synthetic header with no children), allow unless required
-            tryLogged { try handle.seek(toOffset: 0) }
+            tryLogged({ try handle.seek(toOffset: 0) })
         }
 
         // Narrow the type to fMP4 if moof is present.

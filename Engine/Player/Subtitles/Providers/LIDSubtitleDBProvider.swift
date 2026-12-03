@@ -73,7 +73,7 @@ public final class LIDSubtitleDBProvider: SubtitleProvider {
         }
 
         // 4. Parse response JSON
-        guard let json = tryLogged { try JSONSerialization.jsonObject(with: data) } as? [String: Any] else {
+        guard let json = tryLogged({ try JSONSerialization.jsonObject(with: data) }) as? [String: Any] else {
             return []
         }
 

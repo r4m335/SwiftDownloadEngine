@@ -1262,7 +1262,7 @@ public struct AddDownloadView: View {
 
     private func processSelectedTorrentFile(url: URL) {
         if let size = FileManager.default.fileSize(atPath: url.path), size > 20 * 1024 * 1024 { return }
-        guard let data = tryLogged { try Data(contentsOf: url, options: .alwaysMapped) } else { return }
+        guard let data = tryLogged({ try Data(contentsOf: url, options: .alwaysMapped) }) else { return }
         if let parsed = TorrentMetadataParser.extractBencodedInfo(from: data) {
             let candidateName = parsed.name ?? url.deletingPathExtension().lastPathComponent
             isMultiFileTorrent = parsed.isMultiFile
