@@ -18,6 +18,7 @@ public struct DownloadManagerAppView: View {
     @State private var scrubLocationX: CGFloat? = nil
     @State private var lastScrubbedIndex: Int? = nil
     @State private var isKeyboardVisible: Bool = false
+    @State private var isBrowserToolbarCollapsed: Bool = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var splitSelectedTransferID: String? = nil
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
@@ -87,6 +88,9 @@ public struct DownloadManagerAppView: View {
         }
         .onChange(of: viewModel.selectedTab) { newTab in
             visitedTabs.insert(newTab)
+            if newTab != 1 {
+                isBrowserToolbarCollapsed = false
+            }
         }
         .task {
             // Automatically begin observing real-time engine events
@@ -244,6 +248,10 @@ public struct DownloadManagerAppView: View {
                         viewModel.selectedTab = 0
                     }, onOpenDownloads: {
                         viewModel.selectedTab = 0
+                    }, onToolbarCollapsedChanged: { collapsed in
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            isBrowserToolbarCollapsed = collapsed
+                        }
                     })
                     .opacity(viewModel.selectedTab == 1 ? 1 : 0)
                     .allowsHitTesting(viewModel.selectedTab == 1)
@@ -269,12 +277,12 @@ public struct DownloadManagerAppView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if !isKeyboardVisible {
+            if !isKeyboardVisible && !(viewModel.selectedTab == 1 && isBrowserToolbarCollapsed) {
                 modernBottomTabBar
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isBrowserToolbarCollapsed)
         #if canImport(UIKit)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeOut(duration: 0.18)) {

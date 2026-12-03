@@ -19,6 +19,7 @@ public struct BrowserView: View {
     @StateObject public var viewModel: BrowserViewModel
     @FocusState private var isAddressBarFocused: Bool
     @State private var isShowingDiagnosticLogs: Bool = false
+    public var onToolbarCollapsedChanged: ((Bool) -> Void)? = nil
 
     public init(viewModel: BrowserViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -45,7 +46,8 @@ public struct BrowserView: View {
         viewModel: DownloadManagerViewModel,
         onDownloadInitiated: (() -> Void)? = nil,
         onOpenAddDownload: ((URL) -> Void)? = nil,
-        onOpenDownloads: (() -> Void)? = nil
+        onOpenDownloads: (() -> Void)? = nil,
+        onToolbarCollapsedChanged: ((Bool) -> Void)? = nil
     ) {
         _viewModel = StateObject(wrappedValue: BrowserViewModel(
             downloadDelegate: viewModel,
@@ -57,6 +59,7 @@ public struct BrowserView: View {
             streamingDestinationDirectoryURL: viewModel.downloadsDirectoryURL,
             sessionStore: BrowserSessionStore()
         ))
+        self.onToolbarCollapsedChanged = onToolbarCollapsedChanged
     }
 
     public var body: some View {
@@ -289,9 +292,12 @@ public struct BrowserView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .padding(.bottom, isAddressBarFocused ? 6 : 70)
+            .padding(.bottom, isAddressBarFocused ? 8 : (viewModel.isToolbarCollapsed && viewModel.currentURL != nil ? 12 : 70))
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: viewModel.isToolbarCollapsed)
+        .onChange(of: viewModel.isToolbarCollapsed) { collapsed in
+            onToolbarCollapsedChanged?(collapsed)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .sdeBrowserTabRetapped)) { _ in
             withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                 if viewModel.isToolbarCollapsed {
