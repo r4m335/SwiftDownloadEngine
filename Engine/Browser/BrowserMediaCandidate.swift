@@ -779,7 +779,7 @@ public struct BrowserMediaCandidateCatalog: Sendable, Equatable {
                 canonicalAliases[finalCanonical] = newCandidate.id
             }
 
-            if (newCandidate.kind == .hlsManifest || newCandidate.kind == .dashManifest), let manifestURL = newCandidate.url {
+            if (newCandidate.kind == .hlsManifest || newCandidate.kind == .dashManifest), let manifestURL = newCandidate.httpURL {
                 for (id, val) in values where (val.kind == .mediaSource || val.blobKind == .mediaSource) && val.associatedManifestURL == nil {
                     values[id] = BrowserMediaCandidate(
                         id: val.id,

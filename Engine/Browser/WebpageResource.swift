@@ -1048,7 +1048,7 @@ public struct WebpageResourceExtractor {
 // MARK: - Unified BrowserMediaCandidate Compatibility & Helpers
 
 extension WebpageResource {
-    private static let nonMediaAssetExtensions: Set<String> = [
+    internal static let nonMediaAssetExtensions: Set<String> = [
         "js", "mjs", "cjs", "css", "scss", "html", "htm", "xhtml",
         "php", "asp", "aspx", "jsp", "json", "xml", "map",
         "woff", "woff2", "ttf", "otf", "eot", "wasm", "ico", "cur"
