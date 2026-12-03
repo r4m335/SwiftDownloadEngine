@@ -430,6 +430,7 @@ public actor DownloadCoordinator {
     var pauseRequested: Set<String> = []
     var pendingBackgroundEarliestBeginDates: [String: Date] = [:]
     var backgroundSessionManager: BackgroundDownloadSessionManager?
+    private let hostCapabilitiesStore: HostCapabilitiesStore
 
     public nonisolated static func isInternalStreamingSegmentID(_ id: String) -> Bool {
         id.hasPrefix(InternalStreamingConstants.segmentIDPrefix) ||
@@ -447,7 +448,8 @@ public actor DownloadCoordinator {
         requestBudget: SharedRequestBudget? = nil,
         globalBandwidthLimiter: BandwidthLimiter? = nil,
         backgroundSessionManager: BackgroundDownloadSessionManager? = nil,
-        connectivityGate: NetworkConnectivityGate = NetworkConnectivityGate()
+        connectivityGate: NetworkConnectivityGate = NetworkConnectivityGate(),
+        hostCapabilitiesStore: HostCapabilitiesStore = .shared
     ) throws {
         self.session = session
         self.persistenceStore = try persistenceStore ?? DownloadPersistenceStore()
@@ -455,6 +457,7 @@ public actor DownloadCoordinator {
         self.globalBandwidthLimiter = globalBandwidthLimiter ?? BandwidthLimiter(bytesPerSecond: nil)
         self.backgroundSessionManager = backgroundSessionManager
         self.connectivityGate = connectivityGate
+        self.hostCapabilitiesStore = hostCapabilitiesStore
         if let bg = backgroundSessionManager {
             wireBackgroundAuthRecovery(bg)
         }
@@ -1512,7 +1515,7 @@ public actor DownloadCoordinator {
                 }
                 if httpResponse.statusCode == 429 {
                     if let host = request.url.host {
-                        HostCapabilitiesStore.shared.recordHostCapabilities(host: host, rateLimited: true)
+                        hostCapabilitiesStore.recordHostCapabilities(host: host, rateLimited: true)
                     }
                     let retryAfter = HTTPRangeProbe.parseRetryAfter(httpResponse.value(forHTTPHeaderField: "Retry-After"))
                     throw DownloadCoordinatorError.rateLimited(url: request.url, retryAfter: retryAfter)

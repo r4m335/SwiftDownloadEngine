@@ -166,6 +166,7 @@ enum HTTPRangeProbeError: Error, LocalizedError, Equatable {
 /// Asynchronous probe implementation resolving range support, content lengths, and filenames.
 final class HTTPRangeProbe: Sendable {
     private let urlSession: URLSession
+    private let hostCapabilitiesStore: HostCapabilitiesStore
     /// Tracks whether the last probe task was cancelled to avoid lingering connection/data overhead.
     private let lastCancelledBox = ManagedTaskCancelledBox()
 
@@ -173,8 +174,12 @@ final class HTTPRangeProbe: Sendable {
         lastCancelledBox.wasCancelled
     }
 
-    init(session: URLSession = ForegroundURLSession.make(maximumConnectionsPerHost: 1)) {
+    init(
+        session: URLSession = ForegroundURLSession.make(maximumConnectionsPerHost: 1),
+        hostCapabilitiesStore: HostCapabilitiesStore = .shared
+    ) {
         self.urlSession = session
+        self.hostCapabilitiesStore = hostCapabilitiesStore
     }
 
     /// Convenience probe method using default configuration.
@@ -290,7 +295,7 @@ final class HTTPRangeProbe: Sendable {
             throw HTTPRangeProbeError.forbidden(finalURL)
         case 429:
             if let host = finalURL.host {
-                HostCapabilitiesStore.shared.recordHostCapabilities(host: host, rateLimited: true)
+                hostCapabilitiesStore.recordHostCapabilities(host: host, rateLimited: true)
             }
             let retryAfter = Self.parseRetryAfter(headers["retry-after"])
             throw HTTPRangeProbeError.rateLimited(finalURL, retryAfterSeconds: retryAfter)
@@ -312,7 +317,7 @@ final class HTTPRangeProbe: Sendable {
         let acceptRangesHeader = headers["accept-ranges"]?.lowercased()
         let canResume = supportsRange || (statusCode == 200 && acceptRangesHeader == "bytes")
         if let host = finalURL.host {
-            HostCapabilitiesStore.shared.recordHostCapabilities(
+            hostCapabilitiesStore.recordHostCapabilities(
                 host: host,
                 supportsByteRanges: canResume
             )

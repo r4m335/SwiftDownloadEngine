@@ -419,7 +419,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         cancelLoadingWatchdog()
         cancelRenderingWatchdog()
         saveCurrentPosition()
-        LIDNowPlayingCoordinator.shared.clearNowPlaying()
+        nowPlayingCoordinator.clearNowPlaying()
         trackManager.reset()
 
         #if os(iOS) && canImport(AVFoundation)
@@ -797,7 +797,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     private func updateNowPlaying() {
         guard let source = currentSource else { return }
         let rate: Float = playbackState.isPlaying ? Float(playbackSpeed.rawValue) : 0.0
-        LIDNowPlayingCoordinator.shared.updateNowPlaying(
+        nowPlayingCoordinator.updateNowPlaying(
             title: source.title,
             duration: durationSeconds,
             currentTime: currentPositionSeconds,

@@ -136,6 +136,7 @@ public final class ContinuedProcessingTaskCoordinator {
 @MainActor
 public final class AppDelegate: NSObject, UIApplicationDelegate {
     public static var backgroundSessionManager: BackgroundDownloadSessionManager?
+    public static var orientationManager: LIDOrientationManager?
     private static var retainedCompletionHandlers: [String: () -> Void] = [:]
 
     public func application(
@@ -161,7 +162,7 @@ public final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
-        if LIDOrientationManager.shared.isPlayerActive {
+        if Self.orientationManager?.isPlayerActive == true {
             return [.portrait, .landscapeLeft, .landscapeRight]
         } else {
             return .portrait
@@ -221,9 +222,18 @@ public struct SwiftDownloadEngineApp: App {
     }
 
     private let metricKitObserver = MetricKitObserver()
+    private let playbackEngine: LIDPlaybackEngine
+    private let liveStreamRecorder: LiveStreamRecorder
 
     /// Convenience initializer configuring production engines and view model automatically.
     public init() {
+        let nowPlaying = LIDNowPlayingCoordinator()
+        let playbackEngine = LIDPlaybackEngine(nowPlayingCoordinator: nowPlaying)
+        self.playbackEngine = playbackEngine
+        self.liveStreamRecorder = LiveStreamRecorder()
+        #if canImport(UIKit) && !os(watchOS)
+        AppDelegate.orientationManager = LIDOrientationManager()
+        #endif
         let initialSettings = AppSettings.load(from: .standard)
         let downloadsDir: URL
         if let bookmarked = initialSettings.resolvedDefaultDownloadDirectory(),
@@ -329,7 +339,7 @@ public struct SwiftDownloadEngineApp: App {
                 storageDirectoryURL: torrentStorage
             )
             if let te = torrentEngine {
-                LIDPlaybackEngine.shared.configure(torrentEngine: te)
+                playbackEngine.configure(torrentEngine: te)
             }
         } catch {
             PipelineLogger.shared.log("Notice: TorrentEngine initialization skipped or deferred: \(error.localizedDescription)")
@@ -490,7 +500,7 @@ public struct SwiftDownloadEngineApp: App {
                     if let orchestrator = viewModel.streamingOrchestrator {
                         await orchestrator.restoreStreamingTransfers(resumeInterrupted: true)
                     }
-                    _ = await LiveStreamRecorder.shared.checkForInterruptedRecordings()
+                    _ = await liveStreamRecorder.checkForInterruptedRecordings()
                     await viewModel.reconcileSchedule()
                     consumeSharedPayloads()
                     await consumePendingIntentCommands()

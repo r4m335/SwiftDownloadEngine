@@ -249,7 +249,7 @@ final class LiveStreamRecorderTests: XCTestCase {
 
     @MainActor
     func testDeterministicBackendRouting() {
-        let engine = LIDPlaybackEngine.shared
+        let engine = LIDPlaybackEngine()
 
         let mp4Source = LIDPlayerSource.localFile(url: URL(fileURLWithPath: "/tmp/movie.mp4"), title: "Movie")
         let hlsSource = LIDPlayerSource.hlsStream(url: URL(string: "https://example.com/live.m3u8")!, variantPreferences: nil, title: "HLS")

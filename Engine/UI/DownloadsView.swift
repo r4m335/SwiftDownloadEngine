@@ -142,12 +142,15 @@ public struct DownloadsView: View {
     }
 
     public var onSelectTransferForDetail: ((UnifiedTransfer) -> Void)?
+    public let libraryStore: LIDLibraryStore
 
     public init(
         viewModel: DownloadManagerViewModel,
+        libraryStore: LIDLibraryStore = .shared,
         onSelectTransferForDetail: ((UnifiedTransfer) -> Void)? = nil
     ) {
         self.viewModel = viewModel
+        self.libraryStore = libraryStore
         self.onSelectTransferForDetail = onSelectTransferForDetail
     }
 
@@ -438,7 +441,7 @@ public struct DownloadsView: View {
                                     PipelineLogger.shared.log(stage: .ui, message: "Failed to remove transfer \(transfer.id): \(error)")
                                 }
                                 do {
-                                    try LIDLibraryStore.shared.deleteMediaFile(url: transfer.destinationURL)
+                                    try libraryStore.deleteMediaFile(url: transfer.destinationURL)
                                 } catch {
                                     PipelineLogger.shared.log(stage: .ui, message: "Failed to delete media file from library: \(error)")
                                 }

@@ -7,6 +7,7 @@ import SwiftUI
 public struct WhyIsItSlowSheet: View {
     @ObservedObject public var viewModel: DownloadManagerViewModel
     public let transfer: UnifiedTransfer
+    public let hostStore: HostCapabilitiesStore
     public let onDismiss: () -> Void
 
     @State private var resetFeedback: String? = nil
@@ -14,10 +15,12 @@ public struct WhyIsItSlowSheet: View {
     public init(
         viewModel: DownloadManagerViewModel,
         transfer: UnifiedTransfer,
+        hostStore: HostCapabilitiesStore = .shared,
         onDismiss: @escaping () -> Void
     ) {
         self.viewModel = viewModel
         self.transfer = transfer
+        self.hostStore = hostStore
         self.onDismiss = onDismiss
     }
 
@@ -33,7 +36,8 @@ public struct WhyIsItSlowSheet: View {
             appSettings: viewModel.appSettings,
             isLowPowerMode: viewModel.powerStateMonitor.isLowPowerModeEnabled,
             batteryLevel: viewModel.powerStateMonitor.batteryLevel,
-            isChargingOrFull: viewModel.powerStateMonitor.isChargingOrFull
+            isChargingOrFull: viewModel.powerStateMonitor.isChargingOrFull,
+            hostStore: hostStore
         )
     }
 
@@ -126,7 +130,7 @@ public struct WhyIsItSlowSheet: View {
                             }
 
                             Button(L10n.tr("Reset Host Limits")) {
-                                HostCapabilitiesStore.shared.clearHost(host)
+                                hostStore.clearHost(host)
                                 resetFeedback = L10n.tr("Cleared remembered limits for %@.", host)
                             }
                             .foregroundColor(.red)

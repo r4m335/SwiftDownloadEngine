@@ -78,7 +78,7 @@ final class BrowserPlaybackRoutingTests: XCTestCase {
 
     @MainActor
     func testDeterministicBackendRouting() {
-        let engine = LIDPlaybackEngine.shared
+        let engine = LIDPlaybackEngine()
 
         // 1. Native HLS stream without variant preferences -> AVFoundation
         let hlsURL = URL(string: "https://stream.example.com/live.m3u8")!
@@ -123,7 +123,7 @@ final class BrowserPlaybackRoutingTests: XCTestCase {
 
     @MainActor
     func testStreamQualityOptionTrackingAndEngineSelection() {
-        let engine = LIDPlaybackEngine.shared
+        let engine = LIDPlaybackEngine()
         let trackManager = engine.trackManager
         trackManager.reset()
 
@@ -177,7 +177,7 @@ final class BrowserPlaybackRoutingTests: XCTestCase {
 
     @MainActor
     func testAudioAndSubtitleTrackPreservation() {
-        let engine = LIDPlaybackEngine.shared
+        let engine = LIDPlaybackEngine()
         let trackManager = engine.trackManager
         trackManager.reset()
 

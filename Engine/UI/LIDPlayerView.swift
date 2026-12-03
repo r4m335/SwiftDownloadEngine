@@ -60,15 +60,18 @@ public final class LIDPlayerLayerView: UIView, AVPictureInPictureControllerDeleg
 public struct LIDNativePlayerLayerView: UIViewRepresentable {
     public let player: AVPlayer?
     public let videoGravity: AVLayerVideoGravity
+    public let sessionId: String
     public let onLayerReady: ((LIDPlayerLayerView) -> Void)?
 
     public init(
         player: AVPlayer?,
         videoGravity: AVLayerVideoGravity = .resizeAspect,
+        sessionId: String = "IDLE",
         onLayerReady: ((LIDPlayerLayerView) -> Void)? = nil
     ) {
         self.player = player
         self.videoGravity = videoGravity
+        self.sessionId = sessionId
         self.onLayerReady = onLayerReady
     }
 
@@ -86,7 +89,7 @@ public struct LIDNativePlayerLayerView: UIViewRepresentable {
         if uiView.playerLayer.player !== player {
             uiView.playerLayer.player = player
             PipelineLogger.shared.logPlayer(
-                session: LIDPlaybackEngine.shared.currentSessionId,
+                session: sessionId,
                 category: "VideoRenderer",
                 message: "AVPlayerLayer attached to active player"
             )
@@ -322,7 +325,7 @@ public struct LIDPlayerView: View {
             // Multi-Backend Hardware-Accelerated Video Layer (VLCKit / AVFoundation)
             Group {
                 if engine.activeBackendType == .avFoundation {
-                    LIDNativePlayerLayerView(player: engine.player, videoGravity: videoGravity) { layer in
+                    LIDNativePlayerLayerView(player: engine.player, videoGravity: videoGravity, sessionId: engine.currentSessionId) { layer in
                         self.layerViewRef = layer
                     }
                 } else {

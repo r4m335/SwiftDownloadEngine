@@ -35,7 +35,7 @@ final class PlayerAndBrowserSettingsIntegrationTests: XCTestCase {
     }
 
     func testPlaybackSpeed_TemporaryBoostDoesNotOverwriteRememberedSpeed() async {
-        let engine = LIDPlaybackEngine.shared
+        let engine = LIDPlaybackEngine()
         engine.setPlaybackRate(1.25)
 
         // Start temporary 2x boost
@@ -178,7 +178,7 @@ final class PlayerAndBrowserSettingsIntegrationTests: XCTestCase {
 
     #if canImport(UIKit)
     func testOrientationManager_ApplyPreference() {
-        let orientationManager = LIDOrientationManager.shared
+        let orientationManager = LIDOrientationManager()
 
         // Applying landscape
         orientationManager.applyOrientationPreference(.landscape, session: "test_session")

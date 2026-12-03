@@ -35,20 +35,24 @@ public struct DownloadDetailsView: View {
     @State private var showingRefreshSheet: Bool = false
     @State private var hlsRecord: HLSTransferRecord? = nil
     @State private var isLoadingHLSSegments = false
+    public let libraryStore: LIDLibraryStore
 
-    public init(viewModel: DownloadManagerViewModel, transfer: UnifiedTransfer) {
+    public init(viewModel: DownloadManagerViewModel, transfer: UnifiedTransfer, libraryStore: LIDLibraryStore = .shared) {
         self.viewModel = viewModel
         self.transferID = transfer.id
+        self.libraryStore = libraryStore
     }
 
-    public init(viewModel: DownloadManagerViewModel, download: DownloadSnapshot) {
+    public init(viewModel: DownloadManagerViewModel, download: DownloadSnapshot, libraryStore: LIDLibraryStore = .shared) {
         self.viewModel = viewModel
         self.transferID = download.id
+        self.libraryStore = libraryStore
     }
 
-    public init(viewModel: DownloadManagerViewModel, torrent: TorrentTask) {
+    public init(viewModel: DownloadManagerViewModel, torrent: TorrentTask, libraryStore: LIDLibraryStore = .shared) {
         self.viewModel = viewModel
         self.transferID = torrent.id.uuidString
+        self.libraryStore = libraryStore
     }
 
     private var currentTransfer: UnifiedTransfer? {
@@ -944,7 +948,7 @@ public struct DownloadDetailsView: View {
                         PipelineLogger.shared.log(stage: .ui, message: "Failed to remove transfer \(transfer.id): \(error)")
                     }
                     do {
-                        try LIDLibraryStore.shared.deleteMediaFile(url: transfer.destinationURL)
+                        try libraryStore.deleteMediaFile(url: transfer.destinationURL)
                     } catch {
                         PipelineLogger.shared.log(stage: .ui, message: "Failed to delete media file from library: \(error)")
                     }

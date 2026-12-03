@@ -184,7 +184,7 @@ final class QuickAccessTests: XCTestCase {
     // MARK: - 5. Favicon Retrieval & Caching Service
 
     func testFaviconService_DefaultURLAndCaching() {
-        let service = FaviconService.shared
+        let service = FaviconService()
         let host = "github.com"
 
         let expectedFaviconURL = URL(string: "https://icons.duckduckgo.com/ip3/github.com.ico")

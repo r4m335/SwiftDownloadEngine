@@ -61,6 +61,7 @@ public final class AppCompositionRoot {
     public let urlInspector: URLInspector
 
     // MARK: - Download & Streaming Core Engines
+    public let hostCapabilitiesStore: HostCapabilitiesStore
     public let downloadCoordinator: DownloadCoordinator
     public let queueManager: DownloadQueueManager
     public let downloadEngine: DownloadEngine
@@ -105,6 +106,7 @@ public final class AppCompositionRoot {
         promptHandler: BrowserPromptHandler? = nil,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         urlInspector: URLInspector = .shared,
+        hostCapabilitiesStore: HostCapabilitiesStore = .shared,
         downloadCoordinator: DownloadCoordinator,
         queueManager: DownloadQueueManager,
         downloadEngine: DownloadEngine,
@@ -146,6 +148,7 @@ public final class AppCompositionRoot {
         self.promptHandler = promptHandler ?? BrowserPromptHandler()
         self.streamManifestExpander = streamManifestExpander
         self.urlInspector = urlInspector
+        self.hostCapabilitiesStore = hostCapabilitiesStore
         self.downloadCoordinator = downloadCoordinator
         self.queueManager = queueManager
         self.downloadEngine = downloadEngine
@@ -242,7 +245,7 @@ public final class AppCompositionRoot {
         let playerSettingsStore = LIDPlayerSettingsStore(userDefaults: userDefaults)
         let subtitleStore = LIDSubtitleStore(storageDirectory: storeDir.appendingPathComponent("Subtitles", isDirectory: true))
         let subtitleSearchManager = LIDSubtitleSearchManager()
-        let nowPlayingCoordinator = LIDNowPlayingCoordinator.shared
+        let nowPlayingCoordinator = LIDNowPlayingCoordinator()
         let playbackEngine = LIDPlaybackEngine(
             historyStore: playbackHistoryStore,
             nowPlayingCoordinator: nowPlayingCoordinator,
@@ -250,7 +253,7 @@ public final class AppCompositionRoot {
             subtitleSearchManager: subtitleSearchManager,
             subtitleStore: subtitleStore
         )
-        let orientationManager = LIDOrientationManager.shared
+        let orientationManager = LIDOrientationManager()
         let liveStreamRecorder = LiveStreamRecorder(libraryStore: libraryStore)
 
         // 6. Browser Coordinators & Handlers
@@ -269,6 +272,7 @@ public final class AppCompositionRoot {
         let budget = SharedRequestBudget(maxGlobalRequests: config.maxGlobalRequests)
         let limiter = BandwidthLimiter(bytesPerSecond: config.globalBandwidthLimitBytesPerSecond)
 
+        let hostCapabilitiesStore = HostCapabilitiesStore(storageDirectoryURL: storeDir)
         let coordinator: DownloadCoordinator
         do {
             coordinator = try DownloadCoordinator(
@@ -277,7 +281,8 @@ public final class AppCompositionRoot {
                 requestBudget: budget,
                 globalBandwidthLimiter: limiter,
                 backgroundSessionManager: backgroundSessionManager,
-                connectivityGate: connectivityGate
+                connectivityGate: connectivityGate,
+                hostCapabilitiesStore: hostCapabilitiesStore
             )
         } catch {
             fatalError("Failed to initialize production DownloadCoordinator: \(error)")
@@ -364,6 +369,7 @@ public final class AppCompositionRoot {
             promptHandler: promptHandler,
             streamManifestExpander: streamManifestExpander,
             urlInspector: urlInspector,
+            hostCapabilitiesStore: hostCapabilitiesStore,
             downloadCoordinator: coordinator,
             queueManager: queueManager,
             downloadEngine: downloadEngine,
@@ -525,6 +531,7 @@ public final class AppCompositionRoot {
             promptHandler: promptHandler,
             streamManifestExpander: streamManifestExpander,
             urlInspector: urlInspector,
+            hostCapabilitiesStore: hostCapabilitiesStore,
             downloadCoordinator: coordinator,
             queueManager: queueManager,
             downloadEngine: downloadEngine,

@@ -1637,7 +1637,6 @@ extension View {
 
 #if canImport(UIKit)
 private final class LIDThumbnailCache {
-    static let shared = LIDThumbnailCache()
     private let cache = NSCache<NSURL, UIImage>()
 
     func image(for url: URL) -> UIImage? {
@@ -1653,9 +1652,15 @@ private final class LIDThumbnailCache {
 private struct LIDMediaThumbnailView: View {
     let url: URL
     let mediaType: LIDMediaType
-
     #if canImport(UIKit)
+    let thumbnailCache: LIDThumbnailCache
     @State private var thumbnail: UIImage? = nil
+
+    init(url: URL, mediaType: LIDMediaType, thumbnailCache: LIDThumbnailCache = LIDThumbnailCache()) {
+        self.url = url
+        self.mediaType = mediaType
+        self.thumbnailCache = thumbnailCache
+    }
     #endif
 
     var body: some View {
@@ -1694,7 +1699,7 @@ private struct LIDMediaThumbnailView: View {
     private func loadThumbnailIfNeeded() async {
         guard mediaType == .video else { return }
         #if canImport(UIKit) && canImport(AVFoundation)
-        if let cached = LIDThumbnailCache.shared.image(for: url) {
+        if let cached = thumbnailCache.image(for: url) {
             self.thumbnail = cached
             return
         }
@@ -1702,7 +1707,7 @@ private struct LIDMediaThumbnailView: View {
         let image: UIImage? = await Self.generateVideoThumbnail(for: targetURL)
 
         if let generated = image {
-            LIDThumbnailCache.shared.setImage(generated, for: url)
+            thumbnailCache.setImage(generated, for: url)
             await MainActor.run {
                 self.thumbnail = generated
             }

@@ -100,7 +100,8 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
 
     func testURLInspectorPlayableMedia() async {
         let videoURL = URL(string: "https://example.com/media/clip.mp4")!
-        let result = await URLInspector.shared.inspect(url: videoURL)
+        let inspector = URLInspector()
+        let result = await inspector.inspect(url: videoURL)
 
         XCTAssertEqual(result.suggestedExtension, "mp4")
         XCTAssertEqual(result.suggestedBaseFilename, "clip")
@@ -115,7 +116,8 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
 
     func testURLInspectorStreamingManifest() async {
         let hlsURL = URL(string: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8")!
-        let result = await URLInspector.shared.inspect(url: hlsURL)
+        let inspector = URLInspector()
+        let result = await inspector.inspect(url: hlsURL)
 
         XCTAssertEqual(result.suggestedExtension, "mp4", "HLS streams reconstruct into MP4 containers")
         if case .streamingManifest(let kind, let url, _, _) = result.kind {
@@ -126,7 +128,7 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
         }
 
         let dashURL = URL(string: "https://example.com/video/manifest.mpd")!
-        let dashResult = await URLInspector.shared.inspect(url: dashURL)
+        let dashResult = await inspector.inspect(url: dashURL)
         if case .streamingManifest(let kind, _, _, _) = dashResult.kind {
             XCTAssertEqual(kind, .dash)
         } else {
@@ -136,7 +138,8 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
 
     func testURLInspectorDirectDownload() async {
         let zipURL = URL(string: "https://example.com/releases/tool-v1.0.tar.gz")!
-        let result = await URLInspector.shared.inspect(url: zipURL)
+        let inspector = URLInspector()
+        let result = await inspector.inspect(url: zipURL)
 
         XCTAssertEqual(result.suggestedExtension, "gz")
         if case .directDownload(let filename, let ext, _, _) = result.kind {
@@ -149,7 +152,8 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
 
     func testURLInspectorOrdinaryWebpage() async {
         let webURL = URL(string: "https://example.com/articles/index.html")!
-        let result = await URLInspector.shared.inspect(url: webURL)
+        let inspector = URLInspector()
+        let result = await inspector.inspect(url: webURL)
 
         if case .ordinaryWebpage(let url, _) = result.kind {
             XCTAssertEqual(url, webURL)
@@ -160,7 +164,8 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
 
     func testURLInspectorUnsupportedScheme() async {
         let ftpURL = URL(string: "ftp://example.com/file.bin")!
-        let result = await URLInspector.shared.inspect(url: ftpURL)
+        let inspector = URLInspector()
+        let result = await inspector.inspect(url: ftpURL)
 
         if case .unknown = result.kind {
             // Success: ftp is not supported
@@ -318,7 +323,8 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
         let session = URLSession(configuration: config)
 
         let ambiguousMediaURL = URL(string: "https://cdn.example.com/api/v1/stream_asset?id=999")!
-        let result = await URLInspector.shared.inspect(url: ambiguousMediaURL, session: session)
+        let inspector = URLInspector()
+        let result = await inspector.inspect(url: ambiguousMediaURL, session: session)
 
         XCTAssertTrue(HEADRejectionMockProtocol.receivedHEAD, "Must have attempted HEAD probe first")
         XCTAssertTrue(HEADRejectionMockProtocol.receivedGET, "Must have executed fallback GET probe after HEAD 405 rejection")
@@ -343,7 +349,8 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
         let session = URLSession(configuration: config)
 
         let ambiguousDownloadURL = URL(string: "https://download.example.com/get_package?build=latest")!
-        let result = await URLInspector.shared.inspect(url: ambiguousDownloadURL, session: session)
+        let inspector = URLInspector()
+        let result = await inspector.inspect(url: ambiguousDownloadURL, session: session)
 
         XCTAssertTrue(HEADRejectionMockProtocol.receivedHEAD)
         XCTAssertTrue(HEADRejectionMockProtocol.receivedGET)
