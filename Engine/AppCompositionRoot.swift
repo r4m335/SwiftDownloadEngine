@@ -272,7 +272,7 @@ public final class AppCompositionRoot {
         let budget = SharedRequestBudget(maxGlobalRequests: config.maxGlobalRequests)
         let limiter = BandwidthLimiter(bytesPerSecond: config.globalBandwidthLimitBytesPerSecond)
 
-        let hostCapabilitiesStore = HostCapabilitiesStore(storageDirectoryURL: storeDir)
+        let hostCapabilitiesStore = HostCapabilitiesStore(userDefaults: userDefaults)
         let coordinator: DownloadCoordinator
         do {
             coordinator = try DownloadCoordinator(
@@ -451,12 +451,14 @@ public final class AppCompositionRoot {
         let budget = SharedRequestBudget(maxGlobalRequests: configuration.maxGlobalRequests)
         let limiter = BandwidthLimiter(bytesPerSecond: configuration.globalBandwidthLimitBytesPerSecond)
 
+        let hostCapabilitiesStore = HostCapabilitiesStore(userDefaults: defaults)
         let coordinator = try DownloadCoordinator(
             session: session,
             persistenceStore: persistence,
             requestBudget: budget,
             globalBandwidthLimiter: limiter,
-            backgroundSessionManager: nil
+            backgroundSessionManager: nil,
+            hostCapabilitiesStore: hostCapabilitiesStore
         )
 
         let queueManager = DownloadQueueManager(
