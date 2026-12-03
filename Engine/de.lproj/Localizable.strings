@@ -515,6 +515,7 @@
 "Archives" = "Archive";
 "Documents" = "Dokumente";
 "Images" = "Bilder";
+"Enable BitTorrent Downloads" = "BitTorrent-Downloads aktivieren";
 "Cleanup" = "Bereinigung";
 "Clear Leftover Partial Files" = "Übrige Teildateien löschen";
 "Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Entfernt verwaiste .part- und .tmp-Dateien, ohne aktive oder pausierte Übertragungen zu beeinträchtigen.";

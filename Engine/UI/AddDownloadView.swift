@@ -108,7 +108,8 @@ public struct AddDownloadView: View {
     }
 
     private var navigationTitle: String {
-        switch downloadType {
+        let effectiveType: AddDownloadType = viewModel.appSettings.enableTorrentDownloads ? downloadType : .http
+        switch effectiveType {
         case .http:
             guard viewModel.appSettings.enableBatchAndPatternDownloads else {
                 return L10n.tr("Add HTTP Download")
@@ -126,20 +127,24 @@ public struct AddDownloadView: View {
     public var body: some View {
         NavigationView {
             Form {
-                // Section 0: Top-Level Transfer Type Selector (HTTP vs BitTorrent)
-                Section {
-                    Picker(L10n.tr("Transfer Type"), selection: $downloadType) {
-                        ForEach(AddDownloadType.allCases) { type in
-                            Text(type.rawValue).tag(type)
+                if viewModel.appSettings.enableTorrentDownloads {
+                    // Section 0: Top-Level Transfer Type Selector (HTTP vs BitTorrent)
+                    Section {
+                        Picker(L10n.tr("Transfer Type"), selection: $downloadType) {
+                            ForEach(AddDownloadType.allCases) { type in
+                                Text(type.rawValue).tag(type)
+                            }
                         }
+                        .pickerStyle(SegmentedPickerStyle())
                     }
-                    .pickerStyle(SegmentedPickerStyle())
-                }
 
-                if downloadType == .http {
-                    httpFormContent
+                    if downloadType == .http {
+                        httpFormContent
+                    } else {
+                        torrentFormSections
+                    }
                 } else {
-                    torrentFormSections
+                    httpFormContent
                 }
             }
             .navigationTitle(navigationTitle)

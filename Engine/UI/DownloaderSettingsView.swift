@@ -20,6 +20,7 @@ public struct DownloaderSettingsView: View {
     @State private var duplicateNamingRule: DuplicateNamingRule = .autoRename
     @State private var enableRenameTemplate: Bool = false
     @State private var enableBatchAndPatternDownloads: Bool = false
+    @State private var enableTorrentDownloads: Bool = true
     @State private var renameTemplate: String = DownloadRenameTemplate.defaultTemplate
     @State private var allowCellular: Bool = true
     @State private var allowExpensiveNetwork: Bool = true
@@ -183,7 +184,10 @@ public struct DownloaderSettingsView: View {
                     header: Text(L10n.tr("BitTorrent Queueing & Ports")),
                     footer: Text(L10n.tr("Limits concurrent active torrent downloads, displays the verified native listening socket, and binds the 6881–6891 port range."))
                 ) {
-                    Stepper("Max Concurrent Torrents: \(maxConcurrentTorrents)", value: $maxConcurrentTorrents, in: 1...10)
+                    Toggle(L10n.tr("Enable BitTorrent Downloads"), isOn: $enableTorrentDownloads)
+
+                    if enableTorrentDownloads {
+                        Stepper("Max Concurrent Torrents: \(maxConcurrentTorrents)", value: $maxConcurrentTorrents, in: 1...10)
 
                     Picker(L10n.tr("Default Priority"), selection: $defaultTorrentPriority) {
                         Text(L10n.tr("Low")).tag(TorrentPriority.low)
@@ -309,6 +313,7 @@ public struct DownloaderSettingsView: View {
                         Text(viewModel.isTorrentBackendNative ? "libtorrent 2.0 (Native)" : "Embedded Fallback")
                             .font(.caption)
                             .foregroundColor(viewModel.isTorrentBackendNative ? .green : .orange)
+                    }
                     }
                 }
 
@@ -724,6 +729,7 @@ public struct DownloaderSettingsView: View {
         self.duplicateNamingRule = settings.duplicateNamingRule
         self.enableRenameTemplate = settings.enableRenameTemplate
         self.enableBatchAndPatternDownloads = settings.enableBatchAndPatternDownloads
+        self.enableTorrentDownloads = settings.enableTorrentDownloads
         self.renameTemplate = settings.renameTemplate
         self.allowCellular = settings.allowCellular
         self.allowExpensiveNetwork = settings.allowExpensiveNetwork
@@ -784,6 +790,7 @@ public struct DownloaderSettingsView: View {
         updated.duplicateNamingRule = duplicateNamingRule
         updated.enableRenameTemplate = enableRenameTemplate
         updated.enableBatchAndPatternDownloads = enableBatchAndPatternDownloads
+        updated.enableTorrentDownloads = enableTorrentDownloads
         let cleanTemplate = renameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.renameTemplate = cleanTemplate.isEmpty ? DownloadRenameTemplate.defaultTemplate : cleanTemplate
         updated.allowCellular = allowCellular
