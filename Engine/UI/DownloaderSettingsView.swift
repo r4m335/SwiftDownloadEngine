@@ -453,12 +453,12 @@ public struct DownloaderSettingsView: View {
                 Toggle(L10n.tr("Enable Scheduler"), isOn: $scheduleEnabled)
 
                 if scheduleEnabled {
-                    DatePicker("Start Time", selection: $scheduleStartTime, displayedComponents: .hourAndMinute)
+                    DatePicker(L10n.tr("Start Time"), selection: $scheduleStartTime, displayedComponents: .hourAndMinute)
 
                     Toggle(L10n.tr("Enable Stop Time"), isOn: $scheduleEnableStopTime)
 
                     if scheduleEnableStopTime {
-                        DatePicker("Stop Time", selection: $scheduleStopTime, displayedComponents: .hourAndMinute)
+                        DatePicker(L10n.tr("Stop Time"), selection: $scheduleStopTime, displayedComponents: .hourAndMinute)
                     }
 
                     VStack(alignment: .leading, spacing: 8) {

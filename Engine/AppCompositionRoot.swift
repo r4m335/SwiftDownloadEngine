@@ -547,7 +547,9 @@ public final class AppCompositionRoot {
             torrentEngine: torrentEngine,
             downloadsDirectory: downloadsDirectory,
             userDefaults: userDefaults,
-            streamingOrchestrator: streamingOrchestrator
+            streamingOrchestrator: streamingOrchestrator,
+            hostCapabilitiesStore: hostCapabilitiesStore,
+            libraryStore: libraryStore
         )
     }
 

@@ -20,8 +20,12 @@ import UserNotifications
 /// 5. Clearly segregates foreground-only BitTorrent transfers from background HTTP transfers.
 @MainActor
 public final class ScheduleCoordinator: ObservableObject {
-    public static let torrentBackgroundLimitationMessage = "Torrents can only be downloaded while the app is in the foreground. iOS terminates background sockets. HTTP/HTTPS downloads will run via background scheduling."
-    public static let scheduledBackgroundBehaviorMessage = "When the app goes to the background outside the window, scheduled HTTP downloads are handed to URLSession and requested to start at the next window. iOS start times are approximate; stop times are requested via BGAppRefreshTask and reconciled when iOS wakes the app or on next foreground."
+    public static var torrentBackgroundLimitationMessage: String {
+        L10n.tr("Torrents can only be downloaded while the app is in the foreground. iOS terminates background sockets. HTTP/HTTPS downloads will run via background scheduling.")
+    }
+    public static var scheduledBackgroundBehaviorMessage: String {
+        L10n.tr("When the app goes to the background outside the window, scheduled HTTP downloads are handed to URLSession and requested to start at the next window. iOS start times are approximate; stop times are requested via BGAppRefreshTask and reconciled when iOS wakes the app or on next foreground.")
+    }
     public static let scheduleReconcileTaskIdentifier = "com.r4m335.SwiftDownloadEngine.schedule-reconcile"
     private static var didRegisterBackgroundTask = false
 

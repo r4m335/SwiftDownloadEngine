@@ -123,6 +123,7 @@ public struct DownloadManagerAppView: View {
             } content: {
                 DownloadsView(
                     viewModel: viewModel,
+                    libraryStore: viewModel.libraryStore,
                     onSelectTransferForDetail: { transfer in
                         splitSelectedTransferID = transfer.id
                     }
@@ -130,7 +131,7 @@ public struct DownloadManagerAppView: View {
             } detail: {
                 if let selectedID = splitSelectedTransferID,
                    let transfer = viewModel.unifiedTransfers.first(where: { $0.id == selectedID }) {
-                    DownloadDetailsView(viewModel: viewModel, transfer: transfer)
+                    DownloadDetailsView(viewModel: viewModel, transfer: transfer, libraryStore: viewModel.libraryStore)
                 } else {
                     VStack(spacing: 12) {
                         Image(systemName: "arrow.down.doc")
@@ -249,7 +250,7 @@ public struct DownloadManagerAppView: View {
         ZStack(alignment: .bottom) {
             ZStack {
                 if visitedTabs.contains(0) || viewModel.selectedTab == 0 {
-                    DownloadsView(viewModel: viewModel)
+                    DownloadsView(viewModel: viewModel, libraryStore: viewModel.libraryStore)
                         .opacity(viewModel.selectedTab == 0 ? 1 : 0)
                         .allowsHitTesting(viewModel.selectedTab == 0)
                         .zIndex(viewModel.selectedTab == 0 ? 1 : 0)

@@ -118,6 +118,8 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     public let recoveryManager: DownloadRecoveryManager
     public let streamingOrchestrator: StreamingDownloadOrchestrator?
     public let powerStateMonitor: PowerStateMonitor
+    public let hostCapabilitiesStore: HostCapabilitiesStore
+    public let libraryStore: LIDLibraryStore
     private let liveActivityCoordinator = DownloadLiveActivityCoordinator()
     @Published public internal(set) var isPowerThrottlingActive: Bool = false
 
@@ -168,12 +170,16 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         downloadsDirectory: URL? = nil,
         userDefaults: UserDefaults = .standard,
         streamingOrchestrator: StreamingDownloadOrchestrator? = nil,
-        powerStateMonitor: PowerStateMonitor? = nil
+        powerStateMonitor: PowerStateMonitor? = nil,
+        hostCapabilitiesStore: HostCapabilitiesStore = .shared,
+        libraryStore: LIDLibraryStore = .shared
     ) {
         self.engine = engine
         self.torrentEngine = torrentEngine
         self.streamingOrchestrator = streamingOrchestrator
         self.powerStateMonitor = powerStateMonitor ?? PowerStateMonitor()
+        self.hostCapabilitiesStore = hostCapabilitiesStore
+        self.libraryStore = libraryStore
         let loadedSettingsAtInit = AppSettings.load(from: userDefaults)
         let resolvedDirectory: URL
         var directoryFallbackError: String? = nil

@@ -162,9 +162,9 @@ public struct DownloadsView: View {
                 NavigationLink(
                     destination: Group {
                         if let transfer = selectedTransferForDetails {
-                            DownloadDetailsView(viewModel: viewModel, transfer: transfer)
+                            DownloadDetailsView(viewModel: viewModel, transfer: transfer, libraryStore: libraryStore)
                         } else if let target = selectedDownloadForDetails {
-                            DownloadDetailsView(viewModel: viewModel, download: target)
+                            DownloadDetailsView(viewModel: viewModel, download: target, libraryStore: libraryStore)
                         }
                     },
                     isActive: Binding(
@@ -363,6 +363,7 @@ public struct DownloadsView: View {
                     WhyIsItSlowSheet(
                         viewModel: viewModel,
                         transfer: transfer,
+                        hostStore: viewModel.hostCapabilitiesStore,
                         onDismiss: {
                             activeSheet = nil
                         }

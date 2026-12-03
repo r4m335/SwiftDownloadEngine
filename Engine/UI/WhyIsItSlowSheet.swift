@@ -114,7 +114,7 @@ public struct WhyIsItSlowSheet: View {
                                 HStack {
                                     Text(L10n.tr("Observed Connection Cap"))
                                     Spacer()
-                                    Text("\(cap)")
+                                    Text(cap)
                                         .font(.caption.monospacedDigit())
                                         .foregroundColor(.secondary)
                                 }

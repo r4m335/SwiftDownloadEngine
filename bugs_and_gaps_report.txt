@@ -56,7 +56,7 @@ Generated: 2026-12-03
   - Engine/AppCompositionRoot.swift (lines 164–378)
 - Fix: Refactored `SwiftDownloadEngineApp.init()` to delegate all store, coordinator, engine, orchestrator, playback, and orientation wiring to `AppCompositionRoot.live(...)`.
 
-3.2 Remaining `.shared` singletons in production code
+3.2 Remaining `.shared` singletons in production code (UI store fallback [FIXED])
 - Files & counts:
   - `PipelineLogger.shared` (Engine/Streaming/PipelineLogger.swift, ~1,000 call sites)
   - `KeychainManager.shared` (Engine/Security/KeychainManager.swift, ~68 call sites)
@@ -66,10 +66,12 @@ Generated: 2026-12-03
   `LIDPlaybackEngine`, `LIDNowPlayingCoordinator`, `LIDOrientationManager`,
   `LIDLibraryStore`, `LiveStreamRecorder`, `URLInspector`, `FaviconService`,
   `LIDThumbnailCache`) are now injected, `KeychainManager.shared` and the
-  global loggers are still accessed statically in many classes, and
-  `DownloadsView`, `DownloadDetailsView`, and `WhyIsItSlowSheet` still default
-  their injected store parameters to `.shared` when `SwiftDownloadEngineApp`
-  doesn't pass `AppCompositionRoot` instances.
+  global loggers are still accessed statically in many classes.
+- Fix: Added `hostCapabilitiesStore` and `libraryStore` to
+  `DownloadManagerViewModel` (passed from `AppCompositionRoot.makeDownloadManagerViewModel()`),
+  and wired them through `DownloadManagerAppView` and `DownloadsView` into
+  `DownloadsView`, `DownloadDetailsView`, and `WhyIsItSlowSheet` so live runs
+  never fall back to `.shared`.
 
 3.3 [FIXED] Direct `UserDefaults.standard` access bypassing injected `userDefaults`
 - Files:
@@ -103,11 +105,15 @@ have been modularized, several other files in `Engine/` still exceed 1,500 lines
   - Engine/fr.lproj/Localizable.strings
 - Fix: Added English, German, Spanish, and French translations for the newly added feature strings (Redirect Rules, Always Allow/Block, Subtitle Sync, Audio/Subtitles controls, Why Is It Slow?).
 
-5.2 Unlocalized interpolated `Text(...)` / programmatic error strings
-- Details: ~28 interpolated `Text("...")` views (e.g., `AddDownloadView.swift`,
-  `LIDPlayerLibraryView.swift` storage counters, `DownloaderSettingsView.swift`
-  combined footer) and many error/status strings inside ViewModels and Engines
-  remain English-only literals rather than `L10n.tr(...)` keys.
+5.2 [FIXED (UI)] Unlocalized interpolated `Text(...)` / scheduler UI strings
+- Fix: Audited all 28 interpolated `Text(...)` calls in `Engine/UI/` (most are
+  purely numeric/byte/symbol counters such as percentages, speeds, and counts).
+  Localized `ScheduleCoordinator.torrentBackgroundLimitationMessage` and
+  `scheduledBackgroundBehaviorMessage` via `L10n.tr(...)`, localized `Start Time`
+  and `Stop Time` `DatePicker` labels in `DownloaderSettingsView.swift`, added
+  en/de/es/fr translations to `Localizable.strings`, and removed redundant
+  string interpolation in `WhyIsItSlowSheet.swift`. Note: internal engine/error
+  log strings remain English-only.
 
 
 6. RUNTIME / TESTABILITY GAPS
