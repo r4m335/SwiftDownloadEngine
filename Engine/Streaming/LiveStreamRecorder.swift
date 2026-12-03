@@ -486,7 +486,7 @@ public final class LiveStreamRecorder: ObservableObject {
 
         while !Task.isCancelled {
             if isPaused {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { /* Task cancelled */ }
                 continue
             }
 
@@ -539,7 +539,7 @@ public final class LiveStreamRecorder: ObservableObject {
             }
 
             let sleepNanos = UInt64(pollInterval * 1_000_000_000)
-            try? await Task.sleep(nanoseconds: sleepNanos)
+            do { try await Task.sleep(nanoseconds: sleepNanos) } catch { /* Task cancelled */ }
         }
     }
 
@@ -661,7 +661,7 @@ public final class LiveStreamRecorder: ObservableObject {
                     break
                 } catch {
                     if attempt < 3 {
-                        try? await Task.sleep(nanoseconds: UInt64(attempt * 100_000_000))
+                        do { try await Task.sleep(nanoseconds: UInt64(attempt * 100_000_000)) } catch { /* Task cancelled */ }
                     }
                 }
             }
@@ -959,7 +959,7 @@ public final class LiveStreamRecorder: ObservableObject {
                 break
             } catch {
                 if attempt < 3 {
-                    try? await Task.sleep(nanoseconds: UInt64(attempt * 100_000_000))
+                    do { try await Task.sleep(nanoseconds: UInt64(attempt * 100_000_000)) } catch { /* Task cancelled */ }
                 }
             }
         }

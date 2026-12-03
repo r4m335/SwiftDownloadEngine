@@ -198,7 +198,12 @@ public struct DownloadDetailsView: View {
                         get: { currentPriority },
                         set: { newPrio in
                             Task { @MainActor in
-                                try? await viewModel.setTorrentPriority(newPrio, for: hash)
+                                do {
+                                    try await viewModel.setTorrentPriority(newPrio, for: hash)
+                                } catch is CancellationError {
+                                } catch {
+                                    PipelineLogger.shared.log("[DownloadDetailsView.swift] \(error.localizedDescription)")
+                                }
                             }
                         }
                     )) {
@@ -217,7 +222,12 @@ public struct DownloadDetailsView: View {
                     get: { transfer.isSequentialDownload },
                     set: { newVal in
                         Task { @MainActor in
-                            try? await viewModel.setSequentialDownload(newVal, for: hash)
+                            do {
+                                try await viewModel.setSequentialDownload(newVal, for: hash)
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[DownloadDetailsView.swift] \(error.localizedDescription)")
+                            }
                         }
                     }
                 ))
@@ -236,7 +246,12 @@ public struct DownloadDetailsView: View {
                     Spacer()
                     Button {
                         Task { @MainActor in
-                            try? await viewModel.forceReannounce(for: hash)
+                            do {
+                                try await viewModel.forceReannounce(for: hash)
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[DownloadDetailsView.swift] \(error.localizedDescription)")
+                            }
                             loadTrackers(for: hash)
                         }
                     } label: {
@@ -322,7 +337,12 @@ public struct DownloadDetailsView: View {
                 Spacer()
                 Button(role: .destructive) {
                     Task { @MainActor in
-                        try? await viewModel.removeTracker(url: tracker.url, for: hash)
+                        do {
+                            try await viewModel.removeTracker(url: tracker.url, for: hash)
+                        } catch is CancellationError {
+                        } catch {
+                            PipelineLogger.shared.log("[DownloadDetailsView.swift] \(error.localizedDescription)")
+                        }
                         loadTrackers(for: hash)
                     }
                 } label: {
@@ -511,11 +531,16 @@ public struct DownloadDetailsView: View {
                     get: { file.priority },
                     set: { newPrio in
                         Task { @MainActor in
-                            try? await viewModel.setTorrentFilePriority(
+                            do {
+                                try await viewModel.setTorrentFilePriority(
                                 infoHash: hash,
                                 fileIndex: file.index,
                                 priority: newPrio
                             )
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[DownloadDetailsView.swift] \(error.localizedDescription)")
+                            }
                             if let idx = torrentFiles.firstIndex(where: { $0.index == file.index }) {
                                 torrentFiles[idx].priority = newPrio
                             }
@@ -554,7 +579,12 @@ public struct DownloadDetailsView: View {
                                 targetRatio: 1.0,
                                 targetDurationSeconds: 3600
                             )
-                            try? await viewModel.setSeedingPreference(infoHash: hash, preference: pref)
+                            do {
+                                try await viewModel.setSeedingPreference(infoHash: hash, preference: pref)
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[DownloadDetailsView.swift] \(error.localizedDescription)")
+                            }
                         }
                     }
                 )) {
@@ -607,7 +637,12 @@ public struct DownloadDetailsView: View {
             if transfer.state == .downloading || transfer.state == .seeding {
                 Button {
                     Task { @MainActor in
-                        try? await viewModel.pauseTransfer(id: transfer.id)
+                        do {
+                            try await viewModel.pauseTransfer(id: transfer.id)
+                        } catch is CancellationError {
+                        } catch {
+                            PipelineLogger.shared.log("[DownloadDetailsView.swift] \(error.localizedDescription)")
+                        }
                     }
                 } label: {
                     Label("Pause Torrent", systemImage: "pause.fill")
@@ -616,7 +651,12 @@ public struct DownloadDetailsView: View {
             } else if transfer.state == .paused || transfer.state == .queued {
                 Button {
                     Task { @MainActor in
-                        try? await viewModel.resumeTransfer(id: transfer.id)
+                        do {
+                            try await viewModel.resumeTransfer(id: transfer.id)
+                        } catch is CancellationError {
+                        } catch {
+                            PipelineLogger.shared.log("[DownloadDetailsView.swift] \(error.localizedDescription)")
+                        }
                     }
                 } label: {
                     Label("Resume Torrent", systemImage: "play.fill")
@@ -811,14 +851,14 @@ public struct DownloadDetailsView: View {
             Section {
                 if transfer.state == .downloading {
                     Button {
-                        Task { @MainActor in try? await viewModel.pauseTransfer(id: transfer.id) }
+                        Task { @MainActor in await tryLoggedAsync { try await viewModel.pauseTransfer(id: transfer.id) } }
                     } label: {
                         Label("Pause Download", systemImage: "pause.fill")
                             .foregroundColor(.orange)
                     }
                 } else if transfer.state == .paused {
                     Button {
-                        Task { @MainActor in try? await viewModel.resumeTransfer(id: transfer.id) }
+                        Task { @MainActor in await tryLoggedAsync { try await viewModel.resumeTransfer(id: transfer.id) } }
                     } label: {
                         Label("Resume Download", systemImage: "play.fill")
                             .foregroundColor(.green)
@@ -994,7 +1034,7 @@ public struct DownloadDetailsView: View {
                 break
             }
 
-            try? await Task.sleep(nanoseconds: 750_000_000)
+            do { try await Task.sleep(nanoseconds: 750_000_000) } catch { /* Task cancelled */ }
             if Task.isCancelled { break }
 
             if let updatedRecord = await viewModel.hlsTransferRecord(for: id) {

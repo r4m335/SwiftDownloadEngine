@@ -663,7 +663,7 @@ public struct LIDPlayerView: View {
                                     message: "Brightness drag ended -> \(Int(brightnessLevel * 100))%"
                                 )
                                 Task { @MainActor in
-                                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                                    do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { /* Task cancelled */ }
                                     showBrightnessHUD = false
                                 }
                                 resetControlsTimer()
@@ -754,7 +754,7 @@ public struct LIDPlayerView: View {
                                 let target = max(0.0, min(duration, seekGestureStartPosition + seekGestureOffset))
                                 engine.seek(to: target)
                                 Task { @MainActor in
-                                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                                    do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { /* Task cancelled */ }
                                     showSeekHUD = false
                                 }
                                 resetControlsTimer()
@@ -803,7 +803,7 @@ public struct LIDPlayerView: View {
                                     message: "Volume drag ended -> \(Int(volumeLevel * 100))%"
                                 )
                                 Task { @MainActor in
-                                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                                    do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { /* Task cancelled */ }
                                     showVolumeHUD = false
                                 }
                                 resetControlsTimer()
@@ -1909,7 +1909,7 @@ public struct LIDPlayerView: View {
         guard playerSettings.autoLoadSubtitles else { return }
         let baseName = mediaURL.deletingPathExtension().lastPathComponent
         let dir = mediaURL.deletingLastPathComponent()
-        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return }
+        guard let files = tryLogged { try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) } else { return }
         for f in files {
             let ext = f.pathExtension.lowercased()
             if (ext == "srt" || ext == "vtt") && f.lastPathComponent.lowercased().contains(baseName.lowercased()) {
@@ -1933,7 +1933,7 @@ public struct LIDPlayerView: View {
         seekHUDText = text
         showSeekHUD = true
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { /* Task cancelled */ }
             showSeekHUD = false
         }
     }

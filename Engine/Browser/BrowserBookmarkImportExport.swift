@@ -123,7 +123,7 @@ public enum BrowserBookmarkImporter {
         // Handle numeric entities &#DDD;
         if result.contains("&#") {
             let pattern = "&#([0-9]+);"
-            if let regex = try? NSRegularExpression(pattern: pattern) {
+            if let regex = tryLogged { try NSRegularExpression(pattern: pattern) } {
                 let range = NSRange(result.startIndex..<result.endIndex, in: result)
                 let matches = regex.matches(in: result, range: range).reversed()
                 for match in matches {
@@ -280,13 +280,13 @@ public enum BrowserBookmarkImporter {
 
     private static func extractAttribute(_ name: String, from text: String) -> String? {
         let pattern = "(?i)\(name)\\s*=\\s*[\"']([^\"']*)[\"']"
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        guard let regex = tryLogged { try NSRegularExpression(pattern: pattern) } else { return nil }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         guard let match = regex.firstMatch(in: text, range: range),
               let valRange = Range(match.range(at: 1), in: text) else {
             // Check unquoted attribute e.g. HREF=http://example.com
             let unquotedPattern = "(?i)\(name)\\s*=\\s*([^\\s>]+)"
-            if let unquotedRegex = try? NSRegularExpression(pattern: unquotedPattern),
+            if let unquotedRegex = tryLogged { try NSRegularExpression(pattern: unquotedPattern) },
                let unquotedMatch = unquotedRegex.firstMatch(in: text, range: range),
                let unquotedRange = Range(unquotedMatch.range(at: 1), in: text) {
                 return String(text[unquotedRange])

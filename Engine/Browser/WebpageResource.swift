@@ -1000,7 +1000,7 @@ public struct WebpageResourceExtractor {
     // MARK: - Regex Helpers
 
     private static func findMatches(pattern: String, in text: String, onMatch: (String) -> Void) {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
+        guard let regex = tryLogged { try NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) } else {
             return
         }
         let nsString = text as NSString
@@ -1017,7 +1017,7 @@ public struct WebpageResourceExtractor {
     }
 
     private static func findMatchesWithGroup(pattern: String, in text: String, onMatch: (String, String?) -> Void) {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
+        guard let regex = tryLogged { try NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) } else {
             return
         }
         let nsString = text as NSString

@@ -808,7 +808,7 @@ public actor TorrentEngine {
         let intervalNs = UInt64(max(0.05, periodicResumeSaveIntervalSeconds) * 1_000_000_000)
         periodicResumeTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: intervalNs)
+                do { try await Task.sleep(nanoseconds: intervalNs) } catch { /* Task cancelled */ }
                 guard !Task.isCancelled else { break }
                 await self?.saveFastResumeState()
             }

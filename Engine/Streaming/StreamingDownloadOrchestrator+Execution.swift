@@ -932,7 +932,7 @@ extension StreamingDownloadOrchestrator {
                            let indexRange = base.indexRange,
                            let repID = rep.id {
                             let targetURL = rep.baseURL ?? adaptationSet.baseURL ?? period.baseURL ?? parsed.baseURL ?? finalURL
-                            if let sidxBytes = try? await fetchByteRange(url: targetURL, rangeString: indexRange, candidate: candidate) {
+                            if let sidxBytes = await tryLoggedAsync { try await fetchByteRange(url: targetURL, rangeString: indexRange, candidate: candidate) } {
                                 sidxDataMap[repID] = sidxBytes
                             }
                         }
@@ -996,18 +996,23 @@ extension StreamingDownloadOrchestrator {
         // continue progressing durably across app suspension or termination.
         if proposal.transportPolicy == .background, let bgManager = self.backgroundSessionManager {
             PipelineLogger.shared.log("\(pipelineTag) Proactively scheduling streaming segments in background URLSession...")
-            _ = try? await scheduleBackgroundStreaming(
+            do {
+                _ = try await scheduleBackgroundStreaming(
                 proposal: proposal,
                 destinationDirectory: destinationDirectory,
                 backgroundManager: bgManager
             )
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[StreamingDownloadOrchestrator+Execution.swift] \(error.localizedDescription)")
+            }
         }
 
         // Preflight disk space verification before downloading streaming segments
         if let estimatedSize = proposal.estimatedTotalBytes, estimatedSize > 0 {
             #if canImport(Darwin)
             let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
-            if let values = try? destinationDirectory.resourceValues(forKeys: keys) {
+            if let values = tryLogged { try destinationDirectory.resourceValues(forKeys: keys) } {
                 let available = values.volumeAvailableCapacityForImportantUsage ?? values.volumeAvailableCapacity.map(Int64.init) ?? 0
                 if available > 0 {
                     if available < estimatedSize {
@@ -1024,7 +1029,7 @@ extension StreamingDownloadOrchestrator {
             }
             #else
             let keys: Set<URLResourceKey> = [.volumeAvailableCapacityKey]
-            if let values = try? destinationDirectory.resourceValues(forKeys: keys) {
+            if let values = tryLogged { try destinationDirectory.resourceValues(forKeys: keys) } {
                 let available = values.volumeAvailableCapacity.map(Int64.init) ?? 0
                 if available > 0 {
                     if available < estimatedSize {
@@ -1429,7 +1434,7 @@ extension StreamingDownloadOrchestrator {
         // (non-byte-range) HLS segments.
         if let persistence = hlsPersistenceStore,
            proposal.manifest.kind == .hls,
-           let record = try? await persistence.load(id: hlsParentID(for: proposal)),
+           let record = await tryLoggedAsync { try await persistence.load(id: hlsParentID(for: proposal)) },
            record.segmentDirectoryURL.standardizedFileURL.path == destinationDirectory.standardizedFileURL.path,
            record.completedSegmentOrders.contains(resource.identity.order),
            FileManager.default.fileExists(atPath: destinationURL.path) {
@@ -1449,7 +1454,7 @@ extension StreamingDownloadOrchestrator {
         // checkpoint is committed. Reuse it on restart.
         if let persistence = dashPersistenceStore,
            proposal.manifest.kind == .dash,
-           let record = try? await persistence.load(id: proposal.transferID),
+           let record = await tryLoggedAsync { try await persistence.load(id: proposal.transferID) },
            record.segmentDirectoryURL.standardizedFileURL.path == destinationDirectory.standardizedFileURL.path,
            record.completedSegmentOrders.contains(resource.identity.order),
            FileManager.default.fileExists(atPath: destinationURL.path) {
@@ -1480,7 +1485,7 @@ extension StreamingDownloadOrchestrator {
 
         let targetURL: URL
         if let urlResolver {
-            targetURL = (try? await urlResolver.resolveMediaURL(resource.url)) ?? resource.url
+            targetURL = (await tryLoggedAsync { try await urlResolver.resolveMediaURL(resource.url) }) ?? resource.url
         } else {
             targetURL = resource.url
         }
@@ -1524,7 +1529,7 @@ extension StreamingDownloadOrchestrator {
                 if attempts < maxAttempts && HTTPRetryPolicy.isRetryable(error) {
                     PipelineLogger.shared.log("\(pipelineTag) Segment \(resource.identity.order) encountered transient network error: \(error.localizedDescription). Retrying attempt \(attempts + 1)/\(maxAttempts)...")
                     let backoff = min(2.0, Double(attempts) * 0.5)
-                    try? await Task.sleep(nanoseconds: UInt64(backoff * 1_000_000_000))
+                    do { try await Task.sleep(nanoseconds: UInt64(backoff * 1_000_000_000)) } catch { /* Task cancelled */ }
                     continue
                 }
 
@@ -1549,7 +1554,7 @@ extension StreamingDownloadOrchestrator {
                     let freshFingerprint = proposalFingerprint(for: freshCandidate)
                     proposals.removeValue(forKey: freshFingerprint)
 
-                    if let freshProposal = try? await prepare(candidate: freshCandidate),
+                    if let freshProposal = await tryLoggedAsync { try await prepare(candidate: freshCandidate) },
                        let freshResource = freshProposal.resources.first(where: { $0.identity.order == resource.identity.order }) {
                         PipelineLogger.shared.log("\(pipelineTag) Successfully refreshed manifest. Retrying segment \(resource.identity.order)...")
                         let freshHeaders = await segmentRequestHeaders(

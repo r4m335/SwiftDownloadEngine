@@ -272,8 +272,12 @@ public struct BrowserSettingsView: View {
             )
             filter.save()
 
-            try? await viewModel.applySettings(updated)
-            showingSavedAlert = true
+            do {
+                try await viewModel.applySettings(updated)
+                showingSavedAlert = true
+            } catch {
+                PipelineLogger.shared.log("[BrowserSettingsView] Failed to apply settings: \(error.localizedDescription)")
+            }
         }
     }
 }
@@ -447,7 +451,11 @@ public struct RedirectRulesSettingsView: View {
         updated.redirectBlockedDomains = blockedDomains
         updated.redirectAllowedDomains = allowedDomains
         Task { @MainActor in
-            try? await viewModel.applySettings(updated)
+            do {
+                try await viewModel.applySettings(updated)
+            } catch {
+                PipelineLogger.shared.log("[RedirectRulesSettingsView] Failed to persist redirect rules: \(error.localizedDescription)")
+            }
         }
     }
 }

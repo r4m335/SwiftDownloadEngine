@@ -1021,7 +1021,7 @@ public struct DownloadsView: View {
         Task(priority: .userInitiated) {
             do {
                 let sha = try await FileHasher.computeSHA256(for: url)
-                let attr = try? FileManager.default.attributesOfItem(atPath: url.path)
+                let attr = tryLogged { try FileManager.default.attributesOfItem(atPath: url.path) }
                 let size = (attr?[.size] as? NSNumber)?.int64Value ?? 0
                 self.activeAlert = .integrity(
                     IntegrityReport(
@@ -1043,25 +1043,45 @@ public struct DownloadsView: View {
 
     private func pauseDownload(_ download: DownloadSnapshot) {
         Task { @MainActor in
-            try? await viewModel.pauseDownload(id: download.id)
+            do {
+                try await viewModel.pauseDownload(id: download.id)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadsView.swift] \(error.localizedDescription)")
+            }
         }
     }
 
     private func resumeDownload(_ download: DownloadSnapshot) {
         Task { @MainActor in
-            try? await viewModel.resumeDownload(id: download.id)
+            do {
+                try await viewModel.resumeDownload(id: download.id)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadsView.swift] \(error.localizedDescription)")
+            }
         }
     }
 
     private func retryDownload(_ download: DownloadSnapshot) {
         Task { @MainActor in
-            try? await viewModel.retryDownload(id: download.id)
+            do {
+                try await viewModel.retryDownload(id: download.id)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadsView.swift] \(error.localizedDescription)")
+            }
         }
     }
 
     private func restartDownload(_ download: DownloadSnapshot) {
         Task { @MainActor in
-            try? await viewModel.restartDownload(id: download.id)
+            do {
+                try await viewModel.restartDownload(id: download.id)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadsView.swift] \(error.localizedDescription)")
+            }
         }
     }
 
@@ -1132,7 +1152,7 @@ public struct DownloadsView: View {
             return
         }
         Task { @MainActor in
-            let record = try? await viewModel.engine.persistenceStore.fetch(tag: transfer.id)
+            let record = await tryLoggedAsync { try await viewModel.engine.persistenceStore.fetch(tag: transfer.id) }
             let headers = record?.headers ?? [:]
             let context = BrowserRequestContext(
                 url: url,
@@ -1190,18 +1210,18 @@ public struct DownloadsView: View {
             }
 
             // Check HLS persisted segment directory for downloaded segments
-            if let hlsStore = try? HLSPersistenceStore(storageDirectoryURL: viewModel.engine.persistenceStore.storageDirectoryURL),
-               let hlsRecord = try? await hlsStore.load(id: transfer.id) {
+            if let hlsStore = tryLogged { try HLSPersistenceStore(storageDirectoryURL: viewModel.engine.persistenceStore.storageDirectoryURL) },
+               let hlsRecord = await tryLoggedAsync { try await hlsStore.load(id: transfer.id) } {
                 let segDir = hlsRecord.segmentDirectoryURL
-                let partFiles = (try? fm.contentsOfDirectory(
+                let partFiles = (tryLogged { try fm.contentsOfDirectory(
                     at: segDir,
                     includingPropertiesForKeys: [.creationDateKey, .fileSizeKey],
                     options: [.skipsHiddenFiles]
-                ))?
+                ) })?
                 .filter { $0.pathExtension.lowercased() == "part" && (fm.fileSize(atPath: $0.path) ?? 0) > 0 }
                 .sorted { lhs, rhs in
-                    let lDate = (try? lhs.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    let rDate = (try? rhs.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+                    let lDate = (tryLogged { try lhs.resourceValues(forKeys: [.creationDateKey]).creationDate }) ?? .distantPast
+                    let rDate = (tryLogged { try rhs.resourceValues(forKeys: [.creationDateKey]).creationDate }) ?? .distantPast
                     if lDate != rDate { return lDate < rDate }
                     return lhs.lastPathComponent.localizedStandardCompare(rhs.lastPathComponent) == .orderedAscending
                 } ?? []
@@ -1349,13 +1369,23 @@ public struct DownloadsView: View {
 
     private func pauseTransfer(_ transfer: UnifiedTransfer) {
         Task { @MainActor in
-            try? await viewModel.pauseTransfer(id: transfer.id)
+            do {
+                try await viewModel.pauseTransfer(id: transfer.id)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadsView.swift] \(error.localizedDescription)")
+            }
         }
     }
 
     private func resumeTransfer(_ transfer: UnifiedTransfer) {
         Task { @MainActor in
-            try? await viewModel.resumeTransfer(id: transfer.id)
+            do {
+                try await viewModel.resumeTransfer(id: transfer.id)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadsView.swift] \(error.localizedDescription)")
+            }
         }
     }
 

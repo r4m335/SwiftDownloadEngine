@@ -76,8 +76,8 @@ public struct DownloadNetworkPolicy: Codable, Sendable, Equatable, Hashable {
     }
 
     public init(from decoder: Decoder) throws {
-        if let singleValue = try? decoder.singleValueContainer(),
-           let stringVal = try? singleValue.decode(String.self) {
+        if let singleValue = tryLogged { try decoder.singleValueContainer() },
+           let stringVal = tryLogged { try singleValue.decode(String.self) } {
             switch stringVal {
             case "wifiOnly":
                 self = .wifiOnly
@@ -464,7 +464,7 @@ public actor DownloadCoordinator {
         manager.onAuthenticationRequired = { [weak self] downloadID, segmentID, status in
             Task { [weak self] in
                 guard let self else { return }
-                if let rec = try? await self.persistenceStore.fetch(tag: downloadID) {
+                if let rec = await tryLoggedAsync { try await self.persistenceStore.fetch(tag: downloadID) } {
                     _ = await self.attemptCredentialRefresh(for: rec.originalURL, downloadID: downloadID)
                 }
             }
@@ -641,7 +641,12 @@ public actor DownloadCoordinator {
 
         // Cancel the task and await completion
         task.cancel()
-        _ = try? await task.value
+        do {
+            _ = try await task.value
+        } catch is CancellationError {
+        } catch {
+            PipelineLogger.shared.log("[DownloadCoordinator.swift] \(error.localizedDescription)")
+        }
         activeTasks.removeValue(forKey: id)
         pauseRequested.remove(id)
 
@@ -677,7 +682,12 @@ public actor DownloadCoordinator {
 
         let task = activeTasks[id]
         task?.cancel()
-        _ = try? await task?.value
+        do {
+            _ = try await task?.value
+        } catch is CancellationError {
+        } catch {
+            PipelineLogger.shared.log("[DownloadCoordinator.swift] \(error.localizedDescription)")
+        }
         activeTasks.removeValue(forKey: id)
         pauseRequested.remove(id)
 
@@ -752,7 +762,12 @@ public actor DownloadCoordinator {
             await backgroundSessionManager?.cancelTasks(for: id)
         }
         for task in activeTasks.values {
-            _ = try? await task.value
+            do {
+                _ = try await task.value
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadCoordinator.swift] \(error.localizedDescription)")
+            }
         }
         activeTasks.removeAll()
         pauseRequested.removeAll()
@@ -1603,9 +1618,14 @@ public actor DownloadCoordinator {
                 if attempt < maxAttempts && HTTPRetryPolicy.isRetryable(error) {
                     PipelineLogger.shared.log("[DownloadCoordinator] Segment \(request.id) encountered retryable error (\(error.localizedDescription)). Retrying attempt \(attempt + 1)/\(maxAttempts)...")
                     if HTTPRetryPolicy.shouldWaitForConnectivity(error) && !Self.isLoopbackURL(request.url) {
-                        try? await connectivityGate.waitUntilAvailable(
+                        do {
+                            try await connectivityGate.waitUntilAvailable(
                             networkPolicy: request.networkPolicy
                         )
+                        } catch is CancellationError {
+                        } catch {
+                            PipelineLogger.shared.log("[DownloadCoordinator.swift] \(error.localizedDescription)")
+                        }
                     }
                     let delaySeconds: Double
                     if case DownloadCoordinatorError.rateLimited(_, let retryAfter) = error, let sec = retryAfter {
@@ -1613,7 +1633,7 @@ public actor DownloadCoordinator {
                     } else {
                         delaySeconds = min(2.0, Double(attempt) * 0.5)
                     }
-                    try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
+                    do { try await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000)) } catch { /* Task cancelled */ }
                     continue
                 }
                 do {

@@ -892,13 +892,18 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 image: UIImage(systemName: "arrow.down.circle")
             ) { _ in
                 Task { @MainActor in
-                    try? await vm.downloadDelegate?.handleDownloadRequest(
+                    do {
+                        try await vm.downloadDelegate?.handleDownloadRequest(
                         url: linkURL,
                         filename: nil,
                         threadCount: 4,
                         speedLimitBytesPerSecond: nil,
                         headers: [:]
                     )
+                    } catch is CancellationError {
+                    } catch {
+                        PipelineLogger.shared.log("[BrowserWebViewWrapper.swift] \(error.localizedDescription)")
+                    }
                 }
             }
 
@@ -949,7 +954,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         // WebKit cannot hand them to an unrelated URL-scheme handler.
         if url.scheme?.lowercased() == "magnet" {
             decisionHandler(.cancel)
-            guard let magnet = try? MagnetLinkParser.parse(url) else {
+            guard let magnet = tryLogged { try MagnetLinkParser.parse(url) } else {
                 DispatchQueue.main.async { [weak self] in
                     self?.viewModel?.errorMessage = "This magnet link is invalid or unsupported."
                 }

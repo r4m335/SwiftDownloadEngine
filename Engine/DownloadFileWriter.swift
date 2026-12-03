@@ -128,9 +128,9 @@ public actor DownloadFileWriter {
     }
 
     deinit {
-        try? destinationHandle?.close()
+        tryLogged { try destinationHandle?.close() }
         for handle in partHandles.values {
-            try? handle.close()
+            tryLogged { try handle.close() }
         }
     }
 
@@ -152,12 +152,12 @@ public actor DownloadFileWriter {
 
 #if canImport(Darwin)
         let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
-        let values = try? parent.resourceValues(forKeys: keys)
+        let values = tryLogged { try parent.resourceValues(forKeys: keys) }
         var capacity = values?.volumeAvailableCapacityForImportantUsage
             ?? values?.volumeAvailableCapacity.map(Int64.init)
 #else
         let keys: Set<URLResourceKey> = [.volumeAvailableCapacityKey]
-        let values = try? parent.resourceValues(forKeys: keys)
+        let values = tryLogged { try parent.resourceValues(forKeys: keys) }
         var capacity: Int64? = values?.volumeAvailableCapacity.map(Int64.init)
 #endif
 
@@ -467,10 +467,10 @@ public actor DownloadFileWriter {
     }
 
     private func discoverPartIDs() -> [Int] {
-        guard let urls = try? FileManager.default.contentsOfDirectory(
+        guard let urls = tryLogged { try FileManager.default.contentsOfDirectory(
             at: temporaryDirectoryURL,
             includingPropertiesForKeys: nil
-        ) else {
+        ) } else {
             return []
         }
 

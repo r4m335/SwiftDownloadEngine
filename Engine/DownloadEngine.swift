@@ -1113,10 +1113,14 @@ public actor DownloadEngine {
     /// Updates the destination URL of a completed download across the queue manifest and durable record.
     public func updateDestinationURL(id: DownloadID, newDestinationURL: URL) async {
         await queueManager.updateDestinationURL(id: id, newDestinationURL: newDestinationURL)
-        if var record = try? await persistenceStore.fetch(tag: id) {
-            record.destinationURL = newDestinationURL
-            record.updatedAt = Date()
-            try? await persistenceStore.save(record)
+        do {
+            if var record = try await persistenceStore.fetch(tag: id) {
+                record.destinationURL = newDestinationURL
+                record.updatedAt = Date()
+                try await persistenceStore.save(record)
+            }
+        } catch {
+            PipelineLogger.shared.log("[DownloadEngine] Failed to update destination URL for \(id): \(error.localizedDescription)")
         }
     }
 

@@ -801,7 +801,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Move") {
                         if let moving = folderToMove {
-                            try? store.moveFolder(id: moving.id, toParentID: moveTargetParentID)
+                            tryLogged { try store.moveFolder(id: moving.id, toParentID: moveTargetParentID) }
                         }
                         isShowingMoveFolderSheet = false
                     }

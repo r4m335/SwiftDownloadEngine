@@ -687,7 +687,7 @@ public final class BrowserContentBlocker: ObservableObject {
             compiledRuleLists[Self.allCookieBlockListID] = compiledAllCookies
 
             for (id, customList) in registeredCustomLists {
-                if let customJSON = try? customList.jsonString() {
+                if let customJSON = tryLogged { try customList.jsonString() } {
                     let compiled = try await compileRuleList(identifier: id, json: customJSON)
                     compiledRuleLists[id] = compiled
                 }
@@ -835,7 +835,7 @@ public final class BrowserContentBlocker: ObservableObject {
         registeredCustomLists.removeValue(forKey: identifier)
         compiledRuleLists.removeValue(forKey: identifier)
         if let store = WKContentRuleListStore.default() {
-            _ = try? await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            _ = await tryLoggedAsync { try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 store.removeContentRuleList(forIdentifier: identifier) { error in
                     if let error = error {
                         continuation.resume(throwing: error)
@@ -843,7 +843,7 @@ public final class BrowserContentBlocker: ObservableObject {
                         continuation.resume(returning: ())
                     }
                 }
-            }
+            } }
         }
     }
 }

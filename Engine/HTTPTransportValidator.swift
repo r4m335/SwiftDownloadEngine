@@ -256,7 +256,7 @@ public enum HTTPTransportValidator {
                 if attempts < effectiveAttempts && isRetryable(error) {
                     onRetry?(error, attempts, effectiveAttempts)
                     let delay = min(maxDelaySeconds, initialDelaySeconds * Double(attempts))
-                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) } catch { /* Task cancelled */ }
                     continue
                 }
                 throw error

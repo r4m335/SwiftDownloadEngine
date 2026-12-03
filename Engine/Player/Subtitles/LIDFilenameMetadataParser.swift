@@ -84,7 +84,7 @@ public final class LIDFilenameMetadataParser: Sendable {
         var boundaryIndex: String.Index? = nil
 
         let sePattern = #"(?i)\bS(\d{1,2})E(\d{1,2})\b"#
-        if let regex = try? NSRegularExpression(pattern: sePattern),
+        if let regex = tryLogged { try NSRegularExpression(pattern: sePattern) },
            let match = regex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)) {
             if let sRange = Range(match.range(at: 1), in: base),
                let eRange = Range(match.range(at: 2), in: base),
@@ -96,7 +96,7 @@ public final class LIDFilenameMetadataParser: Sendable {
         } else {
             // Check alternate pattern: 2x05
             let altPattern = #"(?i)\b(\d{1,2})x(\d{1,2})\b"#
-            if let regex = try? NSRegularExpression(pattern: altPattern),
+            if let regex = tryLogged { try NSRegularExpression(pattern: altPattern) },
                let match = regex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)) {
                 if let sRange = Range(match.range(at: 1), in: base),
                    let eRange = Range(match.range(at: 2), in: base),
@@ -111,7 +111,7 @@ public final class LIDFilenameMetadataParser: Sendable {
         // 4. Extract Year: 19xx or 20xx
         var year: Int? = nil
         let yearPattern = #"\b(19\d{2}|20\d{2})\b"#
-        if let regex = try? NSRegularExpression(pattern: yearPattern) {
+        if let regex = tryLogged { try NSRegularExpression(pattern: yearPattern) } {
             let matches = regex.matches(in: base, range: NSRange(base.startIndex..., in: base))
             if let lastYearMatch = matches.last,
                let yRange = Range(lastYearMatch.range(at: 1), in: base),
@@ -126,7 +126,7 @@ public final class LIDFilenameMetadataParser: Sendable {
         // 5. Extract resolution tags
         var resolution: String? = nil
         let resPattern = #"(?i)\b(2160p|4k|1080p|1080i|720p|576p|480p)\b"#
-        if let regex = try? NSRegularExpression(pattern: resPattern),
+        if let regex = tryLogged { try NSRegularExpression(pattern: resPattern) },
            let match = regex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)),
            let rRange = Range(match.range(at: 1), in: base) {
             resolution = String(base[rRange]).lowercased()
@@ -138,7 +138,7 @@ public final class LIDFilenameMetadataParser: Sendable {
         // 6. Extract source/rip tags
         var sourceRip: String? = nil
         let ripPattern = #"(?i)\b(web-?dl|webrip|bluray|bdrip|brrip|dvdrip|hdtv)\b"#
-        if let regex = try? NSRegularExpression(pattern: ripPattern),
+        if let regex = tryLogged { try NSRegularExpression(pattern: ripPattern) },
            let match = regex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)),
            let rRange = Range(match.range(at: 1), in: base) {
             sourceRip = String(base[rRange]).uppercased()
@@ -150,7 +150,7 @@ public final class LIDFilenameMetadataParser: Sendable {
         // 7. Extract video codec tags
         var videoCodec: String? = nil
         let codecPattern = #"(?i)\b(x264|x265|h\.?264|h\.?265|hevc|av1)\b"#
-        if let regex = try? NSRegularExpression(pattern: codecPattern),
+        if let regex = tryLogged { try NSRegularExpression(pattern: codecPattern) },
            let match = regex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)),
            let cRange = Range(match.range(at: 1), in: base) {
             videoCodec = String(base[cRange]).lowercased()

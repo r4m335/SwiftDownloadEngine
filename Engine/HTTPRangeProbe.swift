@@ -235,7 +235,12 @@ final class HTTPRangeProbe: Sendable {
             let (bytes, streamResponse) = try await urlSession.bytes(for: request, delegate: redirectCaptureDelegate)
             response = streamResponse
             var iterator = bytes.makeAsyncIterator()
-            _ = try? await iterator.next()
+            do {
+                _ = try await iterator.next()
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[HTTPRangeProbe.swift] \(error.localizedDescription)")
+            }
             redirectCaptureDelegate.cancelActiveTask()
             lastCancelledBox.wasCancelled = redirectCaptureDelegate.wasCancelled
         } catch let error as HTTPRangeProbeError {

@@ -98,7 +98,7 @@ public enum StorageUsageAnalyzer: Sendable {
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) {
             for case let fileURL as URL in enumerator {
-                guard let values = try? fileURL.resourceValues(forKeys: Set(keys)),
+                guard let values = tryLogged { try fileURL.resourceValues(forKeys: Set(keys)) },
                       values.isRegularFile == true else {
                     continue
                 }
@@ -136,7 +136,7 @@ public enum StorageUsageAnalyzer: Sendable {
                 continue
             }
             for case let fileURL as URL in enumerator {
-                guard let values = try? fileURL.resourceValues(forKeys: Set(keys)),
+                guard let values = tryLogged { try fileURL.resourceValues(forKeys: Set(keys)) },
                       values.isRegularFile == true else {
                     continue
                 }
@@ -188,7 +188,7 @@ public enum StorageUsageAnalyzer: Sendable {
         var freedBytes: Int64 = 0
 
         for fileURL in report.partialFiles {
-            let attrs = try? fileManager.attributesOfItem(atPath: fileURL.path)
+            let attrs = tryLogged { try fileManager.attributesOfItem(atPath: fileURL.path) }
             let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
             do {
                 try fileManager.removeItem(at: fileURL)
@@ -225,7 +225,7 @@ public enum StorageUsageAnalyzer: Sendable {
 
         var targets: [(URL, Int64)] = []
         for case let fileURL as URL in enumerator {
-            guard let values = try? fileURL.resourceValues(forKeys: Set(keys)),
+            guard let values = tryLogged { try fileURL.resourceValues(forKeys: Set(keys)) },
                   values.isRegularFile == true,
                   !isPartialOrTemporaryFile(fileURL) else {
                 continue
@@ -253,11 +253,11 @@ public enum StorageUsageAnalyzer: Sendable {
 
     private static func queryVolumeSpace(for url: URL, fileManager: FileManager) -> (freeBytes: Int64?, totalBytes: Int64?) {
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-        if let values = try? url.resourceValues(forKeys: [
+        if let values = tryLogged { try url.resourceValues(forKeys: [
             .volumeAvailableCapacityForImportantUsageKey,
             .volumeAvailableCapacityKey,
             .volumeTotalCapacityKey
-        ]) {
+        ]) } {
             let free = values.volumeAvailableCapacityForImportantUsage ?? values.volumeAvailableCapacity.map(Int64.init)
             let total = values.volumeTotalCapacity.map(Int64.init)
             if free != nil || total != nil {
@@ -265,7 +265,7 @@ public enum StorageUsageAnalyzer: Sendable {
             }
         }
         #endif
-        if let attrs = try? fileManager.attributesOfFileSystem(forPath: url.path) {
+        if let attrs = tryLogged { try fileManager.attributesOfFileSystem(forPath: url.path) } {
             let free = (attrs[.systemFreeSize] as? NSNumber)?.int64Value
             let total = (attrs[.systemSize] as? NSNumber)?.int64Value
             return (free, total)

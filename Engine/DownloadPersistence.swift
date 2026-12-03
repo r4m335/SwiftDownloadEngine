@@ -304,7 +304,7 @@ public struct DownloadRecord: Codable, Equatable, Identifiable, Sendable, Schema
         self.resolvedURL = try container.decodeIfPresent(URL.self, forKey: .resolvedURL)
         self.destinationURL = try container.decode(URL.self, forKey: .destinationURL)
         self.totalSize = try container.decode(Int64.self, forKey: .totalSize)
-        if let stateString = try? container.decode(String.self, forKey: .state) {
+        if let stateString = tryLogged { try container.decode(String.self, forKey: .state) } {
             switch stateString.lowercased() {
             case "pending": self.state = .pending
             case "probing": self.state = .probing
@@ -341,7 +341,7 @@ public struct DownloadRecord: Codable, Equatable, Identifiable, Sendable, Schema
         self.createdAt = try container.decode(Date.self, forKey: .createdAt)
         self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
         self.segments = try container.decode([SegmentRecord].self, forKey: .segments)
-        self.isInternalStreamingSegment = (try? container.decodeIfPresent(Bool.self, forKey: .isInternalStreamingSegment)) ?? false
+        self.isInternalStreamingSegment = (tryLogged { try container.decodeIfPresent(Bool.self, forKey: .isInternalStreamingSegment) }) ?? false
     }
 
     /// Evaluates remote server headers before resuming an interrupted download.
@@ -507,7 +507,7 @@ public actor DownloadPersistenceStore {
     /// Safe fallback initializer that ensures storage is allocated without throwing.
     public init(inMemory: Bool) {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("Downloads_Mem_\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: tempURL, withIntermediateDirectories: true)
+        tryLogged { try FileManager.default.createDirectory(at: tempURL, withIntermediateDirectories: true) }
         self.storageDirectoryURL = tempURL
         let jsonEncoder = JSONEncoder()
         jsonEncoder.dateEncodingStrategy = .iso8601
@@ -652,7 +652,7 @@ public actor DownloadPersistenceStore {
 
     /// Deletes a download record from memory and disk.
     public func delete(tag: String) throws {
-        let record = try? fetch(tag: tag)
+        let record = tryLogged { try fetch(tag: tag) }
         let fileURL = recordFileURL(tag: tag)
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try FileManager.default.removeItem(at: fileURL)
@@ -662,7 +662,7 @@ public actor DownloadPersistenceStore {
 
         // If no other record uses this host, clean up host-scoped credentials as well
         if let host = record?.originalURL.host {
-            let all = (try? fetchAll()) ?? []
+            let all = (tryLogged { try fetchAll() }) ?? []
             let otherRecordHasHost = all.contains { $0.id != tag && $0.originalURL.host?.lowercased() == host.lowercased() }
             if !otherRecordHasHost {
                 KeychainManager.shared.deleteCredentials(forHost: host)
@@ -672,7 +672,7 @@ public actor DownloadPersistenceStore {
 
     /// Deletes all persisted download records and purges Keychain credentials.
     public func deleteAll() throws {
-        let allRecords = (try? fetchAll()) ?? []
+        let allRecords = (tryLogged { try fetchAll() }) ?? []
         for r in allRecords {
             KeychainManager.shared.deleteCredentials(forDownloadId: r.id)
             if let host = r.originalURL.host {
@@ -810,11 +810,11 @@ public actor DownloadPersistenceStore {
         guard FileManager.default.fileExists(atPath: dir.path) else {
             return Array(scheduleRulesCache.values).sorted { $0.createdAt < $1.createdAt }
         }
-        let fileURLs = (try? FileManager.default.contentsOfDirectory(
+        let fileURLs = (tryLogged { try FileManager.default.contentsOfDirectory(
             at: dir,
             includingPropertiesForKeys: nil,
             options: .skipsHiddenFiles
-        ).filter { $0.pathExtension == "json" }) ?? []
+        ).filter } { $0.pathExtension == "json" }) ?? []
 
         var results: [ScheduleRule] = []
         for fileURL in fileURLs {

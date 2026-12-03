@@ -121,11 +121,11 @@ public enum LIDPreviewPreflight {
 
             if isDASH {
                 if let manifestText = resource.manifestText, let data = manifestText.data(using: .utf8) {
-                    if let inspection = try? LIDDASHStreamAdapter.inspect(
+                    if let inspection = tryLogged { try LIDDASHStreamAdapter.inspect(
                         manifestData: data,
                         baseURL: resource.url,
                         preferredRepresentationID: resource.dashVideoRepresentationID
-                    ) {
+                    ) } {
                         if inspection.hasDRM {
                             let details = inspection.drmDetails ?? "DASH ContentProtection"
                             return .failure(.drmProtected(type: details))
@@ -202,7 +202,7 @@ public enum LIDPreviewPreflight {
             return .failure(.fileNotFound(localFileURL))
         }
 
-        if let attrs = try? fileManager.attributesOfItem(atPath: path),
+        if let attrs = tryLogged { try fileManager.attributesOfItem(atPath: path) },
            let size = attrs[.size] as? Int64, size == 0 {
             return .failure(.fileEmpty(localFileURL))
         }

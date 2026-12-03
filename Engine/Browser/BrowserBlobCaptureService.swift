@@ -751,13 +751,13 @@ public actor BlobExportWriter {
 
     private func availableDiskSpace(at directory: URL) -> Int64? {
         #if os(macOS) || os(iOS) || os(tvOS) || os(watchOS)
-        if let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+        if let values = tryLogged { try directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]) },
            let capacity = values.volumeAvailableCapacityForImportantUsage {
             return capacity
         }
         #endif
         let path = directory.path
-        if let attributes = try? FileManager.default.attributesOfFileSystem(forPath: path),
+        if let attributes = tryLogged { try FileManager.default.attributesOfFileSystem(forPath: path) },
            let freeSize = attributes[.systemFreeSize] as? NSNumber {
             return freeSize.int64Value
         }
@@ -1129,9 +1129,9 @@ public actor BlobExportWriter {
         let now = Date()
         for transferID in matchingIDs {
             guard var session = sessions.removeValue(forKey: transferID) else { continue }
-            try? session.stagingHandle.synchronize()
+            tryLogged { try session.stagingHandle.synchronize() }
             totalSyncCount += 1
-            try? session.stagingHandle.close()
+            tryLogged { try session.stagingHandle.close() }
             totalStagingBytes -= session.reservedStagingBytes
 
             session.record.state = .interrupted
@@ -1157,9 +1157,9 @@ public actor BlobExportWriter {
 
     /// Reconciles on-disk transfer records with staging files at app launch.
     public func recoverIncompleteTransfers() -> [BlobExportTransferRecord] {
-        guard let items = try? FileManager.default.contentsOfDirectory(
+        guard let items = tryLogged { try FileManager.default.contentsOfDirectory(
             at: recordDirectoryURL, includingPropertiesForKeys: nil
-        ) else { return [] }
+        ) } else { return [] }
         var recovered: [BlobExportTransferRecord] = []
         for item in items where item.pathExtension == "json" {
             let recordOpt: BlobExportTransferRecord?
@@ -1231,7 +1231,7 @@ public actor BlobExportWriter {
         for (id, session) in sessions {
             results[id] = session.diagnostics
         }
-        if let items = try? FileManager.default.contentsOfDirectory(at: diagnosticsDirectoryURL, includingPropertiesForKeys: nil) {
+        if let items = tryLogged { try FileManager.default.contentsOfDirectory(at: diagnosticsDirectoryURL, includingPropertiesForKeys: nil) } {
             for item in items where item.pathExtension == "json" {
                 let id = item.deletingPathExtension().lastPathComponent
                 if results[id] == nil {
@@ -1407,7 +1407,7 @@ public actor BrowserBlobCaptureReceiver {
 
     public nonisolated func receive(payload: Any) async -> BlobCaptureAck {
         guard JSONSerialization.isValidJSONObject(payload),
-              let data = try? JSONSerialization.data(withJSONObject: payload) else {
+              let data = tryLogged { try JSONSerialization.data(withJSONObject: payload) } else {
             return BlobCaptureAck.rejected(transferID: "", error: .invalidMessageKind)
         }
         return await receive(data: data)
@@ -1416,7 +1416,7 @@ public actor BrowserBlobCaptureReceiver {
     public func receive(data: Data) async -> BlobCaptureAck {
         var transferID = ""
         do {
-            guard let message = try? JSONDecoder().decode(BlobCaptureWireMessage.self, from: data) else {
+            guard let message = tryLogged { try JSONDecoder().decode(BlobCaptureWireMessage.self, from: data) } else {
                 return BlobCaptureAck.rejected(transferID: "", error: .invalidMessageKind)
             }
             transferID = message.transferID
@@ -1652,7 +1652,7 @@ public final class BlobCaptureWebKitHandler: NSObject, WKScriptMessageHandler {
         didReceive message: WKScriptMessage
     ) {
         guard message.name == BlobCaptureBridge.messageName,
-              let data = try? JSONSerialization.data(withJSONObject: message.body) else { return }
+              let data = tryLogged { try JSONSerialization.data(withJSONObject: message.body) } else { return }
         let receiver = self.receiver
         let webView = message.webView
         Task { @MainActor [weak webView] in
@@ -1678,9 +1678,14 @@ public final class BlobCaptureWebKitHandler: NSObject, WKScriptMessageHandler {
                 )
             }
             guard let webView, !ack.transferID.isEmpty else { return }
-            _ = try? await webView.evaluateJavaScript(
+            do {
+                _ = try await webView.evaluateJavaScript(
                 BlobCaptureBridge.acknowledgeCommand(transferID: ack.transferID, accepted: ack.accepted)
             )
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[BrowserBlobCaptureService.swift] \(error.localizedDescription)")
+            }
         }
     }
 }
@@ -1915,7 +1920,7 @@ public enum BlobCaptureBridge {
     }
 
     private static func jsString(_ value: String) -> String {
-        let data = try? JSONSerialization.data(withJSONObject: [value], options: [.withoutEscapingSlashes])
+        let data = tryLogged { try JSONSerialization.data(withJSONObject: [value], options: [.withoutEscapingSlashes]) }
         let encoded = data.flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return String(encoded.dropFirst().dropLast())
     }

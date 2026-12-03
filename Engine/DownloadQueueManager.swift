@@ -615,7 +615,7 @@ public actor DownloadQueueManager {
             return
         }
 
-        if let record = try? await persistenceStore.fetch(tag: id) {
+        if let record = await tryLoggedAsync { try await persistenceStore.fetch(tag: id) } {
             if record.originalURL != item.request.url {
                 item.request.url = record.originalURL
             }
@@ -715,7 +715,7 @@ public actor DownloadQueueManager {
             await bgManager.cancelTasks(for: id)
             if deleteFiles {
                 let stagingDir = bgManager.temporaryDirectoryURL
-                if let files = try? FileManager.default.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil) {
+                if let files = tryLogged { try FileManager.default.contentsOfDirectory(at: stagingDir, includingPropertiesForKeys: nil) } {
                     for file in files where file.lastPathComponent.hasPrefix("\(id)_segment-") {
                         removeFileLoggingFailure(at: file, context: "background staging")
                     }
@@ -738,8 +738,8 @@ public actor DownloadQueueManager {
         let parentDir = destinationURL.deletingLastPathComponent()
         let tempDir = parentDir.appendingPathComponent(".tmp", isDirectory: true)
 
-        if let files = try? FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil) {
-            if let record = try? await persistenceStore.fetch(tag: id), !record.segments.isEmpty {
+        if let files = tryLogged { try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil) } {
+            if let record = await tryLoggedAsync { try await persistenceStore.fetch(tag: id) }, !record.segments.isEmpty {
                 let segPartNames = Set(record.segments.map { "segment-\($0.id).part" })
                 for file in files where segPartNames.contains(file.lastPathComponent) {
                     removeFileLoggingFailure(at: file, context: "segment part")

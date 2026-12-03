@@ -234,7 +234,7 @@ public final class KeychainManager: Sendable {
             }
             return dict
         }
-        guard let data = try? PropertyListSerialization.data(fromPropertyList: cookieProperties, format: .binary, options: 0) else {
+        guard let data = tryLogged { try PropertyListSerialization.data(fromPropertyList: cookieProperties, format: .binary, options: 0) } else {
             return false
         }
 
@@ -251,7 +251,7 @@ public final class KeychainManager: Sendable {
     public func getCookies(domain: String) -> [HTTPCookie] {
         let normalizedDomain = domain.lowercased()
         guard let data = getGenericSecret(key: "cookies", account: normalizedDomain),
-              let rawList = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [[String: Any]] else {
+              let rawList = tryLogged { try PropertyListSerialization.propertyList(from: data, options: [], format: nil) } as? [[String: Any]] else {
             return []
         }
         return rawList.compactMap { dict in

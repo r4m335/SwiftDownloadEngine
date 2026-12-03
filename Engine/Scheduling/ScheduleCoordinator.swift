@@ -130,7 +130,7 @@ public final class ScheduleCoordinator: ObservableObject {
         }
         let request = BGAppRefreshTaskRequest(identifier: Self.scheduleReconcileTaskIdentifier)
         request.earliestBeginDate = earliestStop
-        try? BGTaskScheduler.shared.submit(request)
+        tryLogged { try BGTaskScheduler.shared.submit(request) }
         #endif
     }
 
@@ -343,7 +343,7 @@ public final class ScheduleCoordinator: ObservableObject {
             var ghostIDs = Set<String>()
 
             for downloadID in rule.targetDownloadIDs {
-                let record = try? await persistenceStore.fetch(tag: downloadID)
+                let record = await tryLoggedAsync { try await persistenceStore.fetch(tag: downloadID) }
                 let engineSnapshot = await engine?.snapshot(for: downloadID)
 
                 let state: DownloadState
@@ -362,10 +362,15 @@ public final class ScheduleCoordinator: ObservableObject {
 
                 if isInsideWindow {
                     if let engine {
-                        try? await engine.setDownloadNetworkPolicy(
+                        do {
+                            try await engine.setDownloadNetworkPolicy(
                             rule.wifiOnly ? .wifiOnly : .anyNetwork,
                             for: downloadID
                         )
+                        } catch is CancellationError {
+                        } catch {
+                            PipelineLogger.shared.log("[ScheduleCoordinator.swift] \(error.localizedDescription)")
+                        }
                     }
                     // Inside window: Resume/start if paused or pending
                     if state == .paused || state == .pending {
@@ -480,7 +485,12 @@ public final class ScheduleCoordinator: ObservableObject {
         if requestPermission {
             let defaults = UserDefaults.standard
             if !defaults.bool(forKey: notificationPermissionKey) {
-                _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+                do {
+                    _ = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[ScheduleCoordinator.swift] \(error.localizedDescription)")
+                }
                 defaults.set(true, forKey: notificationPermissionKey)
             }
         }
@@ -502,7 +512,12 @@ public final class ScheduleCoordinator: ObservableObject {
             let trigger = UNCalendarNotificationTrigger(dateMatching: matching, repeats: true)
             let reqID = "\(identifierPrefix)-day\(weekday)"
             let request = UNNotificationRequest(identifier: reqID, content: content, trigger: trigger)
-            try? await center.add(request)
+            do {
+                try await center.add(request)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[ScheduleCoordinator.swift] \(error.localizedDescription)")
+            }
         }
 
         if let stopTime = rule.stopTime,
@@ -528,7 +543,12 @@ public final class ScheduleCoordinator: ObservableObject {
                 let trigger = UNCalendarNotificationTrigger(dateMatching: matching, repeats: true)
                 let reqID = "\(identifierPrefix)-stop-day\(weekday)"
                 let request = UNNotificationRequest(identifier: reqID, content: content, trigger: trigger)
-                try? await center.add(request)
+                do {
+                    try await center.add(request)
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[ScheduleCoordinator.swift] \(error.localizedDescription)")
+                }
             }
         }
         #endif

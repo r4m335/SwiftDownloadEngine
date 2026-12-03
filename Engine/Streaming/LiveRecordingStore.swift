@@ -186,10 +186,10 @@ public actor LiveRecordingStore {
     }
 
     public func allInterruptedRecords() async -> [LiveRecordingRecord] {
-        guard let folders = try? FileManager.default.contentsOfDirectory(
+        guard let folders = tryLogged { try FileManager.default.contentsOfDirectory(
             at: storageDirectoryURL,
             includingPropertiesForKeys: [.isDirectoryKey]
-        ) else { return [] }
+        ) } else { return [] }
 
         var results: [LiveRecordingRecord] = []
         for folder in folders {

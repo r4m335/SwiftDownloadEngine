@@ -588,7 +588,7 @@ public actor DownloadCoordinatorSegmentExecutor: StreamingSegmentExecutor {
                 if attempts < maxAttempts && HTTPRetryPolicy.isRetryable(error) {
                     PipelineLogger.shared.log("[DownloadCoordinatorSegmentExecutor] Segment \(request.identity.order) encountered retryable error (\(error.localizedDescription)). Retrying attempt \(attempts + 1)/\(maxAttempts)...")
                     let delay = min(2.0, Double(attempts) * 0.5)
-                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) } catch { /* Task cancelled */ }
                     continue
                 }
                 PipelineLogger.shared.log("[DownloadCoordinatorSegmentExecutor] Failed segment \(request.identity.order): \(error)")
@@ -610,7 +610,7 @@ public actor DownloadCoordinatorSegmentExecutor: StreamingSegmentExecutor {
             }
         }
         while !(activeRequestIDs[transferID]?.isEmpty ?? true) {
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            do { try await Task.sleep(nanoseconds: 10_000_000) } catch { /* Task cancelled */ }
         }
     }
 }
@@ -744,7 +744,7 @@ public actor BackgroundStreamingSegmentExecutor: StreamingSegmentExecutor {
                 if attempts < maxAttempts && HTTPRetryPolicy.isRetryable(error) {
                     PipelineLogger.shared.log("[BackgroundStreamingSegmentExecutor] Segment \(order) encountered retryable error (\(error.localizedDescription)). Retrying attempt \(attempts + 1)/\(maxAttempts)...")
                     let delay = min(2.0, Double(attempts) * 0.5)
-                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    do { try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) } catch { /* Task cancelled */ }
                     continue
                 }
                 PipelineLogger.shared.log("[BackgroundStreamingSegmentExecutor] Failed segment \(order): \(error)")
@@ -867,8 +867,8 @@ public actor URLSessionStreamingSegmentExecutor: StreamingSegmentExecutor {
 
             let fileManager = FileManager.default
             let headerBytes: Data
-            if let handle = try? FileHandle(forReadingFrom: tempURL) {
-                headerBytes = (try? handle.read(upToCount: 512)) ?? Data()
+            if let handle = tryLogged { try FileHandle(forReadingFrom: tempURL) } {
+                headerBytes = (tryLogged { try handle.read(upToCount: 512) }) ?? Data()
                 do {
                     try handle.close()
                 } catch {
@@ -945,7 +945,7 @@ public actor URLSessionStreamingSegmentExecutor: StreamingSegmentExecutor {
             task.cancel()
         }
         while taskRegistry.hasTasks(transferID: transferID) {
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            do { try await Task.sleep(nanoseconds: 10_000_000) } catch { /* Task cancelled */ }
         }
     }
 }

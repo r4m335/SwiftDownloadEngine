@@ -11,7 +11,7 @@ public enum BrowserAdShieldScriptlets {
         let normalized = whitelistedDomains
             .map { BrowserDomainMatcher.normalizeDomain($0) }
             .filter { !$0.isEmpty }
-        let jsonArrayData = (try? JSONSerialization.data(withJSONObject: normalized, options: [])) ?? Data("[]".utf8)
+        let jsonArrayData = (tryLogged { try JSONSerialization.data(withJSONObject: normalized, options: []) }) ?? Data("[]".utf8)
         let whitelistJSON = String(data: jsonArrayData, encoding: .utf8) ?? "[]"
 
         return """

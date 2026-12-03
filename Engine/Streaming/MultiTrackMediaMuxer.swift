@@ -50,12 +50,17 @@ enum MultiTrackMediaMuxer {
         let fileManager = FileManager.default
         let size = fileManager.fileSize(atPath: sourceURL.path) ?? 0
         let directAsset = AVURLAsset(url: sourceURL)
-        _ = try? await directAsset.load(.tracks, .isPlayable, .duration)
+        do {
+            _ = try await directAsset.load(.tracks, .isPlayable, .duration)
+        } catch is CancellationError {
+        } catch {
+            PipelineLogger.shared.log("[MultiTrackMediaMuxer.swift] \(error.localizedDescription)")
+        }
 
         var manifestURL: URL? = nil
         var targetAsset: AVAsset = directAsset
 
-        let directTracks = (try? await directAsset.load(.tracks)) ?? []
+        let directTracks = (await tryLoggedAsync { try await directAsset.load(.tracks) }) ?? []
         if container == .mpegTS && directTracks.isEmpty {
             let estimatedDuration = await MPEGTSRemuxer.estimateMPEGTSDuration(fileURL: sourceURL, asset: directAsset)
             let targetDuration = max(1, Int(ceil(estimatedDuration)))
@@ -92,17 +97,22 @@ enum MultiTrackMediaMuxer {
 
             if let mURL = manifestURL {
                 let playlistAsset = AVURLAsset(url: mURL)
-                _ = try? await playlistAsset.load(.tracks, .isPlayable, .duration)
-                let pTracks = (try? await playlistAsset.load(.tracks)) ?? []
+                do {
+                    _ = try await playlistAsset.load(.tracks, .isPlayable, .duration)
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[MultiTrackMediaMuxer.swift] \(error.localizedDescription)")
+                }
+                let pTracks = (await tryLoggedAsync { try await playlistAsset.load(.tracks) }) ?? []
                 if !pTracks.isEmpty {
                     targetAsset = playlistAsset
                 }
             }
         }
 
-        let loadedTracks = (try? await targetAsset.load(.tracks)) ?? []
+        let loadedTracks = (await tryLoggedAsync { try await targetAsset.load(.tracks) }) ?? []
         let mediaTypes = loadedTracks.map { $0.mediaType.rawValue }.joined(separator: ", ")
-        let dur = (try? await targetAsset.load(.duration)) ?? .zero
+        let dur = (await tryLoggedAsync { try await targetAsset.load(.duration) }) ?? .zero
         let duration = dur.isNumeric ? dur.seconds : -1.0
         PipelineLogger.shared.log("[MediaAssembler] Loaded source track diagnostics: kind=\(kind.rawValue), file=\(sourceURL.lastPathComponent), size=\(size) bytes, container=\(container), tracks=\(loadedTracks.count) [\(mediaTypes)], duration=\(duration)s")
 
@@ -227,7 +237,7 @@ enum MultiTrackMediaMuxer {
                 }
 
                 let assetForReader = !loaded.directAsset.tracks(withMediaType: mediaType).isEmpty ? loaded.directAsset : loaded.asset
-                guard let reader = try? AVAssetReader(asset: assetForReader) else {
+                guard let reader = tryLogged { try AVAssetReader(asset: assetForReader) } else {
                     PipelineLogger.shared.log("[MediaAssembler] Cannot initialize AVAssetReader for \(track.kind.rawValue)")
                     canUseWriter = false
                     break

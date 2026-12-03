@@ -179,10 +179,10 @@ public final class AppCompositionRoot {
         } else {
             storeDir = DownloadManagerViewModel.defaultDownloadsDirectory().appendingPathComponent(".store", isDirectory: true)
         }
-        try? fileManager.createDirectory(at: storeDir, withIntermediateDirectories: true)
+        tryLogged { try fileManager.createDirectory(at: storeDir, withIntermediateDirectories: true) }
 
         let resolvedDownloads = downloadsDirectory ?? DownloadManagerViewModel.defaultDownloadsDirectory()
-        try? fileManager.createDirectory(at: resolvedDownloads, withIntermediateDirectories: true)
+        tryLogged { try fileManager.createDirectory(at: resolvedDownloads, withIntermediateDirectories: true) }
 
         // 2. Settings & EngineConfiguration
         let settings = AppSettings.load(from: userDefaults)
@@ -221,7 +221,7 @@ public final class AppCompositionRoot {
         }
 
         let browserDir = storeDir.appendingPathComponent("Browser", isDirectory: true)
-        try? fileManager.createDirectory(at: browserDir, withIntermediateDirectories: true)
+        tryLogged { try fileManager.createDirectory(at: browserDir, withIntermediateDirectories: true) }
 
         let bookmarkStore = BrowserBookmarkStore(customStorageURL: browserDir.appendingPathComponent("bookmarks.json"))
         let historyStore = BrowserHistoryStore(customStorageURL: browserDir.appendingPathComponent("history.json"))
@@ -234,7 +234,7 @@ public final class AppCompositionRoot {
 
         // 5. Media & Subtitle Stores
         let libraryDir = storeDir.appendingPathComponent("Library", isDirectory: true)
-        try? fileManager.createDirectory(at: libraryDir, withIntermediateDirectories: true)
+        tryLogged { try fileManager.createDirectory(at: libraryDir, withIntermediateDirectories: true) }
 
         let historyURL = storeDir.appendingPathComponent("playback_history.json")
         let playbackHistoryStore = LIDPlaybackHistoryStore(storageURL: historyURL)
@@ -299,7 +299,7 @@ public final class AppCompositionRoot {
         var torrentEngine: TorrentEngine? = nil
         do {
             let torrentStorage = storeDir.appendingPathComponent("Torrents", isDirectory: true)
-            try? fileManager.createDirectory(at: torrentStorage, withIntermediateDirectories: true)
+            tryLogged { try fileManager.createDirectory(at: torrentStorage, withIntermediateDirectories: true) }
             torrentEngine = try TorrentEngine(
                 configuration: config,
                 storageDirectoryURL: torrentStorage
@@ -469,7 +469,7 @@ public final class AppCompositionRoot {
         var torrentEngine: TorrentEngine? = nil
         do {
             let torrentStorage = storeDir.appendingPathComponent("Torrents", isDirectory: true)
-            try? fileManager.createDirectory(at: torrentStorage, withIntermediateDirectories: true)
+            tryLogged { try fileManager.createDirectory(at: torrentStorage, withIntermediateDirectories: true) }
             torrentEngine = try TorrentEngine(
                 configuration: configuration,
                 storageDirectoryURL: torrentStorage

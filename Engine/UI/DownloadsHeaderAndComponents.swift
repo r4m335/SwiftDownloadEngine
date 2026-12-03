@@ -493,7 +493,12 @@ public struct LiveRecordingRecoverySection: View {
 
                     Button("Stop") {
                         Task { @MainActor in
-                            _ = try? await recorder.stopRecording()
+                            do {
+                                _ = try await recorder.stopRecording()
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[DownloadsHeaderAndComponents.swift] \(error.localizedDescription)")
+                            }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -527,7 +532,12 @@ public struct LiveRecordingRecoverySection: View {
 
                     Button("Stop") {
                         Task { @MainActor in
-                            _ = try? await recorder.stopRecording()
+                            do {
+                                _ = try await recorder.stopRecording()
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[DownloadsHeaderAndComponents.swift] \(error.localizedDescription)")
+                            }
                         }
                     }
                     .buttonStyle(.bordered)
@@ -556,7 +566,12 @@ public struct LiveRecordingRecoverySection: View {
 
                     Button("Resume") {
                         Task { @MainActor in
-                            try? await recorder.resumeInterruptedRecording(sessionID: item.id)
+                            do {
+                                try await recorder.resumeInterruptedRecording(sessionID: item.id)
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[DownloadsHeaderAndComponents.swift] \(error.localizedDescription)")
+                            }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -565,7 +580,12 @@ public struct LiveRecordingRecoverySection: View {
 
                     Button("Save") {
                         Task { @MainActor in
-                            _ = try? await recorder.finalizeInterruptedRecording(sessionID: item.id)
+                            do {
+                                _ = try await recorder.finalizeInterruptedRecording(sessionID: item.id)
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[DownloadsHeaderAndComponents.swift] \(error.localizedDescription)")
+                            }
                         }
                     }
                     .buttonStyle(.bordered)

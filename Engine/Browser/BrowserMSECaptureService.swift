@@ -163,7 +163,7 @@ public actor BrowserMSECaptureReceiver {
 
     public nonisolated func receive(payload: Any) async -> BrowserMSECaptureAck {
         guard JSONSerialization.isValidJSONObject(payload),
-              let data = try? JSONSerialization.data(withJSONObject: payload) else {
+              let data = tryLogged { try JSONSerialization.data(withJSONObject: payload) } else {
             return BrowserMSECaptureAck(
                 captureID: "",
                 accepted: false,
@@ -176,7 +176,7 @@ public actor BrowserMSECaptureReceiver {
     public func receive(data: Data) async -> BrowserMSECaptureAck {
         var captureID = ""
         do {
-            guard let message = try? JSONDecoder().decode(BrowserMSECaptureMessage.self, from: data) else {
+            guard let message = tryLogged { try JSONDecoder().decode(BrowserMSECaptureMessage.self, from: data) } else {
                 throw BrowserMSECaptureError.fileOperationFailed
             }
             captureID = message.captureID
@@ -343,7 +343,7 @@ public final class BrowserMSECaptureWebKitHandler: NSObject, WKScriptMessageHand
         didReceive message: WKScriptMessage
     ) {
         guard message.name == BrowserMSECaptureBridge.messageName,
-              let data = try? JSONSerialization.data(withJSONObject: message.body) else {
+              let data = tryLogged { try JSONSerialization.data(withJSONObject: message.body) } else {
             return
         }
         let receiver = self.receiver
@@ -353,12 +353,17 @@ public final class BrowserMSECaptureWebKitHandler: NSObject, WKScriptMessageHand
             self.acknowledgementHandler?(acknowledgement)
             guard let webView,
                   !acknowledgement.captureID.isEmpty else { return }
-            _ = try? await webView.evaluateJavaScript(
+            do {
+                _ = try await webView.evaluateJavaScript(
                 BrowserMSECaptureBridge.acknowledgeCommand(
                     captureID: acknowledgement.captureID,
                     accepted: acknowledgement.accepted
                 )
             )
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[BrowserMSECaptureService.swift] \(error.localizedDescription)")
+            }
         }
     }
 }

@@ -123,7 +123,12 @@ public final class DownloadLinkRefresher: Sendable {
             record.updatedAt = Date()
             try await persistenceStore.save(record)
             if let qm = queueManager {
-                try? await qm.updateRequest(id: id, newURL: newURL, newHeaders: record.securedHeaders)
+                do {
+                    try await qm.updateRequest(id: id, newURL: newURL, newHeaders: record.securedHeaders)
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[DownloadLinkRefresher.swift] \(error.localizedDescription)")
+                }
             }
             return (record, outcome)
 
@@ -156,7 +161,12 @@ public final class DownloadLinkRefresher: Sendable {
                 record.updatedAt = Date()
                 try await persistenceStore.save(record)
                 if let qm = queueManager {
-                    try? await qm.updateRequest(id: id, newURL: newURL, newHeaders: record.securedHeaders)
+                    do {
+                        try await qm.updateRequest(id: id, newURL: newURL, newHeaders: record.securedHeaders)
+                    } catch is CancellationError {
+                    } catch {
+                        PipelineLogger.shared.log("[DownloadLinkRefresher.swift] \(error.localizedDescription)")
+                    }
                 }
                 return (record, outcome)
             } else {

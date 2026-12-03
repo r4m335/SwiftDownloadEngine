@@ -1697,16 +1697,21 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         blobCaptureTimeoutTask?.cancel()
         blobCaptureTimeoutTask = Task { @MainActor [weak self] in
             let nanos = UInt64(max(1.0, timeoutSeconds) * 1_000_000_000)
-            try? await Task.sleep(nanoseconds: nanos)
+            do { try await Task.sleep(nanoseconds: nanos) } catch { /* Task cancelled */ }
             guard !Task.isCancelled,
                   let self,
                   self.isCapturingBlob,
                   self.activeBlobCaptureID == captureID else { return }
             #if canImport(WebKit)
             if let session = self.tabSessions[tabID] {
-                _ = try? await session.webView.evaluateJavaScript(
+                do {
+                    _ = try await session.webView.evaluateJavaScript(
                     BlobCaptureBridge.cancelCommand(transferID: captureID)
                 )
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[BrowserViewModel.swift] \(error.localizedDescription)")
+                }
                 let service = session.blobCaptureService
                 await service.cancel(captureID: captureID)
             }
@@ -1722,9 +1727,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         if let tabID, activeBlobCaptureTabID != tabID { return }
         let targetTabID = activeBlobCaptureTabID
         if let targetTabID, let session = tabSessions[targetTabID] {
-            _ = try? session.webView.evaluateJavaScript(
+            _ = tryLogged { try session.webView.evaluateJavaScript(
                 BlobCaptureBridge.cancelCommand(transferID: captureID)
-            )
+            ) }
             let service = session.blobCaptureService
             Task { await service.cancel(captureID: captureID) }
         }
@@ -1911,9 +1916,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         guard let captureID = activeMSECaptureID,
               let tabID = activeMSECaptureTabID,
               let session = tabSessions[tabID] else { return }
-        _ = try? session.webView.evaluateJavaScript(
+        _ = tryLogged { try session.webView.evaluateJavaScript(
             BrowserMSECaptureBridge.stopCommand(captureID: captureID)
-        )
+        ) }
     }
 
     public func cancelMSECapture(for tabID: UUID? = nil) {
@@ -1921,9 +1926,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         if let tabID, activeMSECaptureTabID != tabID { return }
         let targetTabID = activeMSECaptureTabID
         if let targetTabID, let session = tabSessions[targetTabID] {
-            _ = try? session.webView.evaluateJavaScript(
+            _ = tryLogged { try session.webView.evaluateJavaScript(
                 BrowserMSECaptureBridge.cancelCommand(captureID: captureID)
-            )
+            ) }
             let service = session.mseCaptureService
             Task { await service.cancel(captureID: captureID) }
         }
@@ -1966,13 +1971,18 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if let outputURL {
-                    try? await self.downloadDelegate?.importCompletedBrowserFile(
+                    do {
+                        try await self.downloadDelegate?.importCompletedBrowserFile(
                         fileURL: outputURL,
                         filename: filename,
                         expectedSize: capturedBytes > 0 ? capturedBytes : nil,
                         originalURL: nil,
                         mimeType: "video/mp4"
                     )
+                    } catch is CancellationError {
+                    } catch {
+                        PipelineLogger.shared.log("[BrowserViewModel.swift] \(error.localizedDescription)")
+                    }
                 }
                 self.isCapturingMSE = false
                 self.activeMSECaptureID = nil
@@ -2691,11 +2701,16 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
                 if proposal.transportPolicy == .background, let bgManager = orchestrator.backgroundSessionManager {
                     PipelineLogger.shared.log("[BrowserView] Explicitly scheduling streaming proposal in background URLSession transport...")
-                    _ = try? await orchestrator.scheduleBackgroundStreaming(
+                    do {
+                        _ = try await orchestrator.scheduleBackgroundStreaming(
                         proposal: proposal,
                         destinationDirectory: tempAssemblyDir,
                         backgroundManager: bgManager
                     )
+                    } catch is CancellationError {
+                    } catch {
+                        PipelineLogger.shared.log("[BrowserViewModel.swift] \(error.localizedDescription)")
+                    }
                 }
 
                 switch proposal.manifest {
@@ -2808,11 +2823,16 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
                 if proposal.transportPolicy == .background, let bgManager = orchestrator.backgroundSessionManager {
                     PipelineLogger.shared.log("[BrowserView] Explicitly scheduling streaming proposal in background URLSession transport...")
-                    _ = try? await orchestrator.scheduleBackgroundStreaming(
+                    do {
+                        _ = try await orchestrator.scheduleBackgroundStreaming(
                         proposal: proposal,
                         destinationDirectory: tempAssemblyDir,
                         backgroundManager: bgManager
                     )
+                    } catch is CancellationError {
+                    } catch {
+                        PipelineLogger.shared.log("[BrowserViewModel.swift] \(error.localizedDescription)")
+                    }
                 }
 
                 let targetFilename: String = {

@@ -36,7 +36,7 @@ public final class BrowserHistoryStore {
             let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             let dir = appSupport?.appendingPathComponent("Browser", isDirectory: true)
             if let dir {
-                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                tryLogged { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
             }
             self.storageURL = dir?.appendingPathComponent("history.json")
         }

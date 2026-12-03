@@ -243,7 +243,7 @@ public actor TorrentEngine {
                 }
             }
             if !pendingHashes.isEmpty {
-                try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
+                do { try await Task.sleep(nanoseconds: 50_000_000) } catch { /* Task cancelled */ } // 50ms
             }
         }
 
@@ -1119,7 +1119,7 @@ public actor TorrentEngine {
                 }
             }
             if !pendingHashes.isEmpty {
-                try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
+                do { try await Task.sleep(nanoseconds: 50_000_000) } catch { /* Task cancelled */ } // 50ms
             }
         }
         let records = await scheduler?.allRecords() ?? []
@@ -1186,7 +1186,7 @@ public actor TorrentEngine {
         let intervalNs = UInt64(max(0.05, periodicResumeSaveIntervalSeconds) * 1_000_000_000)
         periodicResumeTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: intervalNs)
+                do { try await Task.sleep(nanoseconds: intervalNs) } catch { /* Task cancelled */ }
                 guard !Task.isCancelled else { break }
                 await self?.saveFastResumeState(timeoutSeconds: 1.5)
             }

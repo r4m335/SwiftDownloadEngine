@@ -129,8 +129,18 @@ public final class LIDTorrentStreamAdapter: NSObject, Sendable {
         guard let engine = torrentEngine else { return }
 
         // Enable sequential mode
-        try? await engine.setSequentialDownload(true, for: infoHash)
-        try? await engine.setFilePriority(.high, forFileAt: fileIndex, in: infoHash)
+        do {
+            try await engine.setSequentialDownload(true, for: infoHash)
+        } catch is CancellationError {
+        } catch {
+            PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
+        }
+        do {
+            try await engine.setFilePriority(.high, forFileAt: fileIndex, in: infoHash)
+        } catch is CancellationError {
+        } catch {
+            PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
+        }
 
         let pLength = await engine.pieceLength(for: infoHash)
         let mapping = Self.calculatePieceMapping(
@@ -143,19 +153,34 @@ public final class LIDTorrentStreamAdapter: NSObject, Sendable {
 
         // Prioritize head moov pieces (priority 7)
         for piece in mapping.headMoovPieceIndices {
-            try? await engine.setPiecePriority(7, at: piece, in: infoHash)
+            do {
+                try await engine.setPiecePriority(7, at: piece, in: infoHash)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
+            }
         }
 
         // Prioritize tail moov pieces in case moov is at end of MP4 (priority 7)
         for piece in mapping.tailMoovPieceIndices {
-            try? await engine.setPiecePriority(7, at: piece, in: infoHash)
+            do {
+                try await engine.setPiecePriority(7, at: piece, in: infoHash)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
+            }
         }
 
         // Prioritize requested range plus 3 lookahead pieces (priority 7)
         let totalCount = await engine.pieceCount(for: infoHash)
         let upper = min(mapping.endPieceIndex + 3, totalCount > 0 ? totalCount - 1 : mapping.endPieceIndex)
         for piece in mapping.startPieceIndex...max(mapping.startPieceIndex, upper) {
-            try? await engine.setPiecePriority(7, at: piece, in: infoHash)
+            do {
+                try await engine.setPiecePriority(7, at: piece, in: infoHash)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
+            }
         }
     }
 }
@@ -259,20 +284,20 @@ extension LIDTorrentStreamAdapter: AVAssetResourceLoaderDelegate {
         maxBytes: Int64
     ) -> Bool {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return false }
-        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return false }
-        defer { try? handle.close() }
+        guard let handle = tryLogged { try FileHandle(forReadingFrom: fileURL) } else { return false }
+        defer { tryLogged { try handle.close() } }
 
         let current = dataRequest.currentOffset
         let remainingToFulfill = (dataRequest.requestedOffset + Int64(dataRequest.requestedLength)) - current
         guard remainingToFulfill > 0 else { return true }
 
-        let onDiskSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? 0
+        let onDiskSize = (tryLogged { try FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] } as? Int64) ?? 0
         guard onDiskSize > current else { return false }
 
         let bytesToRead = min(remainingToFulfill, onDiskSize - current)
         guard bytesToRead > 0 else { return false }
 
-        try? handle.seek(toOffset: UInt64(current))
+        tryLogged { try handle.seek(toOffset: UInt64(current)) }
         let chunk = handle.readData(ofLength: Int(bytesToRead))
         guard !chunk.isEmpty else { return false }
 

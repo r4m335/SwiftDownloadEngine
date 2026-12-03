@@ -529,8 +529,8 @@ public actor BrowserMSECaptureWriter {
             guard var session = sessions.removeValue(forKey: id) else { continue }
             for (trackIndex, var track) in session.tracks {
                 if let handle = track.openHandle {
-                    try? handle.synchronize()
-                    try? handle.close()
+                    tryLogged { try handle.synchronize() }
+                    tryLogged { try handle.close() }
                     track.openHandle = nil
                     session.tracks[trackIndex] = track
                 }
@@ -557,11 +557,11 @@ public actor BrowserMSECaptureWriter {
     /// Reconciles on-disk MSE capture sessions at app launch, identifying interrupted captures.
     public func recoverIncompleteCaptures() -> [BrowserMSECaptureRecoveryRecord] {
         let parentDir = destinationDirectoryURL.appendingPathComponent("MSECaptures", isDirectory: true)
-        guard let subdirs = try? FileManager.default.contentsOfDirectory(
+        guard let subdirs = tryLogged { try FileManager.default.contentsOfDirectory(
             at: parentDir,
             includingPropertiesForKeys: nil,
             options: .skipsHiddenFiles
-        ) else { return [] }
+        ) } else { return [] }
 
         var results: [BrowserMSECaptureRecoveryRecord] = []
         let decoder = JSONDecoder()
@@ -610,7 +610,7 @@ public actor BrowserMSECaptureWriter {
     private func abort(captureID: String) {
         guard let session = sessions.removeValue(forKey: captureID) else { return }
         for track in session.tracks.values {
-            try? track.openHandle?.close()
+            tryLogged { try track.openHandle?.close() }
         }
         cleanupStaging(session: session, keepOutput: nil)
     }
@@ -630,7 +630,7 @@ public actor BrowserMSECaptureWriter {
     }
 
     private func uniqueURL(directory: URL, filename: String) -> URL {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        tryLogged { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
         let base = directory.appendingPathComponent(filename)
         guard FileManager.default.fileExists(atPath: base.path) else { return base }
         let ext = base.pathExtension
@@ -648,10 +648,10 @@ enum BrowserMSECaptureSegmentInspector {
     static func containsBoxes(_ url: URL, required: Set<String>) -> Bool {
         guard let fileSizeInt = FileManager.default.fileSize(atPath: url.path),
               fileSizeInt > 0,
-              let handle = try? FileHandle(forReadingFrom: url) else {
+              let handle = tryLogged { try FileHandle(forReadingFrom: url) } else {
             return false
         }
-        defer { try? handle.close() }
+        defer { tryLogged { try handle.close() } }
 
         let fileSize = UInt64(fileSizeInt)
         var offset: UInt64 = 0

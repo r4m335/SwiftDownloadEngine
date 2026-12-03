@@ -14,7 +14,7 @@ public actor LIDSubtitleStore {
                 ?? FileManager.default.temporaryDirectory
             self.storageRootDirectory = docs.appendingPathComponent("LID/Media/Subtitles", isDirectory: true)
         }
-        try? FileManager.default.createDirectory(at: self.storageRootDirectory, withIntermediateDirectories: true)
+        tryLogged { try FileManager.default.createDirectory(at: self.storageRootDirectory, withIntermediateDirectories: true) }
     }
 
     /// Validates, transcodes to UTF-8, and saves downloaded subtitle data to disk under the media's directory.

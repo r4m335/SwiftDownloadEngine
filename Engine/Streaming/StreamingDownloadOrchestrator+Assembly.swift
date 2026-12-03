@@ -200,7 +200,7 @@ extension StreamingDownloadOrchestrator {
         for item in completed {
             let path = item.fileURL.path
             let exists = FileManager.default.fileExists(atPath: path)
-            let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int64) ?? 0
+            let size = (tryLogged { try FileManager.default.attributesOfItem(atPath: path)[.size] } as? Int64) ?? 0
             if exists && size > 0 {
                 validatedCompleted.append(item)
             } else {
@@ -216,7 +216,7 @@ extension StreamingDownloadOrchestrator {
                     destinationDirectory: effectiveDestinationDirectory,
                     pipelineTag: "[HLS Reconciliation]"
                 )
-                let recheckSize = (try? FileManager.default.attributesOfItem(atPath: redownloaded.destinationURL.path)[.size] as? Int64) ?? 0
+                let recheckSize = (tryLogged { try FileManager.default.attributesOfItem(atPath: redownloaded.destinationURL.path)[.size] } as? Int64) ?? 0
                 guard FileManager.default.fileExists(atPath: redownloaded.destinationURL.path) && recheckSize > 0 else {
                     PipelineLogger.shared.log("[HLS Reconciliation] Targeted re-download failed for segment \(item.resource.order).")
                     throw StreamingDownloadOrchestratorError.segmentTransferFailed(order: item.resource.order)
@@ -356,9 +356,9 @@ extension StreamingDownloadOrchestrator {
         guard let persistence = hlsPersistenceStore else { return }
         let parentID = hlsParentID(for: id)
         let record: HLSTransferRecord?
-        if let direct = try? await persistence.load(id: parentID) {
+        if let direct = await tryLoggedAsync { try await persistence.load(id: parentID) } {
             record = direct
-        } else if let all = try? await persistence.loadAll() {
+        } else if let all = await tryLoggedAsync { try await persistence.loadAll() } {
             record = all.first { $0.id == id || $0.manifestURL.absoluteString == id }
         } else {
             record = nil
@@ -535,11 +535,11 @@ extension StreamingDownloadOrchestrator {
             PipelineLogger.shared.log("[StreamingDownloadOrchestrator] Failed to remove mediaAssemblyDir: \(error)")
         }
 
-        guard let children = try? fileManager.contentsOfDirectory(
+        guard let children = tryLogged { try fileManager.contentsOfDirectory(
             at: segmentDirectory,
             includingPropertiesForKeys: nil,
             options: []
-        ) else { return }
+        ) } else { return }
 
         for child in children {
             if child.pathExtension == "part" || child.lastPathComponent == ".media-assembly" {
@@ -695,11 +695,11 @@ extension StreamingDownloadOrchestrator {
                 if let textPlan = transferPlan.text {
                     let sidecarExt = isTTML ? "ttml" : "vtt"
                     let sidecarURL = finalOutputURL.deletingPathExtension().appendingPathExtension(sidecarExt)
-                    _ = try? assembleDASHSubtitles(
+                    _ = tryLogged { try assembleDASHSubtitles(
                         textPlan: textPlan,
                         completedResources: completed,
                         destinationURL: sidecarURL
-                    )
+                    ) }
                 }
             }
             try Task.checkCancellation()
@@ -1256,7 +1256,7 @@ extension StreamingDownloadOrchestrator {
         for item in textCompleted {
             guard item.fileURL.isFileURL,
                   fileManager.fileExists(atPath: item.fileURL.path),
-                  let data = try? Data(contentsOf: item.fileURL),
+                  let data = tryLogged { try Data(contentsOf: item.fileURL) },
                   !data.isEmpty else {
                 throw DASHVODReconstructionError.invalidResourceFile
             }

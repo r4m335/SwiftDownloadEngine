@@ -83,7 +83,7 @@ public actor HLSPersistenceStore {
     public init(inMemory: Bool) {
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("HLSTransfers_\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: tempURL, withIntermediateDirectories: true)
+        tryLogged { try FileManager.default.createDirectory(at: tempURL, withIntermediateDirectories: true) }
         self.storageDirectoryURL = tempURL
 
         let enc = JSONEncoder()

@@ -101,7 +101,7 @@ public enum MPEGTSRemuxer {
 
     static func estimateMPEGTSDuration(fileURL: URL, asset: AVAsset? = nil) async -> Double {
         if let asset {
-            if let dur = try? await asset.load(.duration), dur.isNumeric && dur.seconds > 0 {
+            if let dur = await tryLoggedAsync { try await asset.load(.duration) }, dur.isNumeric && dur.seconds > 0 {
                 return dur.seconds
             }
         }
@@ -203,8 +203,13 @@ public enum MPEGTSRemuxer {
             : ""
 
         let tsAsset = AVURLAsset(url: tsFileURL)
-        _ = try? await tsAsset.load(.tracks, .isPlayable, .duration)
-        let tsTracks = (try? await tsAsset.load(.tracks)) ?? []
+        do {
+            _ = try await tsAsset.load(.tracks, .isPlayable, .duration)
+        } catch is CancellationError {
+        } catch {
+            PipelineLogger.shared.log("[MPEGTSRemuxer.swift] \(error.localizedDescription)")
+        }
+        let tsTracks = (await tryLoggedAsync { try await tsAsset.load(.tracks) }) ?? []
 
         var targetAsset: AVAsset = tsAsset
         if tsTracks.isEmpty {
@@ -243,8 +248,13 @@ public enum MPEGTSRemuxer {
             }
 
             let playlistAsset = AVURLAsset(url: playlistURL)
-            _ = try? await playlistAsset.load(.tracks, .isPlayable, .duration)
-            let pTracks = (try? await playlistAsset.load(.tracks)) ?? []
+            do {
+                _ = try await playlistAsset.load(.tracks, .isPlayable, .duration)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[MPEGTSRemuxer.swift] \(error.localizedDescription)")
+            }
+            let pTracks = (await tryLoggedAsync { try await playlistAsset.load(.tracks) }) ?? []
             if !pTracks.isEmpty {
                 targetAsset = playlistAsset
             }

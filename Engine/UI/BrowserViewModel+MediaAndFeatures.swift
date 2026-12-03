@@ -1420,13 +1420,18 @@ extension BrowserViewModel {
                         guard let self else { return }
                         Task { @MainActor in
                             self.suspiciousDownloadPrompt = nil
-                            try? await self.downloadDelegate?.handleDownloadRequest(
+                            do {
+                                try await self.downloadDelegate?.handleDownloadRequest(
                                 url: directURL,
                                 filename: finalFilename.isEmpty ? nil : finalFilename,
                                 threadCount: self.downloadCandidateThreads,
                                 speedLimitBytesPerSecond: limit,
                                 headers: effectiveHeaders
                             )
+                            } catch is CancellationError {
+                            } catch {
+                                PipelineLogger.shared.log("[BrowserViewModel+MediaAndFeatures.swift] \(error.localizedDescription)")
+                            }
                             self.downloadSuccessNotification = "Download queued: \(finalFilename)"
                             self.onDownloadInitiated?()
                         }

@@ -480,7 +480,7 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
                         message: "Notice: VLCKit playing before video track metadata was parsed; scheduling delayed track check..."
                     )
                     Task { @MainActor [weak self] in
-                        try? await Task.sleep(nanoseconds: 500_000_000)
+                        do { try await Task.sleep(nanoseconds: 500_000_000) } catch { /* Task cancelled */ }
                         guard let self = self, self.playbackState.isPlaying else { return }
                         self.logVideoTrackDetails()
                     }
@@ -549,10 +549,10 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
         }
         player.saveVideoSnapshot(at: snapPath, withWidth: 0, andHeight: 0)
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { /* Task cancelled */ }
             guard let self = self else { return }
             let exists = FileManager.default.fileExists(atPath: snapPath)
-            let bytes = (try? FileManager.default.attributesOfItem(atPath: snapPath)[.size] as? Int64) ?? 0
+            let bytes = (tryLogged { try FileManager.default.attributesOfItem(atPath: snapPath)[.size] } as? Int64) ?? 0
             PipelineLogger.shared.logPlayer(
                 session: self.activeSessionId,
                 category: "VideoRenderer",

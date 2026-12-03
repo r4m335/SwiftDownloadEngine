@@ -336,7 +336,7 @@ public struct LIDPlayerLibraryView: View {
                 Button("Cancel", role: .cancel) { newDiskFolderName = "" }
                 Button("Create") {
                     let targetDir = currentBrowseDirectory ?? baseDirectory
-                    _ = try? DownloadsDirectoryManager.createCustomFolder(named: newDiskFolderName, in: targetDir)
+                    _ = tryLogged { try DownloadsDirectoryManager.createCustomFolder(named: newDiskFolderName, in: targetDir) }
                     newDiskFolderName = ""
                     refreshFilesAndStorage()
                 }
@@ -354,7 +354,12 @@ public struct LIDPlayerLibraryView: View {
                         let trimmed = diskRenameText.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !trimmed.isEmpty {
                             let dest = entry.url.deletingLastPathComponent().appendingPathComponent(trimmed)
-                            try? FileManager.default.moveItem(at: entry.url, to: dest)
+                            do {
+                                try FileManager.default.moveItem(at: entry.url, to: dest)
+                            } catch {
+                                PipelineLogger.shared.log("[LIDPlayerLibraryView] Failed to rename '\(entry.name)': \(error.localizedDescription)")
+                                storageFeedbackMessage = "Failed to rename '\(entry.name)': \(error.localizedDescription)"
+                            }
                             refreshFilesAndStorage()
                             Task { await refreshLibrary() }
                         }
@@ -369,7 +374,12 @@ public struct LIDPlayerLibraryView: View {
                 Button("Cancel", role: .cancel) { diskEntryToDelete = nil }
                 Button("Delete", role: .destructive) {
                     if let entry = diskEntryToDelete {
-                        try? FileManager.default.removeItem(at: entry.url)
+                        do {
+                            try FileManager.default.removeItem(at: entry.url)
+                        } catch {
+                            PipelineLogger.shared.log("[LIDPlayerLibraryView] Failed to delete '\(entry.name)': \(error.localizedDescription)")
+                            storageFeedbackMessage = "Failed to delete '\(entry.name)': \(error.localizedDescription)"
+                        }
                         diskEntryToDelete = nil
                         refreshFilesAndStorage()
                         Task { await refreshLibrary() }
@@ -1707,11 +1717,11 @@ private struct LIDMediaThumbnailView: View {
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 320, height: 180)
         let time = CMTime(seconds: 1.5, preferredTimescale: 600)
-        if let cgImage = try? generator.copyCGImage(at: time, actualTime: nil) {
+        if let cgImage = tryLogged { try generator.copyCGImage(at: time, actualTime: nil) } {
             return UIImage(cgImage: cgImage)
         }
         let zeroTime = CMTime.zero
-        if let cgImage = try? generator.copyCGImage(at: zeroTime, actualTime: nil) {
+        if let cgImage = tryLogged { try generator.copyCGImage(at: zeroTime, actualTime: nil) } {
             return UIImage(cgImage: cgImage)
         }
         return nil

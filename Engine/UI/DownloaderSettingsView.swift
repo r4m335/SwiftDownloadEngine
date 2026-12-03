@@ -821,9 +821,13 @@ public struct DownloaderSettingsView: View {
 
         Task { @MainActor in
             await viewModel.saveScheduleRule(currentRule)
-            try? await viewModel.applySettings(updated)
-            await viewModel.reconcileSchedule()
-            showingSavedAlert = true
+            do {
+                try await viewModel.applySettings(updated)
+                await viewModel.reconcileSchedule()
+                showingSavedAlert = true
+            } catch {
+                PipelineLogger.shared.log("[DownloaderSettingsView] Failed to apply settings: \(error.localizedDescription)")
+            }
         }
     }
 

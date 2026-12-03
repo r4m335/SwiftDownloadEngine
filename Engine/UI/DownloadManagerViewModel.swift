@@ -285,11 +285,11 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         )
 
         // Pre-create standard category subdirectories in sandbox
-        try? DownloadsDirectoryManager.ensureAllCategoryDirectoriesExist(
+        tryLogged { try DownloadsDirectoryManager.ensureAllCategoryDirectoriesExist(
             baseDirectory: self.downloadsDirectoryURL,
             categoryFolderMappings: nil,
             fileManager: .default
-        )
+        ) }
 
         Task { [weak self] in
             await self?.loadScheduleRules()
@@ -456,7 +456,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         torrentRefreshTask?.cancel()
         torrentRefreshTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_500_000_000) // 1.5s
+                do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { /* Task cancelled */ } // 1.5s
                 guard !Task.isCancelled else { break }
                 await self?.refreshTorrentSnapshots()
             }
@@ -523,7 +523,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         bandwidthSamplingTask?.cancel()
         bandwidthSamplingTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000) // 1.0s interval
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { /* Task cancelled */ } // 1.0s interval
                 guard !Task.isCancelled else { break }
                 await MainActor.run { [weak self] in
                     self?.sampleBandwidth()
@@ -822,11 +822,11 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                     filename: snap.destinationURL.lastPathComponent
                 )
                 let targetSubfolder = appSettings.autoMoveDestinationSubfolder(for: category)
-                if let movedURL = try? DownloadsDirectoryManager.moveCompletedFile(
+                if let movedURL = tryLogged { try DownloadsDirectoryManager.moveCompletedFile(
                     at: snap.destinationURL,
                     toSubfolder: targetSubfolder,
                     in: downloadsDirectoryURL
-                ), movedURL != snap.destinationURL {
+                ) }, movedURL != snap.destinationURL {
                     finalSnap = DownloadSnapshot(
                         id: snap.id,
                         url: snap.url,
@@ -1118,7 +1118,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             targetDirectory = explicitDir
         } else if appSettings.isAutomaticCategorizationEnabled {
             let cat = category ?? DownloadCategoryClassifier.classify(mimeType: headers["Content-Type"], filename: resolvedFilename)
-            targetDirectory = (try? categoryDownloadsDirectory(for: cat)) ?? downloadsDirectoryURL
+            targetDirectory = (tryLogged { try categoryDownloadsDirectory(for: cat) }) ?? downloadsDirectoryURL
         } else {
             targetDirectory = downloadsDirectoryURL
         }
@@ -1187,7 +1187,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             let cat = categoryOverride ?? item.category
             let targetDirectory: URL
             if appSettings.isAutomaticCategorizationEnabled {
-                targetDirectory = (try? categoryDownloadsDirectory(for: cat)) ?? downloadsDirectoryURL
+                targetDirectory = (tryLogged { try categoryDownloadsDirectory(for: cat) }) ?? downloadsDirectoryURL
             } else {
                 targetDirectory = downloadsDirectoryURL
             }
@@ -1449,7 +1449,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         if let explicitDir = saveDirectoryURL {
             targetDir = explicitDir
         } else if appSettings.isAutomaticCategorizationEnabled {
-            targetDir = (try? categoryDownloadsDirectory(for: .torrents)) ?? downloadsDirectoryURL
+            targetDir = (tryLogged { try categoryDownloadsDirectory(for: .torrents) }) ?? downloadsDirectoryURL
         } else {
             targetDir = downloadsDirectoryURL
         }
@@ -1471,7 +1471,12 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                 priority: resolvedPriority,
                 isSequential: isSequential
             )
-            try? await te.setSeedingPreference(defaultSeedingPreference, for: task.infoHash)
+            do {
+                try await te.setSeedingPreference(defaultSeedingPreference, for: task.infoHash)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+            }
             await refreshTorrentSnapshots()
             let transfer = UnifiedTransfer(from: task)
             showNotification("Torrent added successfully: \(task.name)")
@@ -1527,7 +1532,12 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                 priority: resolvedPriority,
                 isSequential: isSequential
             )
-            try? await te.setSeedingPreference(defaultSeedingPreference, for: task.infoHash)
+            do {
+                try await te.setSeedingPreference(defaultSeedingPreference, for: task.infoHash)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+            }
             await refreshTorrentSnapshots()
             let transfer = UnifiedTransfer(from: task)
             showNotification("Torrent added successfully: \(task.name)")
@@ -1560,7 +1570,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         if let explicitDir = saveDirectoryURL {
             targetDir = explicitDir
         } else if appSettings.isAutomaticCategorizationEnabled {
-            targetDir = (try? categoryDownloadsDirectory(for: .torrents)) ?? downloadsDirectoryURL
+            targetDir = (tryLogged { try categoryDownloadsDirectory(for: .torrents) }) ?? downloadsDirectoryURL
         } else {
             targetDir = downloadsDirectoryURL
         }
@@ -1581,7 +1591,12 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                 priority: resolvedPriority,
                 isSequential: isSequential
             )
-            try? await te.setSeedingPreference(defaultSeedingPreference, for: task.infoHash)
+            do {
+                try await te.setSeedingPreference(defaultSeedingPreference, for: task.infoHash)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+            }
             await refreshTorrentSnapshots()
             let transfer = UnifiedTransfer(from: task)
             showNotification("Torrent added successfully: \(task.name)")
@@ -1942,7 +1957,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
               let store = await orchestrator.hlsPersistenceStore else {
             return nil
         }
-        return try? await store.load(id: id)
+        return await tryLoggedAsync { try await store.load(id: id) }
     }
 
     /// Loads the durable DASH parent record used by the segment details UI.
@@ -1951,7 +1966,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
               let store = await orchestrator.dashPersistenceStore else {
             return nil
         }
-        return try? await store.load(id: id)
+        return await tryLoggedAsync { try await store.load(id: id) }
     }
 
     /// Deletes selected completed HLS segment files and refreshes the parent
@@ -2035,7 +2050,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         if autoDismissSeconds > 0 {
             Task { @MainActor [weak self] in
                 let ns = UInt64(autoDismissSeconds * 1_000_000_000)
-                try? await Task.sleep(nanoseconds: ns)
+                do { try await Task.sleep(nanoseconds: ns) } catch { /* Task cancelled */ }
                 if self?.userNotificationMessage == message {
                     self?.userNotificationMessage = nil
                 }
@@ -2086,7 +2101,12 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
 
         try await engine.updateConfiguration(engineConfig)
         if let te = torrentEngine {
-            try? await te.updateConfiguration(engineConfig)
+            do {
+                try await te.updateConfiguration(engineConfig)
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+            }
         }
         await (await resolveStreamingOrchestrator())?.updateConfiguration(engineConfig)
 
@@ -2239,7 +2259,12 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             let effectiveOrchestrator = await resolveStreamingOrchestrator()
             await effectiveOrchestrator?.restoreStreamingTransfers(resumeInterrupted: autoStart)
             if let te = torrentEngine {
-                try? await te.start()
+                do {
+                    try await te.start()
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+                }
             }
             await refreshSnapshots()
         } catch {
@@ -2287,7 +2312,7 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
         let targetDirectory: URL
         if appSettings.isAutomaticCategorizationEnabled {
             let cat = DownloadCategoryClassifier.classify(mimeType: mimeType, filename: filename)
-            targetDirectory = (try? categoryDownloadsDirectory(for: cat)) ?? downloadsDirectoryURL
+            targetDirectory = (tryLogged { try categoryDownloadsDirectory(for: cat) }) ?? downloadsDirectoryURL
         } else {
             targetDirectory = downloadsDirectoryURL
         }
@@ -2478,15 +2503,40 @@ extension DownloadManagerViewModel: DownloadNotificationActionDelegate {
         Task { @MainActor in
             switch actionIdentifier {
             case DownloadNotificationAction.pause:
-                try? await self.pauseTransfer(id: transferID)
+                do {
+                    try await self.pauseTransfer(id: transferID)
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+                }
             case DownloadNotificationAction.resume:
-                try? await self.resumeTransfer(id: transferID)
+                do {
+                    try await self.resumeTransfer(id: transferID)
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+                }
             case DownloadNotificationAction.cancel:
-                try? await self.cancelDownload(id: transferID)
+                do {
+                    try await self.cancelDownload(id: transferID)
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+                }
             case DownloadNotificationAction.retry:
-                try? await self.retryDownload(id: transferID)
+                do {
+                    try await self.retryDownload(id: transferID)
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+                }
             case DownloadNotificationAction.remove:
-                try? await self.cancelDownload(id: transferID, deleteFile: true)
+                do {
+                    try await self.cancelDownload(id: transferID, deleteFile: true)
+                } catch is CancellationError {
+                } catch {
+                    PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
+                }
             case DownloadNotificationAction.openInFiles:
                 if let path = userInfo[DownloadNotificationManager.destinationURLUserInfoKey] as? String {
                     let fileURL = URL(fileURLWithPath: path)

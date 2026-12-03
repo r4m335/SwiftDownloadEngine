@@ -203,9 +203,9 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     /// accounting for optional prepended ID3 metadata tags (common in HLS-derived TS streams)
     /// and standard 188-byte packet strides.
     nonisolated public static func validateTSHeader(url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 4096), !data.isEmpty else { return false }
+        guard let handle = tryLogged { try FileHandle(forReadingFrom: url) } else { return false }
+        defer { tryLogged { try handle.close() } }
+        guard let data = tryLogged { try handle.read(upToCount: 4096) }, !data.isEmpty else { return false }
 
         // 1. Direct standard MPEG-TS sync byte at offset 0
         if data.first == 0x47 {
@@ -225,8 +225,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             if tsOffset < data.count && data[tsOffset] == 0x47 {
                 return true
             }
-            if let _ = try? handle.seek(toOffset: UInt64(tsOffset)),
-               let tsData = try? handle.read(upToCount: 1),
+            if let _ = tryLogged { try handle.seek(toOffset: UInt64(tsOffset)) },
+               let tsData = tryLogged { try handle.read(upToCount: 1) },
                tsData.first == 0x47 {
                 return true
             }
@@ -282,7 +282,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
                 return
             }
 
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+            if let attrs = tryLogged { try FileManager.default.attributesOfItem(atPath: url.path) },
                let size = attrs[.size] as? Int64, size == 0 {
                 let err = "Media file is empty (0 bytes): \(url.lastPathComponent)"
                 self.playbackState = .failed(error: err)

@@ -55,7 +55,7 @@ public final class LIDStremioSubtitlesProvider: SubtitleProvider {
             return []
         }
 
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let json = tryLogged { try JSONSerialization.jsonObject(with: data) } as? [String: Any],
               let subtitles = json["subtitles"] as? [[String: Any]] else {
             return []
         }
@@ -145,9 +145,9 @@ public final class LIDStremioSubtitlesProvider: SubtitleProvider {
         var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 6.0)
         request.setValue("Mozilla/5.0 (compatible; LIDDownloadManager/1.0)", forHTTPHeaderField: "User-Agent")
 
-        guard let (data, response) = try? await urlSession.data(for: request),
+        guard let (data, response) = await tryLoggedAsync { try await urlSession.data(for: request) },
               let http = response as? HTTPURLResponse, http.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let json = tryLogged { try JSONSerialization.jsonObject(with: data) } as? [String: Any],
               let metas = json["metas"] as? [[String: Any]] else {
             return nil
         }

@@ -225,33 +225,22 @@ public final class PipelineLogger: ObservableObject {
     /// Redacts all sensitive authorization headers, cookies, and authentication query parameters.
     public static func redact(_ raw: String) -> String {
         var text = raw
+        let rules: [(pattern: String, template: String)] = [
+            (#"(?i)(authorization\s*:\s*)(?:bearer\s+)?[^\r\n,;]+"#, "$1[REDACTED]"),
+            (#"(?i)((?:set-)?cookie\s*:\s*)[^\r\n]+"#, "$1[REDACTED]"),
+            (#"(?i)(cookies\s*:\s*\[)[^\]]+(\])"#, "$1REDACTED$2"),
+            (#"(?i)([?&](?:token|sig|s|expires|key|auth|signature|session_id|session|hash|token_hash)=)[^&\s#"'>]+"#, "$1REDACTED"),
+            (#"(?i)(bearer\s+)[A-Za-z0-9\-_.]+"#, "$1[REDACTED]")
+        ]
 
-        // 1. Redact Authorization headers: "Authorization: Bearer <token>" or "Authorization: <token>"
-        if let authRegex = try? NSRegularExpression(pattern: #"(?i)(authorization\s*:\s*)(?:bearer\s+)?[^\r\n,;]+"#) {
-            let range = NSRange(text.startIndex..., in: text)
-            text = authRegex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "$1[REDACTED]")
-        }
-
-        // 2. Redact Cookie headers: "Cookie: ..." or "Set-Cookie: ..." or "cookies: [...]"
-        if let cookieRegex = try? NSRegularExpression(pattern: #"(?i)((?:set-)?cookie\s*:\s*)[^\r\n]+"#) {
-            let range = NSRange(text.startIndex..., in: text)
-            text = cookieRegex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "$1[REDACTED]")
-        }
-        if let cookiesListRegex = try? NSRegularExpression(pattern: #"(?i)(cookies\s*:\s*\[)[^\]]+(\])"#) {
-            let range = NSRange(text.startIndex..., in: text)
-            text = cookiesListRegex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "$1REDACTED$2")
-        }
-
-        // 3. Redact common sensitive query parameters (?token=, &token=, ?sig=, &sig=, ?expires=, etc.)
-        if let queryRegex = try? NSRegularExpression(pattern: #"(?i)([?&](?:token|sig|s|expires|key|auth|signature|session_id|session|hash|token_hash)=)[^&\s#"'>]+"#) {
-            let range = NSRange(text.startIndex..., in: text)
-            text = queryRegex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "$1REDACTED")
-        }
-
-        // 4. Redact bearer tokens in freeform strings
-        if let bearerRegex = try? NSRegularExpression(pattern: #"(?i)(bearer\s+)[A-Za-z0-9\-_.]+"#) {
-            let range = NSRange(text.startIndex..., in: text)
-            text = bearerRegex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "$1[REDACTED]")
+        for rule in rules {
+            do {
+                let regex = try NSRegularExpression(pattern: rule.pattern)
+                let range = NSRange(text.startIndex..., in: text)
+                text = regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: rule.template)
+            } catch {
+                print("[PipelineLogger] Invalid redaction regex '\(rule.pattern)': \(error)")
+            }
         }
 
         return text
@@ -517,3 +506,41 @@ public struct DiagnosticLogView: View {
     }
 }
 #endif
+
+/// Executes a throwing synchronous operation, logging any non-cancellation error
+/// to `PipelineLogger` instead of silently discarding it with `try?`.
+@discardableResult
+public func tryLogged<T>(
+    _ context: String = #function,
+    file: String = #fileID,
+    line: Int = #line,
+    _ body: () throws -> T
+) -> T? {
+    do {
+        return try body()
+    } catch is CancellationError {
+        return nil
+    } catch {
+        PipelineLogger.shared.log("[\(file):\(line) \(context)] \(error.localizedDescription)")
+        return nil
+    }
+}
+
+/// Executes a throwing async operation, logging any non-cancellation error
+/// to `PipelineLogger` instead of silently discarding it.
+@discardableResult
+public func tryLoggedAsync<T>(
+    _ context: String = #function,
+    file: String = #fileID,
+    line: Int = #line,
+    _ body: () async throws -> T
+) async -> T? {
+    do {
+        return try await body()
+    } catch is CancellationError {
+        return nil
+    } catch {
+        PipelineLogger.shared.log("[\(file):\(line) \(context)] \(error.localizedDescription)")
+        return nil
+    }
+}

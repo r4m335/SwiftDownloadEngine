@@ -42,7 +42,7 @@ public enum AppIntentCommandBridge {
     ) {
         var existing = readPendingCommands(defaults: defaults)
         existing.append(command)
-        if let data = try? JSONEncoder().encode(existing) {
+        if let data = tryLogged { try JSONEncoder().encode(existing) } {
             defaults.set(data, forKey: pendingCommandsDefaultsKey)
         }
     }
@@ -57,7 +57,7 @@ public enum AppIntentCommandBridge {
 
     private static func readPendingCommands(defaults: UserDefaults) -> [AppIntentCommand] {
         guard let data = defaults.data(forKey: pendingCommandsDefaultsKey),
-              let decoded = try? JSONDecoder().decode([AppIntentCommand].self, from: data) else {
+              let decoded = tryLogged { try JSONDecoder().decode([AppIntentCommand].self, from: data) } else {
             return []
         }
         return decoded

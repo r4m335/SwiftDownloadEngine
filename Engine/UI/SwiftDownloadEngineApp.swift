@@ -112,7 +112,7 @@ public final class ContinuedProcessingTaskCoordinator {
                     return
                 }
 
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { /* Task cancelled */ }
             }
         }
     }
@@ -227,7 +227,7 @@ public struct SwiftDownloadEngineApp: App {
         let initialSettings = AppSettings.load(from: .standard)
         let downloadsDir: URL
         if let bookmarked = initialSettings.resolvedDefaultDownloadDirectory(),
-           (try? DownloadManagerViewModel.ensureDirectoryExistsAndWritable(bookmarked.url)) != nil {
+           (tryLogged { try DownloadManagerViewModel.ensureDirectoryExistsAndWritable(bookmarked.url) }) != nil {
             downloadsDir = bookmarked.url
         } else {
             downloadsDir = DownloadManagerViewModel.defaultDownloadsDirectory()
@@ -323,7 +323,7 @@ public struct SwiftDownloadEngineApp: App {
         var torrentEngine: TorrentEngine? = nil
         do {
             let torrentStorage = storeDir.appendingPathComponent("Torrents", isDirectory: true)
-            try? FileManager.default.createDirectory(at: torrentStorage, withIntermediateDirectories: true)
+            tryLogged { try FileManager.default.createDirectory(at: torrentStorage, withIntermediateDirectories: true) }
             torrentEngine = try TorrentEngine(
                 configuration: engineConfig,
                 storageDirectoryURL: torrentStorage
@@ -393,12 +393,12 @@ public struct SwiftDownloadEngineApp: App {
         if let orchestrator = viewModel.streamingOrchestrator {
             Task { await viewModel.engine.setStreamingOrchestrator(orchestrator) }
         } else {
-            let hlsPersistenceStore = try? HLSPersistenceStore(
+            let hlsPersistenceStore = tryLogged { try HLSPersistenceStore(
                 storageDirectoryURL: viewModel.engine.persistenceStore.storageDirectoryURL
-            )
-            let dashPersistenceStore = try? DASHPersistenceStore(
+            ) }
+            let dashPersistenceStore = tryLogged { try DASHPersistenceStore(
                 storageDirectoryURL: viewModel.engine.persistenceStore.storageDirectoryURL
-            )
+            ) }
             #if canImport(UIKit) && !os(watchOS)
             let bgManager = AppDelegate.backgroundSessionManager
             #else
@@ -418,12 +418,12 @@ public struct SwiftDownloadEngineApp: App {
 
     /// Designated initializer accepting explicit engines.
     public init(engine: DownloadEngine, torrentEngine: TorrentEngine? = nil, downloadsDirectory: URL? = nil) {
-        let hlsPersistenceStore = try? HLSPersistenceStore(
+        let hlsPersistenceStore = tryLogged { try HLSPersistenceStore(
             storageDirectoryURL: engine.persistenceStore.storageDirectoryURL
-        )
-        let dashPersistenceStore = try? DASHPersistenceStore(
+        ) }
+        let dashPersistenceStore = tryLogged { try DASHPersistenceStore(
             storageDirectoryURL: engine.persistenceStore.storageDirectoryURL
-        )
+        ) }
         #if canImport(UIKit) && !os(watchOS)
         let bgManager = AppDelegate.backgroundSessionManager
         #else

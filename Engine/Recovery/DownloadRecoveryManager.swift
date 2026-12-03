@@ -92,7 +92,7 @@ public final class DownloadRecoveryManager: ObservableObject {
             )
             try await engine.resumeDownload(id: transferID)
         } else {
-            let initialRecord = try? await persistenceStore.fetch(tag: transferID)
+            let initialRecord = await tryLoggedAsync { try await persistenceStore.fetch(tag: transferID) }
             let initialURL = initialRecord?.originalURL
             let (record, _) = try await linkRefresher.refresh(
                 id: transferID,
@@ -115,11 +115,16 @@ public final class DownloadRecoveryManager: ObservableObject {
                     PipelineLogger.shared.log(stage: .persistence, message: "[DownloadRecoveryManager] Failed to persist sanitized headers for \(transferID): \(error.localizedDescription)")
                 }
             }
-            try? await engine.queueManager.updateRequest(
+            do {
+                try await engine.queueManager.updateRequest(
                 id: transferID,
                 newURL: url,
                 newHeaders: headersToUpdate
             )
+            } catch is CancellationError {
+            } catch {
+                PipelineLogger.shared.log("[DownloadRecoveryManager.swift] \(error.localizedDescription)")
+            }
             try await engine.resumeDownload(id: transferID)
         }
     }

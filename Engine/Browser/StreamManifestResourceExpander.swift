@@ -367,11 +367,11 @@ public actor StreamManifestResourceExpander {
 
         // If manifest text was not captured during interception, load it using origin request context
         if effectiveText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            if let loaded = try? await StreamQualityInspector.loadManifestText(
+            if let loaded = await tryLoggedAsync { try await StreamQualityInspector.loadManifestText(
                 from: url,
                 requestContext: manifestResource.requestContext,
                 session: session
-            ) {
+            ) } {
                 if Task.isCancelled {
                     return Self.emptyResult(for: url)
                 }
@@ -526,12 +526,12 @@ public actor StreamManifestResourceExpander {
             // Graceful fallback on network or parsing error:
             // Attempt to parse existing text without child playlist if text was present
             if !effectiveText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                if let options = try? StreamQualityInspector.inspect(
+                if let options = tryLogged { try StreamQualityInspector.inspect(
                     manifestText: effectiveText,
                     url: url,
                     mimeType: manifestResource.mimeType,
                     durationSeconds: nil
-                ), options.count > 1 {
+                ) }, options.count > 1 {
                     if Task.isCancelled {
                         return Self.emptyResult(for: url)
                     }
@@ -845,12 +845,12 @@ public actor StreamManifestResourceExpander {
         includeIFrameVariants: Bool = false,
         pageTitle: String? = nil
     ) -> (variants: [WebpageResource], items: [HLSVariantStreamItem]) {
-        guard let options = try? StreamQualityInspector.inspect(
+        guard let options = tryLogged { try StreamQualityInspector.inspect(
             manifestText: manifestText,
             url: masterResource.url,
             mimeType: masterResource.mimeType,
             durationSeconds: durationSeconds
-        ), !options.isEmpty else {
+        ) }, !options.isEmpty else {
             return ([masterResource], [])
         }
 

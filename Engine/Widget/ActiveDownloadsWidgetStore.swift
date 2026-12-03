@@ -104,7 +104,7 @@ public enum ActiveDownloadsWidgetStore {
         defaults: UserDefaults = ShareExtensionHandoff.sharedDefaults(),
         reloadTimelines: Bool = true
     ) {
-        if let data = try? JSONEncoder().encode(snapshot) {
+        if let data = tryLogged { try JSONEncoder().encode(snapshot) } {
             defaults.set(data, forKey: snapshotDefaultsKey)
         }
         #if canImport(WidgetKit)
@@ -120,7 +120,7 @@ public enum ActiveDownloadsWidgetStore {
         defaults: UserDefaults = ShareExtensionHandoff.sharedDefaults()
     ) -> ActiveDownloadsWidgetSnapshot {
         guard let data = defaults.data(forKey: snapshotDefaultsKey),
-              let snapshot = try? JSONDecoder().decode(ActiveDownloadsWidgetSnapshot.self, from: data) else {
+              let snapshot = tryLogged { try JSONDecoder().decode(ActiveDownloadsWidgetSnapshot.self, from: data) } else {
             return .empty
         }
         return snapshot

@@ -39,13 +39,13 @@ public final class LIDLibraryStore: ObservableObject {
             baseDir = appSupport.appendingPathComponent("SwiftDownloadEngine/Library", isDirectory: true)
         }
 
-        try? FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        tryLogged { try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true) }
         self.favoritesStorageURL = baseDir.appendingPathComponent("library_favorites.json")
         self.playlistsStorageURL = baseDir.appendingPathComponent("library_playlists.json")
         self.foldersStorageURL = baseDir.appendingPathComponent("library_folders.json")
         self.trashStorageURL = baseDir.appendingPathComponent("library_trash.json")
         self.trashDirectoryURL = baseDir.appendingPathComponent(".Trash", isDirectory: true)
-        try? FileManager.default.createDirectory(at: self.trashDirectoryURL, withIntermediateDirectories: true)
+        tryLogged { try FileManager.default.createDirectory(at: self.trashDirectoryURL, withIntermediateDirectories: true) }
 
         loadState()
     }
@@ -97,7 +97,7 @@ public final class LIDLibraryStore: ObservableObject {
 
             var size: Int64 = 0
             var date = Date()
-            if let attrs = try? fm.attributesOfItem(atPath: url.path) {
+            if let attrs = tryLogged { try fm.attributesOfItem(atPath: url.path) } {
                 size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
                 date = (attrs[.creationDate] as? Date) ?? (attrs[.modificationDate] as? Date) ?? Date()
             }
@@ -430,9 +430,9 @@ public final class LIDLibraryStore: ObservableObject {
 
         if fm.fileExists(atPath: path) {
             if moveToTrash {
-                try? fm.createDirectory(at: trashDirectoryURL, withIntermediateDirectories: true)
+                tryLogged { try fm.createDirectory(at: trashDirectoryURL, withIntermediateDirectories: true) }
                 let trashDest = FileConflictResolver.uniqueDestinationURL(desiredFilename: url.lastPathComponent, directory: trashDirectoryURL)
-                let size = (try? fm.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value ?? 0
+                let size = (tryLogged { try fm.attributesOfItem(atPath: path)[.size] } as? NSNumber)?.int64Value ?? 0
                 try fm.moveItem(at: url, to: trashDest)
                 let trashRecord = LIDTrashItem(originalURL: url, trashURL: trashDest, dateDeleted: Date(), fileSize: size)
                 trashItems.append(trashRecord)
@@ -479,7 +479,7 @@ public final class LIDLibraryStore: ObservableObject {
         }
 
         let originalDir = item.originalURL.deletingLastPathComponent()
-        try? fm.createDirectory(at: originalDir, withIntermediateDirectories: true)
+        tryLogged { try fm.createDirectory(at: originalDir, withIntermediateDirectories: true) }
         let restoreURL = FileConflictResolver.uniqueDestinationURL(desiredFilename: item.originalURL.lastPathComponent, directory: originalDir)
         try fm.moveItem(at: item.trashURL, to: restoreURL)
 
@@ -557,7 +557,7 @@ public final class LIDLibraryStore: ObservableObject {
         }
 
         for case let fileURL as URL in enumerator {
-            guard let attrs = try? fileURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]),
+            guard let attrs = tryLogged { try fileURL.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]) },
                   !(attrs.isDirectory ?? false),
                   let size = attrs.fileSize.map(Int64.init) else { continue }
 
@@ -613,7 +613,7 @@ public final class LIDLibraryStore: ObservableObject {
         ) else { return [] }
 
         for case let fileURL as URL in enumerator {
-            guard let isRegular = (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile, isRegular else {
+            guard let isRegular = (tryLogged { try fileURL.resourceValues(forKeys: [.isRegularFileKey]) })?.isRegularFile, isRegular else {
                 continue
             }
             let canonical = fileURL.resolvingSymlinksInPath().path
@@ -630,7 +630,7 @@ public final class LIDLibraryStore: ObservableObject {
         let fm = FileManager.default
         var totalFreed: Int64 = 0
         for url in urls {
-            if let attrs = try? fm.attributesOfItem(atPath: url.path),
+            if let attrs = tryLogged { try fm.attributesOfItem(atPath: url.path) },
                let size = (attrs[.size] as? NSNumber)?.int64Value {
                 totalFreed += size
             }

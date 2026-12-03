@@ -776,7 +776,7 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
                     }
                 }
                 if let text = manifest.manifestText ?? expanded.first?.manifestText,
-                   let manifestObj = try? HLSManifestParser.parse(text, baseURL: manifest.url) {
+                   let manifestObj = tryLogged { try HLSManifestParser.parse(text, baseURL: manifest.url) } {
                     for v in manifestObj.variants {
                         childURLs.insert(v.uri.absoluteString)
                         childURLs.insert(v.uri.absoluteString.lowercased())
@@ -960,7 +960,7 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
 
                 guard let jsonStr = result as? String,
                       let data = jsonStr.data(using: .utf8),
-                      let rawCandidates = try? JSONDecoder().decode([WebpageRawResourceCandidate].self, from: data) else {
+                      let rawCandidates = tryLogged { try JSONDecoder().decode([WebpageRawResourceCandidate].self, from: data) } else {
                     self.resourceScanError = "Unable to process resources from webpage."
                     return
                 }

@@ -40,7 +40,7 @@ public final class HostCapabilitiesStore: @unchecked Sendable {
         self.userDefaults = userDefaults
         self.storageKey = storageKey
         if let data = userDefaults.data(forKey: storageKey),
-           let decoded = try? JSONDecoder().decode([String: HostLimitsRecord].self, from: data) {
+           let decoded = tryLogged { try JSONDecoder().decode([String: HostLimitsRecord].self, from: data) } {
             self.cache = decoded
         } else {
             self.cache = [:]
@@ -100,7 +100,7 @@ public final class HostCapabilitiesStore: @unchecked Sendable {
     }
 
     private func persistLocked() {
-        if let data = try? JSONEncoder().encode(cache) {
+        if let data = tryLogged { try JSONEncoder().encode(cache) } {
             userDefaults.set(data, forKey: storageKey)
         }
     }
