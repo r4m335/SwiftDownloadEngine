@@ -1,0 +1,850 @@
+#if canImport(SwiftUI)
+import SwiftUI
+
+#if canImport(WebKit)
+import WebKit
+#endif
+
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+// MARK: - Resource Inspection, Downloads & Streaming
+
+extension BrowserViewModel {
+    public func inspectStreamCandidate(_ candidate: BrowserMediaCandidate) {
+        guard candidate.kind == .mediaSource else { return }
+        let support = BrowserMSECaptureSupportClassifier.evaluate(mimeType: candidate.mimeType)
+        if support.status == .protectedMedia {
+            mseCaptureErrorMessage = support.reason
+        } else if support.isCapturable {
+            mseCaptureErrorMessage = support.reason + " Start capture to retain appendBuffer payloads."
+        } else {
+            mseCaptureErrorMessage = support.reason + " Prefer HLS/DASH manifest discovery when available."
+        }
+    }
+    #endif
+
+    public func shouldSuppressDuplicatePrompt(for url: URL) -> Bool {
+        interceptionManager.shouldSuppressDuplicate(for: url, isSheetPresented: isShowingDownloadSheet)
+    }
+
+    public func openAddDownload(for url: URL) {
+        guard !StreamingManifestClassifier.classify(url: url).isManifest else { return }
+        onOpenAddDownload?(url)
+    }
+
+    public func handleNativeDownloadHandoff(
+        originalURL: URL,
+        finalURL: URL? = nil,
+        suggestedFilename: String? = nil,
+        contentDisposition: String? = nil,
+        mimeType: String? = nil,
+        expectedLength: Int64? = nil,
+        source: BrowserDownloadHandoffSource = .nativeWebKitDownload,
+        requestContext: BrowserRequestContext? = nil
+    ) {
+        let dest = finalURL ?? originalURL
+        guard !interceptionManager.shouldSuppressDuplicate(for: dest, isSheetPresented: isShowingDownloadSheet) else {
+            return
+        }
+        guard let handoff = interceptionManager.prepareHandoff(
+            originalURL: originalURL,
+            finalURL: finalURL,
+            serverSuggestedFilename: suggestedFilename,
+            contentDisposition: contentDisposition,
+            mimeType: mimeType,
+            expectedLength: expectedLength,
+            source: source,
+            requestContext: requestContext
+        ) else {
+            return
+        }
+
+        interceptionManager.recordInterception(for: handoff.finalURL)
+        activeHandoff = handoff
+        activeDownloadCandidate = mediaCandidates.first {
+            $0.url == handoff.finalURL || $0.rawURL.caseInsensitiveCompare(handoff.finalURL.absoluteString) == .orderedSame
+        }
+        activeDownloadResource = discoveredResources.first { $0.url == handoff.finalURL }
+        downloadCandidateURL = handoff.finalURL
+        downloadCandidateFilename = handoff.suggestedFilename
+        downloadCandidateRequestContext = handoff.requestContext
+        useBrowserCredentials = handoff.requestContext != nil
+        downloadCandidateThreads = 6
+        downloadCandidateSpeedLimitKBps = ""
+        isShowingDownloadSheet = true
+    }
+
+    public func promptDownload(
+        for candidate: BrowserMediaCandidate,
+        customFilename: String? = nil
+    ) {
+        activeDownloadCandidate = candidate
+        if activeDownloadResource == nil || (activeDownloadResource?.url != candidate.url && activeDownloadResource?.id != candidate.id) {
+            activeDownloadResource = discoveredResources.first {
+                $0.id == candidate.id ||
+                $0.url.absoluteString.caseInsensitiveCompare(candidate.rawURL) == .orderedSame ||
+                (candidate.httpURL != nil && $0.url == candidate.url)
+            } ?? candidate.toWebpageResource()
+        }
+        let url = candidate.httpURL ?? URL(string: candidate.rawURL) ?? candidate.url
+        downloadCandidateURL = url
+        let resolvedFilename: String = {
+            if let custom = customFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                return custom
+            }
+            if !candidate.suggestedFilename.isEmpty {
+                return candidate.suggestedFilename
+            }
+            return BrowserURLResolver.suggestedFilename(from: url)
+        }()
+        downloadCandidateFilename = resolvedFilename
+        downloadCandidateRequestContext = candidate.requestContext
+        useBrowserCredentials = candidate.requestContext != nil
+        downloadCandidateThreads = 6
+        downloadCandidateSpeedLimitKBps = ""
+        isShowingDownloadSheet = true
+    }
+
+    public func promptDownload(
+        for url: URL,
+        suggestedFilename: String?,
+        requestContext: BrowserRequestContext? = nil
+    ) {
+        activeDownloadCandidate = mediaCandidates.first {
+            $0.url == url || $0.rawURL.caseInsensitiveCompare(url.absoluteString) == .orderedSame
+        }
+        activeDownloadResource = discoveredResources.first { $0.url == url }
+        handleNativeDownloadHandoff(
+            originalURL: url,
+            finalURL: url,
+            suggestedFilename: suggestedFilename,
+            source: .responseAttachment,
+            requestContext: requestContext
+        )
+    }
+
+    public var recoveryManager: DownloadRecoveryManager? {
+        downloadDelegate?.downloadRecoveryManager
+    }
+
+    public func matchingTransferDot(for resource: WebpageResource) -> DownloadStatusDot? {
+        guard let rm = recoveryManager else { return nil }
+        let transfers = downloadDelegate?.unifiedTransfersList ?? []
+        return rm.matcher.match(resource: resource, transfers: transfers)?.statusDot
+    }
+
+    public func matchingTransfer(for resource: WebpageResource) -> DownloadMatchResult? {
+        guard let rm = recoveryManager else { return nil }
+        let transfers = downloadDelegate?.unifiedTransfersList ?? []
+        return rm.matcher.match(resource: resource, transfers: transfers)
+    }
+
+    /// Synchronizes all media candidates captured dynamically during video playback
+    /// directly into discoveredResources, ensuring the resource grabber can display
+    /// grabbed links immediately without waiting for DOM evaluation or showing a blocking spinner.
+    public func syncMediaCandidatesToDiscoveredResources(for tabID: UUID? = nil) {
+        discoveryCoordinator.discoveredResources = discoveredResources
+        discoveryCoordinator.variantStreamItems = variantStreamItems
+        discoveryCoordinator.selectedResourceIDs = selectedResourceIDs
+        discoveryCoordinator.syncMediaCandidatesToDiscoveredResources(for: tabID, activeTabID: activeTabID)
+        discoveredResources = discoveryCoordinator.discoveredResources
+    }
+
+        public func openResourceInspector() {
+        syncMediaCandidatesToDiscoveredResources()
+        isShowingResourceInspector = true
+        if discoveredResources.isEmpty {
+            inspectCurrentPageResources(includeNonVideo: false)
+        } else {
+            expandStreamingManifests()
+        }
+    }
+
+    public func promptDownloadFromInspector(for resource: WebpageResource) {
+        activeDownloadResource = resource
+        resumeTargetTransferID = nil
+        resumeTargetTransferName = nil
+        existingTransferWarning = nil
+
+        let match = matchingTransfer(for: resource)
+        let isFailedOrRecovery = (match != nil) && (recoveryManager?.activeSession != nil || match?.statusDot == .failed)
+        let targetID: String? = isFailedOrRecovery ? (recoveryManager?.activeSession?.targetTransferID ?? match?.transferID) : nil
+        let targetName: String? = {
+            if let targetID {
+                return downloadDelegate?.unifiedTransfersList.first(where: { $0.id == targetID })?.name ?? resource.suggestedFilename
+            }
+            if let match {
+                return downloadDelegate?.unifiedTransfersList.first(where: { $0.id == match.transferID })?.name ?? resource.suggestedFilename
+            }
+            return nil
+        }()
+
+        isShowingResourceInspector = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self = self else { return }
+            if let targetID, let targetName {
+                self.resumeTargetTransferID = targetID
+                self.resumeTargetTransferName = targetName
+            } else if let match {
+                self.existingTransferWarning = (
+                    transferID: match.transferID,
+                    statusDot: match.statusDot,
+                    transferName: targetName ?? resource.suggestedFilename
+                )
+            }
+            self.activeDownloadResource = resource
+            let matchedCandidate = self.mediaCandidates.first { cand in
+                cand.id == resource.id ||
+                cand.rawURL.caseInsensitiveCompare(resource.url.absoluteString) == .orderedSame ||
+                (cand.httpURL != nil && cand.url == resource.url)
+            }
+            let candidate = matchedCandidate ?? BrowserMediaCandidateClassifier.classify(resource: resource)
+            self.activeDownloadCandidate = candidate
+            self.downloadCandidateURL = resource.url
+            let preferredFilename = (isFailedOrRecovery ? targetName : nil) ?? resource.suggestedFilename
+            self.downloadCandidateFilename = preferredFilename.isEmpty
+                ? (candidate.suggestedFilename.isEmpty ? "download" : candidate.suggestedFilename)
+                : preferredFilename
+            self.downloadCandidateRequestContext = resource.requestContext ?? candidate.requestContext
+            self.useBrowserCredentials = (resource.requestContext != nil || candidate.requestContext != nil)
+            self.downloadCandidateThreads = 6
+            self.downloadCandidateSpeedLimitKBps = ""
+            self.isShowingQualityPicker = false
+            self.selectedQualityOption = nil
+            self.isShowingDownloadSheet = true
+        }
+    }
+
+    /// Prefills the global Add Download sheet with this resource's URL and dismisses the inspector.
+    public func sendToGlobalAddDownload(for resource: WebpageResource) {
+        isShowingResourceInspector = false
+        onOpenAddDownload?(resource.url)
+    }
+
+    func findNewerCandidate(for url: URL) -> BrowserMediaCandidate? {
+        mediaCandidates
+            .filter { cand in
+                guard let candURL = cand.httpURL, !cand.isExpired else { return false }
+                return candURL.host?.lowercased() == url.host?.lowercased() &&
+                       candURL.path == url.path &&
+                       candURL != url
+            }
+            .max(by: { $0.lastObserved < $1.lastObserved })
+    }
+
+    /// Refreshes expired or expiring signed media tokens from the active webpage.
+    public func refreshResourceToken(for resource: WebpageResource) {
+        let isVariant = resource.hlsVariantPreferences != nil
+        let exactURI = resource.hlsVariantPreferences?.exactURI
+        let masterURL = resource.url
+
+        var refreshedExactURI: URL? = nil
+        var refreshedMasterURL: URL? = nil
+        var candidateContext: BrowserRequestContext? = nil
+
+        if isVariant {
+            // 1. If variant has an exactURI, look for a newer candidate matching the variant URL
+            if let exact = exactURI, let newerVariant = findNewerCandidate(for: exact) {
+                refreshedExactURI = newerVariant.url
+                candidateContext = newerVariant.requestContext
+            }
+
+            // 2. Also check if the master manifest URL has a newer candidate
+            if let newerMaster = findNewerCandidate(for: masterURL) {
+                refreshedMasterURL = newerMaster.url
+                if candidateContext == nil {
+                    candidateContext = newerMaster.requestContext
+                }
+                // If variant's exactURI did not match a separate candidate, propagate query token from master
+                if refreshedExactURI == nil, let exact = exactURI, let parentQuery = newerMaster.url.query {
+                    refreshedExactURI = exact.mergingParentQuery(parentQuery)
+                }
+            }
+        } else {
+            // Direct resource (or unexpanded master manifest): refresh resource.url
+            if let newerDirect = findNewerCandidate(for: resource.url) {
+                refreshedMasterURL = newerDirect.url
+                candidateContext = newerDirect.requestContext
+            }
+        }
+
+        let didRefresh = (isVariant && (refreshedExactURI != nil || refreshedMasterURL != nil)) || (!isVariant && refreshedMasterURL != nil)
+        if didRefresh {
+            let targetURL = isVariant ? (refreshedExactURI ?? exactURI ?? refreshedMasterURL ?? masterURL) : (refreshedMasterURL ?? resource.url)
+            let baseContext = candidateContext ?? resource.requestContext
+            let effectivePageURL = baseContext?.pageURL ?? currentURL ?? URL(string: "about:blank")!
+            let effectiveUserAgent = baseContext?.userAgent ?? BrowserViewModel.defaultDesktopUserAgent
+            let effectiveCookies = baseContext?.cookies ?? []
+            let effectiveCustomHeaders = baseContext?.customHeaders ?? [:]
+            let effectiveAllowedOrigins = baseContext?.allowedCredentialOrigins ?? []
+            let reconstructedContext = BrowserRequestContext(
+                url: targetURL,
+                pageURL: effectivePageURL,
+                userAgent: effectiveUserAgent,
+                cookies: effectiveCookies,
+                customHeaders: effectiveCustomHeaders,
+                captureDate: Date(),
+                source: baseContext?.source ?? .webpageResource,
+                allowedCredentialOrigins: effectiveAllowedOrigins
+            )
+
+            let updatedPreferences: HLSVariantSelectionPreferences? = {
+                if let currentPrefs = resource.hlsVariantPreferences {
+                    return HLSVariantSelectionPreferences(
+                        maximumBandwidth: currentPrefs.maximumBandwidth,
+                        maximumWidth: currentPrefs.maximumWidth,
+                        maximumHeight: currentPrefs.maximumHeight,
+                        exactURI: refreshedExactURI ?? currentPrefs.exactURI
+                    )
+                }
+                return nil
+            }()
+
+            let updated = WebpageResource(
+                id: resource.id,
+                url: isVariant ? (refreshedMasterURL ?? resource.url) : (refreshedMasterURL ?? resource.url),
+                title: resource.title,
+                suggestedFilename: resource.suggestedFilename,
+                resourceType: resource.resourceType,
+                mimeType: resource.mimeType,
+                estimatedSize: resource.estimatedSize,
+                isSupported: resource.isSupported,
+                unsupportedReason: resource.unsupportedReason,
+                requestContext: reconstructedContext,
+                manifestText: resource.manifestText,
+                hlsVariantPreferences: updatedPreferences ?? resource.hlsVariantPreferences,
+                dashVideoRepresentationID: resource.dashVideoRepresentationID,
+                dashAudioRepresentationID: resource.dashAudioRepresentationID,
+                dashTextRepresentationID: resource.dashTextRepresentationID,
+                isDRMProtected: resource.isDRMProtected,
+                drmProtectionType: resource.drmProtectionType,
+                discoveredAt: resource.discoveredAt,
+                isLive: resource.isLive
+            )
+
+            if let currentItem = variantStreamItems[resource.id] {
+                variantStreamItems[resource.id] = HLSVariantStreamItem(
+                    id: currentItem.id,
+                    masterURL: refreshedMasterURL ?? currentItem.masterURL,
+                    variantURL: refreshedExactURI ?? currentItem.variantURL,
+                    bandwidth: currentItem.bandwidth,
+                    resolution: currentItem.resolution,
+                    qualityLabel: currentItem.qualityLabel,
+                    resolutionText: currentItem.resolutionText,
+                    bitrateText: currentItem.bitrateText,
+                    hasAudio: currentItem.hasAudio,
+                    audioText: currentItem.audioText,
+                    hasSubtitles: currentItem.hasSubtitles,
+                    subtitleText: currentItem.subtitleText,
+                    codecs: currentItem.codecs,
+                    videoCodec: currentItem.videoCodec,
+                    estimatedSizeBytes: currentItem.estimatedSizeBytes,
+                    estimatedSizeText: currentItem.estimatedSizeText,
+                    isLive: currentItem.isLive,
+                    isIFrameOnly: currentItem.isIFrameOnly,
+                    isLowLatency: currentItem.isLowLatency
+                )
+            }
+
+            var updatedResources = discoveredResources
+            if let idx = updatedResources.firstIndex(where: { $0.id == resource.id }) {
+                updatedResources[idx] = updated
+                discoveredResources = updatedResources
+            }
+
+            promptDownloadFromInspector(for: updated)
+            return
+        }
+
+        inspectCurrentPageResources()
+    }
+
+    public func executeDecision(_ decision: BrowserDownloadDecision) {
+        switch decision.action {
+        case .streaming(let manifestURL, _, let suggestedFilename, let cachedText, let requestContext):
+            let res = WebpageResource(
+                url: manifestURL,
+                title: decision.candidate.suggestedFilename.isEmpty ? suggestedFilename : decision.candidate.suggestedFilename,
+                suggestedFilename: suggestedFilename,
+                resourceType: .video,
+                requestContext: requestContext ?? decision.candidate.requestContext,
+                manifestText: cachedText,
+                hlsVariantPreferences: nil
+            )
+            self.presentQualityPicker(for: res)
+
+        case .mseCapture(let candidate):
+            #if canImport(WebKit)
+            self.startMSECapture(candidate)
+            #else
+            self.mseCaptureErrorMessage = "MSE capture requires WebKit."
+            #endif
+
+        case .blobExport(let candidate):
+            #if canImport(WebKit)
+            self.exportBlobCandidate(candidate)
+            #else
+            self.blobCaptureErrorMessage = "Blob export requires WebKit."
+            #endif
+
+        case .direct(let url, let suggestedFilename, _, _, let requestContext):
+            if decision.candidate.kind == .directMedia {
+                do {
+                    let plan = try DirectMediaTransferPlanner.makePlan(candidate: decision.candidate)
+                    self.promptDownload(
+                        for: plan.transferURL,
+                        suggestedFilename: plan.filename,
+                        requestContext: plan.requestContext
+                    )
+                } catch {
+                    self.resourceScanError = error.localizedDescription
+                }
+            } else {
+                self.promptDownload(
+                    for: url,
+                    suggestedFilename: suggestedFilename,
+                    requestContext: requestContext
+                )
+            }
+
+        case .protectedMedia(let reason):
+            self.streamingErrorMessage = reason
+            self.blobCaptureErrorMessage = reason
+            self.mseCaptureErrorMessage = reason
+
+        case .unsupported(let reason):
+            self.streamingErrorMessage = reason
+            self.blobCaptureErrorMessage = reason
+            self.mseCaptureErrorMessage = reason
+        }
+    }
+
+    public func promptStreamingDownload(
+        for resource: WebpageResource,
+        customFilename: String? = nil,
+        transportPolicy: HTTPTransportPolicy? = nil
+    ) {
+        PipelineLogger.shared.log("[HLS Pipeline] promptStreamingDownload invoked for resource: \(resource.url.absoluteString)")
+        if let custom = customFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+            self.activeStreamingFilename = custom
+        } else if !resource.suggestedFilename.isEmpty {
+            self.activeStreamingFilename = resource.suggestedFilename
+        }
+        guard resource.isStreamingManifest || resource.url.pathExtension.lowercased() == "m3u8" || resource.url.pathExtension.lowercased() == "mpd" else {
+            let errorMsg = "This resource is not a recognized HLS or DASH manifest."
+            PipelineLogger.shared.log("[HLS Pipeline] \(errorMsg)")
+            streamingErrorMessage = errorMsg
+            blobCaptureErrorMessage = errorMsg
+            return
+        }
+        let effectiveOrchestrator = streamingOrchestrator ?? (downloadDelegate as? DownloadManagerViewModel)?.streamingOrchestrator
+        guard let orchestrator = effectiveOrchestrator else {
+            let errorMsg = "Streaming downloads are unavailable: StreamingDownloadOrchestrator is nil."
+            PipelineLogger.shared.log("[HLS Pipeline] \(errorMsg)")
+            streamingErrorMessage = errorMsg
+            blobCaptureErrorMessage = errorMsg
+            return
+        }
+        guard !isPreparingStreaming, !isExecutingStreaming else {
+            PipelineLogger.shared.log("[HLS Pipeline] Streaming download is already preparing or executing.")
+            return
+        }
+
+        isShowingResourceInspector = false
+        isShowingStreamingConfirmation = false
+        isPreparingStreaming = true
+        streamingErrorMessage = nil
+        streamingProposal = nil
+        streamingProgress = nil
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                #if canImport(WebKit)
+                let sessionSnapshot: BrowserSessionSnapshot?
+                if let wv = self.webView {
+                    sessionSnapshot = await DownloadRequestEnricher.snapshot(from: wv)
+                } else {
+                    sessionSnapshot = nil
+                }
+                #else
+                let sessionSnapshot: BrowserSessionSnapshot? = nil
+                #endif
+                PipelineLogger.shared.log("[HLS Pipeline] Setting active BrowserViewModel as urlResolver on orchestrator...")
+                await orchestrator.setURLResolver(self)
+                var effectiveResource = resource
+                if effectiveResource.manifestText == nil || effectiveResource.manifestText?.isEmpty == true {
+                    if let cachedText = self.discoveredResources.first(where: { $0.url == resource.url })?.manifestText, !cachedText.isEmpty {
+                        effectiveResource = WebpageResource(
+                            id: effectiveResource.id,
+                            url: effectiveResource.url,
+                            title: effectiveResource.title,
+                            suggestedFilename: effectiveResource.suggestedFilename,
+                            resourceType: effectiveResource.resourceType,
+                            mimeType: effectiveResource.mimeType,
+                            estimatedSize: effectiveResource.estimatedSize,
+                            isSupported: effectiveResource.isSupported,
+                            unsupportedReason: effectiveResource.unsupportedReason,
+                            requestContext: effectiveResource.requestContext,
+                            manifestText: cachedText,
+                            hlsVariantPreferences: effectiveResource.hlsVariantPreferences,
+                            dashVideoRepresentationID: effectiveResource.dashVideoRepresentationID,
+                            dashAudioRepresentationID: effectiveResource.dashAudioRepresentationID,
+                            dashTextRepresentationID: effectiveResource.dashTextRepresentationID,
+                            isDRMProtected: effectiveResource.isDRMProtected,
+                            drmProtectionType: effectiveResource.drmProtectionType,
+                            discoveredAt: effectiveResource.discoveredAt,
+                            isLive: effectiveResource.isLive
+                        )
+                    } else if let cachedText = self.mediaCandidates.first(where: { $0.url == resource.url })?.cachedManifestText, !cachedText.isEmpty {
+                        effectiveResource = WebpageResource(
+                            id: effectiveResource.id,
+                            url: effectiveResource.url,
+                            title: effectiveResource.title,
+                            suggestedFilename: effectiveResource.suggestedFilename,
+                            resourceType: effectiveResource.resourceType,
+                            mimeType: effectiveResource.mimeType,
+                            estimatedSize: effectiveResource.estimatedSize,
+                            isSupported: effectiveResource.isSupported,
+                            unsupportedReason: effectiveResource.unsupportedReason,
+                            requestContext: effectiveResource.requestContext,
+                            manifestText: cachedText,
+                            hlsVariantPreferences: effectiveResource.hlsVariantPreferences,
+                            dashVideoRepresentationID: effectiveResource.dashVideoRepresentationID,
+                            dashAudioRepresentationID: effectiveResource.dashAudioRepresentationID,
+                            dashTextRepresentationID: effectiveResource.dashTextRepresentationID,
+                            isDRMProtected: effectiveResource.isDRMProtected,
+                            drmProtectionType: effectiveResource.drmProtectionType,
+                            discoveredAt: effectiveResource.discoveredAt,
+                            isLive: effectiveResource.isLive
+                        )
+                    }
+                }
+
+                // If no specific variant was pre-selected, inspect the manifest first.
+                // When multiple quality variants exist (e.g. 1080p, 720p, 480p, audio),
+                // present the interactive StreamQualityPickerSheet so user can choose.
+                if resource.hlsVariantPreferences == nil && resource.dashVideoRepresentationID == nil && resource.dashTextRepresentationID == nil && !self.isShowingQualityPicker {
+                    do {
+                        let options = try await StreamQualityInspector.inspect(
+                            manifestText: effectiveResource.manifestText ?? "",
+                            url: effectiveResource.url,
+                            mimeType: effectiveResource.mimeType,
+                            requestContext: effectiveResource.requestContext
+                        )
+                        if options.count > 1 {
+                            PipelineLogger.shared.log("[HLS Pipeline] Discovered \(options.count) variants. Presenting StreamQualityPickerSheet...")
+                            self.isPreparingStreaming = false
+                            self.presentQualityPicker(for: effectiveResource, preloadedOptions: options)
+                            return
+                        }
+                    } catch {
+                        PipelineLogger.shared.log("[HLS Pipeline] Quality inspection note: \(error.localizedDescription). Proceeding with standard preparation.")
+                    }
+                }
+
+                if effectiveResource.isLive {
+                    let docDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+                    let videosDir = docDir.appendingPathComponent("Downloads/Videos", isDirectory: true)
+                    let rawFilename = self.activeStreamingFilename ?? (effectiveResource.suggestedFilename.isEmpty ? "live_stream.mp4" : effectiveResource.suggestedFilename)
+                    let lastComponent = URL(fileURLWithPath: rawFilename).lastPathComponent
+                    let sanitized = FilenameExtensionHelper.sanitizeFilename(lastComponent)
+                    let effectiveFilename = sanitized.isEmpty ? "live_stream.mp4" : sanitized
+                    let destination = videosDir.appendingPathComponent(effectiveFilename)
+                    let req = LiveRecordingRequest(
+                        manifestURL: effectiveResource.url,
+                        manifestKind: (effectiveResource.url.pathExtension.lowercased() == "mpd") ? .dash : .hls,
+                        destinationURL: destination,
+                        title: effectiveFilename,
+                        requestContext: effectiveResource.requestContext,
+                        preferredQualityOption: nil
+                    )
+                    do {
+                        try liveStreamRecorder.startRecording(request: req)
+                        self.downloadSuccessNotification = L10n.tr("Live stream recording started: %@", effectiveFilename)
+                        self.isPreparingStreaming = false
+                    } catch {
+                        self.streamingErrorMessage = L10n.tr("Live recording error: %@", error.localizedDescription)
+                        self.isPreparingStreaming = false
+                    }
+                    return
+                }
+
+                PipelineLogger.shared.log("[HLS Pipeline] Creating StreamingManifestCandidate and preparing proposal with orchestrator...")
+                let effectivePolicy = transportPolicy ?? self.preferredStreamingTransportPolicy ?? .background
+                let candidate = try StreamingManifestCandidate(
+                    resource: effectiveResource,
+                    browserSessionSnapshot: sessionSnapshot,
+                    transportPolicy: effectivePolicy
+                )
+                let proposal = try await orchestrator.prepare(candidate: candidate)
+                PipelineLogger.shared.log("[HLS Pipeline] Proposal prepared successfully. Automatically starting streaming download in background...")
+                self.streamingProposal = proposal
+                self.isPreparingStreaming = false
+                self.downloadSuccessNotification = "Streaming download started"
+                self.executeStreamingProposal()
+            } catch {
+                let errorMsg: String
+                if case StreamingDownloadOrchestratorError.unsupportedEncryption = error {
+                    errorMsg = "Download Failed: This video is protected by DRM (Digital Rights Management) and cannot be downloaded."
+                } else {
+                    errorMsg = "Streaming preparation failed: \(error.localizedDescription)"
+                }
+                PipelineLogger.shared.log("[HLS Pipeline] \(errorMsg)")
+                self.streamingErrorMessage = errorMsg
+                self.blobCaptureErrorMessage = errorMsg
+                self.downloadSuccessNotification = nil
+                self.isPreparingStreaming = false
+            }
+        }
+    }
+
+    public func executeStreamingProposal() {
+        guard let proposal = streamingProposal,
+              let orchestrator = streamingOrchestrator ?? (downloadDelegate as? DownloadManagerViewModel)?.streamingOrchestrator,
+              !isExecutingStreaming else { return }
+
+        isExecutingStreaming = true
+        isShowingStreamingConfirmation = false
+        streamingErrorMessage = nil
+        onDownloadInitiated?()
+        let destination = streamingDestinationDirectoryURL
+        let progressSink: @Sendable (StreamingTransferProgress) -> Void = { [weak self] progress in
+            Task { @MainActor [weak self] in
+                self?.streamingProgress = progress
+            }
+        }
+        #if canImport(UIKit) && !os(watchOS)
+        var bgTaskID: UIBackgroundTaskIdentifier = .invalid
+        bgTaskID = UIApplication.shared.beginBackgroundTask(withName: "DownloadEngineKit.streamingDownload") {
+            if bgTaskID != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTaskID)
+                bgTaskID = .invalid
+            }
+        }
+        #endif
+        streamingExecutionTask = Task { @MainActor [weak self] in
+            defer {
+                #if canImport(UIKit) && !os(watchOS)
+                if bgTaskID != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTaskID)
+                    bgTaskID = .invalid
+                }
+                #endif
+            }
+            do {
+                let completionMessage: String
+                let tempAssemblyDir = destination
+                    .appendingPathComponent(".assembly_temp_\(UUID().uuidString)", isDirectory: true)
+                try DownloadManagerViewModel.ensureDirectoryExistsAndWritable(destination)
+                try DownloadManagerViewModel.ensureDirectoryExistsAndWritable(tempAssemblyDir)
+
+                if proposal.transportPolicy == .background, let bgManager = orchestrator.backgroundSessionManager {
+                    PipelineLogger.shared.log("[BrowserView] Explicitly scheduling streaming proposal in background URLSession transport...")
+                    do {
+                        _ = try await orchestrator.scheduleBackgroundStreaming(
+                        proposal: proposal,
+                        destinationDirectory: tempAssemblyDir,
+                        backgroundManager: bgManager
+                    )
+                    } catch is CancellationError {
+                    } catch {
+                        PipelineLogger.shared.log("[BrowserViewModel.swift] \(error.localizedDescription)")
+                    }
+                }
+
+                switch proposal.manifest {
+                case .hls(let transferPlan):
+                    let filename: String
+                    if let custom = self?.activeStreamingFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                        filename = custom.hasSuffix(".mp4") ? custom : custom + ".mp4"
+                    } else {
+                        filename = HLSVODReconstructionPlanner.suggestedFilename(for: transferPlan)
+                    }
+                    let targetURL = destination.appendingPathComponent(filename, isDirectory: false)
+                    _ = try await orchestrator.executeAndAssembleHLS(
+                        proposal,
+                        approved: true,
+                        destinationDirectory: tempAssemblyDir,
+                        outputURL: targetURL,
+                        progress: progressSink
+                    )
+                    completionMessage = "Streaming download completed: \(filename)."
+                case .dash(let transferPlan):
+                    let filename: String
+                    let isTextOnly = transferPlan.video == nil && transferPlan.audio == nil && transferPlan.text != nil
+                    if let custom = self?.activeStreamingFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                        if isTextOnly {
+                            if custom.hasSuffix(".vtt") {
+                                filename = custom
+                            } else if custom.hasSuffix(".mp4") {
+                                filename = (custom as NSString).deletingPathExtension + ".vtt"
+                            } else {
+                                filename = custom + ".vtt"
+                            }
+                        } else {
+                            filename = custom.hasSuffix(".mp4") ? custom : custom + ".mp4"
+                        }
+                    } else {
+                        filename = DASHVODReconstructionPlanner.suggestedFilename(for: transferPlan)
+                    }
+                    let targetURL = destination.appendingPathComponent(filename, isDirectory: false)
+                    _ = try await orchestrator.executeAndAssembleDASH(
+                        proposal,
+                        approved: true,
+                        destinationDirectory: tempAssemblyDir,
+                        outputURL: targetURL,
+                        progress: progressSink
+                    )
+                    completionMessage = "Streaming download completed: \(filename)."
+                }
+
+                // Streaming downloads are registered, tracked, and completed directly in DownloadEngine
+                // through StreamingDownloadOrchestrator. Avoid calling importCompletedFile to prevent duplicates.
+
+                guard let self else { return }
+                self.isExecutingStreaming = false
+                self.downloadSuccessNotification = completionMessage
+            } catch is CancellationError {
+                self?.isExecutingStreaming = false
+            } catch {
+                self?.isExecutingStreaming = false
+                let errorMsg = "Streaming download failed: \(error.localizedDescription)"
+                PipelineLogger.shared.log("[HLS Pipeline] \(errorMsg)")
+                self?.streamingErrorMessage = errorMsg
+                self?.blobCaptureErrorMessage = errorMsg
+            }
+        }
+    }
+
+    public func cancelStreamingDownload() {
+        streamingExecutionTask?.cancel()
+        streamingExecutionTask = nil
+        if let transferID = streamingProposal?.transferID,
+           let orchestrator = streamingOrchestrator {
+            Task { await orchestrator.cancel(transferID: transferID) }
+        }
+        isPreparingStreaming = false
+        isExecutingStreaming = false
+        isShowingStreamingConfirmation = false
+    }
+
+    /// Initiates a background streaming transfer for a specific manifest resource variant.
+    public func startStreamingTransfer(
+        for resource: WebpageResource,
+        customFilename: String? = nil,
+        sessionSnapshot: BrowserSessionSnapshot? = nil,
+        transportPolicy: HTTPTransportPolicy? = nil
+    ) {
+        let effectiveOrchestrator = streamingOrchestrator ?? (downloadDelegate as? DownloadManagerViewModel)?.streamingOrchestrator
+        guard let orchestrator = effectiveOrchestrator else {
+            let errorMsg = "Streaming downloads are unavailable: StreamingDownloadOrchestrator is nil."
+            streamingErrorMessage = errorMsg
+            blobCaptureErrorMessage = errorMsg
+            return
+        }
+
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            do {
+                await orchestrator.setURLResolver(self)
+                let effectivePolicy = transportPolicy ?? self.preferredStreamingTransportPolicy ?? .background
+                let candidate = try StreamingManifestCandidate(
+                    resource: resource,
+                    browserSessionSnapshot: sessionSnapshot,
+                    transportPolicy: effectivePolicy
+                )
+                let proposal = try await orchestrator.prepare(candidate: candidate)
+                let destination = self.streamingDestinationDirectoryURL
+                let tempAssemblyDir = destination
+                    .appendingPathComponent(".assembly_temp_\(UUID().uuidString)", isDirectory: true)
+                try DownloadManagerViewModel.ensureDirectoryExistsAndWritable(destination)
+                try DownloadManagerViewModel.ensureDirectoryExistsAndWritable(tempAssemblyDir)
+
+                if proposal.transportPolicy == .background, let bgManager = orchestrator.backgroundSessionManager {
+                    PipelineLogger.shared.log("[BrowserView] Explicitly scheduling streaming proposal in background URLSession transport...")
+                    do {
+                        _ = try await orchestrator.scheduleBackgroundStreaming(
+                        proposal: proposal,
+                        destinationDirectory: tempAssemblyDir,
+                        backgroundManager: bgManager
+                    )
+                    } catch is CancellationError {
+                    } catch {
+                        PipelineLogger.shared.log("[BrowserViewModel.swift] \(error.localizedDescription)")
+                    }
+                }
+
+                let targetFilename: String = {
+                    let isTextOnly: Bool
+                    if case .dash(let plan) = proposal.manifest {
+                        isTextOnly = plan.video == nil && plan.audio == nil && plan.text != nil
+                    } else {
+                        isTextOnly = false
+                    }
+                    if let custom = customFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                        if isTextOnly {
+                            if custom.hasSuffix(".vtt") { return custom }
+                            if custom.hasSuffix(".mp4") { return (custom as NSString).deletingPathExtension + ".vtt" }
+                            return custom + ".vtt"
+                        }
+                        return custom.hasSuffix(".mp4") ? custom : custom + ".mp4"
+                    }
+                    if !resource.suggestedFilename.isEmpty && resource.suggestedFilename != resource.url.lastPathComponent {
+                        let f = resource.suggestedFilename
+                        if isTextOnly || f.hasSuffix(".vtt") {
+                            return f.hasSuffix(".vtt") ? f : (f as NSString).deletingPathExtension + ".vtt"
+                        }
+                        return f.hasSuffix(".mp4") ? f : f + ".mp4"
+                    }
+                    switch proposal.manifest {
+                    case .hls(let plan): return HLSVODReconstructionPlanner.suggestedFilename(for: plan)
+                    case .dash(let plan): return DASHVODReconstructionPlanner.suggestedFilename(for: plan)
+                    }
+                }()
+                let targetURL = destination.appendingPathComponent(targetFilename, isDirectory: false)
+
+                switch proposal.manifest {
+                case .hls:
+                    _ = try await orchestrator.executeAndAssembleHLS(
+                        proposal,
+                        approved: true,
+                        destinationDirectory: tempAssemblyDir,
+                        outputURL: targetURL,
+                        progress: { _ in }
+                    )
+                case .dash:
+                    _ = try await orchestrator.executeAndAssembleDASH(
+                        proposal,
+                        approved: true,
+                        destinationDirectory: tempAssemblyDir,
+                        outputURL: targetURL,
+                        progress: { _ in }
+                    )
+                }
+            } catch {
+                let errorMsg = "Streaming transfer failed: \(error.localizedDescription)"
+                PipelineLogger.shared.log("[HLS Pipeline] \(errorMsg)")
+                self.streamingErrorMessage = errorMsg
+            }
+        }
+    }
+
+    /// Asynchronously inspects and expands streaming master manifests (HLS and DASH)
+    /// into individual selectable video and audio quality resources directly in `discoveredResources`.
+    public func expandStreamingManifests(in resources: [WebpageResource]? = nil, tabID: UUID? = nil) {
+        let targets = resources ?? discoveredResources
+        let targetTabID = tabID ?? activeTabID
+        let pageTitle = targetTabID.flatMap { tabManager.tab(withID: $0)?.title } ?? self.pageTitle
+        discoveryCoordinator.discoveredResources = discoveredResources
+        discoveryCoordinator.variantStreamItems = variantStreamItems
+        discoveryCoordinator.selectedResourceIDs = selectedResourceIDs
+        discoveryCoordinator.expandStreamingManifests(in: targets, tabID: tabID, activeTabID: activeTabID, pageTitle: pageTitle)
+    }
+
+}
+#endif

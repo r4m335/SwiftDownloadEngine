@@ -1,0 +1,362 @@
+import Foundation
+
+#if canImport(UIKit)
+import UIKit
+#endif
+
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+#if canImport(Combine)
+import Combine
+#endif
+
+extension DownloadManagerViewModel {
+    // MARK: - Download Lifecycle Actions (HTTP)
+
+    @discardableResult
+    public func addDownload(
+        urlText: String,
+        filename: String? = nil,
+        threadCount: Int = 6,
+        speedLimitBytesPerSecond: Int64? = nil,
+        headers: [String: String] = [:],
+        persistSensitiveHeaders: Bool = true,
+        transportPolicy: HTTPTransportPolicy = .foreground,
+        autoStart: Bool = true,
+        destinationDirectory: URL? = nil,
+        category: DownloadCategory? = nil
+    ) async throws -> DownloadSnapshot {
+        let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = url.host, !host.isEmpty else {
+            let error = "Invalid URL: must be an http or https address with a valid host."
+            self.errorMessage = error
+            throw DownloadCoordinatorError.invalidRequest(reason: error)
+        }
+        let manifestKind = StreamingManifestClassifier.classify(url: url).kind
+        if manifestKind == .hls || manifestKind == .dash || url.pathExtension.lowercased() == "m3u8" || url.pathExtension.lowercased() == "mpd" {
+            let error = "Streaming playlist manifests (.m3u8 / .mpd) must be downloaded using the streaming workflow to assemble segments into playable media."
+            self.errorMessage = error
+            throw DownloadCoordinatorError.invalidRequest(reason: error)
+        }
+        if url.pathExtension.lowercased() == "ts" || url.pathExtension.lowercased() == "m4s" {
+            let error = "Streaming segment chunks (.ts / .m4s) must be downloaded as part of a complete streaming manifest."
+            self.errorMessage = error
+            throw DownloadCoordinatorError.invalidRequest(reason: error)
+        }
+
+        let resolvedFilename: String
+        if let custom = filename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+            resolvedFilename = custom
+        } else {
+            let last = url.lastPathComponent
+            resolvedFilename = (!last.isEmpty && last != "/") ? last : "download_\(UUID().uuidString.prefix(8)).bin"
+        }
+
+        let targetDirectory: URL
+        if let explicitDir = destinationDirectory {
+            targetDirectory = explicitDir
+        } else if appSettings.isAutomaticCategorizationEnabled {
+            let cat = category ?? DownloadCategoryClassifier.classify(mimeType: headers["Content-Type"], filename: resolvedFilename)
+            targetDirectory = (tryLogged({ try categoryDownloadsDirectory(for: cat) })) ?? downloadsDirectoryURL
+        } else {
+            targetDirectory = downloadsDirectoryURL
+        }
+
+        do {
+            try Self.ensureDirectoryExistsAndWritable(targetDirectory)
+        } catch {
+            let msg = "Cannot start download: destination directory is not writable (\(error.localizedDescription))"
+            PipelineLogger.shared.log("[DownloadManager] \(msg)")
+            self.errorMessage = msg
+            throw error
+        }
+
+        let destURL = FileConflictResolver.uniqueDestinationURL(desiredFilename: resolvedFilename, directory: targetDirectory)
+        let sanitizedLimit: Int64? = speedLimitBytesPerSecond.flatMap { $0 > 0 ? $0 : nil }
+
+        // Request notification permission immediately before the first meaningful download starts
+        Task {
+            _ = await DownloadNotificationManager.requestPermissionBeforeFirstDownload()
+        }
+
+        let request = DownloadRequest(
+            url: url,
+            destinationURL: destURL,
+            headers: headers,
+            persistSensitiveHeaders: persistSensitiveHeaders,
+            configuredThreadCount: max(1, min(32, threadCount)),
+            speedLimitBytesPerSecond: sanitizedLimit,
+            transportPolicy: transportPolicy
+        )
+
+        do {
+            let snapshot = try await engine.addDownload(request, priority: .normal, autoStart: autoStart)
+            upsertSnapshot(snapshot)
+#if canImport(BackgroundTasks) && os(iOS) && SDE_ENABLE_BG_CONTINUED_PROCESSING
+            if autoStart {
+                continuedProcessingCoordinator.submit(downloadID: snapshot.id)
+            }
+#endif
+            return snapshot
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    // MARK: - Batch Download Lifecycle Actions
+
+    @discardableResult
+    public func addBatchDownloads(
+        items: [BatchDownloadItem],
+        threadCount: Int = 6,
+        speedLimitBytesPerSecond: Int64? = nil,
+        autoStart: Bool = true,
+        categoryOverride: DownloadCategory? = nil
+    ) async throws -> [DownloadSnapshot] {
+        let activeItems = items.filter(\.isSelected)
+        guard !activeItems.isEmpty else { return [] }
+
+        var requests: [DownloadRequest] = []
+        var allocatedPaths: Set<String> = []
+        let sanitizedLimit: Int64? = speedLimitBytesPerSecond.flatMap { $0 > 0 ? $0 : nil }
+        let threads = max(1, min(32, threadCount))
+
+        for item in activeItems {
+            let cat = categoryOverride ?? item.category
+            let targetDirectory: URL
+            if appSettings.isAutomaticCategorizationEnabled {
+                targetDirectory = (tryLogged({ try categoryDownloadsDirectory(for: cat) })) ?? downloadsDirectoryURL
+            } else {
+                targetDirectory = downloadsDirectoryURL
+            }
+
+            try Self.ensureDirectoryExistsAndWritable(targetDirectory)
+            let destURL = FileConflictResolver.uniqueDestinationURL(
+                desiredFilename: item.filename,
+                directory: targetDirectory,
+                excludingPaths: allocatedPaths
+            )
+            allocatedPaths.insert(destURL.path)
+
+            let request = DownloadRequest(
+                url: item.url,
+                destinationURL: destURL,
+                headers: [:],
+                persistSensitiveHeaders: true,
+                configuredThreadCount: threads,
+                speedLimitBytesPerSecond: sanitizedLimit,
+                transportPolicy: .foreground
+            )
+            requests.append(request)
+        }
+
+        do {
+            let snapshots = try await engine.addDownloads(requests, priority: .normal, autoStart: autoStart)
+            for snap in snapshots {
+                upsertSnapshot(snap)
+#if canImport(BackgroundTasks) && os(iOS) && SDE_ENABLE_BG_CONTINUED_PROCESSING
+                if autoStart {
+                    continuedProcessingCoordinator.submit(downloadID: snap.id)
+                }
+#endif
+            }
+            showNotification("Added \(snapshots.count) batch downloads.")
+            return snapshots
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func pauseDownload(id: DownloadID) async throws {
+        do {
+            try await engine.pauseDownload(id: id)
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func resumeDownload(id: DownloadID) async throws {
+        do {
+            try await engine.resumeDownload(id: id)
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func cancelDownload(id: DownloadID, deleteFile: Bool = false) async throws {
+        do {
+            try await engine.cancelDownload(id: id, deleteFile: deleteFile)
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func removeDownload(id: DownloadID, deleteFile: Bool = false) async throws {
+        do {
+            try await engine.removeDownload(id: id, deleteFile: deleteFile)
+            await scheduleCoordinator.removeDownloadFromSchedule(downloadID: id)
+            downloads.removeAll { $0.id == id }
+            if selectedDownload?.id == id {
+                selectedDownload = nil
+            }
+            rebuildUnifiedTransfers()
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func deleteDownloadedFile(id: DownloadID, keepRecord: Bool = true) async throws {
+        do {
+            try await engine.deleteDownloadedFile(id: id, keepRecord: keepRecord)
+            if !keepRecord {
+                await scheduleCoordinator.removeDownloadFromSchedule(downloadID: id)
+                downloads.removeAll { $0.id == id }
+                if selectedDownload?.id == id {
+                    selectedDownload = nil
+                }
+            }
+            await refreshSnapshots()
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func retryDownload(id: DownloadID) async throws {
+        do {
+            try await engine.retryDownload(id: id)
+            let filename = downloads.first(where: { $0.id == id })?.destinationURL.lastPathComponent ?? "Download"
+            DownloadNotificationManager.postDownloadRetriedNotification(filename: filename, downloadID: id, attempt: 1)
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func restartDownload(id: DownloadID) async throws {
+        do {
+            try await engine.restartDownload(id: id)
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func resumeOrRetryDownload(id: DownloadID) async throws {
+        guard let download = downloads.first(where: { $0.id == id }) else { return }
+        if download.isNonResumable {
+            try await restartDownload(id: id)
+        } else if download.isFailed {
+            try await retryDownload(id: id)
+        } else {
+            try await resumeDownload(id: id)
+        }
+    }
+
+    /// Refreshes the download URL and token for a download (e.g. following a 401, 403, or 404/410 error).
+    /// Preserves existing segment progress if server validators match, or restarts fresh if non-resumable.
+    public func refreshDownloadLink(
+        id: DownloadID,
+        newURLText: String,
+        newHeaders: [String: String]? = nil
+    ) async throws {
+        let trimmed = newURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let newURL = URL(string: trimmed), let scheme = newURL.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            let msg = "Invalid URL: must be HTTP or HTTPS"
+            self.errorMessage = msg
+            throw DownloadCoordinatorError.invalidRequest(reason: msg)
+        }
+
+        do {
+            _ = try await engine.coordinator.refreshDownload(
+                id: id,
+                newURL: newURL,
+                newHeaders: newHeaders
+            )
+            try await resumeDownload(id: id)
+            await refreshSnapshots()
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    // MARK: - Recovery & Link Refresh Operations
+
+    /// Retries a failed or paused transfer in-place, skipping completed segments.
+    public func retryTransfer(_ transfer: UnifiedTransfer) async {
+        do {
+            if transfer.isTorrent, let hash = transfer.infoHash {
+                try await torrentEngine?.resume(infoHash: hash)
+            } else {
+                try await recoveryManager.retry(transferID: transfer.id)
+            }
+            await refreshSnapshots()
+        } catch {
+            self.errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Updates the download URL and headers of an existing download, validating identity and resuming in-place.
+    public func updateTransferLink(
+        transfer: UnifiedTransfer,
+        newURLText: String,
+        newHeaders: [String: String]? = nil,
+        forceRestartIfNonResumable: Bool = false
+    ) async throws {
+        let isHLS = transfer.type == .hls || transfer.name.lowercased().hasSuffix(".m3u8")
+        do {
+            try await recoveryManager.updateDownloadLink(
+                transferID: transfer.id,
+                newURLText: newURLText,
+                newHeaders: newHeaders,
+                isHLS: isHLS,
+                forceRestartIfNonResumable: forceRestartIfNonResumable
+            )
+            await refreshSnapshots()
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+    /// Starts a browser link-refresh session for a failed transfer, switching to the Browser tab.
+    public func startBrowserLinkRefresh(for transfer: UnifiedTransfer) {
+        let targetPageURL = recoveryManager.startBrowserRefresh(for: transfer)
+        self.selectedTab = 1
+        NotificationCenter.default.post(
+            name: NSNotification.Name("LIDNavigateBrowserToURL"),
+            object: nil,
+            userInfo: targetPageURL != nil ? ["url": targetPageURL!] : nil
+        )
+    }
+
+    /// Reconnects a captured browser resource to an existing download record and resumes it without creating duplicates.
+    public func reconnectBrowserResource(
+        transferID: String,
+        resource: WebpageResource
+    ) async throws {
+        do {
+            try await recoveryManager.reconnectBrowserResource(
+                transferID: transferID,
+                resource: resource
+            )
+            await refreshSnapshots()
+        } catch {
+            self.errorMessage = error.localizedDescription
+            throw error
+        }
+    }
+
+}
