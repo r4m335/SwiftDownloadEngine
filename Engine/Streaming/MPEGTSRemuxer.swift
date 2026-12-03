@@ -99,13 +99,7 @@ public enum MPEGTSRemuxer {
         return nil
     }
 
-    static func estimateMPEGTSDuration(fileURL: URL, asset: AVAsset? = nil) async -> Double {
-        if let asset {
-            if let dur = await tryLoggedAsync({ try await asset.load(.duration) }), dur.isNumeric && dur.seconds > 0 {
-                return dur.seconds
-            }
-        }
-
+    public static func estimateMPEGTSDurationSync(fileURL: URL) -> Double {
         guard let fileSize = FileManager.default.fileSize(atPath: fileURL.path), fileSize >= 188 else {
             return 10.0
         }
@@ -121,6 +115,15 @@ public enum MPEGTSRemuxer {
 
         let estimated = Double(fileSize * 8) / 2_000_000.0
         return max(1.0, min(estimated, 14400.0))
+    }
+
+    static func estimateMPEGTSDuration(fileURL: URL, asset: AVAsset? = nil) async -> Double {
+        if let asset {
+            if let dur = await tryLoggedAsync({ try await asset.load(.duration) }), dur.isNumeric && dur.seconds > 0 {
+                return dur.seconds
+            }
+        }
+        return estimateMPEGTSDurationSync(fileURL: fileURL)
     }
 
     static func validateRemuxedMP4(_ url: URL) async -> Bool {

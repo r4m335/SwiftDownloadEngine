@@ -263,6 +263,13 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
         #endif
 
         self.player.media = media
+        if isTransportStream && targetURL.isFileURL {
+            let estimatedTSDuration = MPEGTSRemuxer.estimateMPEGTSDurationSync(fileURL: targetURL)
+            if estimatedTSDuration > 0 {
+                self.durationSeconds = estimatedTSDuration
+                delegate?.engineDidUpdateTime(self, currentSeconds: 0.0, durationSeconds: estimatedTSDuration)
+            }
+        }
 
         if autoPlay {
             self.play()
@@ -307,7 +314,18 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
     }
 
     public func seek(to seconds: Double) {
-        guard durationSeconds > 0 else {
+        if durationSeconds <= 0 {
+            if !currentMediaIsTS && player.isSeekable && playbackState != .loading {
+                let targetSeconds = max(0.0, seconds)
+                let targetMillis = Int64((targetSeconds * 1000.0).rounded())
+                player.time = VLCTime(number: NSNumber(value: targetMillis))
+                if playbackState == .playing && !player.isPlaying {
+                    player.play()
+                }
+                self.currentPositionSeconds = targetSeconds
+                delegate?.engineDidUpdateTime(self, currentSeconds: targetSeconds, durationSeconds: durationSeconds)
+                return
+            }
             self.pendingResumePositionSeconds = seconds
             PipelineLogger.shared.logPlayer(
                 session: activeSessionId,
@@ -606,8 +624,25 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
     nonisolated public func mediaPlayerTimeChanged(_ aNotification: Notification) {
         Task { @MainActor [weak self] in
             guard let self = self else { return }
-            if let time = self.player.time.value?.doubleValue {
-                self.currentPositionSeconds = time / 1000.0
+            let rawTimeSeconds = self.player.time.value?.doubleValue.map { $0 / 1000.0 }
+            if self.durationSeconds <= 0 {
+                if let mediaLen = self.player.media?.length.value?.doubleValue, mediaLen > 0 {
+                    self.durationSeconds = mediaLen / 1000.0
+                } else if let t = rawTimeSeconds, t > 2.0, self.player.position > 0.005 {
+                    self.durationSeconds = t / Double(self.player.position)
+                }
+            }
+            let resolvedTime: Double? = {
+                if let t = rawTimeSeconds, t >= 0 {
+                    return t
+                }
+                if self.durationSeconds > 0 {
+                    return Double(max(0.0, min(1.0, self.player.position))) * self.durationSeconds
+                }
+                return nil
+            }()
+            if let resolvedTime {
+                self.currentPositionSeconds = resolvedTime
                 self.delegate?.engineDidUpdateTime(self, currentSeconds: self.currentPositionSeconds, durationSeconds: self.durationSeconds)
 
                 if !self.hasLoggedFirstFramePresentation && self.currentPositionSeconds > 0.3 {
@@ -630,6 +665,7 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
     nonisolated public func mediaPlayerLengthChanged(_ length: Int64) {
         Task { @MainActor [weak self] in
             guard let self = self else { return }
+            guard length > 0 else { return }
             self.durationSeconds = Double(length) / 1000.0
             self.delegate?.engineDidUpdateTime(self, currentSeconds: self.currentPositionSeconds, durationSeconds: self.durationSeconds)
 
