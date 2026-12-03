@@ -18,6 +18,9 @@ import WebKit
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(UniformTypeIdentifiers)
+import UniformTypeIdentifiers
+#endif
 
 #if canImport(AVFoundation) && canImport(UIKit) && canImport(AVKit)
 /// Custom UIView whose backing CoreAnimation layer is an AVPlayerLayer with PiP support.
@@ -215,6 +218,8 @@ public struct LIDPlayerView: View {
     @State private var showDiagnosticsSheet: Bool = false
     @State private var externalSubtitlePathInput: String = ""
     @State private var showExternalSubtitlePrompt: Bool = false
+    @State private var selectedTrackTab: Int = 0
+    @State private var showSubtitleFileImporter: Bool = false
     @State private var sessionId: String = String(UUID().uuidString.prefix(8).uppercased())
     @State private var isHoldingSpeedBoost: Bool = false
     @State private var voiceHeardTime: Double? = nil
@@ -1279,138 +1284,67 @@ public struct LIDPlayerView: View {
     // MARK: - Track Selection Sheet
 
     private var trackSelectionSheetView: some View {
-        NavigationView {
-            List {
-                // Audio Tracks Section
-                // Video Quality Section
-                if !engine.trackManager.availableQualityOptions.isEmpty {
-                    Section(header: Text(L10n.tr("Video Quality"))) {
-                        Button {
-                            engine.selectQualityOption(nil)
-                        } label: {
-                            HStack {
-                                Text(L10n.tr("Auto"))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if engine.trackManager.selectedQualityOption == nil {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(.blue)
-                                }
-                            }
-                        }
-                        ForEach(engine.trackManager.availableQualityOptions) { option in
-                            Button {
-                                engine.selectQualityOption(option)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(option.label)
-                                            .foregroundColor(.primary)
-                                        if !option.bitrateText.isEmpty {
-                                            Text(option.bitrateText)
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                    if engine.trackManager.selectedQualityOption?.id == option.id {
-                                        Image(systemName: "checkmark")
-                                            .foregroundColor(.blue)
-                                    }
-                                }
-                            }
-                        }
+        let hasQuality = !engine.trackManager.availableQualityOptions.isEmpty
+        return NavigationView {
+            VStack(spacing: 0) {
+                Picker(L10n.tr("Track Category"), selection: $selectedTrackTab) {
+                    Text(L10n.tr("Audio (%d)", engine.trackManager.availableAudioTracks.count)).tag(0)
+                    Text(L10n.tr("Subtitles (%d)", max(0, engine.trackManager.availableSubtitleTracks.count - 1))).tag(1)
+                    if hasQuality {
+                        Text(L10n.tr("Quality")).tag(2)
                     }
                 }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.vertical, 10)
 
-                Section(header: Text(L10n.tr("Audio Tracks"))) {
-                    if engine.trackManager.availableAudioTracks.isEmpty {
-                        Text(L10n.tr("Default Audio Track"))
-                            .foregroundColor(.secondary)
-                    } else {
-                        ForEach(engine.trackManager.availableAudioTracks) { track in
-                            Button {
-                                engine.selectAudioTrack(track)
-                            } label: {
-                                HStack {
-                                    Text(track.displayName)
-                                        .foregroundColor(.primary)
-                                    Spacer()
-                                    if engine.trackManager.selectedAudioTrack?.id == track.id {
-                                        Image(systemName: "checkmark")
-                                            .foregroundColor(.blue)
-                                    }
-                                }
-                            }
-                        }
+                List {
+                    if selectedTrackTab == 0 {
+                        audioTrackTabContent
+                    } else if selectedTrackTab == 1 {
+                        subtitleTrackTabContent
+                    } else if hasQuality {
+                        qualityTrackTabContent
                     }
                 }
-
-                // Subtitle Tracks Section
-                Section(header: Text(L10n.tr("Subtitles"))) {
-                    ForEach(engine.trackManager.availableSubtitleTracks) { track in
-                        Button {
-                            engine.selectSubtitleTrack(track)
-                        } label: {
-                            HStack {
-                                Text(track.displayName)
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if engine.trackManager.selectedSubtitleTrack.id == track.id {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(.blue)
-                                }
-                            }
-                        }
-                    }
-
-                    // Download Subtitles Online Action
-                    Button {
-                        showTrackSelectionSheet = false
-                        showSubtitleSearchSheet = true
-                    } label: {
-                        Label("Download Subtitles...", systemImage: "arrow.down.circle")
-                            .foregroundColor(.blue)
-                    }
-
-                    // Add External Subtitle Action
-                    Button {
-                        showExternalSubtitlePrompt = true
-                    } label: {
-                        Label("Load Subtitle File (.srt / .vtt)", systemImage: "doc.badge.plus")
-                            .foregroundColor(.blue)
-                    }
-                }
-
-                // Subtitle Delay Quick Access
-                Section {
-                    Button {
-                        showTrackSelectionSheet = false
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showSubtitleDelayPanel = true
-                            showSpeedPanel = false
-                        }
-                    } label: {
-                        HStack {
-                            Label("Adjust Subtitle Sync", systemImage: "timer")
-                            Spacer()
-                            Text(formatDelayMilliseconds(engine.trackManager.subtitleDelay))
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                }
+                #if os(iOS)
+                .listStyle(.insetGrouped)
+                #endif
             }
-            .navigationTitle(engine.trackManager.availableQualityOptions.isEmpty ? "Audio & Subtitles" : "Quality, Audio & Subtitles")
+            .navigationTitle(hasQuality ? L10n.tr("Quality, Audio & Subtitles") : L10n.tr("Audio & Subtitles"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") {
+                    Button(L10n.tr("Done")) {
                         showTrackSelectionSheet = false
                     }
                 }
             }
+            #if canImport(UniformTypeIdentifiers)
+            .fileImporter(
+                isPresented: $showSubtitleFileImporter,
+                allowedContentTypes: [.plainText, .data],
+                allowsMultipleSelection: false
+            ) { result in
+                if case .success(let urls) = result, let url = urls.first {
+                    let didAccess = url.startAccessingSecurityScopedResource()
+                    defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+                    let tempCopy = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("sub_\(UUID().uuidString)_\(url.lastPathComponent)")
+                    do {
+                        if FileManager.default.fileExists(atPath: tempCopy.path) {
+                            try FileManager.default.removeItem(at: tempCopy)
+                        }
+                        try FileManager.default.copyItem(at: url, to: tempCopy)
+                        engine.addExternalSubtitle(url: tempCopy, displayName: url.lastPathComponent, autoSelect: true)
+                    } catch {
+                        engine.addExternalSubtitle(url: url, displayName: url.lastPathComponent, autoSelect: true)
+                    }
+                }
+            }
+            #endif
             .alert("Add External Subtitle", isPresented: $showExternalSubtitlePrompt) {
                 TextField("File path or URL (e.g. /path/to/sub.srt)", text: $externalSubtitlePathInput)
                 Button("Add") {
@@ -1428,6 +1362,240 @@ public struct LIDPlayerView: View {
                 }
             } message: {
                 Text(L10n.tr("Enter the local file path or URL for an external SRT or WebVTT subtitle file."))
+            }
+        }
+        .modernStackNavigation()
+    }
+
+    @ViewBuilder
+    private var audioTrackTabContent: some View {
+        Section(header: Text(L10n.tr("Audio Output"))) {
+            Toggle(isOn: Binding(
+                get: { engine.isMuted },
+                set: { engine.isMuted = $0 }
+            )) {
+                Label(L10n.tr("Mute Audio"), systemImage: engine.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+            }
+        }
+
+        Section(header: Text(L10n.tr("Available Audio Tracks"))) {
+            if engine.trackManager.availableAudioTracks.isEmpty {
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform")
+                        .foregroundColor(.secondary)
+                    Text(L10n.tr("Default Audio Track"))
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                ForEach(engine.trackManager.availableAudioTracks) { track in
+                    let isSelected = engine.trackManager.selectedAudioTrack?.id == track.id
+                    Button {
+                        engine.selectAudioTrack(track)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: isSelected ? "speaker.wave.2.circle.fill" : "speaker.wave.2")
+                                .foregroundColor(isSelected ? .blue : .secondary)
+                                .font(.title3)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(track.displayName)
+                                    .font(.body.weight(isSelected ? .semibold : .regular))
+                                    .foregroundColor(.primary)
+
+                                HStack(spacing: 6) {
+                                    if let lang = track.languageCode, !lang.isEmpty {
+                                        Text(lang.uppercased())
+                                            .font(.caption2.weight(.bold))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.blue.opacity(0.14))
+                                            .foregroundColor(.blue)
+                                            .cornerRadius(4)
+                                    }
+                                    if track.isDefault {
+                                        Text(L10n.tr("Default"))
+                                            .font(.caption2.weight(.semibold))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.secondary.opacity(0.14))
+                                            .foregroundColor(.secondary)
+                                            .cornerRadius(4)
+                                    }
+                                }
+                            }
+
+                            Spacer()
+
+                            if isSelected {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundColor(.blue)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var subtitleTrackTabContent: some View {
+        Section(header: Text(L10n.tr("Available Subtitles"))) {
+            ForEach(engine.trackManager.availableSubtitleTracks) { track in
+                let isSelected = engine.trackManager.selectedSubtitleTrack.id == track.id
+                let isOff = track.id == LIDSubtitleTrack.off.id
+                Button {
+                    engine.selectSubtitleTrack(track)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: isOff ? "xmark.circle" : (isSelected ? "captions.bubble.fill" : "captions.bubble"))
+                            .foregroundColor(isSelected ? .blue : .secondary)
+                            .font(.title3)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(track.displayName)
+                                .font(.body.weight(isSelected ? .semibold : .regular))
+                                .foregroundColor(.primary)
+
+                            if !isOff {
+                                HStack(spacing: 6) {
+                                    if let lang = track.languageCode, !lang.isEmpty {
+                                        Text(lang.uppercased())
+                                            .font(.caption2.weight(.bold))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.blue.opacity(0.14))
+                                            .foregroundColor(.blue)
+                                            .cornerRadius(4)
+                                    }
+                                    Text(track.isExternal ? L10n.tr("External") : L10n.tr("Embedded"))
+                                        .font(.caption2.weight(.semibold))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background((track.isExternal ? Color.purple : Color.secondary).opacity(0.14))
+                                        .foregroundColor(track.isExternal ? .purple : .secondary)
+                                        .cornerRadius(4)
+                                }
+                            }
+                        }
+
+                        Spacer()
+
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.blue)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+
+        Section(header: Text(L10n.tr("Add Subtitles"))) {
+            #if canImport(UniformTypeIdentifiers)
+            Button {
+                showSubtitleFileImporter = true
+            } label: {
+                Label(L10n.tr("Browse Subtitle File (.srt / .vtt / .ass)"), systemImage: "folder.badge.plus")
+                    .foregroundColor(.blue)
+            }
+            #endif
+
+            Button {
+                showTrackSelectionSheet = false
+                showSubtitleSearchSheet = true
+            } label: {
+                Label(L10n.tr("Download Subtitles Online..."), systemImage: "arrow.down.circle")
+                    .foregroundColor(.blue)
+            }
+
+            Button {
+                showExternalSubtitlePrompt = true
+            } label: {
+                Label(L10n.tr("Enter Subtitle URL / Path..."), systemImage: "link.badge.plus")
+                    .foregroundColor(.blue)
+            }
+        }
+
+        Section(header: Text(L10n.tr("Subtitle Sync"))) {
+            HStack {
+                Text(L10n.tr("Delay"))
+                Spacer()
+                HStack(spacing: 10) {
+                    Button("-100ms") {
+                        adjustSubtitleDelay(by: -0.1)
+                    }
+                    .buttonStyle(.bordered)
+                    .font(.caption.monospacedDigit())
+
+                    Text(formatDelayMilliseconds(engine.trackManager.subtitleDelay))
+                        .font(.subheadline.monospacedDigit().weight(.semibold))
+                        .frame(minWidth: 56)
+
+                    Button("+100ms") {
+                        adjustSubtitleDelay(by: 0.1)
+                    }
+                    .buttonStyle(.bordered)
+                    .font(.caption.monospacedDigit())
+                }
+            }
+
+            if abs(engine.trackManager.subtitleDelay) > 0.001 {
+                Button(L10n.tr("Reset Subtitle Sync")) {
+                    handleResetSubtitleDelay()
+                }
+                .foregroundColor(.orange)
+            }
+
+            Button {
+                showTrackSelectionSheet = false
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showSubtitleDelayPanel = true
+                    showSpeedPanel = false
+                }
+            } label: {
+                Label(L10n.tr("Open Floating Sync Bar"), systemImage: "timer")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var qualityTrackTabContent: some View {
+        Section(header: Text(L10n.tr("Video Quality"))) {
+            Button {
+                engine.selectQualityOption(nil)
+            } label: {
+                HStack {
+                    Text(L10n.tr("Auto"))
+                        .foregroundColor(.primary)
+                    Spacer()
+                    if engine.trackManager.selectedQualityOption == nil {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundColor(.blue)
+                    }
+                }
+            }
+            ForEach(engine.trackManager.availableQualityOptions) { option in
+                Button {
+                    engine.selectQualityOption(option)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(option.label)
+                                .foregroundColor(.primary)
+                            if !option.bitrateText.isEmpty {
+                                Text(option.bitrateText)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if engine.trackManager.selectedQualityOption?.id == option.id {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.blue)
+                        }
+                    }
+                }
             }
         }
     }
