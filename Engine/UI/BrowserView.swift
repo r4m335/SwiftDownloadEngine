@@ -283,16 +283,11 @@ public struct BrowserView: View {
             )
         }
         .overlay(alignment: .bottom) {
-            Group {
-                if viewModel.isToolbarCollapsed && !isAddressBarFocused && viewModel.currentURL != nil {
-                    collapsedAddressPill
-                        .transition(.scale(scale: 0.9).combined(with: .opacity))
-                } else {
-                    addressBarHeader
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+            if !viewModel.isToolbarCollapsed || isAddressBarFocused || viewModel.currentURL == nil {
+                addressBarHeader
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .padding(.bottom, isAddressBarFocused ? 8 : 70)
             }
-            .padding(.bottom, isAddressBarFocused ? 8 : (viewModel.isToolbarCollapsed && viewModel.currentURL != nil ? 12 : 70))
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: viewModel.isToolbarCollapsed)
         .onChange(of: viewModel.isToolbarCollapsed) { collapsed in
@@ -505,44 +500,6 @@ public struct BrowserView: View {
     }
 
     // MARK: - Address Bar Header
-
-    var collapsedWebsiteName: String {
-        guard let host = viewModel.currentURL?.host, !host.isEmpty else {
-            return viewModel.currentURL?.lastPathComponent ?? "Website"
-        }
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-
-    var collapsedAddressPill: some View {
-        Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                viewModel.setToolbarCollapsed(false)
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if let url = viewModel.currentURL {
-                    Image(systemName: url.scheme?.lowercased() == "https" ? "lock.fill" : "lock.slash.fill")
-                        .scaledFont(size: 10, weight: .semibold)
-                        .foregroundColor(url.scheme?.lowercased() == "https" ? .green : .orange)
-                }
-                Text(collapsedWebsiteName)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 0.8)
-            )
-            .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 2)
-        }
-        .buttonStyle(.plain)
-        .padding(.bottom, 6)
-        .accessibilityLabel("Website: \(collapsedWebsiteName). Tap to expand browser bar.")
-    }
 
     var addressBarHeader: some View {
         VStack(spacing: 4) {
