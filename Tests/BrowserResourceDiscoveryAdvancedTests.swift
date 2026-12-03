@@ -186,7 +186,7 @@ final class BrowserResourceDiscoveryAdvancedTests: XCTestCase {
         }
 
         // Domain B items exist without exceeding domain-b's cap
-        XCTAssertEqual(catalog.candidates.filter { $0.url?.host == "domain-b.com" }.count, 3)
+        XCTAssertEqual(catalog.candidates.filter { $0.url.host == "domain-b.com" }.count, 3)
     }
 
     // MARK: - 4. Deterministic Merge Precedence (DOM Scan vs. Network Discovery)
