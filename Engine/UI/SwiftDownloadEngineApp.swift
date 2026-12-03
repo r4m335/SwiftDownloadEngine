@@ -21,10 +21,12 @@ public final class ContinuedProcessingTaskCoordinator {
     private static var didSubmit = false
 
     private let engine: DownloadEngine
+    private let userDefaults: UserDefaults
     private var monitorTask: Task<Void, Never>?
 
-    public init(engine: DownloadEngine) {
+    public init(engine: DownloadEngine, userDefaults: UserDefaults = .standard) {
         self.engine = engine
+        self.userDefaults = userDefaults
     }
 
     public func registerIfAvailable() {
@@ -55,11 +57,11 @@ public final class ContinuedProcessingTaskCoordinator {
 
     @available(iOS 26.0, *)
     private func submitAvailable(downloadID: String) {
-        var pendingIDs = UserDefaults.standard.stringArray(forKey: Self.pendingIDsKey) ?? []
+        var pendingIDs = userDefaults.stringArray(forKey: Self.pendingIDsKey) ?? []
         if !pendingIDs.contains(downloadID) {
             pendingIDs.append(downloadID)
         }
-        UserDefaults.standard.set(pendingIDs, forKey: Self.pendingIDsKey)
+        userDefaults.set(pendingIDs, forKey: Self.pendingIDsKey)
         guard !Self.didSubmit else { return }
         Self.didSubmit = true
 
@@ -80,7 +82,7 @@ public final class ContinuedProcessingTaskCoordinator {
 
     @available(iOS 26.0, *)
     private func handle(_ task: BGContinuedProcessingTask) {
-        let ids = UserDefaults.standard.stringArray(forKey: Self.pendingIDsKey) ?? []
+        let ids = userDefaults.stringArray(forKey: Self.pendingIDsKey) ?? []
         guard !ids.isEmpty else {
             Self.didSubmit = false
             task.setTaskCompleted(success: true)
@@ -106,7 +108,7 @@ public final class ContinuedProcessingTaskCoordinator {
                 task?.progress.completedUnitCount = Int64(fraction * 1_000)
 
                 if snapshots.isEmpty || snapshots.allSatisfy(\.isTerminal) {
-                    UserDefaults.standard.removeObject(forKey: Self.pendingIDsKey)
+                    userDefaults.removeObject(forKey: Self.pendingIDsKey)
                     Self.didSubmit = false
                     task?.setTaskCompleted(success: snapshots.allSatisfy(\.isCompleted))
                     return
@@ -126,7 +128,7 @@ public final class ContinuedProcessingTaskCoordinator {
             }
         }
         await engine.streamingOrchestrator?.handoffActiveStreamingToBackground()
-        UserDefaults.standard.removeObject(forKey: Self.pendingIDsKey)
+        userDefaults.removeObject(forKey: Self.pendingIDsKey)
         Self.didSubmit = false
     }
 }
@@ -225,15 +227,8 @@ public struct SwiftDownloadEngineApp: App {
     private let playbackEngine: LIDPlaybackEngine
     private let liveStreamRecorder: LiveStreamRecorder
 
-    /// Convenience initializer configuring production engines and view model automatically.
+    /// Convenience initializer configuring production engines and view model via `AppCompositionRoot.live()`.
     public init() {
-        let nowPlaying = LIDNowPlayingCoordinator()
-        let playbackEngine = LIDPlaybackEngine(nowPlayingCoordinator: nowPlaying)
-        self.playbackEngine = playbackEngine
-        self.liveStreamRecorder = LiveStreamRecorder()
-        #if canImport(UIKit) && !os(watchOS)
-        AppDelegate.orientationManager = LIDOrientationManager()
-        #endif
         let initialSettings = AppSettings.load(from: .standard)
         let downloadsDir: URL
         if let bookmarked = initialSettings.resolvedDefaultDownloadDirectory(),
@@ -259,130 +254,29 @@ public struct SwiftDownloadEngineApp: App {
         }
         #endif
 
-        let engineConfig = initialSettings.makeEngineConfiguration()
-        let foregroundSession = ForegroundURLSession.make(
-            maximumConnectionsPerHost: SegmentAllocator.maxThreadCount,
-            proxyDictionary: engineConfig.connectionProxyDictionary
-        )
-
-        var engineInstance: DownloadEngine? = nil
-        var storageFallbackError: String? = nil
-        do {
-            try DownloadManagerViewModel.ensureDirectoryExistsAndWritable(storeDir)
-            engineInstance = try DownloadEngine(
-                configuration: engineConfig,
-                storageDirectoryURL: storeDir,
-                session: foregroundSession,
-                backgroundSessionManager: bgManager
-            )
-        } catch {
-            storageFallbackError = "Persistent download storage failed (\(error.localizedDescription)). Using temporary storage — queue state may not persist across restarts."
-            PipelineLogger.shared.log(stage: .coordinator, message: storageFallbackError!)
-            let fallbackStore = FileManager.default.temporaryDirectory.appendingPathComponent("Downloads_Fallback", isDirectory: true)
-            do {
-                try FileManager.default.createDirectory(at: fallbackStore, withIntermediateDirectories: true)
-            } catch {
-                PipelineLogger.shared.log(stage: .coordinator, message: "Failed to create fallbackStore: \(error)")
-            }
-            do {
-                engineInstance = try DownloadEngine(
-                    configuration: engineConfig,
-                    storageDirectoryURL: fallbackStore,
-                    session: foregroundSession,
-                    backgroundSessionManager: nil
-                )
-            } catch {
-                PipelineLogger.shared.log(stage: .coordinator, message: "Failed to create fallback DownloadEngine: \(error)")
-                engineInstance = nil
-            }
-        }
-
-        let engine: DownloadEngine
-        if let initialized = engineInstance {
-            engine = initialized
-        } else {
-            let emergencyStore = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            do {
-                try FileManager.default.createDirectory(at: emergencyStore, withIntermediateDirectories: true)
-            } catch {
-                PipelineLogger.shared.log(stage: .coordinator, message: "Failed to create emergencyStore: \(error)")
-            }
-            let persistence: DownloadPersistenceStore
-            do {
-                persistence = try DownloadPersistenceStore(storageDirectoryURL: emergencyStore)
-            } catch {
-                PipelineLogger.shared.log(stage: .persistence, message: "Failed to create emergency DownloadPersistenceStore: \(error)")
-                persistence = DownloadPersistenceStore(inMemory: true)
-            }
-            let coordinator = DownloadCoordinator(session: foregroundSession, validatedPersistenceStore: persistence)
-            let qm = DownloadQueueManager(coordinator: coordinator, persistenceStore: persistence)
-            engine = DownloadEngine(configuration: engineConfig, queueManager: qm, coordinator: coordinator, persistenceStore: persistence)
-        }
-
-        var torrentEngine: TorrentEngine? = nil
-        do {
-            let torrentStorage = storeDir.appendingPathComponent("Torrents", isDirectory: true)
-            tryLogged({ try FileManager.default.createDirectory(at: torrentStorage, withIntermediateDirectories: true) })
-            torrentEngine = try TorrentEngine(
-                configuration: engineConfig,
-                storageDirectoryURL: torrentStorage
-            )
-            if let te = torrentEngine {
-                playbackEngine.configure(torrentEngine: te)
-            }
-        } catch {
-            PipelineLogger.shared.log("Notice: TorrentEngine initialization skipped or deferred: \(error.localizedDescription)")
-        }
-
-        let hlsPersistenceStore: HLSPersistenceStore?
-        do {
-            hlsPersistenceStore = try HLSPersistenceStore(
-                storageDirectoryURL: engine.persistenceStore.storageDirectoryURL
-            )
-            PipelineLogger.shared.log("[SwiftDownloadEngineApp] HLSPersistenceStore initialized at \(engine.persistenceStore.storageDirectoryURL.path)")
-        } catch {
-            let nsErr = error as NSError
-            PipelineLogger.shared.log("[SwiftDownloadEngineApp] Critical: HLSPersistenceStore initialization failed at \(engine.persistenceStore.storageDirectoryURL.path): Domain=\(nsErr.domain), Code=\(nsErr.code), Description=\(nsErr.localizedDescription)")
-            hlsPersistenceStore = nil
-        }
-        let dashPersistenceStore: DASHPersistenceStore?
-        do {
-            dashPersistenceStore = try DASHPersistenceStore(
-                storageDirectoryURL: engine.persistenceStore.storageDirectoryURL
-            )
-            PipelineLogger.shared.log("[SwiftDownloadEngineApp] DASHPersistenceStore initialized at \(engine.persistenceStore.storageDirectoryURL.path)")
-        } catch {
-            let nsErr = error as NSError
-            PipelineLogger.shared.log("[SwiftDownloadEngineApp] Critical: DASHPersistenceStore initialization failed at \(engine.persistenceStore.storageDirectoryURL.path): Domain=\(nsErr.domain), Code=\(nsErr.code), Description=\(nsErr.localizedDescription)")
-            dashPersistenceStore = nil
-        }
-        metricKitObserver.start()
-        let orchestrator = StreamingDownloadOrchestrator(
-            configuration: engineConfig,
-            downloadCoordinator: engine.coordinator,
-            downloadEngine: engine,
-            hlsPersistenceStore: hlsPersistenceStore,
-            dashPersistenceStore: dashPersistenceStore,
+        let root = AppCompositionRoot.live(
+            storageDirectory: storeDir,
+            downloadsDirectory: downloadsDir,
+            userDefaults: .standard,
             backgroundSessionManager: bgManager
         )
+        self.playbackEngine = root.playbackEngine
+        self.liveStreamRecorder = root.liveStreamRecorder
+        #if canImport(UIKit) && !os(watchOS)
+        AppDelegate.orientationManager = root.orientationManager
+        #endif
+
+        metricKitObserver.start()
         if let bg = bgManager {
+            let orchestrator = root.streamingOrchestrator
             bg.onSegmentCompleted = { [weak orchestrator] downloadID, segmentID, partURL in
                 Task { [weak orchestrator] in
                     await orchestrator?.handleSegmentCompleted(transferID: downloadID, order: segmentID, partURL: partURL)
                 }
             }
         }
-        let vm = DownloadManagerViewModel(
-            engine: engine,
-            torrentEngine: torrentEngine,
-            downloadsDirectory: downloadsDir,
-            userDefaults: .standard,
-            streamingOrchestrator: orchestrator
-        )
-        if let storageFallbackError {
-            vm.errorMessage = storageFallbackError
-        }
-        Task { await engine.setStreamingOrchestrator(orchestrator) }
+
+        let vm = root.makeDownloadManagerViewModel()
         AppIntentCommandBridge.activeHandler = vm
         _viewModel = StateObject(wrappedValue: vm)
     }

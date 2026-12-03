@@ -51,23 +51,11 @@ Generated: 2026-12-03
 
 3. ARCHITECTURAL & DEPENDENCY INJECTION GAPS
 --------------------------------------------------------------------------------
-3.1 `SwiftDownloadEngineApp` duplicates `AppCompositionRoot.live()`
+3.1 [FIXED] `SwiftDownloadEngineApp` duplicates `AppCompositionRoot.live()`
 - Files:
-  - Engine/UI/SwiftDownloadEngineApp.swift (lines 226–400)
+  - Engine/UI/SwiftDownloadEngineApp.swift (lines 230–278)
   - Engine/AppCompositionRoot.swift (lines 164–378)
-- Details: `SwiftDownloadEngineApp.init()` manually constructs storage
-  directories, `DownloadPersistenceStore`, `DownloadCoordinator`,
-  `DownloadQueueManager`, `DownloadEngine`, `TorrentEngine`,
-  `HLSPersistenceStore`, `DASHPersistenceStore`, `StreamingDownloadOrchestrator`,
-  `LIDPlaybackEngine`, and `LiveStreamRecorder` instead of calling
-  `AppCompositionRoot.live()`. As a result, `AppCompositionRoot.live()` is
-  bypassed in the live app, and changes to composition wiring must be made in
-  two places.
-- Recommendation: Have `SwiftDownloadEngineApp` build `AppCompositionRoot.live()`
-  and pass its injected `libraryStore`, `hostCapabilitiesStore`,
-  `playbackEngine`, `liveStreamRecorder`, and `orientationManager` down to
-  `DownloadManagerAppView`, `DownloadsView`, `DownloadDetailsView`, and
-  `WhyIsItSlowSheet`.
+- Fix: Refactored `SwiftDownloadEngineApp.init()` to delegate all store, coordinator, engine, orchestrator, playback, and orientation wiring to `AppCompositionRoot.live(...)`.
 
 3.2 Remaining `.shared` singletons in production code
 - Files & counts:
@@ -84,10 +72,10 @@ Generated: 2026-12-03
   their injected store parameters to `.shared` when `SwiftDownloadEngineApp`
   doesn't pass `AppCompositionRoot` instances.
 
-3.3 [FIXED for ScheduleCoordinator] Direct `UserDefaults.standard` access bypassing injected `userDefaults`
+3.3 [FIXED] Direct `UserDefaults.standard` access bypassing injected `userDefaults`
 - Files:
-  - Engine/Scheduling/ScheduleCoordinator.swift (line 486) — [FIXED] Injected `userDefaults: UserDefaults = .standard` in `ScheduleCoordinator.init`.
-  - Engine/UI/SwiftDownloadEngineApp.swift (lines 58, 62, 83, 109, 129) — [OPEN] `PendingIntentCommandStore` still uses `UserDefaults.standard`.
+  - Engine/Scheduling/ScheduleCoordinator.swift — Injected `userDefaults: UserDefaults = .standard`.
+  - Engine/UI/SwiftDownloadEngineApp.swift (`ContinuedProcessingTaskCoordinator`) — Injected `userDefaults: UserDefaults = .standard`.
 
 
 4. LARGE FILES NEEDING FURTHER MODULARIZATION
