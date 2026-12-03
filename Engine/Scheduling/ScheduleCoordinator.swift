@@ -37,17 +37,20 @@ public final class ScheduleCoordinator: ObservableObject {
 
     private var timeChangeObservers: [NSObjectProtocol] = []
     private let notificationPermissionKey = "DownloadEngineKit.scheduleNotificationPermissionRequested"
+    private let userDefaults: UserDefaults
 
     public init(
         engine: DownloadEngine? = nil,
         persistenceStore: DownloadPersistenceStore,
         calendar: Calendar = .current,
+        userDefaults: UserDefaults = .standard,
         resumeHandler: ((String) async -> Void)? = nil,
         pauseHandler: ((String) async -> Void)? = nil
     ) {
         self.engine = engine
         self.persistenceStore = persistenceStore
         self.calendar = calendar
+        self.userDefaults = userDefaults
         self.resumeHandler = resumeHandler
         self.pauseHandler = pauseHandler
         registerTimeChangeObservers()
@@ -483,15 +486,14 @@ public final class ScheduleCoordinator: ObservableObject {
         guard rule.isEnabled else { return }
 
         if requestPermission {
-            let defaults = UserDefaults.standard
-            if !defaults.bool(forKey: notificationPermissionKey) {
+            if !userDefaults.bool(forKey: notificationPermissionKey) {
                 do {
                     _ = try await center.requestAuthorization(options: [.alert, .sound, .badge])
                 } catch is CancellationError {
                 } catch {
                     PipelineLogger.shared.log("[ScheduleCoordinator.swift] \(error.localizedDescription)")
                 }
-                defaults.set(true, forKey: notificationPermissionKey)
+                userDefaults.set(true, forKey: notificationPermissionKey)
             }
         }
 

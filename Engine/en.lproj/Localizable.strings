@@ -508,3 +508,24 @@
 "Refresh from URL" = "Refresh from URL";
 "Import File" = "Import File";
 "Enter a valid http:// or https:// blocklist URL." = "Enter a valid http:// or https:// blocklist URL.";
+
+/* Added feature strings */
+"Always Allow" = "Always Allow";
+"Always Block" = "Always Block";
+"Redirect Blocklist & Allowlist" = "Redirect Blocklist & Allowlist";
+"Redirect Rules" = "Redirect Rules";
+"Always Block Redirects To" = "Always Block Redirects To";
+"Always Allow Redirects To" = "Always Allow Redirects To";
+"Automatic redirects and popups to these domains are blocked silently without prompting." = "Automatic redirects and popups to these domains are blocked silently without prompting.";
+"Redirects and popups to these domains are allowed automatically without confirmation." = "Redirects and popups to these domains are allowed automatically without confirmation.";
+"No permanently blocked redirect domains." = "No permanently blocked redirect domains.";
+"No always-allowed redirect domains." = "No always-allowed redirect domains.";
+"Mute Audio" = "Mute Audio";
+"Subtitle Sync" = "Subtitle Sync";
+"Open Floating Sync Bar" = "Open Floating Sync Bar";
+"Reset Subtitle Sync" = "Reset Subtitle Sync";
+"Download Subtitles Online..." = "Download Subtitles Online...";
+"Enter Subtitle URL / Path..." = "Enter Subtitle URL / Path...";
+"Browse Subtitle File..." = "Browse Subtitle File...";
+"Why Is It Slow?" = "Why Is It Slow?";
+"Reset Host Limits" = "Reset Host Limits";

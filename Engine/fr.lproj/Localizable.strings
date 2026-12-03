@@ -507,3 +507,24 @@
 "Refresh from URL" = "Actualiser depuis l'URL";
 "Import File" = "Importer un fichier";
 "Enter a valid http:// or https:// blocklist URL." = "Entrez une URL http:// ou https:// valide.";
+
+/* Added feature strings */
+"Always Allow" = "Toujours autoriser";
+"Always Block" = "Toujours bloquer";
+"Redirect Blocklist & Allowlist" = "Liste de blocage et d'autorisation de redirection";
+"Redirect Rules" = "Règles de redirection";
+"Always Block Redirects To" = "Toujours bloquer les redirections vers";
+"Always Allow Redirects To" = "Toujours autoriser les redirections vers";
+"Automatic redirects and popups to these domains are blocked silently without prompting." = "Les redirections automatiques et popups vers ces domaines sont bloqués sans confirmation.";
+"Redirects and popups to these domains are allowed automatically without confirmation." = "Les redirections et popups vers ces domaines sont autorisés automatiquement sans confirmation.";
+"No permanently blocked redirect domains." = "Aucun domaine de redirection bloqué en permanence.";
+"No always-allowed redirect domains." = "Aucun domaine de redirection toujours autorisé.";
+"Mute Audio" = "Couper le son";
+"Subtitle Sync" = "Synchronisation des sous-titres";
+"Open Floating Sync Bar" = "Ouvrir la barre de synchronisation flottante";
+"Reset Subtitle Sync" = "Réinitialiser la synchronisation";
+"Download Subtitles Online..." = "Télécharger des sous-titres en ligne...";
+"Enter Subtitle URL / Path..." = "Saisir l'URL / le chemin des sous-titres...";
+"Browse Subtitle File..." = "Parcourir un fichier de sous-titres...";
+"Why Is It Slow?" = "Pourquoi est-ce lent ?";
+"Reset Host Limits" = "Réinitialiser les limites de l'hôte";

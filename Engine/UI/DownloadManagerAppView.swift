@@ -87,7 +87,11 @@ public struct DownloadManagerAppView: View {
         }
         .onAppear {
             visitedTabs.insert(viewModel.selectedTab)
-            if !hasCompletedOnboarding && !viewModel.appSettings.hasCompletedOnboarding {
+            if hasCompletedOnboarding || viewModel.appSettings.hasCompletedOnboarding {
+                if !hasCompletedOnboarding || !viewModel.appSettings.hasCompletedOnboarding {
+                    markOnboardingCompleted()
+                }
+            } else {
                 showingOnboarding = true
             }
         }

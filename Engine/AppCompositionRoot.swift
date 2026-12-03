@@ -273,20 +273,15 @@ public final class AppCompositionRoot {
         let limiter = BandwidthLimiter(bytesPerSecond: config.globalBandwidthLimitBytesPerSecond)
 
         let hostCapabilitiesStore = HostCapabilitiesStore(userDefaults: userDefaults)
-        let coordinator: DownloadCoordinator
-        do {
-            coordinator = try DownloadCoordinator(
-                session: session,
-                persistenceStore: persistence,
-                requestBudget: budget,
-                globalBandwidthLimiter: limiter,
-                backgroundSessionManager: backgroundSessionManager,
-                connectivityGate: connectivityGate,
-                hostCapabilitiesStore: hostCapabilitiesStore
-            )
-        } catch {
-            fatalError("Failed to initialize production DownloadCoordinator: \(error)")
-        }
+        let coordinator = DownloadCoordinator(
+            session: session,
+            validatedPersistenceStore: persistence,
+            requestBudget: budget,
+            globalBandwidthLimiter: limiter,
+            backgroundSessionManager: backgroundSessionManager,
+            connectivityGate: connectivityGate,
+            hostCapabilitiesStore: hostCapabilitiesStore
+        )
 
         let queueManager = DownloadQueueManager(
             coordinator: coordinator,

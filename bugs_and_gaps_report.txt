@@ -1,0 +1,131 @@
+SwiftDownloadEngine — Codebase Bugs & Gaps Report
+Generated: 2026-12-03
+================================================================================
+
+1. CRASH & FORCE-UNWRAP RISKS
+--------------------------------------------------------------------------------
+1.1 [FIXED] Force-try (`try!`) in `StreamingManifestCandidate.updatingContext(...)`
+- File: Engine/Streaming/StreamingSegmentExecutors.swift (line 67)
+- Fix: Made `browserRequestContext` and `browserSessionSnapshot` `public private(set) var` and updated `updatingContext` to copy `self` directly without `try!`.
+
+1.2 [FIXED] Fatal errors on coordinator initialization failure
+- Files:
+  - Engine/AppCompositionRoot.swift (line 288)
+  - Engine/UI/SwiftDownloadEngineApp.swift (line 326)
+- Fix: Added non-throwing `DownloadCoordinator.init(session:validatedPersistenceStore:...)` so both `AppCompositionRoot.live()` and `SwiftDownloadEngineApp.init()` construct `DownloadCoordinator` directly from their validated/in-memory persistence store without `fatalError(...)`.
+
+1.3 Hardcoded `URL(string: ...)!` force unwraps
+- Files:
+  - Engine/Browser/BrowserBookmarks.swift (lines 162–163)
+  - Engine/Browser/BrowserExternalAppResolver.swift (lines 44, 48, 52, 56, 60, 64, 68, 72)
+  - Engine/Browser/QuickAccessStore.swift (lines 135, 141, 147, 153, 159, 165)
+  - Engine/Browser/WebpageResource.swift (line 1146)
+  - Engine/UI/BrowserViewModel+DownloadAndStreaming.swift (line 279)
+  - Engine/UI/OpenSourceLicensesView.swift (line 164)
+- Details: All of these use constant URL strings (so they are unlikely to fail at
+  runtime), but force-unwrapping `URL(string:)!` is fragile if edited later.
+
+
+2. SILENT ERROR SWALLOWING & CONCURRENCY SAFETY
+--------------------------------------------------------------------------------
+2.1 [FIXED] Empty `catch {}` blocks in `BackgroundHTTPTransport`
+- File: Engine/BackgroundHTTPTransport.swift (lines 1784–1786, 1795–1797)
+- Fix: Added `PipelineLogger.shared.log(stage: .persistence, ...)` error logging to both `catch` blocks.
+
+2.2 [FIXED] Unprotected mutable `policy` property on `@unchecked Sendable` class
+- File: Engine/Notifications/DownloadNotificationManager.swift (lines 332–336)
+- Fix: Protected `policy` behind `lock` (`NSLock`) via `_policy` backing storage and a synchronized getter/setter.
+
+2.3 Remaining `DispatchQueue` usage for framework callbacks
+- Files:
+  - Engine/NetworkConnectivityGate.swift (line 19)
+  - Engine/Player/LIDDASHStreamAdapter.swift (line 44)
+  - Engine/Player/LIDTorrentStreamAdapter.swift (line 41)
+  - Engine/Streaming/MultiTrackMediaMuxer.swift (line 283)
+  - Engine/Streaming/MPEGTSRemuxer.swift (line 421)
+- Details: These 5 `DispatchQueue` instances are required by Apple's
+  `NWPathMonitor`, `AVAssetResourceLoader`, and `AVAssetWriterInput` APIs, so
+  they are expected, though `LIDDASHStreamAdapter` / `LIDTorrentStreamAdapter`
+  bridge back to async/actor state via those queues.
+
+
+3. ARCHITECTURAL & DEPENDENCY INJECTION GAPS
+--------------------------------------------------------------------------------
+3.1 `SwiftDownloadEngineApp` duplicates `AppCompositionRoot.live()`
+- Files:
+  - Engine/UI/SwiftDownloadEngineApp.swift (lines 226–400)
+  - Engine/AppCompositionRoot.swift (lines 164–378)
+- Details: `SwiftDownloadEngineApp.init()` manually constructs storage
+  directories, `DownloadPersistenceStore`, `DownloadCoordinator`,
+  `DownloadQueueManager`, `DownloadEngine`, `TorrentEngine`,
+  `HLSPersistenceStore`, `DASHPersistenceStore`, `StreamingDownloadOrchestrator`,
+  `LIDPlaybackEngine`, and `LiveStreamRecorder` instead of calling
+  `AppCompositionRoot.live()`. As a result, `AppCompositionRoot.live()` is
+  bypassed in the live app, and changes to composition wiring must be made in
+  two places.
+- Recommendation: Have `SwiftDownloadEngineApp` build `AppCompositionRoot.live()`
+  and pass its injected `libraryStore`, `hostCapabilitiesStore`,
+  `playbackEngine`, `liveStreamRecorder`, and `orientationManager` down to
+  `DownloadManagerAppView`, `DownloadsView`, `DownloadDetailsView`, and
+  `WhyIsItSlowSheet`.
+
+3.2 Remaining `.shared` singletons in production code
+- Files & counts:
+  - `PipelineLogger.shared` (Engine/Streaming/PipelineLogger.swift, ~1,000 call sites)
+  - `KeychainManager.shared` (Engine/Security/KeychainManager.swift, ~68 call sites)
+  - `BrowserDiagnosticLogger.shared` (Engine/Browser/BrowserDiagnostics.swift, ~46 call sites)
+  - `StreamingDownloadOrchestrator.shared` (Engine/Streaming/StreamingDownloadOrchestrator.swift, line 15, deprecated static var)
+- Details: While stateful feature singletons (`HostCapabilitiesStore`,
+  `LIDPlaybackEngine`, `LIDNowPlayingCoordinator`, `LIDOrientationManager`,
+  `LIDLibraryStore`, `LiveStreamRecorder`, `URLInspector`, `FaviconService`,
+  `LIDThumbnailCache`) are now injected, `KeychainManager.shared` and the
+  global loggers are still accessed statically in many classes, and
+  `DownloadsView`, `DownloadDetailsView`, and `WhyIsItSlowSheet` still default
+  their injected store parameters to `.shared` when `SwiftDownloadEngineApp`
+  doesn't pass `AppCompositionRoot` instances.
+
+3.3 [FIXED for ScheduleCoordinator] Direct `UserDefaults.standard` access bypassing injected `userDefaults`
+- Files:
+  - Engine/Scheduling/ScheduleCoordinator.swift (line 486) — [FIXED] Injected `userDefaults: UserDefaults = .standard` in `ScheduleCoordinator.init`.
+  - Engine/UI/SwiftDownloadEngineApp.swift (lines 58, 62, 83, 109, 129) — [OPEN] `PendingIntentCommandStore` still uses `UserDefaults.standard`.
+
+
+4. LARGE FILES NEEDING FURTHER MODULARIZATION
+--------------------------------------------------------------------------------
+While `BrowserViewModel` and `DownloadManagerViewModel` were split, several
+files in `Engine/` still exceed 1,500 lines and combine multiple concerns:
+- Engine/UI/LIDPlayerView.swift (2,073 lines) — player HUD, gestures, PiP,
+  track/subtitle sheets, speed/aspect controls, and sync bar in one view file.
+- Engine/Browser/BrowserBlobCaptureService.swift (1,931 lines)
+- Engine/BackgroundHTTPTransport.swift (1,910 lines)
+- Engine/UI/LIDPlayerLibraryView.swift (1,736 lines)
+- Engine/UI/BrowserSubviews.swift (1,709 lines)
+- Engine/DownloadCoordinator.swift (1,682 lines)
+- Engine/Streaming/StreamingDownloadOrchestrator+Execution.swift (1,613 lines)
+- Engine/UI/BrowserResourceInspectorView.swift (1,597 lines)
+- Engine/UI/BrowserViewModel.swift (1,521 lines)
+- Engine/UI/BrowserViewModel+MediaAndFeatures.swift (1,512 lines)
+
+
+5. LOCALIZATION & UI GAPS
+--------------------------------------------------------------------------------
+5.1 [FIXED] Missing translations in non-English `.lproj/Localizable.strings`
+- Files:
+  - Engine/en.lproj/Localizable.strings
+  - Engine/de.lproj/Localizable.strings
+  - Engine/es.lproj/Localizable.strings
+  - Engine/fr.lproj/Localizable.strings
+- Fix: Added English, German, Spanish, and French translations for the newly added feature strings (Redirect Rules, Always Allow/Block, Subtitle Sync, Audio/Subtitles controls, Why Is It Slow?).
+
+5.2 Unlocalized interpolated `Text(...)` / programmatic error strings
+- Details: ~28 interpolated `Text("...")` views (e.g., `AddDownloadView.swift`,
+  `LIDPlayerLibraryView.swift` storage counters, `DownloaderSettingsView.swift`
+  combined footer) and many error/status strings inside ViewModels and Engines
+  remain English-only literals rather than `L10n.tr(...)` keys.
+
+
+6. RUNTIME / TESTABILITY GAPS
+--------------------------------------------------------------------------------
+6.1 [FIXED] `DownloadManagerAppView` `.onAppear` dual-flag sync
+- File: Engine/UI/DownloadManagerAppView.swift (lines 24, 75–96)
+- Fix: Updated `.onAppear` to synchronize `hasCompletedOnboarding` and `viewModel.appSettings.hasCompletedOnboarding` via `markOnboardingCompleted()` if either flag is already `true`.

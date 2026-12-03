@@ -472,7 +472,7 @@ public actor DownloadCoordinator {
         return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "0.0.0.0"
     }
 
-    public init(
+    public convenience init(
         session: URLSession = DownloadCoordinator.sharedSession,
         persistenceStore: DownloadPersistenceStore? = nil,
         requestBudget: SharedRequestBudget? = nil,
@@ -481,8 +481,29 @@ public actor DownloadCoordinator {
         connectivityGate: NetworkConnectivityGate = NetworkConnectivityGate(),
         hostCapabilitiesStore: HostCapabilitiesStore = .shared
     ) throws {
+        let resolvedStore = try persistenceStore ?? DownloadPersistenceStore()
+        self.init(
+            session: session,
+            validatedPersistenceStore: resolvedStore,
+            requestBudget: requestBudget,
+            globalBandwidthLimiter: globalBandwidthLimiter,
+            backgroundSessionManager: backgroundSessionManager,
+            connectivityGate: connectivityGate,
+            hostCapabilitiesStore: hostCapabilitiesStore
+        )
+    }
+
+    public init(
+        session: URLSession = DownloadCoordinator.sharedSession,
+        validatedPersistenceStore: DownloadPersistenceStore,
+        requestBudget: SharedRequestBudget? = nil,
+        globalBandwidthLimiter: BandwidthLimiter? = nil,
+        backgroundSessionManager: BackgroundDownloadSessionManager? = nil,
+        connectivityGate: NetworkConnectivityGate = NetworkConnectivityGate(),
+        hostCapabilitiesStore: HostCapabilitiesStore = .shared
+    ) {
         self.session = session
-        self.persistenceStore = try persistenceStore ?? DownloadPersistenceStore()
+        self.persistenceStore = validatedPersistenceStore
         self.requestBudget = requestBudget ?? SharedRequestBudget(maxGlobalRequests: 12)
         self.globalBandwidthLimiter = globalBandwidthLimiter ?? BandwidthLimiter(bytesPerSecond: nil)
         self.backgroundSessionManager = backgroundSessionManager

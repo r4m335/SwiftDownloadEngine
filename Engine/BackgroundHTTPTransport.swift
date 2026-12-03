@@ -1783,7 +1783,9 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
                     removeResumeDataLoggingFailure(at: resumeURL)
                     do {
                         try await self.mappingStore.markFailed(sessionIdentifier: sessID, taskIdentifier: taskID, error: "Stale task record bounds conflict")
-                    } catch {}
+                    } catch {
+                        PipelineLogger.shared.log(stage: .persistence, message: "[BackgroundDownloadSessionManager] Failed to mark stale task failed for \(rec.downloadID)/\(rec.segmentID): \(error.localizedDescription)")
+                    }
                     self.notifyFailed(downloadID: rec.downloadID, segmentID: rec.segmentID, error: BackgroundTransportError.contentRangeMismatch(expectedStart: rec.startOffset, expectedEnd: rec.endOffset, actualStart: nextStartOffset, actualEnd: rec.endOffset))
                     return
                 }
@@ -1794,7 +1796,9 @@ extension BackgroundDownloadSessionManager: URLSessionDownloadDelegate {
                     removeResumeDataLoggingFailure(at: resumeURL)
                     do {
                         try await self.mappingStore.markCompleted(sessionIdentifier: sessID, taskIdentifier: taskID, finalBytes: committedBytes)
-                    } catch {}
+                    } catch {
+                        PipelineLogger.shared.log(stage: .persistence, message: "[BackgroundDownloadSessionManager] Failed to mark task completed for \(rec.downloadID)/\(rec.segmentID): \(error.localizedDescription)")
+                    }
                     if let persistence = self.persistenceStore {
                         do {
                             _ = try await persistence.updateSegmentProgress(tag: rec.downloadID, segmentID: rec.segmentID, completedBytes: rec.segmentLength)

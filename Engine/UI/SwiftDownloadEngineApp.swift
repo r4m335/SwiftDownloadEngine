@@ -314,18 +314,7 @@ public struct SwiftDownloadEngineApp: App {
                 PipelineLogger.shared.log(stage: .persistence, message: "Failed to create emergency DownloadPersistenceStore: \(error)")
                 persistence = DownloadPersistenceStore(inMemory: true)
             }
-            let fallbackStore = DownloadPersistenceStore(inMemory: true)
-            let coordinator: DownloadCoordinator
-            do {
-                coordinator = try DownloadCoordinator(session: foregroundSession, persistenceStore: persistence)
-            } catch {
-                PipelineLogger.shared.log(stage: .coordinator, message: "Primary coordinator init failed, falling back to inMemory store: \(error)")
-                do {
-                    coordinator = try DownloadCoordinator(session: foregroundSession, persistenceStore: fallbackStore)
-                } catch {
-                    fatalError("Critical: Failed to initialize emergency DownloadCoordinator: \(error)")
-                }
-            }
+            let coordinator = DownloadCoordinator(session: foregroundSession, validatedPersistenceStore: persistence)
             let qm = DownloadQueueManager(coordinator: coordinator, persistenceStore: persistence)
             engine = DownloadEngine(configuration: engineConfig, queueManager: qm, coordinator: coordinator, persistenceStore: persistence)
         }

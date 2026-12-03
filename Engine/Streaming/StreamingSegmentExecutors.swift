@@ -9,8 +9,8 @@ import FoundationNetworking
 public struct StreamingManifestCandidate: Sendable, Equatable {
     public let url: URL
     public let mimeType: String?
-    public let browserRequestContext: BrowserRequestContext?
-    public let browserSessionSnapshot: BrowserSessionSnapshot?
+    public private(set) var browserRequestContext: BrowserRequestContext?
+    public private(set) var browserSessionSnapshot: BrowserSessionSnapshot?
     public let hlsVariantPreferences: HLSVariantSelectionPreferences
     public let cachedManifestText: String?
     public let dashVideoRepresentationID: String?
@@ -64,18 +64,10 @@ public struct StreamingManifestCandidate: Sendable, Equatable {
         browserRequestContext: BrowserRequestContext?,
         browserSessionSnapshot: BrowserSessionSnapshot? = nil
     ) -> StreamingManifestCandidate {
-        try! StreamingManifestCandidate(
-            url: url,
-            mimeType: mimeType,
-            browserRequestContext: browserRequestContext,
-            browserSessionSnapshot: browserSessionSnapshot ?? self.browserSessionSnapshot,
-            hlsVariantPreferences: hlsVariantPreferences,
-            cachedManifestText: cachedManifestText,
-            dashVideoRepresentationID: dashVideoRepresentationID,
-            dashAudioRepresentationID: dashAudioRepresentationID,
-            dashTextRepresentationID: dashTextRepresentationID,
-            transportPolicy: transportPolicy
-        )
+        var copy = self
+        copy.browserRequestContext = browserRequestContext
+        copy.browserSessionSnapshot = browserSessionSnapshot ?? self.browserSessionSnapshot
+        return copy
     }
 
     /// Returns a copy of this candidate with cookies refreshed from the latest active session snapshot

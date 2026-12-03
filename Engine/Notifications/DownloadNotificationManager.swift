@@ -333,7 +333,19 @@ public final class DownloadNotificationCenter: @unchecked Sendable {
     public let transport: NotificationCenterTransport
     public let notificationCenter: NotificationCenter
     public let persistenceFileURL: URL?
-    public var policy: DownloadNotificationPolicy
+    private var _policy: DownloadNotificationPolicy
+    public var policy: DownloadNotificationPolicy {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _policy
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            _policy = newValue
+        }
+    }
     private let lock = NSLock()
     private var notifiedIDs: Set<String> = []
 
@@ -354,7 +366,7 @@ public final class DownloadNotificationCenter: @unchecked Sendable {
         }
         self.notificationCenter = notificationCenter
         self.persistenceFileURL = persistenceFileURL
-        self.policy = policy
+        self._policy = policy
     }
 
     public func postLifecycleEvent(name: Notification.Name, userInfo: [AnyHashable: Any]) {
