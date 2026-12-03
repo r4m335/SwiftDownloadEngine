@@ -380,7 +380,6 @@ extension DownloadManagerViewModel {
         }
     }
 }
-}
 
 // MARK: - BrowserDownloadDelegate Conformance
 

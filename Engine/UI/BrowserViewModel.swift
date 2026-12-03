@@ -1504,6 +1504,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             publishMediaCandidates()
         }
     }
+    #endif
 
     #if canImport(WebKit)
     public func webViewForTab(_ tabID: UUID?) -> WKWebView? {
