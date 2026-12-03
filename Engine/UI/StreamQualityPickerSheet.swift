@@ -25,13 +25,13 @@ public struct StreamQualityPickerSheet: View {
                     contentView
                 }
             }
-            .navigationTitle("Select Video Quality")
+            .navigationTitle(L10n.tr("Select Video Quality"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         viewModel.isShowingQualityPicker = false
                         presentationMode.wrappedValue.dismiss()
                     }
@@ -75,7 +75,7 @@ public struct StreamQualityPickerSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
 
-            Button("Download with Default Quality") {
+            Button(L10n.tr("Download with Default Quality")) {
                 viewModel.confirmQualitySelectionAndDownload()
             }
             .buttonStyle(.borderedProminent)
@@ -99,7 +99,7 @@ public struct StreamQualityPickerSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
 
-            Button("Start Download") {
+            Button(L10n.tr("Start Download")) {
                 viewModel.confirmQualitySelectionAndDownload()
             }
             .buttonStyle(.borderedProminent)
@@ -112,7 +112,7 @@ public struct StreamQualityPickerSheet: View {
         Form {
             // Section 1: File & Stream Info
             Section(header: Text(L10n.tr("Destination Filename"))) {
-                TextField("Filename", text: $viewModel.qualityPickerFilename)
+                TextField(L10n.tr("Filename"), text: $viewModel.qualityPickerFilename)
                     #if canImport(UIKit)
                     .autocapitalization(.none)
                     #endif

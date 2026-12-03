@@ -468,13 +468,13 @@ public struct DownloadsView: View {
             // MARK: Bulk Delete Confirmation Alert
             .alert("Delete \(selectedIDs.count) Item\(selectedIDs.count == 1 ? "" : "s")?",
                    isPresented: $showBulkDeleteAlert) {
-                Button("Remove from Queue", role: .none) {
+                Button(L10n.tr("Remove from Queue"), role: .none) {
                     deleteSelectedTransfers(deleteFiles: false)
                 }
-                Button("Delete Files from Disk", role: .destructive) {
+                Button(L10n.tr("Delete Files from Disk"), role: .destructive) {
                     deleteSelectedTransfers(deleteFiles: true)
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L10n.tr("Cancel"), role: .cancel) {}
             } message: {
                 Text(L10n.tr("Remove %@ selected item%@ from the queue. Choose whether to also delete the downloaded files from disk.", String(describing: selectedIDs.count), String(describing: selectedIDs.count == 1 ? "" : "s")))
             }
@@ -516,7 +516,7 @@ public struct DownloadsView: View {
     }
 
     private var cancelToolbarButton: some View {
-        Button("Cancel") {
+        Button(L10n.tr("Cancel")) {
             withAnimation(.easeInOut(duration: 0.2)) {
                 exitSelectionMode()
             }
@@ -549,7 +549,7 @@ public struct DownloadsView: View {
                 showBulkDeleteAlert = true
             }
         } label: {
-            Label("Delete", systemImage: "trash")
+            Label(L10n.tr("Delete"), systemImage: "trash")
                 .foregroundColor(selectedIDs.isEmpty ? .secondary : .red)
         }
         .disabled(selectedIDs.isEmpty)
@@ -579,7 +579,7 @@ public struct DownloadsView: View {
                 showBulkDeleteAlert = true
             }
         } label: {
-            Label("Delete", systemImage: "trash")
+            Label(L10n.tr("Delete"), systemImage: "trash")
         }
         .disabled(selectedIDs.isEmpty)
     }
@@ -651,23 +651,23 @@ public struct DownloadsView: View {
                 Divider()
 
                 Button(action: onPauseAll) {
-                    Label("Pause All", systemImage: "pause.circle")
+                    Label(L10n.tr("Pause All"), systemImage: "pause.circle")
                 }
 
                 Button(action: onResumeAll) {
-                    Label("Resume All", systemImage: "play.circle")
+                    Label(L10n.tr("Resume All"), systemImage: "play.circle")
                 }
 
                 Divider()
 
                 Button(action: onShowDiagnostics) {
-                    Label("Pipeline Diagnostics", systemImage: "doc.text.magnifyingglass")
+                    Label(L10n.tr("Pipeline Diagnostics"), systemImage: "doc.text.magnifyingglass")
                 }
 
                 Divider()
 
                 Button(role: .destructive, action: onCancelAll) {
-                    Label("Cancel All", systemImage: "stop.circle")
+                    Label(L10n.tr("Cancel All"), systemImage: "stop.circle")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -677,7 +677,7 @@ public struct DownloadsView: View {
 
     private var sortOrderMenu: some View {
         Menu {
-            Section("Sort By") {
+            Section(L10n.tr("Sort By")) {
                 ForEach(DownloadSortOrder.allCases) { order in
                     Button {
                         viewModel.updateSortOrder(order)
@@ -698,7 +698,7 @@ public struct DownloadsView: View {
 
     private var groupingOptionMenu: some View {
         Menu {
-            Section("Group By") {
+            Section(L10n.tr("Group By")) {
                 ForEach(DownloadGroupingOption.allCases) { opt in
                     Button {
                         viewModel.updateGroupingOption(opt)
@@ -865,7 +865,7 @@ public struct DownloadsView: View {
                         triggerHaptic(.light)
                         shareTransferFile(transfer)
                     } label: {
-                        Label("Share", systemImage: "square.and.arrow.up")
+                        Label(L10n.tr("Share"), systemImage: "square.and.arrow.up")
                     }
                     .tint(.blue)
                 } else {
@@ -873,7 +873,7 @@ public struct DownloadsView: View {
                         triggerHaptic(.light)
                         showTransferDetails(transfer)
                     } label: {
-                        Label("Details", systemImage: "info.circle")
+                        Label(L10n.tr("Details"), systemImage: "info.circle")
                     }
                     .tint(.indigo)
                 }
@@ -885,7 +885,7 @@ public struct DownloadsView: View {
                     triggerHaptic(.medium)
                     removeTransferFromQueue(transfer)
                 } label: {
-                    Label("Remove", systemImage: "trash")
+                    Label(L10n.tr("Remove"), systemImage: "trash")
                 }
 
                 if transfer.canResume {
@@ -893,7 +893,7 @@ public struct DownloadsView: View {
                         triggerHaptic(.medium)
                         resumeTransfer(transfer)
                     } label: {
-                        Label("Resume", systemImage: "play.fill")
+                        Label(L10n.tr("Resume"), systemImage: "play.fill")
                     }
                     .tint(.green)
                 } else if transfer.canPause {
@@ -901,7 +901,7 @@ public struct DownloadsView: View {
                         triggerHaptic(.medium)
                         pauseTransfer(transfer)
                     } label: {
-                        Label("Pause", systemImage: "pause.fill")
+                        Label(L10n.tr("Pause"), systemImage: "pause.fill")
                     }
                     .tint(.orange)
                 }

@@ -125,7 +125,7 @@ public struct AddDownloadView: View {
             Form {
                 // Section 0: Top-Level Transfer Type Selector (HTTP vs BitTorrent)
                 Section {
-                    Picker("Transfer Type", selection: $downloadType) {
+                    Picker(L10n.tr("Transfer Type"), selection: $downloadType) {
                         ForEach(AddDownloadType.allCases) { type in
                             Text(type.rawValue).tag(type)
                         }
@@ -142,7 +142,7 @@ public struct AddDownloadView: View {
             .navigationTitle(navigationTitle)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
@@ -220,10 +220,10 @@ public struct AddDownloadView: View {
                         }
                         .padding(.vertical, 2)
                     }
-                    .navigationTitle("Invalid Entries")
+                    .navigationTitle(L10n.tr("Invalid Entries"))
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") {
+                            Button(L10n.tr("Done")) {
                                 showRejectedEntriesModal = false
                             }
                         }
@@ -270,7 +270,7 @@ public struct AddDownloadView: View {
     @ViewBuilder
     private var httpFormContent: some View {
         Section(header: Text(L10n.tr("HTTP Input Mode"))) {
-            Picker("Mode", selection: $httpInputMode) {
+            Picker(L10n.tr("Mode"), selection: $httpInputMode) {
                 ForEach(HTTPInputMode.allCases) { mode in
                     Text(mode.rawValue).tag(mode)
                 }
@@ -356,7 +356,7 @@ public struct AddDownloadView: View {
                     Text(L10n.tr("Filename"))
                         .font(.caption2)
                         .foregroundColor(.secondary)
-                    TextField("Filename", text: $baseFilename)
+                    TextField(L10n.tr("Filename"), text: $baseFilename)
                     #if canImport(UIKit)
                         .autocapitalization(.none)
                     #endif
@@ -388,7 +388,7 @@ public struct AddDownloadView: View {
                 }
             }
 
-            Picker("Category", selection: $selectedCategory) {
+            Picker(L10n.tr("Category"), selection: $selectedCategory) {
                 ForEach(DownloadCategory.allCases) { cat in
                     HStack {
                         Image(systemName: cat.iconName)
@@ -412,12 +412,12 @@ public struct AddDownloadView: View {
         Section(header: Text(L10n.tr("Download Acceleration")), footer: Text(L10n.tr("Parallel workers divide the file into multi-segment HTTP range chunks."))) {
             Stepper("Worker Threads: \(workerCount)", value: $workerCount, in: 1...32)
 
-            Toggle("Start Download Immediately", isOn: $autoStart)
+            Toggle(L10n.tr("Start Download Immediately"), isOn: $autoStart)
 
             HStack {
                 Text(L10n.tr("Speed Limit (KB/s)"))
                 Spacer()
-                TextField("Unlimited", text: $speedLimitKBps)
+                TextField(L10n.tr("Unlimited"), text: $speedLimitKBps)
                 #if canImport(UIKit)
                     .keyboardType(.numberPad)
                 #endif
@@ -486,7 +486,7 @@ public struct AddDownloadView: View {
                     } label: {
                         HStack {
                             Spacer()
-                            Label("Open in LID Browser", systemImage: "globe")
+                            Label(L10n.tr("Open in LID Browser"), systemImage: "globe")
                                 .font(.subheadline.bold())
                             Spacer()
                         }
@@ -520,7 +520,7 @@ public struct AddDownloadView: View {
                     Button {
                         previewPlayURL = mediaURL
                     } label: {
-                        Label("Play", systemImage: "play.fill")
+                        Label(L10n.tr("Play"), systemImage: "play.fill")
                             .font(.caption.bold())
                     }
                     .buttonStyle(.bordered)
@@ -546,7 +546,7 @@ public struct AddDownloadView: View {
                     Button {
                         previewPlayURL = manifestURL
                     } label: {
-                        Label("Play", systemImage: "play.fill")
+                        Label(L10n.tr("Play"), systemImage: "play.fill")
                             .font(.caption.bold())
                     }
                     .buttonStyle(.bordered)
@@ -590,7 +590,7 @@ public struct AddDownloadView: View {
                         }
                         presentationMode.wrappedValue.dismiss()
                     } label: {
-                        Label("Open in Browser", systemImage: "globe")
+                        Label(L10n.tr("Open in Browser"), systemImage: "globe")
                             .font(.caption.bold())
                     }
                 }
@@ -692,7 +692,7 @@ public struct AddDownloadView: View {
                             parseBatchText()
                         }
                     } label: {
-                        Label("Paste URLs", systemImage: "doc.on.clipboard")
+                        Label(L10n.tr("Paste URLs"), systemImage: "doc.on.clipboard")
                             .font(.caption)
                     }
                     .buttonStyle(.bordered)
@@ -703,7 +703,7 @@ public struct AddDownloadView: View {
                             parseBatchText()
                         }
                     } label: {
-                        Label("Paste URLs", systemImage: "doc.on.clipboard")
+                        Label(L10n.tr("Paste URLs"), systemImage: "doc.on.clipboard")
                             .font(.caption)
                     }
                     .buttonStyle(.bordered)
@@ -713,7 +713,7 @@ public struct AddDownloadView: View {
                     Button {
                         isShowingTextFileImporter = true
                     } label: {
-                        Label("Import .txt...", systemImage: "folder")
+                        Label(L10n.tr("Import .txt..."), systemImage: "folder")
                             .font(.caption)
                     }
                     .buttonStyle(.bordered)
@@ -729,7 +729,7 @@ public struct AddDownloadView: View {
                                 ProgressView()
                                     .padding(.trailing, 4)
                             }
-                            Label("Parse Links", systemImage: "arrow.triangle.2.circlepath")
+                            Label(L10n.tr("Parse Links"), systemImage: "arrow.triangle.2.circlepath")
                         }
                         .font(.caption.bold())
                     }
@@ -830,12 +830,12 @@ public struct AddDownloadView: View {
                 Text(L10n.tr("Batch Preview (%@ links)", String(describing: batchItems.count)))
                 Spacer()
                 if batchItems.allSatisfy(\.isSelected) {
-                    Button("Deselect All") {
+                    Button(L10n.tr("Deselect All")) {
                         for i in 0..<batchItems.count { batchItems[i].isSelected = false }
                     }
                     .font(.caption2)
                 } else {
-                    Button("Select All") {
+                    Button(L10n.tr("Select All")) {
                         for i in 0..<batchItems.count { batchItems[i].isSelected = true }
                     }
                     .font(.caption2)
@@ -925,7 +925,7 @@ public struct AddDownloadView: View {
                 } label: {
                     HStack {
                         Spacer()
-                        Label("Clear All Links", systemImage: "trash")
+                        Label(L10n.tr("Clear All Links"), systemImage: "trash")
                             .font(.caption)
                         Spacer()
                     }
@@ -934,7 +934,7 @@ public struct AddDownloadView: View {
 
             // Batch Download Settings
             Section(header: Text(L10n.tr("Batch Download Settings"))) {
-                Picker("Category Override", selection: $selectedCategory) {
+                Picker(L10n.tr("Category Override"), selection: $selectedCategory) {
                     Text(L10n.tr("Auto Detect")).tag(DownloadCategory.others)
                     ForEach(DownloadCategory.allCases) { cat in
                         HStack {
@@ -947,12 +947,12 @@ public struct AddDownloadView: View {
 
                 Stepper("Worker Threads: \(workerCount)", value: $workerCount, in: 1...32)
 
-                Toggle("Start Immediately", isOn: $autoStart)
+                Toggle(L10n.tr("Start Immediately"), isOn: $autoStart)
 
                 HStack {
                     Text(L10n.tr("Speed Limit (KB/s)"))
                     Spacer()
-                    TextField("Unlimited", text: $speedLimitKBps)
+                    TextField(L10n.tr("Unlimited"), text: $speedLimitKBps)
                     #if canImport(UIKit)
                         .keyboardType(.numberPad)
                     #endif
@@ -1062,7 +1062,7 @@ public struct AddDownloadView: View {
     @ViewBuilder
     private var torrentFormSections: some View {
         Section(header: Text(L10n.tr("Torrent Source"))) {
-            Picker("Input Mode", selection: $torrentInputMode) {
+            Picker(L10n.tr("Input Mode"), selection: $torrentInputMode) {
                 ForEach(TorrentInputMode.allCases) { mode in
                     Text(mode.rawValue).tag(mode)
                 }
@@ -1113,7 +1113,7 @@ public struct AddDownloadView: View {
                         }
                     }
                     Spacer()
-                    Button("Browse...") {
+                    Button(L10n.tr("Browse...")) {
                         isShowingFileImporter = true
                     }
                     .buttonStyle(.borderedProminent)
@@ -1142,7 +1142,7 @@ public struct AddDownloadView: View {
             header: Text(L10n.tr("Destination & Structure")),
             footer: Text(isMultiFileTorrent ? "Multi-file torrent will extract contents into this folder." : "Single-file torrent will download with this filename.")
         ) {
-            Picker("Structure", selection: $isMultiFileTorrent) {
+            Picker(L10n.tr("Structure"), selection: $isMultiFileTorrent) {
                 Text(L10n.tr("Single File")).tag(false)
                 Text(L10n.tr("Multi-File Folder")).tag(true)
             }
@@ -1153,7 +1153,7 @@ public struct AddDownloadView: View {
                     Text(L10n.tr("Root Destination Folder"))
                         .font(.caption2)
                         .foregroundColor(.secondary)
-                    TextField("Folder name", text: $torrentRootFolderName)
+                    TextField(L10n.tr("Folder name"), text: $torrentRootFolderName)
                     #if canImport(UIKit)
                         .autocapitalization(.none)
                     #endif
@@ -1165,7 +1165,7 @@ public struct AddDownloadView: View {
                         Text(L10n.tr("Filename"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
-                        TextField("Filename", text: $torrentBaseFilename)
+                        TextField(L10n.tr("Filename"), text: $torrentBaseFilename)
                         #if canImport(UIKit)
                             .autocapitalization(.none)
                         #endif
@@ -1195,13 +1195,13 @@ public struct AddDownloadView: View {
 
         // Section 3: Torrent Settings & Priority
         Section(header: Text(L10n.tr("Torrent Options")), footer: Text(L10n.tr("Higher priority torrents receive bandwidth preference. Sequential download requests pieces in chronological order."))) {
-            Picker("Priority", selection: $torrentPriority) {
+            Picker(L10n.tr("Priority"), selection: $torrentPriority) {
                 Text(L10n.tr("Low")).tag(TorrentPriority.low)
                 Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
                 Text(L10n.tr("High")).tag(TorrentPriority.high)
             }
 
-            Toggle("Sequential Piece Download", isOn: $isSequentialDownload)
+            Toggle(L10n.tr("Sequential Piece Download"), isOn: $isSequentialDownload)
 
             HStack {
                 Text(L10n.tr("Destination"))

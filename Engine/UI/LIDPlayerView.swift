@@ -595,7 +595,7 @@ public struct LIDPlayerView: View {
                 Button {
                     engine.load(source: source, autoPlay: true, resumeFromHistory: false)
                 } label: {
-                    Label("Retry", systemImage: "arrow.clockwise")
+                    Label(L10n.tr("Retry"), systemImage: "arrow.clockwise")
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)
@@ -606,7 +606,7 @@ public struct LIDPlayerView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Label("Close Player", systemImage: "xmark")
+                    Label(L10n.tr("Close Player"), systemImage: "xmark")
                         .font(.subheadline.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 16)
@@ -1348,9 +1348,9 @@ public struct LIDPlayerView: View {
                 }
             }
             #endif
-            .alert("Add External Subtitle", isPresented: $showExternalSubtitlePrompt) {
-                TextField("File path or URL (e.g. /path/to/sub.srt)", text: $externalSubtitlePathInput)
-                Button("Add") {
+            .alert(L10n.tr("Add External Subtitle"), isPresented: $showExternalSubtitlePrompt) {
+                TextField(L10n.tr("File path or URL (e.g. /path/to/sub.srt)"), text: $externalSubtitlePathInput)
+                Button(L10n.tr("Add")) {
                     let trimmed = externalSubtitlePathInput.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
                         let fileURL = trimmed.hasPrefix("/") ? URL(fileURLWithPath: trimmed) : URL(string: trimmed)
@@ -1360,7 +1360,7 @@ public struct LIDPlayerView: View {
                     }
                     externalSubtitlePathInput = ""
                 }
-                Button("Cancel", role: .cancel) {
+                Button(L10n.tr("Cancel"), role: .cancel) {
                     externalSubtitlePathInput = ""
                 }
             } message: {
@@ -1529,7 +1529,7 @@ public struct LIDPlayerView: View {
                 Text(L10n.tr("Delay"))
                 Spacer()
                 HStack(spacing: 10) {
-                    Button("-100ms") {
+                    Button(L10n.tr("-100ms")) {
                         engine.setSubtitleDelay(seconds: engine.trackManager.subtitleDelay - 0.1)
                     }
                     .buttonStyle(.bordered)
@@ -1539,7 +1539,7 @@ public struct LIDPlayerView: View {
                         .font(.subheadline.monospacedDigit().weight(.semibold))
                         .frame(minWidth: 56)
 
-                    Button("+100ms") {
+                    Button(L10n.tr("+100ms")) {
                         engine.setSubtitleDelay(seconds: engine.trackManager.subtitleDelay + 0.1)
                     }
                     .buttonStyle(.bordered)

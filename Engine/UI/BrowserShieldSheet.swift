@@ -48,22 +48,22 @@ public struct BrowserShieldSheet: View {
                     header: Text(L10n.tr("Content Blocker Rule Lists")),
                     footer: Text(L10n.tr("Runs inside Apple's WebKit engine with hardware-accelerated zero JavaScript overhead."))
                 ) {
-                    Toggle("Block Invasive Ads (EasyList)", isOn: Binding(
+                    Toggle(L10n.tr("Block Invasive Ads (EasyList)"), isOn: Binding(
                         get: { viewModel.isAdBlockerEnabled },
                         set: { viewModel.setAdBlockerEnabled($0) }
                     ))
 
-                    Toggle("Block Trackers & Telemetry (EasyPrivacy)", isOn: Binding(
+                    Toggle(L10n.tr("Block Trackers & Telemetry (EasyPrivacy)"), isOn: Binding(
                         get: { viewModel.isTrackerBlockerEnabled },
                         set: { viewModel.setTrackerBlockerEnabled($0) }
                     ))
 
-                    Toggle("Block Annoyances & Cookie Notices", isOn: Binding(
+                    Toggle(L10n.tr("Block Annoyances & Cookie Notices"), isOn: Binding(
                         get: { viewModel.isAnnoyanceBlockerEnabled },
                         set: { viewModel.setAnnoyanceBlockerEnabled($0) }
                     ))
 
-                    Toggle("Block Popups & Redirects", isOn: Binding(
+                    Toggle(L10n.tr("Block Popups & Redirects"), isOn: Binding(
                         get: { viewModel.isPopupBlockerEnabled },
                         set: { viewModel.setPopupBlockerEnabled($0) }
                     ))
@@ -71,7 +71,7 @@ public struct BrowserShieldSheet: View {
 
                 // Section 4: Cookie Management
                 Section(header: Text(L10n.tr("Cookie Policy"))) {
-                    Picker("Cookies", selection: Binding(
+                    Picker(L10n.tr("Cookies"), selection: Binding(
                         get: { viewModel.cookiePolicy },
                         set: { viewModel.setCookiePolicy($0) }
                     )) {
@@ -136,7 +136,7 @@ public struct BrowserShieldSheet: View {
                     Button {
                         isShowingClearData = true
                     } label: {
-                        Label("Clear Browsing Data...", systemImage: "trash")
+                        Label(L10n.tr("Clear Browsing Data..."), systemImage: "trash")
                             .foregroundColor(.red)
                     }
 
@@ -146,20 +146,20 @@ public struct BrowserShieldSheet: View {
                     } label: {
                         HStack {
                             Spacer()
-                            Label("Reload Page", systemImage: "arrow.clockwise")
+                            Label(L10n.tr("Reload Page"), systemImage: "arrow.clockwise")
                                 .font(.subheadline.bold())
                             Spacer()
                         }
                     }
                 }
             }
-            .navigationTitle("Content Shields")
+            .navigationTitle(L10n.tr("Content Shields"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
+                    Button(L10n.tr("Done")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }

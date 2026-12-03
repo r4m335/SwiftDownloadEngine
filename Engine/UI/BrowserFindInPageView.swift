@@ -33,7 +33,7 @@ public struct BrowserFindInPageView: View {
                     .foregroundColor(.secondary)
                     .scaledFont(size: 14)
 
-                TextField("Find in Page...", text: $query)
+                TextField(L10n.tr("Find in Page..."), text: $query)
                     .focused($isFieldFocused)
                     #if canImport(UIKit)
                     .autocapitalization(.none)
@@ -95,7 +95,7 @@ public struct BrowserFindInPageView: View {
             .disabled(result.matchCount == 0)
 
             // Done Button
-            Button("Done") {
+            Button(L10n.tr("Done")) {
                 onDone()
             }
             .font(.body.weight(.semibold))

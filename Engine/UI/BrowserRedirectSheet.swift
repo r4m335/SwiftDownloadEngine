@@ -111,7 +111,7 @@ public struct BrowserRedirectSheet: View {
                     viewModel.confirmRedirectInNewTab(prompt)
                     presentationMode.wrappedValue.dismiss()
                 } label: {
-                    Label("Open in New Tab", systemImage: "plus.square.on.square")
+                    Label(L10n.tr("Open in New Tab"), systemImage: "plus.square.on.square")
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
@@ -124,7 +124,7 @@ public struct BrowserRedirectSheet: View {
                     viewModel.confirmRedirectInCurrentTab(prompt)
                     presentationMode.wrappedValue.dismiss()
                 } label: {
-                    Label("Open in Current Tab", systemImage: "arrow.right.circle")
+                    Label(L10n.tr("Open in Current Tab"), systemImage: "arrow.right.circle")
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(.primary)
                         .frame(maxWidth: .infinity)
@@ -138,7 +138,7 @@ public struct BrowserRedirectSheet: View {
                         viewModel.alwaysAllowRedirect(prompt, inNewTab: true)
                         presentationMode.wrappedValue.dismiss()
                     } label: {
-                        Label("Always Allow", systemImage: "checkmark.shield.fill")
+                        Label(L10n.tr("Always Allow"), systemImage: "checkmark.shield.fill")
                             .font(.caption.weight(.semibold))
                             .foregroundColor(.green)
                             .frame(maxWidth: .infinity)
@@ -151,7 +151,7 @@ public struct BrowserRedirectSheet: View {
                         viewModel.permanentlyBlockRedirect(prompt)
                         presentationMode.wrappedValue.dismiss()
                     } label: {
-                        Label("Always Block", systemImage: "hand.raised.fill")
+                        Label(L10n.tr("Always Block"), systemImage: "hand.raised.fill")
                             .font(.caption.weight(.semibold))
                             .foregroundColor(.red)
                             .frame(maxWidth: .infinity)

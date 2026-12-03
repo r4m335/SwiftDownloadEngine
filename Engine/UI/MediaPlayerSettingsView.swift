@@ -41,29 +41,29 @@ public struct MediaPlayerSettingsView: View {
                 header: Text(L10n.tr("Playback Behavior")),
                 footer: Text(L10n.tr("Controls default playback rate, aspect ratio framing, seek increments, and HUD timer."))
             ) {
-                Picker("Default Playback Speed", selection: $settingsStore.settings.defaultPlaybackSpeed) {
+                Picker(L10n.tr("Default Playback Speed"), selection: $settingsStore.settings.defaultPlaybackSpeed) {
                     ForEach(availableSpeeds, id: \.self) { speed in
                         Text(String(format: "%.2f×", speed)).tag(speed)
                     }
                 }
 
-                Toggle("Remember Last Playback Speed", isOn: $settingsStore.settings.rememberPlaybackSpeed)
+                Toggle(L10n.tr("Remember Last Playback Speed"), isOn: $settingsStore.settings.rememberPlaybackSpeed)
 
-                Picker("Default Aspect Ratio", selection: $settingsStore.settings.defaultAspectRatio) {
+                Picker(L10n.tr("Default Aspect Ratio"), selection: $settingsStore.settings.defaultAspectRatio) {
                     ForEach(LIDAspectRatio.allCases, id: \.self) { ratio in
                         Text(ratio.displayName).tag(ratio)
                     }
                 }
 
-                Toggle("Resume Playback Position", isOn: $settingsStore.settings.resumePlaybackPosition)
+                Toggle(L10n.tr("Resume Playback Position"), isOn: $settingsStore.settings.resumePlaybackPosition)
 
-                Picker("Seek Interval", selection: $settingsStore.settings.seekIntervalSeconds) {
+                Picker(L10n.tr("Seek Interval"), selection: $settingsStore.settings.seekIntervalSeconds) {
                     ForEach(availableSeekIntervals, id: \.self) { interval in
                         Text(L10n.tr("%@ seconds", String(describing: interval))).tag(interval)
                     }
                 }
 
-                Picker("Auto-Hide Controls", selection: $settingsStore.settings.autoHideControlsSeconds) {
+                Picker(L10n.tr("Auto-Hide Controls"), selection: $settingsStore.settings.autoHideControlsSeconds) {
                     ForEach(availableAutoHideIntervals, id: \.seconds) { item in
                         Text(item.label).tag(item.seconds)
                     }
@@ -75,11 +75,11 @@ public struct MediaPlayerSettingsView: View {
                 header: Text(L10n.tr("Subtitles & Captions")),
                 footer: Text(L10n.tr("Customize typography, colors, opacity, and auto-discovery for local and embedded subtitles."))
             ) {
-                Toggle("Auto-Load Sibling Subtitles", isOn: $settingsStore.settings.autoLoadSubtitles)
+                Toggle(L10n.tr("Auto-Load Sibling Subtitles"), isOn: $settingsStore.settings.autoLoadSubtitles)
 
-                Toggle("Remember Subtitle Selection", isOn: $settingsStore.settings.rememberSubtitleTrack)
+                Toggle(L10n.tr("Remember Subtitle Selection"), isOn: $settingsStore.settings.rememberSubtitleTrack)
 
-                Picker("Preferred Subtitle Language", selection: $settingsStore.settings.defaultSubtitleLanguage) {
+                Picker(L10n.tr("Preferred Subtitle Language"), selection: $settingsStore.settings.defaultSubtitleLanguage) {
                     ForEach(commonLanguages, id: \.self) { lang in
                         Text(lang).tag(lang)
                     }
@@ -87,7 +87,7 @@ public struct MediaPlayerSettingsView: View {
 
                 Stepper("Subtitle Font Size: \(Int(settingsStore.settings.subtitleFontSize)) pt", value: $settingsStore.settings.subtitleFontSize, in: 12...32, step: 1)
 
-                Picker("Subtitle Text Color", selection: $settingsStore.settings.subtitleTextColor) {
+                Picker(L10n.tr("Subtitle Text Color"), selection: $settingsStore.settings.subtitleTextColor) {
                     ForEach(LIDPlayerSubtitleColor.allCases) { color in
                         Text(color.rawValue).tag(color)
                     }
@@ -102,7 +102,7 @@ public struct MediaPlayerSettingsView: View {
                 }
                 Slider(value: $settingsStore.settings.subtitleBackgroundOpacity, in: 0.0...1.0, step: 0.05)
 
-                Picker("Subtitle Delay Step", selection: $settingsStore.settings.subtitleDelayStepMs) {
+                Picker(L10n.tr("Subtitle Delay Step"), selection: $settingsStore.settings.subtitleDelayStepMs) {
                     ForEach(availableDelaySteps, id: \.self) { step in
                         Text(L10n.tr("%@ ms", String(describing: step))).tag(step)
                     }
@@ -139,15 +139,15 @@ public struct MediaPlayerSettingsView: View {
                 header: Text(L10n.tr("Audio Tracks")),
                 footer: Text(L10n.tr("Configure language selection preferences and background audio playback across iOS."))
             ) {
-                Picker("Preferred Audio Language", selection: $settingsStore.settings.defaultAudioLanguage) {
+                Picker(L10n.tr("Preferred Audio Language"), selection: $settingsStore.settings.defaultAudioLanguage) {
                     ForEach(commonLanguages, id: \.self) { lang in
                         Text(lang).tag(lang)
                     }
                 }
 
-                Toggle("Remember Audio Track Selection", isOn: $settingsStore.settings.rememberAudioTrack)
+                Toggle(L10n.tr("Remember Audio Track Selection"), isOn: $settingsStore.settings.rememberAudioTrack)
 
-                Toggle("Background Audio Playback", isOn: $settingsStore.settings.enableBackgroundAudio)
+                Toggle(L10n.tr("Background Audio Playback"), isOn: $settingsStore.settings.enableBackgroundAudio)
             }
 
             // Section 4: Gesture Controls
@@ -155,17 +155,17 @@ public struct MediaPlayerSettingsView: View {
                 header: Text(L10n.tr("Gestures & Controls")),
                 footer: Text(L10n.tr("Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport."))
             ) {
-                Toggle("Brightness Swipe (Left Edge)", isOn: $settingsStore.settings.enableBrightnessGesture)
+                Toggle(L10n.tr("Brightness Swipe (Left Edge)"), isOn: $settingsStore.settings.enableBrightnessGesture)
 
-                Toggle("Volume Swipe (Right Edge)", isOn: $settingsStore.settings.enableVolumeGesture)
+                Toggle(L10n.tr("Volume Swipe (Right Edge)"), isOn: $settingsStore.settings.enableVolumeGesture)
 
-                Toggle("Seek Swipe (Horizontal Drag)", isOn: $settingsStore.settings.enableSeekGesture)
+                Toggle(L10n.tr("Seek Swipe (Horizontal Drag)"), isOn: $settingsStore.settings.enableSeekGesture)
 
-                Toggle("Double-Tap to Seek", isOn: $settingsStore.settings.enableDoubleTapSeek)
+                Toggle(L10n.tr("Double-Tap to Seek"), isOn: $settingsStore.settings.enableDoubleTapSeek)
 
-                Toggle("Pinch to Zoom Video", isOn: $settingsStore.settings.enablePinchToZoom)
+                Toggle(L10n.tr("Pinch to Zoom Video"), isOn: $settingsStore.settings.enablePinchToZoom)
 
-                Toggle("2× Speed Boost on Long-Press", isOn: $settingsStore.settings.enableTwoXSpeedBoostGesture)
+                Toggle(L10n.tr("2× Speed Boost on Long-Press"), isOn: $settingsStore.settings.enableTwoXSpeedBoostGesture)
             }
 
             // Section 5: Orientation & Display
@@ -173,7 +173,7 @@ public struct MediaPlayerSettingsView: View {
                 header: Text(L10n.tr("Display & Orientation")),
                 footer: Text(L10n.tr("Choose the default interface orientation when launching full-screen playback."))
             ) {
-                Picker("Default Screen Orientation", selection: $settingsStore.settings.defaultOrientation) {
+                Picker(L10n.tr("Default Screen Orientation"), selection: $settingsStore.settings.defaultOrientation) {
                     ForEach(LIDPlayerOrientationPreference.allCases) { pref in
                         Text(pref.rawValue).tag(pref)
                     }
@@ -193,7 +193,7 @@ public struct MediaPlayerSettingsView: View {
                 }
             }
         }
-        .navigationTitle("Media Player Settings")
+        .navigationTitle(L10n.tr("Media Player Settings"))
     }
 }
 #endif

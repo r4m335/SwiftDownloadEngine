@@ -46,7 +46,7 @@ public struct BrowserReaderView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") {
+                    Button(L10n.tr("Done")) {
                         onDismiss()
                     }
                     .font(.body.weight(.semibold))
@@ -89,7 +89,7 @@ public struct BrowserReaderView: View {
         #else
         VStack {
             HStack {
-                Button("Done", action: onDismiss)
+                Button(L10n.tr("Done"), action: onDismiss)
                 Spacer()
                 Text(L10n.tr("%@ min read", String(describing: article.readingTimeMinutes)))
                 Spacer()
@@ -150,7 +150,7 @@ public struct BrowserReaderView: View {
             }
 
             // 2. Font Family Selection
-            Picker("Font Family", selection: $settings.fontFamily) {
+            Picker(L10n.tr("Font Family"), selection: $settings.fontFamily) {
                 ForEach(BrowserReaderFontFamily.allCases) { family in
                     Text(family.displayName).tag(family)
                 }

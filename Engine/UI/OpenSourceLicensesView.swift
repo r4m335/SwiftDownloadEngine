@@ -34,7 +34,7 @@ public struct OpenSourceLicensesView: View {
                 }
                 .padding(.vertical, 4)
 
-                Toggle("Only Show Linked Components", isOn: $showOnlyLinked)
+                Toggle(L10n.tr("Only Show Linked Components"), isOn: $showOnlyLinked)
                     .font(.subheadline)
             }
 
@@ -113,7 +113,7 @@ public struct OpenSourceLicensesView: View {
         #else
         .listStyle(PlainListStyle())
         #endif
-        .navigationTitle("Open Source Licenses")
+        .navigationTitle(L10n.tr("Open Source Licenses"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -163,7 +163,7 @@ public struct OpenSourceLicenseDetailView: View {
             Section(header: Text(L10n.tr("Official References"))) {
                 Link(destination: URL(string: license.licenseURL) ?? URL(string: "https://opensource.org")!) {
                     HStack {
-                        Label("View Standard License Text", systemImage: "arrow.up.right.square")
+                        Label(L10n.tr("View Standard License Text"), systemImage: "arrow.up.right.square")
                         Spacer()
                     }
                 }
@@ -171,7 +171,7 @@ public struct OpenSourceLicenseDetailView: View {
                 if let sourceStr = license.sourceURL, let url = URL(string: sourceStr) {
                     Link(destination: url) {
                         HStack {
-                            Label("Upstream Source Repository", systemImage: "safari")
+                            Label(L10n.tr("Upstream Source Repository"), systemImage: "safari")
                             Spacer()
                         }
                     }

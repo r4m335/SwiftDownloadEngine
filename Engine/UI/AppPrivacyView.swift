@@ -35,7 +35,7 @@ public struct AppPrivacyView: View {
             Section(header: Text(L10n.tr("Privacy Policy"))) {
                 Link(destination: AppPrivacyInfo.privacyPolicyURL) {
                     HStack {
-                        Label("Read Official Privacy Policy", systemImage: "safari.fill")
+                        Label(L10n.tr("Read Official Privacy Policy"), systemImage: "safari.fill")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                             .foregroundColor(.secondary)
@@ -45,7 +45,7 @@ public struct AppPrivacyView: View {
 
                 Link(destination: AppPrivacyInfo.repositoryURL) {
                     HStack {
-                        Label("Open Source Codebase (GitHub)", systemImage: "chevron.left.forwardslash.chevron.right")
+                        Label(L10n.tr("Open Source Codebase (GitHub)"), systemImage: "chevron.left.forwardslash.chevron.right")
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                             .foregroundColor(.secondary)
@@ -110,7 +110,7 @@ public struct AppPrivacyView: View {
         #else
         .listStyle(PlainListStyle())
         #endif
-        .navigationTitle("App Privacy")
+        .navigationTitle(L10n.tr("App Privacy"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

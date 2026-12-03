@@ -139,28 +139,28 @@ public struct UpdateDownloadLinkSheet: View {
                 .disabled(isProcessing || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(20)
-            .navigationTitle("Update Download Link")
+            .navigationTitle(L10n.tr("Update Download Link"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         presentationMode.wrappedValue.dismiss()
                         onDismiss()
                     }
                 }
             }
-            .alert("Resume Unavailable", isPresented: Binding(
+            .alert(L10n.tr("Resume Unavailable"), isPresented: Binding(
                 get: { restartConfirmationReason != nil },
                 set: { if !$0 { restartConfirmationReason = nil } }
             )) {
-                Button("Restart from 0", role: .destructive) {
+                Button(L10n.tr("Restart from 0"), role: .destructive) {
                     Task {
                         await executeUpdate(forceRestart: true)
                     }
                 }
-                Button("Cancel", role: .cancel) { }
+                Button(L10n.tr("Cancel"), role: .cancel) { }
             } message: {
                 Text(restartConfirmationReason ?? "Server does not support range requests. Restart from byte 0?")
             }

@@ -79,7 +79,7 @@ public struct BrowserBookmarksAndHistoryView: View {
         let _ = changeToken
         NavigationView {
             VStack(spacing: 0) {
-                Picker("View", selection: $selectedMode) {
+                Picker(L10n.tr("View"), selection: $selectedMode) {
                     ForEach(DisplayMode.allCases) { mode in
                         Text(mode.rawValue).tag(mode)
                     }
@@ -101,7 +101,7 @@ public struct BrowserBookmarksAndHistoryView: View {
             .searchable(text: $searchQuery, prompt: selectedMode == .bookmarks ? "Search bookmarks" : "Search history")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") {
+                    Button(L10n.tr("Done")) {
                         dismiss()
                     }
                 }
@@ -117,10 +117,10 @@ public struct BrowserBookmarksAndHistoryView: View {
                 changeToken = UUID()
             }
             // New Folder dialog
-            .alert("New Folder", isPresented: $isShowingNewFolderDialog) {
-                TextField("Folder name", text: $newFolderTitle)
-                Button("Cancel", role: .cancel) { }
-                Button("Create") {
+            .alert(L10n.tr("New Folder"), isPresented: $isShowingNewFolderDialog) {
+                TextField(L10n.tr("Folder name"), text: $newFolderTitle)
+                Button(L10n.tr("Cancel"), role: .cancel) { }
+                Button(L10n.tr("Create")) {
                     let title = newFolderTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !title.isEmpty else { return }
                     bookmarkStore.createFolder(title: title, parentFolderID: currentFolderID)
@@ -129,10 +129,10 @@ public struct BrowserBookmarksAndHistoryView: View {
                 Text(L10n.tr("Enter a name for the new bookmark folder."))
             }
             // Rename Folder dialog
-            .alert("Rename Folder", isPresented: $isShowingRenameFolderDialog) {
-                TextField("Folder name", text: $renameFolderTitle)
-                Button("Cancel", role: .cancel) { }
-                Button("Save") {
+            .alert(L10n.tr("Rename Folder"), isPresented: $isShowingRenameFolderDialog) {
+                TextField(L10n.tr("Folder name"), text: $renameFolderTitle)
+                Button(L10n.tr("Cancel"), role: .cancel) { }
+                Button(L10n.tr("Save")) {
                     guard let folder = folderToRename else { return }
                     let title = renameFolderTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !title.isEmpty else { return }
@@ -145,9 +145,9 @@ public struct BrowserBookmarksAndHistoryView: View {
                 Text(L10n.tr("Enter a new name for '%@'.", String(describing: folderToRename?.title ?? "Folder")))
             }
             // Delete Folder confirmation
-            .alert("Delete Folder?", isPresented: $isShowingDeleteFolderAlert) {
-                Button("Cancel", role: .cancel) { folderToDelete = nil }
-                Button("Delete", role: .destructive) {
+            .alert(L10n.tr("Delete Folder?"), isPresented: $isShowingDeleteFolderAlert) {
+                Button(L10n.tr("Cancel"), role: .cancel) { folderToDelete = nil }
+                Button(L10n.tr("Delete"), role: .destructive) {
                     if let f = folderToDelete {
                         bookmarkStore.deleteFolder(id: f.id)
                         folderToDelete = nil
@@ -157,9 +157,9 @@ public struct BrowserBookmarksAndHistoryView: View {
                 Text(L10n.tr("Deleting '%@' will permanently remove all of its subfolders and bookmarks.", String(describing: folderToDelete?.title ?? "this folder")))
             }
             // Duplicate Bookmark Alert
-            .alert("Bookmark Already Exists", isPresented: $isShowingDuplicateAlert) {
-                Button("Cancel", role: .cancel) { pendingBookmark = nil }
-                Button("Add Anyway") {
+            .alert(L10n.tr("Bookmark Already Exists"), isPresented: $isShowingDuplicateAlert) {
+                Button(L10n.tr("Cancel"), role: .cancel) { pendingBookmark = nil }
+                Button(L10n.tr("Add Anyway")) {
                     if let p = pendingBookmark {
                         bookmarkStore.addBookmark(
                             title: p.title,
@@ -174,23 +174,23 @@ public struct BrowserBookmarksAndHistoryView: View {
             }
             // Clear History Dialog
             .confirmationDialog("Clear Browsing History", isPresented: $isShowingClearHistoryDialog, titleVisibility: .visible) {
-                Button("Last Hour", role: .destructive) {
+                Button(L10n.tr("Last Hour"), role: .destructive) {
                     let cutoff = Calendar.current.date(byAdding: .hour, value: -1, to: Date())
                     historyStore.clearHistory(since: cutoff)
                 }
-                Button("Today", role: .destructive) {
+                Button(L10n.tr("Today"), role: .destructive) {
                     let cutoff = Calendar.current.startOfDay(for: Date())
                     historyStore.clearHistory(since: cutoff)
                 }
-                Button("All Time", role: .destructive) {
+                Button(L10n.tr("All Time"), role: .destructive) {
                     historyStore.clearAllHistory()
                 }
-                Button("Cancel", role: .cancel) { }
+                Button(L10n.tr("Cancel"), role: .cancel) { }
             } message: {
                 Text(L10n.tr("Select the time range of browsing history to remove."))
             }
             // Import Summary Alert
-            .alert("Bookmarks Imported", isPresented: $isShowingImportSummaryAlert) {
+            .alert(L10n.tr("Bookmarks Imported"), isPresented: $isShowingImportSummaryAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
                 Text(L10n.tr("Found: %@\nImported: %@ bookmarks, %@ folders\nSkipped: %@ (%@ duplicates)", String(describing: importSummary.totalFound), String(describing: importSummary.importedBookmarksCount), String(describing: importSummary.importedFoldersCount), String(describing: importSummary.skippedCount), String(describing: importSummary.duplicateCount)))
@@ -231,7 +231,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                 Button {
                     addCurrentPageBookmark()
                 } label: {
-                    Label("Bookmark Current Page", systemImage: "star")
+                    Label(L10n.tr("Bookmark Current Page"), systemImage: "star")
                 }
                 .disabled(viewModel.currentURL == nil)
 
@@ -239,7 +239,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                     newFolderTitle = ""
                     isShowingNewFolderDialog = true
                 } label: {
-                    Label("New Folder", systemImage: "folder.badge.plus")
+                    Label(L10n.tr("New Folder"), systemImage: "folder.badge.plus")
                 }
 
                 Menu("Sort By") {
@@ -262,14 +262,14 @@ public struct BrowserBookmarksAndHistoryView: View {
                 Button {
                     exportBookmarks()
                 } label: {
-                    Label("Export Bookmarks (HTML)...", systemImage: "square.and.arrow.up")
+                    Label(L10n.tr("Export Bookmarks (HTML)..."), systemImage: "square.and.arrow.up")
                 }
 
                 Button {
                     importHTMLText = ""
                     isShowingImportSheet = true
                 } label: {
-                    Label("Import Bookmarks (HTML)...", systemImage: "square.and.arrow.down")
+                    Label(L10n.tr("Import Bookmarks (HTML)..."), systemImage: "square.and.arrow.down")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -360,7 +360,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                     }
 
                     if !subfolders.isEmpty {
-                        Section("Folders") {
+                        Section(L10n.tr("Folders")) {
                             ForEach(subfolders) { folder in
                                 folderRow(folder)
                             }
@@ -374,7 +374,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                     }
 
                     if !items.isEmpty {
-                        Section("Bookmarks") {
+                        Section(L10n.tr("Bookmarks")) {
                             ForEach(items) { item in
                                 bookmarkRow(item)
                             }
@@ -422,7 +422,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                 renameFolderTitle = folder.title
                 isShowingRenameFolderDialog = true
             } label: {
-                Label("Rename", systemImage: "pencil")
+                Label(L10n.tr("Rename"), systemImage: "pencil")
             }
 
             Button {
@@ -430,7 +430,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                 moveTargetParentID = folder.parentFolderID
                 isShowingMoveFolderSheet = true
             } label: {
-                Label("Move Folder...", systemImage: "folder.badge.gearshape")
+                Label(L10n.tr("Move Folder..."), systemImage: "folder.badge.gearshape")
             }
 
             Divider()
@@ -439,7 +439,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                 folderToDelete = folder
                 isShowingDeleteFolderAlert = true
             } label: {
-                Label("Delete", systemImage: "trash")
+                Label(L10n.tr("Delete"), systemImage: "trash")
             }
         }
     }
@@ -476,14 +476,14 @@ public struct BrowserBookmarksAndHistoryView: View {
                 viewModel.load(url: item.url)
                 dismiss()
             } label: {
-                Label("Open", systemImage: "arrow.up.right")
+                Label(L10n.tr("Open"), systemImage: "arrow.up.right")
             }
 
             Button {
                 _ = viewModel.createNewTab(with: item.url)
                 dismiss()
             } label: {
-                Label("Open in New Tab", systemImage: "plus.rectangle.on.rectangle")
+                Label(L10n.tr("Open in New Tab"), systemImage: "plus.rectangle.on.rectangle")
             }
 
             Button {
@@ -493,7 +493,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                 editBookmarkFolderID = item.folderID
                 isShowingEditBookmarkSheet = true
             } label: {
-                Label("Edit Bookmark", systemImage: "pencil")
+                Label(L10n.tr("Edit Bookmark"), systemImage: "pencil")
             }
 
             Button {
@@ -501,14 +501,14 @@ public struct BrowserBookmarksAndHistoryView: View {
                 UIPasteboard.general.string = item.url.absoluteString
                 #endif
             } label: {
-                Label("Copy URL", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy URL"), systemImage: "doc.on.doc")
             }
 
             Button {
                 shareItems = [item.url]
                 isShowingShareSheet = true
             } label: {
-                Label("Share Link", systemImage: "square.and.arrow.up")
+                Label(L10n.tr("Share Link"), systemImage: "square.and.arrow.up")
             }
 
             Divider()
@@ -516,7 +516,7 @@ public struct BrowserBookmarksAndHistoryView: View {
             Button(role: .destructive) {
                 store.deleteBookmark(id: item.id)
             } label: {
-                Label("Delete", systemImage: "trash")
+                Label(L10n.tr("Delete"), systemImage: "trash")
             }
         }
     }
@@ -644,14 +644,14 @@ public struct BrowserBookmarksAndHistoryView: View {
                 viewModel.load(url: entry.url)
                 dismiss()
             } label: {
-                Label("Open", systemImage: "arrow.up.right")
+                Label(L10n.tr("Open"), systemImage: "arrow.up.right")
             }
 
             Button {
                 _ = viewModel.createNewTab(with: entry.url)
                 dismiss()
             } label: {
-                Label("Open in New Tab", systemImage: "plus.rectangle.on.rectangle")
+                Label(L10n.tr("Open in New Tab"), systemImage: "plus.rectangle.on.rectangle")
             }
 
             Button {
@@ -659,14 +659,14 @@ public struct BrowserBookmarksAndHistoryView: View {
                 UIPasteboard.general.string = entry.url.absoluteString
                 #endif
             } label: {
-                Label("Copy URL", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy URL"), systemImage: "doc.on.doc")
             }
 
             Button {
                 shareItems = [entry.url]
                 isShowingShareSheet = true
             } label: {
-                Label("Share Link", systemImage: "square.and.arrow.up")
+                Label(L10n.tr("Share Link"), systemImage: "square.and.arrow.up")
             }
 
             Divider()
@@ -674,7 +674,7 @@ public struct BrowserBookmarksAndHistoryView: View {
             Button(role: .destructive) {
                 store.deleteEntry(id: entry.id)
             } label: {
-                Label("Delete", systemImage: "trash")
+                Label(L10n.tr("Delete"), systemImage: "trash")
             }
         }
     }
@@ -715,8 +715,8 @@ public struct BrowserBookmarksAndHistoryView: View {
     private var editBookmarkSheetView: some View {
         NavigationView {
             Form {
-                Section("Bookmark Details") {
-                    TextField("Title", text: $editBookmarkTitle)
+                Section(L10n.tr("Bookmark Details")) {
+                    TextField(L10n.tr("Title"), text: $editBookmarkTitle)
                     TextField("URL", text: $editBookmarkURLString)
                         #if canImport(UIKit)
                         .autocapitalization(.none)
@@ -725,8 +725,8 @@ public struct BrowserBookmarksAndHistoryView: View {
                         .disableAutocorrection(true)
                 }
 
-                Section("Folder") {
-                    Picker("Folder", selection: $editBookmarkFolderID) {
+                Section(L10n.tr("Folder")) {
+                    Picker(L10n.tr("Folder"), selection: $editBookmarkFolderID) {
                         Text(L10n.tr("Root / Bookmarks")).tag(UUID?.none)
                         ForEach(bookmarkStore.allFolders) { folder in
                             Text(folder.title).tag(UUID?.some(folder.id))
@@ -734,18 +734,18 @@ public struct BrowserBookmarksAndHistoryView: View {
                     }
                 }
             }
-            .navigationTitle("Edit Bookmark")
+            .navigationTitle(L10n.tr("Edit Bookmark"))
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         isShowingEditBookmarkSheet = false
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(L10n.tr("Save")) {
                         guard let item = bookmarkToEdit,
                               let url = URL(string: editBookmarkURLString.trimmingCharacters(in: .whitespacesAndNewlines)),
                               !editBookmarkTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -779,8 +779,8 @@ public struct BrowserBookmarksAndHistoryView: View {
 
         NavigationView {
             Form {
-                Section("Target Location") {
-                    Picker("Move To", selection: $moveTargetParentID) {
+                Section(L10n.tr("Target Location")) {
+                    Picker(L10n.tr("Move To"), selection: $moveTargetParentID) {
                         Text(L10n.tr("Top Level / Root")).tag(UUID?.none)
                         ForEach(candidateFolders) { folder in
                             Text(folder.title).tag(UUID?.some(folder.id))
@@ -788,18 +788,18 @@ public struct BrowserBookmarksAndHistoryView: View {
                     }
                 }
             }
-            .navigationTitle("Move Folder")
+            .navigationTitle(L10n.tr("Move Folder"))
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         isShowingMoveFolderSheet = false
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Move") {
+                    Button(L10n.tr("Move")) {
                         if let moving = folderToMove {
                             tryLogged({ try store.moveFolder(id: moving.id, toParentID: moveTargetParentID) })
                         }
@@ -827,7 +827,7 @@ public struct BrowserBookmarksAndHistoryView: View {
                         importHTMLText = string
                     }
                 } label: {
-                    Label("Paste from Clipboard", systemImage: "doc.on.clipboard")
+                    Label(L10n.tr("Paste from Clipboard"), systemImage: "doc.on.clipboard")
                 }
                 .buttonStyle(.bordered)
                 #endif
@@ -842,18 +842,18 @@ public struct BrowserBookmarksAndHistoryView: View {
 
                 Spacer()
             }
-            .navigationTitle("Import Bookmarks")
+            .navigationTitle(L10n.tr("Import Bookmarks"))
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         isShowingImportSheet = false
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Import") {
+                    Button(L10n.tr("Import")) {
                         let store = bookmarkStore
                         let summary = BrowserBookmarkImporter.importHTMLString(
                             importHTMLText,

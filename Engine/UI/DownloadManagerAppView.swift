@@ -226,7 +226,7 @@ public struct DownloadManagerAppView: View {
                 }
             }
         }
-        .navigationTitle("LID Manager")
+        .navigationTitle(L10n.tr("LID Manager"))
     }
 
     private var compactTabLayoutBody: some View {

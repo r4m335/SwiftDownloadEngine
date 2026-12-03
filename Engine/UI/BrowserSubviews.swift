@@ -163,12 +163,12 @@ public struct BrowserHomeView: View {
             isPresented: $isShowingDeleteConfirm,
             titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) {
+            Button(L10n.tr("Delete"), role: .destructive) {
                 if let shortcut = shortcutToDelete {
                     viewModel.deleteQuickAccessShortcut(id: shortcut.id)
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(L10n.tr("Cancel"), role: .cancel) {}
         } message: {
             Text(L10n.tr("This shortcut will be removed from your Quick Access page. Your bookmarks and browsing history will not be affected."))
         }
@@ -281,45 +281,45 @@ public struct BrowserTabSwitcherView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") {
+                    Button(L10n.tr("Done")) {
                         viewModel.isShowingTabSwitcher = false
                         dismiss()
                     }
                 }
             }
-            .alert("Rename Tab", isPresented: $isShowingRenameAlert) {
-                TextField("Tab Title", text: $renameText)
-                Button("Save") {
+            .alert(L10n.tr("Rename Tab"), isPresented: $isShowingRenameAlert) {
+                TextField(L10n.tr("Tab Title"), text: $renameText)
+                Button(L10n.tr("Save")) {
                     if let tab = tabToRename {
                         viewModel.renameTab(tab.id, newTitle: renameText)
                     }
                     tabToRename = nil
                 }
-                Button("Reset to Default") {
+                Button(L10n.tr("Reset to Default")) {
                     if let tab = tabToRename {
                         viewModel.renameTab(tab.id, newTitle: nil)
                     }
                     tabToRename = nil
                 }
-                Button("Cancel", role: .cancel) {
+                Button(L10n.tr("Cancel"), role: .cancel) {
                     tabToRename = nil
                 }
             }
-            .alert("Rename Group", isPresented: $isShowingRenameGroupAlert) {
-                TextField("Group Name", text: $renameGroupText)
-                Button("Save") {
+            .alert(L10n.tr("Rename Group"), isPresented: $isShowingRenameGroupAlert) {
+                TextField(L10n.tr("Group Name"), text: $renameGroupText)
+                Button(L10n.tr("Save")) {
                     if let group = groupToRename {
                         viewModel.renameGroup(group.id, newTitle: renameGroupText)
                     }
                     groupToRename = nil
                 }
-                Button("Cancel", role: .cancel) {
+                Button(L10n.tr("Cancel"), role: .cancel) {
                     groupToRename = nil
                 }
             }
-            .alert("New Tab Group", isPresented: $isShowingNewGroupAlert) {
-                TextField("Group Name", text: $newGroupName)
-                Button("Create") {
+            .alert(L10n.tr("New Tab Group"), isPresented: $isShowingNewGroupAlert) {
+                TextField(L10n.tr("Group Name"), text: $newGroupName)
+                Button(L10n.tr("Create")) {
                     let trimmed = newGroupName.trimmingCharacters(in: .whitespacesAndNewlines)
                     let title = trimmed.isEmpty ? "New Group" : trimmed
                     if let tab = tabForNewGroup {
@@ -330,7 +330,7 @@ public struct BrowserTabSwitcherView: View {
                     tabForNewGroup = nil
                     newGroupName = ""
                 }
-                Button("Cancel", role: .cancel) {
+                Button(L10n.tr("Cancel"), role: .cancel) {
                     tabForNewGroup = nil
                     newGroupName = ""
                 }
@@ -380,7 +380,7 @@ public struct BrowserTabSwitcherView: View {
                         _ = viewModel.addTabToGroup(tabID: newTabID, groupID: group.id)
                         dismiss()
                     } label: {
-                        Label("New Tab in Group", systemImage: "plus.square.on.square")
+                        Label(L10n.tr("New Tab in Group"), systemImage: "plus.square.on.square")
                     }
 
                     Button {
@@ -388,7 +388,7 @@ public struct BrowserTabSwitcherView: View {
                         renameGroupText = group.title
                         isShowingRenameGroupAlert = true
                     } label: {
-                        Label("Rename Group", systemImage: "pencil")
+                        Label(L10n.tr("Rename Group"), systemImage: "pencil")
                     }
 
                     Button {
@@ -396,7 +396,7 @@ public struct BrowserTabSwitcherView: View {
                             viewModel.deleteGroup(group.id, closeContainedTabs: false)
                         }
                     } label: {
-                        Label("Ungroup Tabs", systemImage: "folder.badge.minus")
+                        Label(L10n.tr("Ungroup Tabs"), systemImage: "folder.badge.minus")
                     }
 
                     Divider()
@@ -406,7 +406,7 @@ public struct BrowserTabSwitcherView: View {
                             viewModel.deleteGroup(group.id, closeContainedTabs: true)
                         }
                     } label: {
-                        Label("Close Group", systemImage: "trash")
+                        Label(L10n.tr("Close Group"), systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -500,7 +500,7 @@ public struct BrowserTabSwitcherView: View {
                     viewModel.createNewTab(isIncognito: false)
                     dismiss()
                 } label: {
-                    Label("New Tab", systemImage: "plus")
+                    Label(L10n.tr("New Tab"), systemImage: "plus")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                 }
@@ -510,7 +510,7 @@ public struct BrowserTabSwitcherView: View {
                     viewModel.createNewTab(isIncognito: true)
                     dismiss()
                 } label: {
-                    Label("Private Tab", systemImage: "eyeglasses")
+                    Label(L10n.tr("Private Tab"), systemImage: "eyeglasses")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                 }
@@ -522,7 +522,7 @@ public struct BrowserTabSwitcherView: View {
                 Button {
                     viewModel.closeAllIncognitoTabs()
                 } label: {
-                    Label("Close All Private Tabs", systemImage: "trash")
+                    Label(L10n.tr("Close All Private Tabs"), systemImage: "trash")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.purple)
                 }
@@ -644,12 +644,12 @@ public struct BrowserTabCardView: View {
         .contextMenu {
             if let onRename = onRename {
                 Button(action: onRename) {
-                    Label("Rename Tab", systemImage: "pencil")
+                    Label(L10n.tr("Rename Tab"), systemImage: "pencil")
                 }
             }
             if tab.customTitle != nil, let onResetName = onResetName {
                 Button(action: onResetName) {
-                    Label("Reset Tab Name", systemImage: "arrow.counterclockwise")
+                    Label(L10n.tr("Reset Tab Name"), systemImage: "arrow.counterclockwise")
                 }
             }
             let otherGroups = availableGroups.filter { $0.id != tab.groupID }
@@ -667,21 +667,21 @@ public struct BrowserTabCardView: View {
                             Divider()
                         }
                         Button(action: onMoveToNewGroup) {
-                            Label("New Group...", systemImage: "folder.badge.plus")
+                            Label(L10n.tr("New Group..."), systemImage: "folder.badge.plus")
                         }
                     }
                 } label: {
-                    Label("Move to Group", systemImage: "folder")
+                    Label(L10n.tr("Move to Group"), systemImage: "folder")
                 }
             }
             if tab.groupID != nil, let onRemoveFromGroup = onRemoveFromGroup {
                 Button(action: onRemoveFromGroup) {
-                    Label("Remove from Group", systemImage: "folder.badge.minus")
+                    Label(L10n.tr("Remove from Group"), systemImage: "folder.badge.minus")
                 }
             }
             Divider()
             Button(role: .destructive, action: onClose) {
-                Label("Close Tab", systemImage: "trash")
+                Label(L10n.tr("Close Tab"), systemImage: "trash")
             }
         }
         .gesture(
@@ -951,10 +951,10 @@ public struct BrowserErrorView: View {
                 .padding(.horizontal, 32)
 
             HStack(spacing: 16) {
-                Button("Try Again", action: onRetry)
+                Button(L10n.tr("Try Again"), action: onRetry)
                     .buttonStyle(.borderedProminent)
 
-                Button("Return to Home", action: onHome)
+                Button(L10n.tr("Return to Home"), action: onHome)
                     .buttonStyle(.bordered)
             }
             .padding(.top, 8)
@@ -1022,7 +1022,7 @@ public struct BrowserMagnetConfirmationSheet: View {
                             Text(L10n.tr("Built-in torrent downloading is unavailable. You can hand this magnet link to an installed torrent application instead."))
                                 .font(.caption)
                                 .foregroundColor(.secondary)
-                            Button("Open in External Torrent App") {
+                            Button(L10n.tr("Open in External Torrent App")) {
                                 openExternally()
                             }
                         }
@@ -1040,10 +1040,10 @@ public struct BrowserMagnetConfirmationSheet: View {
                     }
                 }
             }
-            .navigationTitle("Torrent Link")
+            .navigationTitle(L10n.tr("Torrent Link"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
@@ -1159,10 +1159,10 @@ public struct BrowserStreamingConfirmationSheet: View {
                         .foregroundColor(.secondary)
                 }
             }
-            .navigationTitle("Streaming Download")
+            .navigationTitle(L10n.tr("Streaming Download"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         viewModel.cancelStreamingDownload()
                         presentationMode.wrappedValue.dismiss()
                     }
@@ -1318,7 +1318,7 @@ public struct BrowserDownloadSheet: View {
                 // MARK: - FILE NAME
                 Section(header: Text(L10n.tr("FILE NAME"))) {
                     HStack(alignment: .center, spacing: 6) {
-                        TextField("Filename", text: $baseFilename)
+                        TextField(L10n.tr("Filename"), text: $baseFilename)
                             #if canImport(UIKit)
                             .autocapitalization(.none)
                             #endif
@@ -1404,7 +1404,7 @@ public struct BrowserDownloadSheet: View {
                             }
                         } label: {
                             HStack {
-                                Label("Select Stream Quality...", systemImage: "slider.horizontal.3")
+                                Label(L10n.tr("Select Stream Quality..."), systemImage: "slider.horizontal.3")
                                     .font(.subheadline.weight(.medium))
                                 Spacer()
                                 if let selected = viewModel.selectedQualityOption {
@@ -1437,7 +1437,7 @@ public struct BrowserDownloadSheet: View {
                             HStack {
                                 Text(L10n.tr("Speed Limit (KB/s)"))
                                 Spacer()
-                                TextField("Unlimited", text: $viewModel.downloadCandidateSpeedLimitKBps)
+                                TextField(L10n.tr("Unlimited"), text: $viewModel.downloadCandidateSpeedLimitKBps)
                                     #if canImport(UIKit)
                                     .keyboardType(.numberPad)
                                     #endif
@@ -1446,7 +1446,7 @@ public struct BrowserDownloadSheet: View {
                             }
 
                             if viewModel.downloadCandidateRequestContext != nil {
-                                Toggle("Use browser credentials", isOn: $viewModel.useBrowserCredentials)
+                                Toggle(L10n.tr("Use browser credentials"), isOn: $viewModel.useBrowserCredentials)
                             }
                         }
                         .padding(.vertical, 4)
@@ -1488,7 +1488,7 @@ public struct BrowserDownloadSheet: View {
             .navigationTitle(isResumeMode ? "Resume Download" : "Download File")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         viewModel.resumeTargetTransferID = nil
                         viewModel.resumeTargetTransferName = nil
                         viewModel.existingTransferWarning = nil

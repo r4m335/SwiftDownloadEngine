@@ -85,7 +85,7 @@ public struct SearchEngineManagementView: View {
                             editingEngine = nil
                             isShowingAddSheet = true
                         } label: {
-                            Label("Add Engine", systemImage: "plus")
+                            Label(L10n.tr("Add Engine"), systemImage: "plus")
                                 .font(.caption.weight(.semibold))
                         }
                     },
@@ -152,14 +152,14 @@ public struct SearchEngineManagementView: View {
                     }
                 }
             }
-            .navigationTitle("Search Engines")
+            .navigationTitle(L10n.tr("Search Engines"))
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 #if canImport(UIKit)
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") {
+                    Button(L10n.tr("Done")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
@@ -174,7 +174,7 @@ public struct SearchEngineManagementView: View {
                 }
                 #else
                 ToolbarItem {
-                    Button("Done") {
+                    Button(L10n.tr("Done")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
@@ -308,17 +308,17 @@ public struct AddOrEditSearchEngineSheet: View {
                     header: Text(L10n.tr("Engine Details")),
                     footer: Text(L10n.tr("The URL template must begin with 'https://' and contain '%s' where the search terms will be inserted."))
                 ) {
-                    TextField("Engine Name (e.g. Kagi)", text: $name)
+                    TextField(L10n.tr("Engine Name (e.g. Kagi)"), text: $name)
                         .disableAutocorrection(true)
 
-                    TextField("URL Template (https://...%s)", text: $urlTemplate)
+                    TextField(L10n.tr("URL Template (https://...%s)"), text: $urlTemplate)
                         #if canImport(UIKit)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
                         #endif
                         .disableAutocorrection(true)
 
-                    TextField("Description (optional)", text: $searchDescription)
+                    TextField(L10n.tr("Description (optional)"), text: $searchDescription)
                 }
 
                 Section(header: Text(L10n.tr("Template Examples"))) {
@@ -375,7 +375,7 @@ public struct AddOrEditSearchEngineSheet: View {
             .toolbar {
                 #if canImport(UIKit)
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
@@ -390,12 +390,12 @@ public struct AddOrEditSearchEngineSheet: View {
                 }
                 #else
                 ToolbarItem {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
                 ToolbarItem {
-                    Button("Save") {
+                    Button(L10n.tr("Save")) {
                         save()
                     }
                     .disabled(!isValid)

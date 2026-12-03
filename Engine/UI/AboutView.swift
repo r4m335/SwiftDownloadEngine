@@ -154,7 +154,7 @@ public struct AboutView: View {
         #else
         .listStyle(PlainListStyle())
         #endif
-        .navigationTitle("About")
+        .navigationTitle(L10n.tr("About"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

@@ -47,14 +47,14 @@ public struct BrowserSettingsView: View {
                 header: Text(L10n.tr("Browser & Navigation Experience")),
                 footer: Text(L10n.tr("Configure search, custom search engines, homepage, tab restoration, and Safari-style Reader Mode appearance."))
             ) {
-                Picker("Default Search Engine", selection: $activeSearchEngineID) {
-                    Section("Built-in") {
+                Picker(L10n.tr("Default Search Engine"), selection: $activeSearchEngineID) {
+                    Section(L10n.tr("Built-in")) {
                         ForEach(BrowserSearchEngine.allCases) { engine in
                             Text(engine.displayName).tag(engine.rawValue)
                         }
                     }
                     if !customSearchEngines.isEmpty {
-                        Section("Custom") {
+                        Section(L10n.tr("Custom")) {
                             ForEach(customSearchEngines) { custom in
                                 Text(custom.name).tag(custom.id)
                             }
@@ -72,7 +72,7 @@ public struct BrowserSettingsView: View {
                         loadCurrentSettings()
                     }
                 } label: {
-                    Label("Manage Search Engines...", systemImage: "magnifyingglass.circle")
+                    Label(L10n.tr("Manage Search Engines..."), systemImage: "magnifyingglass.circle")
                 }
 
                 HStack {
@@ -86,7 +86,7 @@ public struct BrowserSettingsView: View {
                         .disableAutocorrection(true)
                 }
 
-                Toggle("Restore Tabs on App Startup", isOn: $restoreTabsOnLaunch)
+                Toggle(L10n.tr("Restore Tabs on App Startup"), isOn: $restoreTabsOnLaunch)
             }
 
             // Section 2: Content Shields & Privacy
@@ -94,16 +94,16 @@ public struct BrowserSettingsView: View {
                 header: Text(L10n.tr("Content Shields & Privacy")),
                 footer: Text(L10n.tr("Apple WKContentRuleListStore provides hardware-accelerated ad, tracker, and annoyance blocking with zero JavaScript overhead."))
             ) {
-                Toggle("Block Invasive Ads (EasyList)", isOn: $isAdBlockerEnabled)
-                Toggle("Block Trackers & Telemetry (EasyPrivacy)", isOn: $isTrackerBlockerEnabled)
-                Toggle("Block Annoyances & Cookie Notices", isOn: $isAnnoyanceBlockerEnabled)
-                Toggle("Block Popups & Hijack Redirects", isOn: $isPopupBlockerEnabled)
+                Toggle(L10n.tr("Block Invasive Ads (EasyList)"), isOn: $isAdBlockerEnabled)
+                Toggle(L10n.tr("Block Trackers & Telemetry (EasyPrivacy)"), isOn: $isTrackerBlockerEnabled)
+                Toggle(L10n.tr("Block Annoyances & Cookie Notices"), isOn: $isAnnoyanceBlockerEnabled)
+                Toggle(L10n.tr("Block Popups & Hijack Redirects"), isOn: $isPopupBlockerEnabled)
 
                 NavigationLink {
                     RedirectRulesSettingsView(viewModel: viewModel)
                 } label: {
                     HStack {
-                        Label("Redirect Blocklist & Allowlist", systemImage: "arrow.triangle.branch")
+                        Label(L10n.tr("Redirect Blocklist & Allowlist"), systemImage: "arrow.triangle.branch")
                         Spacer()
                         let blockedCount = viewModel.appSettings.redirectBlockedDomains.count
                         let allowedCount = viewModel.appSettings.redirectAllowedDomains.count
@@ -115,7 +115,7 @@ public struct BrowserSettingsView: View {
                     }
                 }
 
-                Picker("Cookie Policy", selection: $cookiePolicy) {
+                Picker(L10n.tr("Cookie Policy"), selection: $cookiePolicy) {
                     ForEach(BrowserCookiePolicy.allCases) { policy in
                         Text(policy.displayName).tag(policy)
                     }
@@ -134,7 +134,7 @@ public struct BrowserSettingsView: View {
                 Button {
                     isShowingClearDataSheet = true
                 } label: {
-                    Label("Clear Browsing Data...", systemImage: "trash")
+                    Label(L10n.tr("Clear Browsing Data..."), systemImage: "trash")
                         .foregroundColor(.red)
                 }
             }
@@ -144,7 +144,7 @@ public struct BrowserSettingsView: View {
                 header: Text(L10n.tr("Media Sniffer Filters")),
                 footer: Text(L10n.tr("Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes."))
             ) {
-                Toggle("Enable Media Sniffer Filter", isOn: $enableSnifferFilter)
+                Toggle(L10n.tr("Enable Media Sniffer Filter"), isOn: $enableSnifferFilter)
 
                 if enableSnifferFilter {
                     VStack(alignment: .leading, spacing: 6) {
@@ -170,13 +170,13 @@ public struct BrowserSettingsView: View {
                 header: Text(L10n.tr("Reader Mode Appearance")),
                 footer: Text(L10n.tr("Customizes typography and color themes for distractive-free reader articles."))
             ) {
-                Picker("Reader Theme", selection: $readerTheme) {
+                Picker(L10n.tr("Reader Theme"), selection: $readerTheme) {
                     ForEach(BrowserReaderTheme.allCases) { theme in
                         Text(theme.displayName).tag(theme)
                     }
                 }
 
-                Picker("Reader Font", selection: $readerFontFamily) {
+                Picker(L10n.tr("Reader Font"), selection: $readerFontFamily) {
                     ForEach(BrowserReaderFontFamily.allCases) { font in
                         Text(font.displayName).tag(font)
                     }
@@ -199,14 +199,14 @@ public struct BrowserSettingsView: View {
                 }
             }
         }
-        .navigationTitle("Browser Settings")
+        .navigationTitle(L10n.tr("Browser Settings"))
         .sheet(isPresented: $isShowingClearDataSheet) {
             BrowserClearDataSheet(viewModel: BrowserViewModel(downloadDelegate: viewModel))
         }
         .onAppear {
             loadCurrentSettings()
         }
-        .alert("Browser Settings Applied", isPresented: $showingSavedAlert) {
+        .alert(L10n.tr("Browser Settings Applied"), isPresented: $showingSavedAlert) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(L10n.tr("Search engine, content shields, reader mode styling, and media filters have been updated."))
@@ -401,7 +401,7 @@ public struct RedirectRulesSettingsView: View {
                 }
             }
         }
-        .navigationTitle("Redirect Rules")
+        .navigationTitle(L10n.tr("Redirect Rules"))
         .onAppear {
             loadRules()
         }

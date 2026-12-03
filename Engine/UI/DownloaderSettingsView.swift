@@ -105,15 +105,15 @@ public struct DownloaderSettingsView: View {
                 header: Text(L10n.tr("Network Rules & Execution")),
                 footer: Text(L10n.tr("Platform rules and execution timeouts for all downloads. Cellular downloads can be restricted to Wi-Fi only."))
             ) {
-                Toggle("Allow Cellular Data", isOn: $allowCellular)
-                Toggle("Allow Expensive Networks (Hotspot)", isOn: $allowExpensiveNetwork)
-                Toggle("Allow Low Data Mode", isOn: $allowConstrainedNetwork)
+                Toggle(L10n.tr("Allow Cellular Data"), isOn: $allowCellular)
+                Toggle(L10n.tr("Allow Expensive Networks (Hotspot)"), isOn: $allowExpensiveNetwork)
+                Toggle(L10n.tr("Allow Low Data Mode"), isOn: $allowConstrainedNetwork)
 
                 Stepper("Request Timeout: \(timeoutSeconds)s", value: $timeoutSeconds, in: 5...120, step: 5)
 
                 Stepper("Max Retry Attempts: \(maxRetryAttempts)", value: $maxRetryAttempts, in: 0...10)
 
-                Picker("Duplicate Filename Rule", selection: $duplicateNamingRule) {
+                Picker(L10n.tr("Duplicate Filename Rule"), selection: $duplicateNamingRule) {
                     ForEach(DuplicateNamingRule.allCases, id: \.self) { rule in
                         Text(rule.rawValue).tag(rule)
                     }
@@ -146,7 +146,7 @@ public struct DownloaderSettingsView: View {
                     Text(L10n.tr("Custom User-Agent (Optional)"))
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    TextField("Default iOS User-Agent", text: $customUserAgent)
+                    TextField(L10n.tr("Default iOS User-Agent"), text: $customUserAgent)
                         .textFieldStyle(RoundedBorderTextFieldStyle())
                 }
             }
@@ -156,13 +156,13 @@ public struct DownloaderSettingsView: View {
                 header: Text(L10n.tr("Speed & Bandwidth")),
                 footer: Text(L10n.tr("Applies a client-side pacing limit across all active HTTP and BitTorrent transfers."))
             ) {
-                Toggle("Enable Global Speed Limit", isOn: $enableGlobalSpeedLimit)
+                Toggle(L10n.tr("Enable Global Speed Limit"), isOn: $enableGlobalSpeedLimit)
 
                 if enableGlobalSpeedLimit {
                     HStack {
                         Text(L10n.tr("Max Download Speed"))
                         Spacer()
-                        TextField("KB/s", text: $globalSpeedLimitKBps)
+                        TextField(L10n.tr("KB/s"), text: $globalSpeedLimitKBps)
                             #if canImport(UIKit)
                             .keyboardType(.numberPad)
                             #endif
@@ -182,7 +182,7 @@ public struct DownloaderSettingsView: View {
                 ) {
                     Stepper("Max Concurrent Torrents: \(maxConcurrentTorrents)", value: $maxConcurrentTorrents, in: 1...10)
 
-                    Picker("Default Priority", selection: $defaultTorrentPriority) {
+                    Picker(L10n.tr("Default Priority"), selection: $defaultTorrentPriority) {
                         Text(L10n.tr("Low")).tag(TorrentPriority.low)
                         Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
                         Text(L10n.tr("High")).tag(TorrentPriority.high)
@@ -273,7 +273,7 @@ public struct DownloaderSettingsView: View {
                         HStack {
                             Text(L10n.tr("Max Upload Speed"))
                             Spacer()
-                            TextField("KB/s", text: $torrentUploadLimitKBps)
+                            TextField(L10n.tr("KB/s"), text: $torrentUploadLimitKBps)
                                 #if canImport(UIKit)
                                 .keyboardType(.numberPad)
                                 #endif
@@ -314,7 +314,7 @@ public struct DownloaderSettingsView: View {
                     header: Text(L10n.tr("BitTorrent Seeding Behavior")),
                     footer: Text(L10n.tr("Controls when completed torrent downloads transition from seeding to finished."))
                 ) {
-                    Picker("Seeding Policy", selection: $seedingMode) {
+                    Picker(L10n.tr("Seeding Policy"), selection: $seedingMode) {
                         ForEach(SeedingMode.allCases, id: \.self) { mode in
                             Text(mode.rawValue).tag(mode)
                         }
@@ -351,9 +351,9 @@ public struct DownloaderSettingsView: View {
                         .lineLimit(1)
                 }
 
-                Toggle("Automatic File Categorization", isOn: $isAutomaticCategorizationEnabled)
+                Toggle(L10n.tr("Automatic File Categorization"), isOn: $isAutomaticCategorizationEnabled)
 
-                Toggle("Auto-Move on Completion", isOn: $autoMoveOnCompletion)
+                Toggle(L10n.tr("Auto-Move on Completion"), isOn: $autoMoveOnCompletion)
 
                 if autoMoveOnCompletion {
                     Picker(L10n.tr("Default Completion Folder"), selection: $defaultAutoMoveFolder) {
@@ -410,7 +410,7 @@ public struct DownloaderSettingsView: View {
                     }
                 } label: {
                     HStack {
-                        Label("Organize Existing Downloads", systemImage: "folder.badge.gearshape")
+                        Label(L10n.tr("Organize Existing Downloads"), systemImage: "folder.badge.gearshape")
                         if isOrganizingDownloads {
                             Spacer()
                             ProgressView()
@@ -435,7 +435,7 @@ public struct DownloaderSettingsView: View {
                         }
                     }
                 } label: {
-                    Label("Restore Queue from Disk", systemImage: "arrow.clockwise.circle")
+                    Label(L10n.tr("Restore Queue from Disk"), systemImage: "arrow.clockwise.circle")
                 }
 
                 if let msg = statusMessage {
@@ -450,12 +450,12 @@ public struct DownloaderSettingsView: View {
                 header: Text(L10n.tr("Download Scheduler")),
                 footer: Text("\(ScheduleCoordinator.scheduledBackgroundBehaviorMessage) \(ScheduleCoordinator.torrentBackgroundLimitationMessage)")
             ) {
-                Toggle("Enable Scheduler", isOn: $scheduleEnabled)
+                Toggle(L10n.tr("Enable Scheduler"), isOn: $scheduleEnabled)
 
                 if scheduleEnabled {
                     DatePicker("Start Time", selection: $scheduleStartTime, displayedComponents: .hourAndMinute)
 
-                    Toggle("Enable Stop Time", isOn: $scheduleEnableStopTime)
+                    Toggle(L10n.tr("Enable Stop Time"), isOn: $scheduleEnableStopTime)
 
                     if scheduleEnableStopTime {
                         DatePicker("Stop Time", selection: $scheduleStopTime, displayedComponents: .hourAndMinute)
@@ -490,7 +490,7 @@ public struct DownloaderSettingsView: View {
                     }
                     .padding(.vertical, 4)
 
-                    Toggle("Wi-Fi Only", isOn: $scheduleWifiOnly)
+                    Toggle(L10n.tr("Wi-Fi Only"), isOn: $scheduleWifiOnly)
 
                     HStack {
                         Text(L10n.tr("Scheduled Downloads Tagged"))
@@ -507,40 +507,40 @@ public struct DownloaderSettingsView: View {
                 header: Text(L10n.tr("Secure Authentication & Proxy")),
                 footer: Text(L10n.tr("HTTP/HTTPS proxy applies to engine downloads. Sensitive auth passwords and proxy credentials are encrypted in the iOS Keychain (kSecClassInternetPassword) and never stored in plain AppSettings."))
             ) {
-                Toggle("Enable HTTP/HTTPS Proxy", isOn: $proxyEnabled)
+                Toggle(L10n.tr("Enable HTTP/HTTPS Proxy"), isOn: $proxyEnabled)
                 if proxyEnabled {
-                    TextField("Proxy Host (e.g. 127.0.0.1)", text: $proxyHost)
+                    TextField(L10n.tr("Proxy Host (e.g. 127.0.0.1)"), text: $proxyHost)
                         #if canImport(UIKit)
                         .autocapitalization(.none)
                         .keyboardType(.URL)
                         #endif
                         .disableAutocorrection(true)
-                    TextField("Proxy Port (e.g. 8080)", text: $proxyPortText)
+                    TextField(L10n.tr("Proxy Port (e.g. 8080)"), text: $proxyPortText)
                         #if canImport(UIKit)
                         .keyboardType(.numberPad)
                         #endif
                 }
 
-                TextField("Server / Host (e.g. example.com)", text: $authServer)
+                TextField(L10n.tr("Server / Host (e.g. example.com)"), text: $authServer)
                     #if canImport(UIKit)
                     .autocapitalization(.none)
                     .keyboardType(.URL)
                     #endif
-                TextField("Username", text: $authUsername)
+                TextField(L10n.tr("Username"), text: $authUsername)
                     #if canImport(UIKit)
                     .autocapitalization(.none)
                     #endif
                 SecureField("Password / Token", text: $authPassword)
 
                 HStack {
-                    Button("Save to Keychain") {
+                    Button(L10n.tr("Save to Keychain")) {
                         saveKeychainCredentials()
                     }
                     .disabled(authServer.isEmpty || authUsername.isEmpty || authPassword.isEmpty)
 
                     Spacer()
 
-                    Button("Clear") {
+                    Button(L10n.tr("Clear")) {
                         clearKeychainCredentials()
                     }
                     .foregroundColor(.red)
@@ -605,7 +605,7 @@ public struct DownloaderSettingsView: View {
                 Button {
                     showingDiagnostics = true
                 } label: {
-                    Label("View Pipeline Diagnostics", systemImage: "doc.text.magnifyingglass")
+                    Label(L10n.tr("View Pipeline Diagnostics"), systemImage: "doc.text.magnifyingglass")
                 }
             }
 
@@ -623,7 +623,7 @@ public struct DownloaderSettingsView: View {
                 }
             }
         }
-        .navigationTitle("Downloader Settings")
+        .navigationTitle(L10n.tr("Downloader Settings"))
         .alert(L10n.tr("New Folder"), isPresented: $showingCreateFolderAlert) {
             TextField(L10n.tr("Folder Name"), text: $newFolderName)
             Button(L10n.tr("Create")) {
@@ -704,7 +704,7 @@ public struct DownloaderSettingsView: View {
         .onAppear {
             loadCurrentSettings()
         }
-        .alert("Downloader Settings Applied", isPresented: $showingSavedAlert) {
+        .alert(L10n.tr("Downloader Settings Applied"), isPresented: $showingSavedAlert) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(L10n.tr("Download concurrency, network limits, scheduler rules, and storage preferences have been updated."))

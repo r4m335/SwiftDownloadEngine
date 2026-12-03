@@ -437,7 +437,7 @@ public struct BrowserResourceInspectorSheet: View {
                     emptyView
                 }
             }
-            .navigationTitle("Find Resources")
+            .navigationTitle(L10n.tr("Find Resources"))
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -482,7 +482,7 @@ public struct BrowserResourceInspectorSheet: View {
                 viewModel.expandStreamingManifests()
             }
             .lidPlayerPresentation(source: $activePlaybackSource)
-            .alert("Playback Notice", isPresented: Binding<Bool>(
+            .alert(L10n.tr("Playback Notice"), isPresented: Binding<Bool>(
                 get: { drmWarningAlert != nil },
                 set: { if !$0 { drmWarningAlert = nil } }
             )) {
@@ -754,7 +754,7 @@ public struct BrowserResourceInspectorSheet: View {
                     .foregroundColor(.secondary)
                     .scaledFont(size: 14)
 
-                TextField("Search name, domain, codec, 1080p...", text: $searchText)
+                TextField(L10n.tr("Search name, domain, codec, 1080p..."), text: $searchText)
                     #if canImport(UIKit)
                     .autocapitalization(.none)
                     #endif
@@ -990,7 +990,7 @@ public struct BrowserResourceInspectorSheet: View {
                             drmWarningAlert = error.localizedDescription
                         }
                     } label: {
-                        Label("Preview", systemImage: "play.circle")
+                        Label(L10n.tr("Preview"), systemImage: "play.circle")
                             .font(.subheadline.weight(.medium))
                     }
                 }
@@ -1007,7 +1007,7 @@ public struct BrowserResourceInspectorSheet: View {
                     isSelectionMode = false
                     selectedResourceIDs.removeAll()
                 } label: {
-                    Label("Copy URLs", systemImage: "doc.on.doc")
+                    Label(L10n.tr("Copy URLs"), systemImage: "doc.on.doc")
                         .font(.subheadline.weight(.medium))
                 }
                 .disabled(selectedResourceIDs.isEmpty)
@@ -1064,7 +1064,7 @@ public struct BrowserResourceInspectorSheet: View {
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
-            Button("Cancel Scan") {
+            Button(L10n.tr("Cancel Scan")) {
                 viewModel.isScanningResources = false
             }
             .font(.subheadline)
@@ -1089,7 +1089,7 @@ public struct BrowserResourceInspectorSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
-            Button("Scan Again") {
+            Button(L10n.tr("Scan Again")) {
                 viewModel.inspectCurrentPageResources(includeNonVideo: showsAllResources || (selectedCategory != nil && selectedCategory != .video && selectedCategory != .audio))
             }
             .buttonStyle(.bordered)
@@ -1115,7 +1115,7 @@ public struct BrowserResourceInspectorSheet: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
 
-            Button("Retry") {
+            Button(L10n.tr("Retry")) {
                 viewModel.inspectCurrentPageResources()
             }
             .buttonStyle(.borderedProminent)
@@ -1525,9 +1525,9 @@ public struct ResourceRowView: View {
                     onSelect()
                 } label: {
                     if resource.isLive || variantItem?.isLive == true {
-                        Label("Record Live Stream", systemImage: "record.circle")
+                        Label(L10n.tr("Record Live Stream"), systemImage: "record.circle")
                     } else {
-                        Label("Configure Download", systemImage: "arrow.down.circle")
+                        Label(L10n.tr("Configure Download"), systemImage: "arrow.down.circle")
                     }
                 }
 
@@ -1535,7 +1535,7 @@ public struct ResourceRowView: View {
                     Button {
                         onOpenAddDownload()
                     } label: {
-                        Label("Open in Add Download", systemImage: "plus.circle")
+                        Label(L10n.tr("Open in Add Download"), systemImage: "plus.circle")
                     }
                 }
 
@@ -1543,7 +1543,7 @@ public struct ResourceRowView: View {
                     Button {
                         onPreview?()
                     } label: {
-                        Label("Play in LID Player", systemImage: "play.circle")
+                        Label(L10n.tr("Play in LID Player"), systemImage: "play.circle")
                     }
                 }
             }
@@ -1553,14 +1553,14 @@ public struct ResourceRowView: View {
                 UIPasteboard.general.url = resource.url
                 #endif
             } label: {
-                Label("Copy Stream URL", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy Stream URL"), systemImage: "doc.on.doc")
             }
 
             if let onShare {
                 Button {
                     onShare()
                 } label: {
-                    Label("Share...", systemImage: "square.and.arrow.up")
+                    Label(L10n.tr("Share..."), systemImage: "square.and.arrow.up")
                 }
             }
         }

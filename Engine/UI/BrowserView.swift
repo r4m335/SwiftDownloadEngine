@@ -100,7 +100,7 @@ public struct BrowserView: View {
                     Text(banner)
                         .font(.caption)
                     Spacer()
-                    Button("Dismiss") {
+                    Button(L10n.tr("Dismiss")) {
                         viewModel.readerFeedbackBanner = nil
                     }
                     .font(.caption.bold())
@@ -598,7 +598,7 @@ public struct BrowserView: View {
                         .foregroundColor(.secondary)
                 }
 
-                TextField("Search or enter website address", text: $viewModel.urlInputText)
+                TextField(L10n.tr("Search or enter website address"), text: $viewModel.urlInputText)
                     #if canImport(UIKit)
                     .keyboardType(.webSearch)
                     .autocapitalization(.none)
@@ -672,7 +672,7 @@ public struct BrowserView: View {
             .shadow(color: .black.opacity(0.06), radius: 4, x: 0, y: 2)
 
             if isAddressBarFocused {
-                Button("Go") {
+                Button(L10n.tr("Go")) {
                     viewModel.navigate(to: viewModel.urlInputText)
                     isAddressBarFocused = false
                 }
@@ -688,7 +688,7 @@ public struct BrowserView: View {
     var searchEngineQuickSwitcher: some View {
         HStack {
             Menu {
-                Section("Search Engines") {
+                Section(L10n.tr("Search Engines")) {
                     ForEach(BrowserSearchEngine.allCases) { engine in
                         Button {
                             viewModel.setSearchEngine(id: engine.rawValue)
@@ -718,7 +718,7 @@ public struct BrowserView: View {
                 Button {
                     viewModel.isShowingSearchEngineManager = true
                 } label: {
-                    Label("Manage Search Engines...", systemImage: "gearshape")
+                    Label(L10n.tr("Manage Search Engines..."), systemImage: "gearshape")
                 }
             } label: {
                 HStack(spacing: 4) {
@@ -887,7 +887,7 @@ struct BrowserOverflowMenu: View, Equatable {
 
             // Bookmarks & History
             Button(action: onShowBookmarksAndHistory) {
-                Label("Bookmarks & History", systemImage: "book")
+                Label(L10n.tr("Bookmarks & History"), systemImage: "book")
             }
 
             // Content Shields (Milestone B.2)
@@ -900,19 +900,19 @@ struct BrowserOverflowMenu: View, Equatable {
 
             // Safari-Style Reader Mode (Milestone B.3)
             Button(action: onToggleReaderMode) {
-                Label("Reader Mode", systemImage: "doc.plaintext")
+                Label(L10n.tr("Reader Mode"), systemImage: "doc.plaintext")
             }
             .disabled(!hasURL)
 
             // Find in Page (Milestone B.3)
             Button(action: onOpenFindInPage) {
-                Label("Find in Page", systemImage: "magnifyingglass")
+                Label(L10n.tr("Find in Page"), systemImage: "magnifyingglass")
             }
             .disabled(!hasURL)
 
             // Webpage Sharing (Milestone B.3)
             Button(action: onShareCurrentPage) {
-                Label("Share Webpage...", systemImage: "square.and.arrow.up")
+                Label(L10n.tr("Share Webpage..."), systemImage: "square.and.arrow.up")
             }
             .disabled(!hasURL)
         } label: {

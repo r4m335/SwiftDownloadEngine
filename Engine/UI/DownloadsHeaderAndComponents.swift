@@ -349,7 +349,7 @@ public struct EmptyDownloadsState: View {
                 HStack(spacing: 12) {
                     if let onAddDownload = onAddDownload {
                         Button(action: onAddDownload) {
-                            Label("Add Link", systemImage: "plus.circle.fill")
+                            Label(L10n.tr("Add Link"), systemImage: "plus.circle.fill")
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
@@ -362,7 +362,7 @@ public struct EmptyDownloadsState: View {
 
                     if let onOpenBrowser = onOpenBrowser {
                         Button(action: onOpenBrowser) {
-                            Label("Open Browser", systemImage: "globe")
+                            Label(L10n.tr("Open Browser"), systemImage: "globe")
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 9)
@@ -485,13 +485,13 @@ public struct LiveRecordingRecoverySection: View {
 
                     Spacer()
 
-                    Button("Pause") {
+                    Button(L10n.tr("Pause")) {
                         recorder.pauseRecording()
                     }
                     .buttonStyle(.bordered)
                     .font(.caption)
 
-                    Button("Stop") {
+                    Button(L10n.tr("Stop")) {
                         Task { @MainActor in
                             do {
                                 _ = try await recorder.stopRecording()
@@ -524,13 +524,13 @@ public struct LiveRecordingRecoverySection: View {
 
                     Spacer()
 
-                    Button("Resume") {
+                    Button(L10n.tr("Resume")) {
                         recorder.resumeRecording()
                     }
                     .buttonStyle(.borderedProminent)
                     .font(.caption.bold())
 
-                    Button("Stop") {
+                    Button(L10n.tr("Stop")) {
                         Task { @MainActor in
                             do {
                                 _ = try await recorder.stopRecording()
@@ -564,7 +564,7 @@ public struct LiveRecordingRecoverySection: View {
 
                     Spacer()
 
-                    Button("Resume") {
+                    Button(L10n.tr("Resume")) {
                         Task { @MainActor in
                             do {
                                 try await recorder.resumeInterruptedRecording(sessionID: item.id)
@@ -578,7 +578,7 @@ public struct LiveRecordingRecoverySection: View {
                     .tint(.red)
                     .font(.caption.bold())
 
-                    Button("Save") {
+                    Button(L10n.tr("Save")) {
                         Task { @MainActor in
                             do {
                                 _ = try await recorder.finalizeInterruptedRecording(sessionID: item.id)

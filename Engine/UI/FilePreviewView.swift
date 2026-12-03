@@ -115,7 +115,7 @@ public struct FilePreviewContainerView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) {
-                        Button("Done") {
+                        Button(L10n.tr("Done")) {
                             dismiss()
                         }
                         .font(.body.weight(.semibold))
@@ -126,7 +126,7 @@ public struct FilePreviewContainerView: View {
             #else
             VStack(spacing: 0) {
                 HStack {
-                    Button("Done") { dismiss() }
+                    Button(L10n.tr("Done")) { dismiss() }
                         .keyboardShortcut(.cancelAction)
                     Spacer()
                     Text(url.lastPathComponent).font(.headline)
@@ -156,7 +156,7 @@ public struct FilePreviewContainerView: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
             #if os(macOS)
-            Button("Open in Default App") {
+            Button(L10n.tr("Open in Default App")) {
                 NSWorkspace.shared.open(url)
             }
             .buttonStyle(.borderedProminent)

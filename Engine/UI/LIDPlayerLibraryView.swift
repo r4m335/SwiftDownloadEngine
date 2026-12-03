@@ -175,7 +175,7 @@ public struct LIDPlayerLibraryView: View {
                         historyListView
                     }
                 }
-                .navigationTitle("Files & Media")
+                .navigationTitle(L10n.tr("Files & Media"))
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(onDismiss == nil ? .large : .inline)
                 #endif
@@ -183,7 +183,7 @@ public struct LIDPlayerLibraryView: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         if let dismiss = onDismiss {
-                            Button("Done") { dismiss() }
+                            Button(L10n.tr("Done")) { dismiss() }
                         }
                     }
                     ToolbarItem(placement: .primaryAction) {
@@ -246,33 +246,33 @@ public struct LIDPlayerLibraryView: View {
             )) { wrapper in
                 metadataEditSheet(item: wrapper.item)
             }
-            .alert("Create Folder", isPresented: $showCreateFolderAlert) {
-                TextField("Folder Name", text: $newFolderName)
-                Button("Cancel", role: .cancel) { newFolderName = "" }
-                Button("Create") {
+            .alert(L10n.tr("Create Folder"), isPresented: $showCreateFolderAlert) {
+                TextField(L10n.tr("Folder Name"), text: $newFolderName)
+                Button(L10n.tr("Cancel"), role: .cancel) { newFolderName = "" }
+                Button(L10n.tr("Create")) {
                     if !newFolderName.trimmingCharacters(in: .whitespaces).isEmpty {
                         _ = libraryStore.createFolder(name: newFolderName)
                         newFolderName = ""
                     }
                 }
             }
-            .alert("Create Playlist", isPresented: $showCreatePlaylistAlert) {
-                TextField("Playlist Name", text: $newPlaylistName)
-                Button("Cancel", role: .cancel) { newPlaylistName = "" }
-                Button("Create") {
+            .alert(L10n.tr("Create Playlist"), isPresented: $showCreatePlaylistAlert) {
+                TextField(L10n.tr("Playlist Name"), text: $newPlaylistName)
+                Button(L10n.tr("Cancel"), role: .cancel) { newPlaylistName = "" }
+                Button(L10n.tr("Create")) {
                     if !newPlaylistName.trimmingCharacters(in: .whitespaces).isEmpty {
                         _ = libraryStore.createPlaylist(name: newPlaylistName)
                         newPlaylistName = ""
                     }
                 }
             }
-            .alert("Rename File", isPresented: Binding(
+            .alert(L10n.tr("Rename File"), isPresented: Binding(
                 get: { itemToRename != nil },
                 set: { if !$0 { itemToRename = nil } }
             )) {
-                TextField("New Name", text: $renameText)
-                Button("Cancel", role: .cancel) { itemToRename = nil }
-                Button("Rename") {
+                TextField(L10n.tr("New Name"), text: $renameText)
+                Button(L10n.tr("Cancel"), role: .cancel) { itemToRename = nil }
+                Button(L10n.tr("Rename")) {
                     if let item = itemToRename, !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
                         do {
                             try libraryStore.renameMediaFile(url: item.url, newFileName: renameText)
@@ -286,12 +286,12 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
             }
-            .alert("Delete File", isPresented: Binding(
+            .alert(L10n.tr("Delete File"), isPresented: Binding(
                 get: { itemToDelete != nil },
                 set: { if !$0 { itemToDelete = nil } }
             )) {
-                Button("Cancel", role: .cancel) { itemToDelete = nil }
-                Button("Move to Trash", role: .destructive) {
+                Button(L10n.tr("Cancel"), role: .cancel) { itemToDelete = nil }
+                Button(L10n.tr("Move to Trash"), role: .destructive) {
                     if let item = itemToDelete {
                         do {
                             try libraryStore.deleteMediaFile(url: item.url, moveToTrash: true)
@@ -304,7 +304,7 @@ public struct LIDPlayerLibraryView: View {
                         itemToDelete = nil
                     }
                 }
-                Button("Delete Permanently", role: .destructive) {
+                Button(L10n.tr("Delete Permanently"), role: .destructive) {
                     if let item = itemToDelete {
                         do {
                             try libraryStore.deleteMediaFile(url: item.url, moveToTrash: false)
@@ -320,9 +320,9 @@ public struct LIDPlayerLibraryView: View {
             } message: {
                 Text(L10n.tr("Choose whether to move '%@' to Trash for safe recovery or delete permanently.", String(describing: itemToDelete?.title ?? "")))
             }
-            .alert("Clear Playback History", isPresented: $showClearHistoryAlert) {
-                Button("Cancel", role: .cancel) {}
-                Button("Clear All", role: .destructive) {
+            .alert(L10n.tr("Clear Playback History"), isPresented: $showClearHistoryAlert) {
+                Button(L10n.tr("Cancel"), role: .cancel) {}
+                Button(L10n.tr("Clear All"), role: .destructive) {
                     Task {
                         await historyStore.clearAllHistory()
                         await refreshHistory()
@@ -331,10 +331,10 @@ public struct LIDPlayerLibraryView: View {
             } message: {
                 Text(L10n.tr("Are you sure you want to clear your entire watch history?"))
             }
-            .alert("New Folder", isPresented: $showCreateDiskFolderAlert) {
-                TextField("Folder Name", text: $newDiskFolderName)
-                Button("Cancel", role: .cancel) { newDiskFolderName = "" }
-                Button("Create") {
+            .alert(L10n.tr("New Folder"), isPresented: $showCreateDiskFolderAlert) {
+                TextField(L10n.tr("Folder Name"), text: $newDiskFolderName)
+                Button(L10n.tr("Cancel"), role: .cancel) { newDiskFolderName = "" }
+                Button(L10n.tr("Create")) {
                     let targetDir = currentBrowseDirectory ?? baseDirectory
                     _ = tryLogged({ try DownloadsDirectoryManager.createCustomFolder(named: newDiskFolderName, in: targetDir) })
                     newDiskFolderName = ""
@@ -343,13 +343,13 @@ public struct LIDPlayerLibraryView: View {
             } message: {
                 Text(L10n.tr("Enter a name for the new folder."))
             }
-            .alert("Rename Item", isPresented: Binding(
+            .alert(L10n.tr("Rename Item"), isPresented: Binding(
                 get: { diskEntryToRename != nil },
                 set: { if !$0 { diskEntryToRename = nil } }
             )) {
-                TextField("New Name", text: $diskRenameText)
-                Button("Cancel", role: .cancel) { diskEntryToRename = nil }
-                Button("Rename") {
+                TextField(L10n.tr("New Name"), text: $diskRenameText)
+                Button(L10n.tr("Cancel"), role: .cancel) { diskEntryToRename = nil }
+                Button(L10n.tr("Rename")) {
                     if let entry = diskEntryToRename {
                         let trimmed = diskRenameText.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !trimmed.isEmpty {
@@ -367,12 +367,12 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
             }
-            .alert("Delete Item", isPresented: Binding(
+            .alert(L10n.tr("Delete Item"), isPresented: Binding(
                 get: { diskEntryToDelete != nil },
                 set: { if !$0 { diskEntryToDelete = nil } }
             )) {
-                Button("Cancel", role: .cancel) { diskEntryToDelete = nil }
-                Button("Delete", role: .destructive) {
+                Button(L10n.tr("Cancel"), role: .cancel) { diskEntryToDelete = nil }
+                Button(L10n.tr("Delete"), role: .destructive) {
                     if let entry = diskEntryToDelete {
                         do {
                             try FileManager.default.removeItem(at: entry.url)
@@ -388,9 +388,9 @@ public struct LIDPlayerLibraryView: View {
             } message: {
                 Text(L10n.tr("Are you sure you want to permanently delete '%@'?", diskEntryToDelete?.name ?? ""))
             }
-            .alert("Clear Leftover Partial Files", isPresented: $showClearPartialAlert) {
-                Button("Cancel", role: .cancel) {}
-                Button("Clear", role: .destructive) {
+            .alert(L10n.tr("Clear Leftover Partial Files"), isPresented: $showClearPartialAlert) {
+                Button(L10n.tr("Cancel"), role: .cancel) {}
+                Button(L10n.tr("Clear"), role: .destructive) {
                     let result = StorageUsageAnalyzer.clearPartialFiles(
                         in: baseDirectory,
                         activeDestinationPaths: activeTransferDestinationPaths()
@@ -404,12 +404,12 @@ public struct LIDPlayerLibraryView: View {
             } message: {
                 Text(L10n.tr("Remove leftover .part and .tmp files that are not part of any active download?"))
             }
-            .alert("Clear Category Files", isPresented: Binding(
+            .alert(L10n.tr("Clear Category Files"), isPresented: Binding(
                 get: { categoryToClear != nil },
                 set: { if !$0 { categoryToClear = nil } }
             )) {
-                Button("Cancel", role: .cancel) { categoryToClear = nil }
-                Button("Clear", role: .destructive) {
+                Button(L10n.tr("Cancel"), role: .cancel) { categoryToClear = nil }
+                Button(L10n.tr("Clear"), role: .destructive) {
                     if let cat = categoryToClear {
                         let result = StorageUsageAnalyzer.clearCategoryFiles(
                             cat,
@@ -522,7 +522,7 @@ public struct LIDPlayerLibraryView: View {
                 Button {
                     showCreatePlaylistAlert = true
                 } label: {
-                    Label("Create New Playlist", systemImage: "plus.circle.fill")
+                    Label(L10n.tr("Create New Playlist"), systemImage: "plus.circle.fill")
                         .foregroundColor(.blue)
                 }
             }
@@ -582,7 +582,7 @@ public struct LIDPlayerLibraryView: View {
                         Button(role: .destructive) {
                             showClearHistoryAlert = true
                         } label: {
-                            Label("Clear All History", systemImage: "trash")
+                            Label(L10n.tr("Clear All History"), systemImage: "trash")
                         }
                     }
 
@@ -708,7 +708,7 @@ public struct LIDPlayerLibraryView: View {
         Button {
             playMedia(item)
         } label: {
-            Label("Play in LID Player", systemImage: "play.fill")
+            Label(L10n.tr("Play in LID Player"), systemImage: "play.fill")
         }
 
         Button {
@@ -720,13 +720,13 @@ public struct LIDPlayerLibraryView: View {
         Button {
             itemToAddToPlaylist = item
         } label: {
-            Label("Add to Playlist", systemImage: "text.badge.plus")
+            Label(L10n.tr("Add to Playlist"), systemImage: "text.badge.plus")
         }
 
         Button {
             itemToAddToFolder = item
         } label: {
-            Label("Add to Folder", systemImage: "folder.badge.plus")
+            Label(L10n.tr("Add to Folder"), systemImage: "folder.badge.plus")
         }
 
         Button {
@@ -735,20 +735,20 @@ public struct LIDPlayerLibraryView: View {
             editTags = item.tags.joined(separator: ", ")
             editNotes = item.notes ?? ""
         } label: {
-            Label("Edit Metadata", systemImage: "tag")
+            Label(L10n.tr("Edit Metadata"), systemImage: "tag")
         }
 
         Button {
             inspectingMediaURL = item.url
         } label: {
-            Label("Media Info", systemImage: "info.circle")
+            Label(L10n.tr("Media Info"), systemImage: "info.circle")
         }
 
         #if canImport(UIKit)
         Button {
             shareMediaFile(url: item.url)
         } label: {
-            Label("Share", systemImage: "square.and.arrow.up")
+            Label(L10n.tr("Share"), systemImage: "square.and.arrow.up")
         }
         #endif
 
@@ -756,13 +756,13 @@ public struct LIDPlayerLibraryView: View {
             itemToRename = item
             renameText = item.title
         } label: {
-            Label("Rename", systemImage: "pencil")
+            Label(L10n.tr("Rename"), systemImage: "pencil")
         }
 
         Button(role: .destructive) {
             itemToDelete = item
         } label: {
-            Label("Delete File", systemImage: "trash")
+            Label(L10n.tr("Delete File"), systemImage: "trash")
         }
     }
 
@@ -952,13 +952,13 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
             }
-            .navigationTitle("Add to Playlist")
+            .navigationTitle(L10n.tr("Add to Playlist"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { itemToAddToPlaylist = nil }
+                    Button(L10n.tr("Cancel")) { itemToAddToPlaylist = nil }
                 }
             }
         }
@@ -968,7 +968,7 @@ public struct LIDPlayerLibraryView: View {
 
     private var foldersListView: some View {
         List {
-            Section("Smart Folders") {
+            Section(L10n.tr("Smart Folders")) {
                 ForEach(libraryStore.folders.filter(\.isSmartFolder)) { folder in
                     NavigationLink(destination: folderDetailView(folder: folder)) {
                         HStack(spacing: 12) {
@@ -992,7 +992,7 @@ public struct LIDPlayerLibraryView: View {
                 Button {
                     showCreateFolderAlert = true
                 } label: {
-                    Label("Create New Folder", systemImage: "folder.badge.plus")
+                    Label(L10n.tr("Create New Folder"), systemImage: "folder.badge.plus")
                         .foregroundColor(.blue)
                 }
             } header: {
@@ -1088,13 +1088,13 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
             }
-            .navigationTitle("Add to Folder")
+            .navigationTitle(L10n.tr("Add to Folder"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { itemToAddToFolder = nil }
+                    Button(L10n.tr("Cancel")) { itemToAddToFolder = nil }
                 }
             }
         }
@@ -1105,27 +1105,27 @@ public struct LIDPlayerLibraryView: View {
     private func metadataEditSheet(item: LIDMediaItem) -> some View {
         NavigationView {
             Form {
-                Section("Title") {
-                    TextField("Title", text: $editTitle)
+                Section(L10n.tr("Title")) {
+                    TextField(L10n.tr("Title"), text: $editTitle)
                 }
-                Section("Tags") {
-                    TextField("Tags (comma separated)", text: $editTags)
+                Section(L10n.tr("Tags")) {
+                    TextField(L10n.tr("Tags (comma separated)"), text: $editTags)
                 }
-                Section("Notes") {
+                Section(L10n.tr("Notes")) {
                     TextEditor(text: $editNotes)
                         .frame(minHeight: 80)
                 }
             }
-            .navigationTitle("Edit Metadata")
+            .navigationTitle(L10n.tr("Edit Metadata"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { itemForMetadataEdit = nil }
+                    Button(L10n.tr("Cancel")) { itemForMetadataEdit = nil }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(L10n.tr("Save")) {
                         let parsedTags = editTags.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                         libraryStore.updateItemMetadata(
                             url: item.url,
@@ -1236,7 +1236,7 @@ public struct LIDPlayerLibraryView: View {
                         currentBrowseDirectory = parent.standardizedFileURL == baseDirectory.standardizedFileURL ? nil : parent
                         refreshFilesAndStorage()
                     } label: {
-                        Label("Back", systemImage: "chevron.left")
+                        Label(L10n.tr("Back"), systemImage: "chevron.left")
                             .font(.subheadline.weight(.semibold))
                     }
                 }
@@ -1252,7 +1252,7 @@ public struct LIDPlayerLibraryView: View {
                     newDiskFolderName = ""
                     showCreateDiskFolderAlert = true
                 } label: {
-                    Label("New Folder", systemImage: "folder.badge.plus")
+                    Label(L10n.tr("New Folder"), systemImage: "folder.badge.plus")
                         .font(.caption.weight(.semibold))
                 }
             }
@@ -1298,7 +1298,7 @@ public struct LIDPlayerLibraryView: View {
 
                                     HStack(spacing: 8) {
                                         if entry.isDirectory {
-                                            Text("Folder")
+                                            Text(L10n.tr("Folder"))
                                         } else {
                                             Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
                                             Text("•")
@@ -1337,14 +1337,14 @@ public struct LIDPlayerLibraryView: View {
                                             storageFeedbackMessage = "Extraction failed: \(error.localizedDescription)"
                                         }
                                     } label: {
-                                        Label("Extract Here", systemImage: "archivebox")
+                                        Label(L10n.tr("Extract Here"), systemImage: "archivebox")
                                     }
                                 }
                                 #if canImport(UIKit) && !os(watchOS)
                                 Button {
                                     shareMediaFile(url: entry.url)
                                 } label: {
-                                    Label("Share / Export", systemImage: "square.and.arrow.up")
+                                    Label(L10n.tr("Share / Export"), systemImage: "square.and.arrow.up")
                                 }
                                 #endif
                             }
@@ -1352,33 +1352,33 @@ public struct LIDPlayerLibraryView: View {
                                 Button {
                                     compressDiskEntry(entry, format: .zip)
                                 } label: {
-                                    Label("Save as .zip", systemImage: "doc.zipper")
+                                    Label(L10n.tr("Save as .zip"), systemImage: "doc.zipper")
                                 }
                                 Button {
                                     compressDiskEntry(entry, format: .tarGz)
                                 } label: {
-                                    Label("Save as .tar.gz", systemImage: "archivebox.fill")
+                                    Label(L10n.tr("Save as .tar.gz"), systemImage: "archivebox.fill")
                                 }
                             } label: {
-                                Label("Compress", systemImage: "doc.zipper")
+                                Label(L10n.tr("Compress"), systemImage: "doc.zipper")
                             }
                             Button {
                                 diskRenameText = entry.name
                                 diskEntryToRename = entry
                             } label: {
-                                Label("Rename", systemImage: "pencil")
+                                Label(L10n.tr("Rename"), systemImage: "pencil")
                             }
                             Button(role: .destructive) {
                                 diskEntryToDelete = entry
                             } label: {
-                                Label("Delete", systemImage: "trash")
+                                Label(L10n.tr("Delete"), systemImage: "trash")
                             }
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 diskEntryToDelete = entry
                             } label: {
-                                Label("Delete", systemImage: "trash")
+                                Label(L10n.tr("Delete"), systemImage: "trash")
                             }
                         }
                     }
@@ -1591,13 +1591,13 @@ public struct LIDMediaInfoSheet: View {
                         .foregroundColor(.secondary)
                 }
             }
-            .navigationTitle("Media Information")
+            .navigationTitle(L10n.tr("Media Information"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") {
+                    Button(L10n.tr("Done")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }

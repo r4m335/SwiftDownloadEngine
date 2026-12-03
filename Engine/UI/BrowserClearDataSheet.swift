@@ -50,7 +50,7 @@ public struct BrowserClearDataSheet: View {
             Form {
                 // Section 1: Time Range
                 Section(header: Text(L10n.tr("Time Range"))) {
-                    Picker("Time Range", selection: $timeRange) {
+                    Picker(L10n.tr("Time Range"), selection: $timeRange) {
                         ForEach(BrowserClearDataTimeRange.allCases) { range in
                             Text(range.rawValue).tag(range)
                         }
@@ -60,10 +60,10 @@ public struct BrowserClearDataSheet: View {
 
                 // Section 2: Data Types
                 Section(header: Text(L10n.tr("Data Types to Clear"))) {
-                    Toggle("Browsing History", isOn: $clearHistory)
-                    Toggle("Cookies & Cached Website Files", isOn: $clearCookiesAndCache)
-                    Toggle("Saved Site Permissions", isOn: $clearSitePermissions)
-                    Toggle("Visual Tab Previews", isOn: $clearTabPreviews)
+                    Toggle(L10n.tr("Browsing History"), isOn: $clearHistory)
+                    Toggle(L10n.tr("Cookies & Cached Website Files"), isOn: $clearCookiesAndCache)
+                    Toggle(L10n.tr("Saved Site Permissions"), isOn: $clearSitePermissions)
+                    Toggle(L10n.tr("Visual Tab Previews"), isOn: $clearTabPreviews)
                 }
 
                 // Section 3: Action
@@ -86,20 +86,20 @@ public struct BrowserClearDataSheet: View {
                     .disabled(isSelectionEmpty || isClearing)
                 }
             }
-            .navigationTitle("Clear Browsing Data")
+            .navigationTitle(L10n.tr("Clear Browsing Data"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
             }
-            .alert("Confirm Clear Data", isPresented: $isShowingConfirmationAlert) {
-                Button("Cancel", role: .cancel) { }
-                Button("Clear Data", role: .destructive) {
+            .alert(L10n.tr("Confirm Clear Data"), isPresented: $isShowingConfirmationAlert) {
+                Button(L10n.tr("Cancel"), role: .cancel) { }
+                Button(L10n.tr("Clear Data"), role: .destructive) {
                     performClear()
                 }
             } message: {

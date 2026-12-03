@@ -116,7 +116,7 @@ public struct SettingsView: View {
                                 notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
                             }
                         } label: {
-                            Label("Enable Notifications", systemImage: "bell.fill")
+                            Label(L10n.tr("Enable Notifications"), systemImage: "bell.fill")
                         }
                     } else {
                         #if canImport(UIKit)
@@ -125,7 +125,7 @@ public struct SettingsView: View {
                                 UIApplication.shared.open(url)
                             }
                         } label: {
-                            Label("Open System Notification Settings", systemImage: "gear")
+                            Label(L10n.tr("Open System Notification Settings"), systemImage: "gear")
                         }
                         #endif
                     }
@@ -225,7 +225,7 @@ public struct SettingsView: View {
             #else
             .listStyle(PlainListStyle())
             #endif
-            .navigationTitle("Settings")
+            .navigationTitle(L10n.tr("Settings"))
         }
         .modernStackNavigation()
     }

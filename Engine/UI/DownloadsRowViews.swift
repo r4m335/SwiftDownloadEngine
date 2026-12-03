@@ -67,133 +67,133 @@ public struct DownloadMenuContent: View {
         switch download.state {
         case .completed:
             Button(action: onOpen) {
-                Label("Open File", systemImage: "doc.text")
+                Label(L10n.tr("Open File"), systemImage: "doc.text")
             }
             Button(action: onSaveToFiles) {
-                Label("Save to Files", systemImage: "folder")
+                Label(L10n.tr("Save to Files"), systemImage: "folder")
             }
             Button(action: onShare) {
-                Label("Share", systemImage: "square.and.arrow.up")
+                Label(L10n.tr("Share"), systemImage: "square.and.arrow.up")
             }
             Button(action: onCopyLink) {
-                Label("Copy Download Link", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy Download Link"), systemImage: "doc.on.doc")
             }
             Button(action: onVerifyIntegrity) {
-                Label("Verify Integrity", systemImage: "checkmark.shield")
+                Label(L10n.tr("Verify Integrity"), systemImage: "checkmark.shield")
             }
             Button(action: onShowDetails) {
-                Label("Show Details", systemImage: "info.circle")
+                Label(L10n.tr("Show Details"), systemImage: "info.circle")
             }
 
             Button(action: onWhyIsItSlow) {
-                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+                Label(L10n.tr("Why is it slow?"), systemImage: "gauge.with.dots.needle.33percent")
             }
             Divider()
             Button(action: onRemoveQueue) {
-                Label("Remove from Queue", systemImage: "minus.circle")
+                Label(L10n.tr("Remove from Queue"), systemImage: "minus.circle")
             }
             Button(role: .destructive, action: onDeleteFile) {
-                Label("Delete File", systemImage: "trash")
+                Label(L10n.tr("Delete File"), systemImage: "trash")
             }
 
         case .downloading, .probing:
             Button(action: onPause) {
-                Label("Pause", systemImage: "pause.fill")
+                Label(L10n.tr("Pause"), systemImage: "pause.fill")
             }
             Button(action: onCopyLink) {
-                Label("Copy Download Link", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy Download Link"), systemImage: "doc.on.doc")
             }
             Button(action: onShowDetails) {
-                Label("Show Details", systemImage: "info.circle")
+                Label(L10n.tr("Show Details"), systemImage: "info.circle")
             }
 
             Button(action: onWhyIsItSlow) {
-                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+                Label(L10n.tr("Why is it slow?"), systemImage: "gauge.with.dots.needle.33percent")
             }
             Divider()
             Button(action: onCancel) {
-                Label("Cancel Transfer", systemImage: "xmark.circle")
+                Label(L10n.tr("Cancel Transfer"), systemImage: "xmark.circle")
             }
             Button(action: onRemoveQueue) {
-                Label("Remove from Queue", systemImage: "minus.circle")
+                Label(L10n.tr("Remove from Queue"), systemImage: "minus.circle")
             }
 
         case .paused:
             Button(action: onResume) {
-                Label("Resume", systemImage: "play.fill")
+                Label(L10n.tr("Resume"), systemImage: "play.fill")
             }
             Button(action: onCopyLink) {
-                Label("Copy Download Link", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy Download Link"), systemImage: "doc.on.doc")
             }
             Button(action: onShowDetails) {
-                Label("Show Details", systemImage: "info.circle")
+                Label(L10n.tr("Show Details"), systemImage: "info.circle")
             }
 
             Button(action: onWhyIsItSlow) {
-                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+                Label(L10n.tr("Why is it slow?"), systemImage: "gauge.with.dots.needle.33percent")
             }
             Divider()
             Button(action: onRemoveQueue) {
-                Label("Remove from Queue", systemImage: "minus.circle")
+                Label(L10n.tr("Remove from Queue"), systemImage: "minus.circle")
             }
             Button(role: .destructive, action: onDeleteFile) {
-                Label("Delete File", systemImage: "trash")
+                Label(L10n.tr("Delete File"), systemImage: "trash")
             }
 
         case .failed:
             if download.isNonResumable {
                 Button(action: onRestart) {
-                    Label("Restart Download", systemImage: "arrow.counterclockwise")
+                    Label(L10n.tr("Restart Download"), systemImage: "arrow.counterclockwise")
                 }
             } else if download.isRateLimited {
                 Button(action: onRetry) {
-                    Label("Retry when eligible", systemImage: "clock.arrow.circlepath")
+                    Label(L10n.tr("Retry when eligible"), systemImage: "clock.arrow.circlepath")
                 }
             } else {
                 Button(action: onResume) {
-                    Label("Resume", systemImage: "play.fill")
+                    Label(L10n.tr("Resume"), systemImage: "play.fill")
                 }
             }
             Button(action: onCopyLink) {
-                Label("Copy Download Link", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy Download Link"), systemImage: "doc.on.doc")
             }
             Button(action: onShowDetails) {
-                Label("Show Details", systemImage: "info.circle")
+                Label(L10n.tr("Show Details"), systemImage: "info.circle")
             }
 
             Button(action: onWhyIsItSlow) {
-                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+                Label(L10n.tr("Why is it slow?"), systemImage: "gauge.with.dots.needle.33percent")
             }
             Divider()
             Button(action: onRemoveQueue) {
-                Label("Remove from Queue", systemImage: "minus.circle")
+                Label(L10n.tr("Remove from Queue"), systemImage: "minus.circle")
             }
             Button(role: .destructive, action: onDeleteFile) {
-                Label("Delete File", systemImage: "trash")
+                Label(L10n.tr("Delete File"), systemImage: "trash")
             }
 
         case .cancelled, .pending:
             if download.canResume {
                 Button(action: onResume) {
-                    Label("Resume", systemImage: "play.fill")
+                    Label(L10n.tr("Resume"), systemImage: "play.fill")
                 }
             }
             Button(action: onCopyLink) {
-                Label("Copy Download Link", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy Download Link"), systemImage: "doc.on.doc")
             }
             Button(action: onShowDetails) {
-                Label("Show Details", systemImage: "info.circle")
+                Label(L10n.tr("Show Details"), systemImage: "info.circle")
             }
 
             Button(action: onWhyIsItSlow) {
-                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+                Label(L10n.tr("Why is it slow?"), systemImage: "gauge.with.dots.needle.33percent")
             }
             Divider()
             Button(action: onRemoveQueue) {
-                Label("Remove from Queue", systemImage: "minus.circle")
+                Label(L10n.tr("Remove from Queue"), systemImage: "minus.circle")
             }
             Button(role: .destructive, action: onDeleteFile) {
-                Label("Delete File", systemImage: "trash")
+                Label(L10n.tr("Delete File"), systemImage: "trash")
             }
         }
     }
@@ -733,34 +733,34 @@ public struct UnifiedTransferMenuContent: View {
 
             if transfer.canPause {
                 Button(action: onPause) {
-                    Label("Pause", systemImage: "pause.fill")
+                    Label(L10n.tr("Pause"), systemImage: "pause.fill")
                 }
             } else if transfer.canResume {
                 Button(action: onResume) {
-                    Label("Resume", systemImage: "play.fill")
+                    Label(L10n.tr("Resume"), systemImage: "play.fill")
                 }
             }
 
             if transfer.canRetry {
                 Button(action: onRetry) {
-                    Label("Retry", systemImage: "arrow.clockwise")
+                    Label(L10n.tr("Retry"), systemImage: "arrow.clockwise")
                 }
             }
 
             if transfer.canRetry || transfer.canResume {
                 Button(action: onUpdateLink) {
-                    Label("Update Download Link", systemImage: "link")
+                    Label(L10n.tr("Update Download Link"), systemImage: "link")
                 }
                 if !transfer.isTorrent {
                     Button(action: onRefreshFromBrowser) {
-                        Label("Refresh Link from Browser", systemImage: "safari")
+                        Label(L10n.tr("Refresh Link from Browser"), systemImage: "safari")
                     }
                 }
             }
 
             if transfer.state == .completed {
                 Button(action: onOpen) {
-                    Label("Open File", systemImage: "doc.text")
+                    Label(L10n.tr("Open File"), systemImage: "doc.text")
                 }
                 if ArchiveExtractor.canExtract(url: transfer.destinationURL) {
                     Button(action: onExtractArchive) {
@@ -768,22 +768,22 @@ public struct UnifiedTransferMenuContent: View {
                     }
                 }
                 Button(action: onSaveToFiles) {
-                    Label("Save to Files", systemImage: "folder")
+                    Label(L10n.tr("Save to Files"), systemImage: "folder")
                 }
                 Button(action: onShare) {
-                    Label("Share", systemImage: "square.and.arrow.up")
+                    Label(L10n.tr("Share"), systemImage: "square.and.arrow.up")
                 }
             }
 
             if transfer.destinationURL.isPlayableMedia || transfer.type == .hls || transfer.type == .dash {
                 if URL(string: transfer.source) != nil || transfer.isTorrent {
                     Button(action: onStreamOnline) {
-                        Label("Stream Online", systemImage: "play.tv")
+                        Label(L10n.tr("Stream Online"), systemImage: "play.tv")
                     }
                 }
                 if transfer.state != .completed {
                     Button(action: onOpenInPlayer) {
-                        Label("Open in Player", systemImage: "play.circle")
+                        Label(L10n.tr("Open in Player"), systemImage: "play.circle")
                     }
                 }
             }
@@ -793,21 +793,21 @@ public struct UnifiedTransferMenuContent: View {
             }
 
             Button(action: onShowDetails) {
-                Label("Show Details", systemImage: "info.circle")
+                Label(L10n.tr("Show Details"), systemImage: "info.circle")
             }
 
             Button(action: onWhyIsItSlow) {
-                Label("Why is it slow?", systemImage: "gauge.with.dots.needle.33percent")
+                Label(L10n.tr("Why is it slow?"), systemImage: "gauge.with.dots.needle.33percent")
             }
 
             Divider()
 
             Button(action: onRemoveQueue) {
-                Label("Remove from Queue", systemImage: "minus.circle")
+                Label(L10n.tr("Remove from Queue"), systemImage: "minus.circle")
             }
 
             Button(role: .destructive, action: onDeleteFile) {
-                Label("Delete Files from Disk", systemImage: "trash")
+                Label(L10n.tr("Delete Files from Disk"), systemImage: "trash")
             }
         }
     }
@@ -951,7 +951,7 @@ public struct DownloadRowView: View {
                     Button {
                         onPause()
                     } label: {
-                        Label("Pause", systemImage: "pause.fill")
+                        Label(L10n.tr("Pause"), systemImage: "pause.fill")
                             .font(.caption2)
                     }
                     .buttonStyle(.bordered)
@@ -960,7 +960,7 @@ public struct DownloadRowView: View {
                     Button {
                         onResume()
                     } label: {
-                        Label("Resume", systemImage: "play.fill")
+                        Label(L10n.tr("Resume"), systemImage: "play.fill")
                             .font(.caption2)
                     }
                     .buttonStyle(.bordered)
@@ -969,7 +969,7 @@ public struct DownloadRowView: View {
                     Button {
                         onOpen()
                     } label: {
-                        Label("Open File", systemImage: "doc.text")
+                        Label(L10n.tr("Open File"), systemImage: "doc.text")
                             .font(.caption2)
                     }
                     .buttonStyle(.bordered)
@@ -979,7 +979,7 @@ public struct DownloadRowView: View {
                         Button {
                             onRestart()
                         } label: {
-                            Label("Restart", systemImage: "arrow.counterclockwise")
+                            Label(L10n.tr("Restart"), systemImage: "arrow.counterclockwise")
                                 .font(.caption2)
                         }
                         .buttonStyle(.bordered)
@@ -988,7 +988,7 @@ public struct DownloadRowView: View {
                         Button {
                             onRetry()
                         } label: {
-                            Label("Retry when eligible", systemImage: "clock.arrow.circlepath")
+                            Label(L10n.tr("Retry when eligible"), systemImage: "clock.arrow.circlepath")
                                 .font(.caption2)
                         }
                         .buttonStyle(.bordered)
@@ -997,7 +997,7 @@ public struct DownloadRowView: View {
                         Button {
                             onResume()
                         } label: {
-                            Label("Resume", systemImage: "play.fill")
+                            Label(L10n.tr("Resume"), systemImage: "play.fill")
                                 .font(.caption2)
                         }
                         .buttonStyle(.bordered)
@@ -1009,7 +1009,7 @@ public struct DownloadRowView: View {
                     Button(role: .destructive) {
                         onCancel()
                     } label: {
-                        Label("Cancel", systemImage: "xmark")
+                        Label(L10n.tr("Cancel"), systemImage: "xmark")
                             .font(.caption2)
                     }
                     .buttonStyle(.bordered)

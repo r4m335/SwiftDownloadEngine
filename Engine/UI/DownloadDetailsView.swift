@@ -89,7 +89,7 @@ public struct DownloadDetailsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
-                .navigationTitle("Details")
+                .navigationTitle(L10n.tr("Details"))
             }
         }
     }
@@ -112,7 +112,7 @@ public struct DownloadDetailsView: View {
         .listStyle(.insetGrouped)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .navigationTitle("Torrent Details")
+        .navigationTitle(L10n.tr("Torrent Details"))
         .onAppear {
             if let hash = transfer.infoHash {
                 if transfer.totalBytes != nil {
@@ -198,7 +198,7 @@ public struct DownloadDetailsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Spacer()
-                    Picker("Priority", selection: Binding(
+                    Picker(L10n.tr("Priority"), selection: Binding(
                         get: { currentPriority },
                         set: { newPrio in
                             Task { @MainActor in
@@ -222,7 +222,7 @@ public struct DownloadDetailsView: View {
             }
 
             if let hash = transfer.infoHash {
-                Toggle("Sequential Piece Download", isOn: Binding(
+                Toggle(L10n.tr("Sequential Piece Download"), isOn: Binding(
                     get: { transfer.isSequentialDownload },
                     set: { newVal in
                         Task { @MainActor in
@@ -259,7 +259,7 @@ public struct DownloadDetailsView: View {
                             loadTrackers(for: hash)
                         }
                     } label: {
-                        Label("Re-announce", systemImage: "arrow.clockwise")
+                        Label(L10n.tr("Re-announce"), systemImage: "arrow.clockwise")
                             .font(.caption)
                     }
                     #if os(iOS)
@@ -295,7 +295,7 @@ public struct DownloadDetailsView: View {
                     trackerErrorMessage = nil
                     showingAddTrackerSheet = true
                 } label: {
-                    Label("Add Custom Tracker", systemImage: "plus.circle")
+                    Label(L10n.tr("Add Custom Tracker"), systemImage: "plus.circle")
                 }
             }
         }
@@ -403,7 +403,7 @@ public struct DownloadDetailsView: View {
                 header: Text(L10n.tr("Tracker URL")),
                 footer: Text(L10n.tr("Supported schemes: http, https, udp, ws, wss. UDP trackers must specify a port (e.g. :1337/announce)."))
             ) {
-                TextField("udp://tracker.opentrackr.org:1337/announce", text: $newTrackerURL)
+                TextField(L10n.tr("udp://tracker.opentrackr.org:1337/announce"), text: $newTrackerURL)
                     #if os(iOS)
                     .autocapitalization(.none)
                     .disableAutocorrection(true)
@@ -418,19 +418,19 @@ public struct DownloadDetailsView: View {
                 }
             }
         }
-        .navigationTitle("Add Tracker")
+        .navigationTitle(L10n.tr("Add Tracker"))
         #if os(iOS)
         .navigationBarItems(
-            leading: Button("Cancel") { showingAddTrackerSheet = false },
-            trailing: Button("Add") {
+            leading: Button(L10n.tr("Cancel")) { showingAddTrackerSheet = false },
+            trailing: Button(L10n.tr("Add")) {
                 submitNewTracker(for: transfer)
             }
             .disabled(newTrackerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         )
         #else
         .toolbar {
-            Button("Cancel") { showingAddTrackerSheet = false }
-            Button("Add") {
+            Button(L10n.tr("Cancel")) { showingAddTrackerSheet = false }
+            Button(L10n.tr("Add")) {
                 submitNewTracker(for: transfer)
             }
             .disabled(newTrackerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -482,7 +482,7 @@ public struct DownloadDetailsView: View {
                         Button {
                             loadFiles(for: hash)
                         } label: {
-                            Label("Fetch File List", systemImage: "arrow.clockwise")
+                            Label(L10n.tr("Fetch File List"), systemImage: "arrow.clockwise")
                                 .font(.caption)
                         }
                     }
@@ -574,7 +574,7 @@ public struct DownloadDetailsView: View {
             footer: Text(L10n.tr("Controls when this torrent will stop seeding after completion."))
         ) {
             if let hash = transfer.infoHash {
-                Picker("Seeding Policy", selection: Binding(
+                Picker(L10n.tr("Seeding Policy"), selection: Binding(
                     get: { transfer.seedingPreference?.mode ?? viewModel.defaultSeedingPreference.mode },
                     set: { newMode in
                         Task { @MainActor in
@@ -649,7 +649,7 @@ public struct DownloadDetailsView: View {
                         }
                     }
                 } label: {
-                    Label("Pause Torrent", systemImage: "pause.fill")
+                    Label(L10n.tr("Pause Torrent"), systemImage: "pause.fill")
                         .foregroundColor(.orange)
                 }
             } else if transfer.state == .paused || transfer.state == .queued {
@@ -663,7 +663,7 @@ public struct DownloadDetailsView: View {
                         }
                     }
                 } label: {
-                    Label("Resume Torrent", systemImage: "play.fill")
+                    Label(L10n.tr("Resume Torrent"), systemImage: "play.fill")
                         .foregroundColor(.green)
                 }
             }
@@ -671,11 +671,11 @@ public struct DownloadDetailsView: View {
             Button(role: .destructive) {
                 showingDeleteAlert = true
             } label: {
-                Label("Remove Torrent", systemImage: "trash")
+                Label(L10n.tr("Remove Torrent"), systemImage: "trash")
             }
         }
-        .alert("Remove Torrent", isPresented: $showingDeleteAlert) {
-            Button("Remove Task Only", role: .none) {
+        .alert(L10n.tr("Remove Torrent"), isPresented: $showingDeleteAlert) {
+            Button(L10n.tr("Remove Task Only"), role: .none) {
                 Task { @MainActor in
                     do {
                         try await viewModel.removeTransfer(id: transfer.id, deleteFiles: false)
@@ -685,7 +685,7 @@ public struct DownloadDetailsView: View {
                     presentationMode.wrappedValue.dismiss()
                 }
             }
-            Button("Delete Files from Disk", role: .destructive) {
+            Button(L10n.tr("Delete Files from Disk"), role: .destructive) {
                 Task { @MainActor in
                     do {
                         try await viewModel.removeTransfer(id: transfer.id, deleteFiles: true)
@@ -695,7 +695,7 @@ public struct DownloadDetailsView: View {
                     presentationMode.wrappedValue.dismiss()
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(L10n.tr("Cancel"), role: .cancel) {}
         } message: {
             Text(L10n.tr("Do you want to remove only the torrent task or delete its downloaded payload files from disk?"))
         }
@@ -754,7 +754,7 @@ public struct DownloadDetailsView: View {
                             await viewModel.retryTransfer(transfer)
                         }
                     } label: {
-                        Label("Retry Download", systemImage: "arrow.clockwise")
+                        Label(L10n.tr("Retry Download"), systemImage: "arrow.clockwise")
                             .font(.headline)
                             .foregroundColor(.blue)
                     }
@@ -762,7 +762,7 @@ public struct DownloadDetailsView: View {
                     Button {
                         showingRefreshSheet = true
                     } label: {
-                        Label("Update Download Link", systemImage: "link")
+                        Label(L10n.tr("Update Download Link"), systemImage: "link")
                             .font(.headline)
                     }
 
@@ -771,7 +771,7 @@ public struct DownloadDetailsView: View {
                             presentationMode.wrappedValue.dismiss()
                             viewModel.startBrowserLinkRefresh(for: transfer)
                         } label: {
-                            Label("Refresh Link from Browser", systemImage: "safari")
+                            Label(L10n.tr("Refresh Link from Browser"), systemImage: "safari")
                                 .font(.headline)
                         }
                     }
@@ -832,7 +832,7 @@ public struct DownloadDetailsView: View {
                 header: Text(L10n.tr("Network Rules")),
                 footer: Text(L10n.tr("When 'Wi-Fi Only' is enabled, this download will not use cellular data or expensive metered networks."))
             ) {
-                Toggle("Wi-Fi Only (Disable Cellular)", isOn: Binding(
+                Toggle(L10n.tr("Wi-Fi Only (Disable Cellular)"), isOn: Binding(
                     get: { currentSnapshot?.networkPolicy == .wifiOnly || transfer.networkPolicy == .wifiOnly },
                     set: { isWifiOnly in
                         let policy: DownloadNetworkPolicy = isWifiOnly ? .wifiOnly : .anyNetwork
@@ -857,39 +857,39 @@ public struct DownloadDetailsView: View {
                     Button {
                         Task { @MainActor in await tryLoggedAsync({ try await viewModel.pauseTransfer(id: transfer.id) }) }
                     } label: {
-                        Label("Pause Download", systemImage: "pause.fill")
+                        Label(L10n.tr("Pause Download"), systemImage: "pause.fill")
                             .foregroundColor(.orange)
                     }
                 } else if transfer.state == .paused {
                     Button {
                         Task { @MainActor in await tryLoggedAsync({ try await viewModel.resumeTransfer(id: transfer.id) }) }
                     } label: {
-                        Label("Resume Download", systemImage: "play.fill")
+                        Label(L10n.tr("Resume Download"), systemImage: "play.fill")
                             .foregroundColor(.green)
                     }
                     Button {
                         showingRefreshSheet = true
                     } label: {
-                        Label("Update Download Link", systemImage: "link")
+                        Label(L10n.tr("Update Download Link"), systemImage: "link")
                     }
                 } else if transfer.canRetry {
                     Button {
                         Task { @MainActor in await viewModel.retryTransfer(transfer) }
                     } label: {
-                        Label("Retry Download", systemImage: "arrow.clockwise")
+                        Label(L10n.tr("Retry Download"), systemImage: "arrow.clockwise")
                             .foregroundColor(.blue)
                     }
                     Button {
                         showingRefreshSheet = true
                     } label: {
-                        Label("Update Download Link", systemImage: "link")
+                        Label(L10n.tr("Update Download Link"), systemImage: "link")
                     }
                     if !transfer.isTorrent {
                         Button {
                             presentationMode.wrappedValue.dismiss()
                             viewModel.startBrowserLinkRefresh(for: transfer)
                         } label: {
-                            Label("Refresh Link from Browser", systemImage: "safari")
+                            Label(L10n.tr("Refresh Link from Browser"), systemImage: "safari")
                         }
                     }
                 } else if transfer.state == .completed {
@@ -898,7 +898,7 @@ public struct DownloadDetailsView: View {
                             playerMediaTitle = transfer.name
                             playerMediaURL = transfer.destinationURL
                         } label: {
-                            Label("Play in LID Player", systemImage: "play.circle.fill")
+                            Label(L10n.tr("Play in LID Player"), systemImage: "play.circle.fill")
                                 .font(.body.weight(.semibold))
                                 .foregroundColor(.green)
                         }
@@ -906,7 +906,7 @@ public struct DownloadDetailsView: View {
                         Button {
                             quickLookURL = transfer.destinationURL
                         } label: {
-                            Label("Open File", systemImage: "doc.text")
+                            Label(L10n.tr("Open File"), systemImage: "doc.text")
                                 .foregroundColor(.blue)
                         }
                     }
@@ -915,7 +915,7 @@ public struct DownloadDetailsView: View {
                 Button(role: .destructive) {
                     showingDeleteAlert = true
                 } label: {
-                    Label("Remove from Queue", systemImage: "trash")
+                    Label(L10n.tr("Remove from Queue"), systemImage: "trash")
                 }
             }
         }
@@ -923,14 +923,14 @@ public struct DownloadDetailsView: View {
         .listStyle(.insetGrouped)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .navigationTitle("Details")
+        .navigationTitle(L10n.tr("Details"))
         .task(id: transfer.id) {
             await monitorHLSTransferRecord(for: transfer.id)
         }
         .filePreviewSheet(item: $quickLookURL)
         .lidPlayerPresentation(url: $playerMediaURL, title: playerMediaTitle)
-        .alert("Remove Download", isPresented: $showingDeleteAlert) {
-            Button("Remove Entry Only", role: .none) {
+        .alert(L10n.tr("Remove Download"), isPresented: $showingDeleteAlert) {
+            Button(L10n.tr("Remove Entry Only"), role: .none) {
                 Task { @MainActor in
                     do {
                         try await viewModel.removeTransfer(id: transfer.id, deleteFiles: false)
@@ -940,7 +940,7 @@ public struct DownloadDetailsView: View {
                     presentationMode.wrappedValue.dismiss()
                 }
             }
-            Button("Delete File from Disk", role: .destructive) {
+            Button(L10n.tr("Delete File from Disk"), role: .destructive) {
                 Task { @MainActor in
                     do {
                         try await viewModel.removeTransfer(id: transfer.id, deleteFiles: true)
@@ -955,7 +955,7 @@ public struct DownloadDetailsView: View {
                     presentationMode.wrappedValue.dismiss()
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(L10n.tr("Cancel"), role: .cancel) {}
         } message: {
             Text(L10n.tr("Do you want to keep or delete the downloaded file from disk?"))
         }

@@ -33,7 +33,7 @@ public struct LIDSubtitleSearchView: View {
                         Image(systemName: "magnifyingglass")
                             .foregroundColor(.secondary)
 
-                        TextField("Movie or Show Title", text: $searchText)
+                        TextField(L10n.tr("Movie or Show Title"), text: $searchText)
                             .textFieldStyle(PlainTextFieldStyle())
                             #if os(iOS)
                             .autocapitalization(.none)
@@ -52,7 +52,7 @@ public struct LIDSubtitleSearchView: View {
                             }
                         }
 
-                        Button("Search") {
+                        Button(L10n.tr("Search")) {
                             performSearch()
                         }
                         .disabled(searchText.trimmingCharacters(in: .whitespaces).isEmpty || isSearching)
@@ -67,7 +67,7 @@ public struct LIDSubtitleSearchView: View {
                             .font(.subheadline)
                             .foregroundColor(.secondary)
 
-                        Picker("Language", selection: $selectedLanguage) {
+                        Picker(L10n.tr("Language"), selection: $selectedLanguage) {
                             ForEach(SubtitleLanguageCatalog.supportedLanguages, id: \.code) { item in
                                 Text(item.name).tag(item.code)
                             }
@@ -150,7 +150,7 @@ public struct LIDSubtitleSearchView: View {
                                             Image(systemName: "checkmark.circle.fill")
                                                 .foregroundColor(.green)
                                         } else {
-                                            Button("Apply") {
+                                            Button(L10n.tr("Apply")) {
                                                 engine.selectSubtitleTrack(track)
                                             }
                                             .font(.caption)
@@ -192,13 +192,13 @@ public struct LIDSubtitleSearchView: View {
                         .padding(8)
                 }
             }
-            .navigationTitle("Download Subtitles")
+            .navigationTitle(L10n.tr("Download Subtitles"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
+                    Button(L10n.tr("Close")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }

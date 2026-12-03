@@ -143,13 +143,13 @@ public struct QuickAccessItemView: View {
             Button {
                 onTap()
             } label: {
-                Label("Open", systemImage: "arrow.up.right.square")
+                Label(L10n.tr("Open"), systemImage: "arrow.up.right.square")
             }
 
             Button {
                 onOpenInNewTab()
             } label: {
-                Label("Open in New Tab", systemImage: "plus.square")
+                Label(L10n.tr("Open in New Tab"), systemImage: "plus.square")
             }
 
             Divider()
@@ -157,13 +157,13 @@ public struct QuickAccessItemView: View {
             Button {
                 onEdit()
             } label: {
-                Label("Edit Shortcut", systemImage: "pencil")
+                Label(L10n.tr("Edit Shortcut"), systemImage: "pencil")
             }
 
             Button(role: .destructive) {
                 onDelete()
             } label: {
-                Label("Delete Shortcut", systemImage: "trash")
+                Label(L10n.tr("Delete Shortcut"), systemImage: "trash")
             }
 
             Divider()
@@ -171,13 +171,13 @@ public struct QuickAccessItemView: View {
             Button {
                 onMoveLeft()
             } label: {
-                Label("Move Left", systemImage: "arrow.left")
+                Label(L10n.tr("Move Left"), systemImage: "arrow.left")
             }
 
             Button {
                 onMoveRight()
             } label: {
-                Label("Move Right", systemImage: "arrow.right")
+                Label(L10n.tr("Move Right"), systemImage: "arrow.right")
             }
         }
         .accessibilityLabel("\(shortcut.name), shortcut")
@@ -270,10 +270,10 @@ public struct QuickAccessEditSheet: View {
                     header: Text(L10n.tr("Website Details")),
                     footer: Text(L10n.tr("Enter the website name and address. If you do not include https://, it will be added automatically."))
                 ) {
-                    TextField("Website Name (e.g. GitHub)", text: $name)
+                    TextField(L10n.tr("Website Name (e.g. GitHub)"), text: $name)
                         .disableAutocorrection(true)
 
-                    TextField("Website URL (e.g. github.com)", text: $urlString)
+                    TextField(L10n.tr("Website URL (e.g. github.com)"), text: $urlString)
                         #if canImport(UIKit)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
@@ -296,7 +296,7 @@ public struct QuickAccessEditSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(L10n.tr("Cancel")) {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
