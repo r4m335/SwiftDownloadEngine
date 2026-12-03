@@ -624,7 +624,7 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
     nonisolated public func mediaPlayerTimeChanged(_ aNotification: Notification) {
         Task { @MainActor [weak self] in
             guard let self = self else { return }
-            let rawTimeSeconds = self.player.time.value?.doubleValue.map { $0 / 1000.0 }
+            let rawTimeSeconds: Double? = self.player.time.value.map { $0.doubleValue / 1000.0 }
             if self.durationSeconds <= 0 {
                 if let mediaLen = self.player.media?.length.value?.doubleValue, mediaLen > 0 {
                     self.durationSeconds = mediaLen / 1000.0
