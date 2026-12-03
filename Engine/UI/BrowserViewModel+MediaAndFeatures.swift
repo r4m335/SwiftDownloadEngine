@@ -416,7 +416,7 @@ extension BrowserViewModel {
         }
         isExtractingReaderArticle = true
         webView.evaluateJavaScript(BrowserReaderExtractor.extractionScript) { [weak self] result, error in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 guard let self else { return }
                 self.isExtractingReaderArticle = false
                 if let dict = result as? [String: Any],
@@ -477,7 +477,7 @@ extension BrowserViewModel {
         let script = BrowserFindInPageEngine.searchScript(query: query)
         webView.evaluateJavaScript(script) { [weak self] result, _ in
             let res = BrowserFindInPageEngine.parseResult(from: result as? [String: Any])
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 self?.findInPageResult = res
             }
         }
@@ -489,7 +489,7 @@ extension BrowserViewModel {
         guard let webView else { return }
         webView.evaluateJavaScript(BrowserFindInPageEngine.nextMatchScript) { [weak self] result, _ in
             let res = BrowserFindInPageEngine.parseResult(from: result as? [String: Any])
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 self?.findInPageResult = res
             }
         }
@@ -501,7 +501,7 @@ extension BrowserViewModel {
         guard let webView else { return }
         webView.evaluateJavaScript(BrowserFindInPageEngine.previousMatchScript) { [weak self] result, _ in
             let res = BrowserFindInPageEngine.parseResult(from: result as? [String: Any])
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 self?.findInPageResult = res
             }
         }
@@ -704,7 +704,7 @@ extension BrowserViewModel {
                         manifestText: resource.manifestText
                     )
                 }
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     completion(contextualResources)
                 }
             }
@@ -738,7 +738,7 @@ extension BrowserViewModel {
                     source: source,
                     allowedCredentialOrigins: allowedCredentialOrigins
                 )
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     completion(context)
                 }
             }
@@ -1476,7 +1476,7 @@ extension BrowserViewModel: BrowserMediaURLResolver, BrowserPermissionProviding 
             return
         }
 
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self else {
                 completionHandler(.deny)
                 return

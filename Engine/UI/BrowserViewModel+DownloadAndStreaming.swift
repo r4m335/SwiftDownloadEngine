@@ -183,7 +183,8 @@ extension BrowserViewModel {
         }()
 
         isShowingResourceInspector = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        Task { @MainActor [weak self] in
+            do { try await Task.sleep(nanoseconds: 300000000) } catch { return }
             guard let self = self else { return }
             if let targetID, let targetName {
                 self.resumeTargetTransferID = targetID

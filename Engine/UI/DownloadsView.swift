@@ -291,7 +291,8 @@ public struct DownloadsView: View {
                         .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .onAppear {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                            Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: 3000000000) } catch { return }
                                 withAnimation(.easeOut(duration: 0.2)) {
                                     viewModel.clearNotification()
                                 }

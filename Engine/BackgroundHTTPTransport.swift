@@ -1035,7 +1035,7 @@ public final class BackgroundDownloadSessionManager: NSObject {
         let resumeURL = resumeDataURL(downloadID: download.id, segmentID: segment.id)
         let task: URLSessionDownloadTask
         if FileManager.default.fileExists(atPath: resumeURL.path),
-           let resumeData = tryLogged({ try Data(contentsOf: resumeURL) }) {
+           let resumeData = tryLogged({ try Data(contentsOf: resumeURL, options: .mappedIfSafe) }) {
             if isValidResumeData(resumeData) {
                 task = session.downloadTask(withResumeData: resumeData)
                 removeResumeDataLoggingFailure(at: resumeURL)
@@ -1123,7 +1123,7 @@ public final class BackgroundDownloadSessionManager: NSObject {
         let resumeURL = resumeDataURL(downloadID: transferID, segmentID: order)
         let task: URLSessionDownloadTask
         if FileManager.default.fileExists(atPath: resumeURL.path),
-           let resumeData = tryLogged({ try Data(contentsOf: resumeURL) }),
+           let resumeData = tryLogged({ try Data(contentsOf: resumeURL, options: .mappedIfSafe) }),
            isValidResumeData(resumeData) {
             task = session.downloadTask(withResumeData: resumeData)
             removeResumeDataLoggingFailure(at: resumeURL)

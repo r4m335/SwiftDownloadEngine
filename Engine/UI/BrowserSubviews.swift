@@ -429,7 +429,7 @@ public struct BrowserTabSwitcherView: View {
                 guard let provider = providers.first else { return false }
                 _ = provider.loadObject(ofClass: NSString.self) { string, _ in
                     if let str = string as? String, let sourceUUID = UUID(uuidString: str) {
-                        DispatchQueue.main.async {
+                        Task { @MainActor in
                             viewModel.addTabToGroup(tabID: sourceUUID, groupID: group.id)
                         }
                     }
@@ -609,7 +609,7 @@ public struct BrowserTabCardView: View {
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: NSString.self) { string, _ in
                 if let str = string as? String, let sourceUUID = UUID(uuidString: str), sourceUUID != tab.id {
-                    DispatchQueue.main.async {
+                    Task { @MainActor in
                         onGroup?(sourceUUID)
                     }
                 }
@@ -721,7 +721,8 @@ public struct BrowserTabCardView: View {
                             }
                             isDismissing = true
                         }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                        Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: 180000000) } catch { return }
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                                 onClose()
                             }

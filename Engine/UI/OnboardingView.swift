@@ -81,7 +81,7 @@ public struct OnboardingView: View {
                     #if canImport(Photos)
                     Button {
                         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-                            DispatchQueue.main.async {
+                            Task { @MainActor in
                                 photoAccessGranted = (status == .authorized || status == .limited)
                             }
                         }

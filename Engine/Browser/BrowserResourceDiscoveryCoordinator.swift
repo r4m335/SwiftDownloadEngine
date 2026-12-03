@@ -942,7 +942,7 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
         let jsScript = BrowserMediaDiscoveryScripts.domExtractionScript(includeNonVideo: includeNonVideo)
 
         evaluateScript(jsScript) { [weak self] result, error in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 guard let self = self else { return }
                 if let capturedTabID,
                    (capturedDocGen != self.currentDocumentGeneration(for: capturedTabID) ||

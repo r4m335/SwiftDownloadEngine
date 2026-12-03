@@ -734,7 +734,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
         publishTabState()
         mediaDiscoveryBridge.observationHandler = { [weak self] observation in
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 guard let self = self else { return }
                 self.discoveryCoordinator.handleMediaDiscoveryObservation(
                     observation,
@@ -1431,7 +1431,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             webView.takeSnapshot(with: nil) { [weak self] image, _ in
                 guard let image, let data = image.jpegData(compressionQuality: 0.6) else { return }
                 self?.tabPreviewCache.setPreview(data, for: tabID, isIncognito: tabIncognito)
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     self?.publishTabState()
                 }
             }

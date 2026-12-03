@@ -348,10 +348,40 @@ public enum DownloadCoordinatorError: Error, LocalizedError, Equatable, Sendable
 public actor DownloadCoordinator {
     public typealias ProgressHandler = @Sendable (CoordinatorProgress) -> Void
     public typealias BasicAuthChallengeHandler = @Sendable (_ host: String, _ realm: String) async -> (username: String, password: String)?
-    public nonisolated(unsafe) static var basicAuthChallengeHandler: BasicAuthChallengeHandler?
-
     public typealias CredentialRefreshHandler = @Sendable (_ url: URL) async -> [String: String]?
-    public nonisolated(unsafe) static var credentialRefreshHandler: CredentialRefreshHandler?
+
+    private final class LockedHandlers: @unchecked Sendable {
+        let lock = NSLock()
+        var basicAuth: BasicAuthChallengeHandler?
+        var credentialRefresh: CredentialRefreshHandler?
+    }
+    private static let handlerStorage = LockedHandlers()
+
+    public static var basicAuthChallengeHandler: BasicAuthChallengeHandler? {
+        get {
+            handlerStorage.lock.lock()
+            defer { handlerStorage.lock.unlock() }
+            return handlerStorage.basicAuth
+        }
+        set {
+            handlerStorage.lock.lock()
+            defer { handlerStorage.lock.unlock() }
+            handlerStorage.basicAuth = newValue
+        }
+    }
+
+    public static var credentialRefreshHandler: CredentialRefreshHandler? {
+        get {
+            handlerStorage.lock.lock()
+            defer { handlerStorage.lock.unlock() }
+            return handlerStorage.credentialRefresh
+        }
+        set {
+            handlerStorage.lock.lock()
+            defer { handlerStorage.lock.unlock() }
+            handlerStorage.credentialRefresh = newValue
+        }
+    }
 
     private var dynamicAuthHeaders: [String: [String: String]] = [:]
 

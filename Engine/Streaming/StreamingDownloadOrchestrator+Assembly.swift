@@ -1256,7 +1256,7 @@ extension StreamingDownloadOrchestrator {
         for item in textCompleted {
             guard item.fileURL.isFileURL,
                   fileManager.fileExists(atPath: item.fileURL.path),
-                  let data = tryLogged({ try Data(contentsOf: item.fileURL) }),
+                  let data = tryLogged({ try Data(contentsOf: item.fileURL, options: .mappedIfSafe) }),
                   !data.isEmpty else {
                 throw DASHVODReconstructionError.invalidResourceFile
             }

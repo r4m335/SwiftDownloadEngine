@@ -11,7 +11,20 @@ import VLCKit
 
 final class LIDVLCLoggingBridge: NSObject, VLCLogging {
     static let shared = LIDVLCLoggingBridge()
-    nonisolated(unsafe) static var activeSessionId: String = "IDLE"
+    private static let sessionLock = NSLock()
+    private static var _activeSessionId: String = "IDLE"
+    static var activeSessionId: String {
+        get {
+            sessionLock.lock()
+            defer { sessionLock.unlock() }
+            return _activeSessionId
+        }
+        set {
+            sessionLock.lock()
+            defer { sessionLock.unlock() }
+            _activeSessionId = newValue
+        }
+    }
     var level: VLCLogLevel = .debug
 
     func handleMessage(_ message: String, logLevel level: VLCLogLevel, context: VLCLogContext?) {

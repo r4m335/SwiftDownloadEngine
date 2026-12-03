@@ -157,7 +157,7 @@ final class BrowserWebViewSession {
 
         let bridge = BrowserMediaDiscoveryBridge()
         bridge.observationHandler = { [weak viewModel] observation in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 viewModel?.handleMediaDiscoveryObservation(observation, tabID: tabID)
             }
         }
@@ -173,7 +173,7 @@ final class BrowserWebViewSession {
             receiver: blobCaptureService.receiver
         )
         blobHandler.acknowledgementHandler = { [weak viewModel] acknowledgement in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 viewModel?.handleBlobCaptureAcknowledgement(acknowledgement, tabID: tabID)
             }
         }
@@ -188,7 +188,7 @@ final class BrowserWebViewSession {
             receiver: mseCaptureService.receiver
         )
         mseHandler.acknowledgementHandler = { [weak viewModel] acknowledgement in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 viewModel?.handleMSECaptureAcknowledgement(acknowledgement, tabID: tabID)
             }
         }
@@ -281,7 +281,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
     public func setupProgressObserver(for webView: WKWebView) {
         progressObserver = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 guard let self, let vm = self.viewModel else { return }
                 if let tabID = self.tabID {
                     vm.updateWebViewProgress(for: tabID, webView: wv)
@@ -310,7 +310,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             url: webView.url,
             tabID: tabID
         )
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self = self, let vm = self.viewModel else { return }
             guard self.navigationGeneration == capturedGen else { return }
             if let tabID = self.tabID {
@@ -415,7 +415,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             )
         }
 
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self = self, let vm = self.viewModel else { return }
             guard self.navigationGeneration == capturedGen else { return }
             if let tabID = self.tabID {
@@ -477,7 +477,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             let errorMsg = secError.map { CFErrorCopyDescription($0) as String }
                 ?? "The security certificate for this server is untrusted, expired, or invalid."
 
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 self?.viewModel?.certificateWarningPrompt = BrowserCertificatePrompt(
                     host: host,
                     message: "Your connection to '\(host)' is not private (\(errorMsg)). Attackers might be trying to steal your credentials or personal information.",
@@ -579,7 +579,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             url: webView.url,
             tabID: tabID
         )
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self, let tabID = self.tabID else { return }
             self.viewModel?.handleBlobProcessTermination(for: tabID)
             self.viewModel?.handleMSEProcessTermination(for: tabID)
@@ -598,7 +598,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         if nsError.domain == "WebKitErrorDomain" && (nsError.code == 204 || nsError.code == 102) {
             return
         }
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self = self, let vm = self.viewModel else { return }
             vm.isLoading = false
             vm.errorMessage = error.localizedDescription
@@ -607,7 +607,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
     func handleNavigationError(_ error: Error, webView: WKWebView, generation: UInt64? = nil) {
         if let tabID {
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 self?.viewModel?.handleWebViewError(error, for: tabID, webView: webView, generation: generation)
             }
         } else {
@@ -653,7 +653,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         switch decision {
         case .openInNewTab:
             if let destURL = destURL {
-                DispatchQueue.main.async { [weak self] in
+                Task { @MainActor [weak self] in
                     self?.viewModel?.createNewTab(with: destURL)
                 }
             }
@@ -674,7 +674,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         case .promptConfirmation(let reason, let isSuspicious):
             if let destURL = destURL {
-                DispatchQueue.main.async { [weak self] in
+                Task { @MainActor [weak self] in
                     self?.viewModel?.promptRedirectConfirmation(
                         destinationURL: destURL,
                         originURL: webView.url,
@@ -688,7 +688,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         case .promptExternalScheme(let isSuspicious):
             if let destURL = destURL {
-                DispatchQueue.main.async { [weak self] in
+                Task { @MainActor [weak self] in
                     self?.viewModel?.promptRedirectConfirmation(
                         destinationURL: destURL,
                         originURL: webView.url,
@@ -955,12 +955,12 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         if url.scheme?.lowercased() == "magnet" {
             decisionHandler(.cancel)
             guard let magnet = tryLogged({ try MagnetLinkParser.parse(url) }) else {
-                DispatchQueue.main.async { [weak self] in
+                Task { @MainActor [weak self] in
                     self?.viewModel?.errorMessage = "This magnet link is invalid or unsupported."
                 }
                 return
             }
-            DispatchQueue.main.async { [weak self, weak webView] in
+            Task { @MainActor [weak self, weak webView] in
                 guard let self, let vm = self.viewModel else { return }
                 vm.presentMagnetLink(magnet, sourcePageURL: webView?.url)
             }
@@ -996,7 +996,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             isExplicitlyAllowed: isAllowedInBrowser
         ) {
             decisionHandler(.cancel)
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 self?.viewModel?.externalAppLinkPrompt = link
             }
             return
@@ -1015,7 +1015,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             let loopEvaluation = redirectLoopDetector.recordNavigation(url: url)
             if loopEvaluation.isLoopDetected {
                 decisionHandler(.cancel)
-                DispatchQueue.main.async { [weak self] in
+                Task { @MainActor [weak self] in
                     self?.viewModel?.errorMessage = loopEvaluation.reason
                     self?.viewModel?.isLoading = false
                 }
@@ -1049,7 +1049,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         case .openInNewTab:
             decisionHandler(.cancel)
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 self?.viewModel?.createNewTab(with: url)
             }
 
@@ -1064,7 +1064,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         case .promptConfirmation(let reason, let isSuspicious):
             decisionHandler(.cancel)
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 self?.viewModel?.promptRedirectConfirmation(
                     destinationURL: url,
                     originURL: webView.url,
@@ -1076,7 +1076,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         case .promptExternalScheme(let isSuspicious):
             decisionHandler(.cancel)
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 self?.viewModel?.promptRedirectConfirmation(
                     destinationURL: url,
                     originURL: webView.url,
@@ -1144,7 +1144,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         )
 
         if outcome.isStreamingManifest, let resource = outcome.resource {
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 guard let self = self else { return }
                 self.viewModel?.ingestMediaResource(resource, tabID: self.tabID)
             }
@@ -1156,7 +1156,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         // the tab upon closing.
         if navigationResponse.isForMainFrame && outcome.shouldPlayHLSInline {
             decisionHandler(.cancel)
-            DispatchQueue.main.async { [weak self, weak webView] in
+            Task { @MainActor [weak self, weak webView] in
                 guard let self = self, let webView = webView, let vm = self.viewModel else { return }
                 vm.loadInlineHLSPlayer(
                     for: url,
@@ -1175,7 +1175,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             } else {
                 // Fallback: cancel rendering and prompt directly
                 decisionHandler(.cancel)
-                DispatchQueue.main.async { [weak self] in
+                Task { @MainActor [weak self] in
                     guard let self = self, let vm = self.viewModel else { return }
                     vm.captureBrowserRequestContext(
                         for: url,
@@ -1225,7 +1225,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             return
         }
 
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self = self,
                   let vm = self.viewModel,
                   let browser = vm.webView(for: self.tabID) else { return }
@@ -1275,7 +1275,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             return
         }
 
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             self?.viewModel?.errorMessage = "Download preparation failed: \(error.localizedDescription)"
         }
     }

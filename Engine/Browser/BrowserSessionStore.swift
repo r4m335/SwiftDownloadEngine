@@ -103,7 +103,7 @@ public final class BrowserSessionStore {
             // Maintain rolling backup of the last valid session file
             if FileManager.default.fileExists(atPath: fileURL.path) {
                 do {
-                    let existingData = try Data(contentsOf: fileURL)
+                    let existingData = try Data(contentsOf: fileURL, options: .mappedIfSafe)
                     try DurableStorage.writeAtomically(existingData, to: backupFileURL)
                 } catch {
                     PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Failed to update rolling backup at \(backupFileURL.path): \(error.localizedDescription)")
@@ -142,7 +142,7 @@ public final class BrowserSessionStore {
         // 2. Failover: Attempt recovery from backup
         if FileManager.default.fileExists(atPath: backupFileURL.path) {
             do {
-                if let backupData = tryLogged({ try Data(contentsOf: backupFileURL) }) {
+                if let backupData = tryLogged({ try Data(contentsOf: backupFileURL, options: .mappedIfSafe) }) {
                     let decoder = JSONDecoder()
                     let recoveredSession: BrowserSavedSession
                     if let direct = tryLogged({ try decoder.decode(BrowserSavedSession.self, from: backupData) }) {

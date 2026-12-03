@@ -259,7 +259,7 @@ public enum HLSVODReconstructor {
             for completed in completedResources where completed.resource.kind == .encryptionKey {
                 let keyData: Data
                 do {
-                    keyData = try Data(contentsOf: completed.fileURL)
+                    keyData = try Data(contentsOf: completed.fileURL, options: .mappedIfSafe)
                 } catch {
                     throw HLSVODReconstructionError.decryptionFailed(.missingKeyData(completed.resource.url))
                 }

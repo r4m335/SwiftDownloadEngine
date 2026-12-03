@@ -585,7 +585,7 @@ public enum MediaAssembler {
         let firstSize = fileManager.fileSize(atPath: firstInit.fileURL.path) ?? firstInit.actualByteCount ?? firstInit.expectedByteCount
         let firstData: Data
         do {
-            firstData = try Data(contentsOf: firstInit.fileURL)
+            firstData = try Data(contentsOf: firstInit.fileURL, options: .mappedIfSafe)
         } catch {
             PipelineLogger.shared.log("[MediaAssembler] Failed to read first init segment (\(firstInit.fileURL.lastPathComponent)): \(error)")
             return true
@@ -599,7 +599,7 @@ public enum MediaAssembler {
             }
             let nextData: Data
             do {
-                nextData = try Data(contentsOf: nextInit.fileURL)
+                nextData = try Data(contentsOf: nextInit.fileURL, options: .mappedIfSafe)
             } catch {
                 PipelineLogger.shared.log("[MediaAssembler] Failed to read period init segment (\(nextInit.fileURL.lastPathComponent)): \(error)")
                 return true

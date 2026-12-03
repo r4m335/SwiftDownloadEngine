@@ -408,7 +408,8 @@ public struct BrowserView: View {
                     .padding(.horizontal, 16)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .onAppear {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
+                        Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: 4000000000) } catch { return }
                             withAnimation { viewModel.downloadSuccessNotification = nil }
                         }
                     }
