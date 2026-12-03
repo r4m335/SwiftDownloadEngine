@@ -207,7 +207,7 @@ public struct BrowserSettingsView: View {
             loadCurrentSettings()
         }
         .alert(L10n.tr("Browser Settings Applied"), isPresented: $showingSavedAlert) {
-            Button("OK", role: .cancel) {}
+            Button(L10n.tr("OK"), role: .cancel) {}
         } message: {
             Text(L10n.tr("Search engine, content shields, reader mode styling, and media filters have been updated."))
         }

@@ -486,7 +486,7 @@ public struct BrowserResourceInspectorSheet: View {
                 get: { drmWarningAlert != nil },
                 set: { if !$0 { drmWarningAlert = nil } }
             )) {
-                Button("OK", role: .cancel) { }
+                Button(L10n.tr("OK"), role: .cancel) { }
             } message: {
                 Text(drmWarningAlert ?? "This stream cannot be played directly.")
             }

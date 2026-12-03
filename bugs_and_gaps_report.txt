@@ -1,5 +1,5 @@
 SwiftDownloadEngine — Codebase Bugs & Gaps Report
-Generated: 2026-12-03
+Generated: 2026-12-03 (Final Audit at commit e81e1db — 214 Swift files in Engine/)
 ================================================================================
 
 1. CRASH & FORCE-UNWRAP RISKS
@@ -24,6 +24,13 @@ Generated: 2026-12-03
   - Engine/UI/OpenSourceLicensesView.swift
 - Fix: Replaced all 19 `URL(string: ...)!` force unwraps with safe `compactMap`, `if let`, or non-optional `URL(fileURLWithPath: "/")` fallbacks.
 
+1.4 [FIXED (URLs)] Remaining interpolated `URL(string: ...)!` force unwraps and `as!` casts
+- Files:
+  - Engine/UI/LIDPlayerView.swift (line 189) — [FIXED] Percent-encoded `source.title` and replaced `!` with `?? URL(fileURLWithPath: "/")`.
+  - Engine/Player/LIDTorrentStreamAdapter.swift (line 58) — [FIXED] Percent-encoded `cleanHash` and replaced `!` with `?? URL(fileURLWithPath: "/")`.
+  - Engine/Player/LIDMediaInspector.swift (lines 142, 156): `desc as! CMFormatDescription` (CoreFoundation type cast).
+  - Engine/UI/LIDPlayerView.swift (line 33): `layer as! AVPlayerLayer` (backed by `override class var layerClass`, low risk).
+
 
 2. SILENT ERROR SWALLOWING & CONCURRENCY SAFETY
 --------------------------------------------------------------------------------
@@ -47,6 +54,14 @@ Generated: 2026-12-03
   they are expected, though `LIDDASHStreamAdapter` / `LIDTorrentStreamAdapter`
   bridge back to async/actor state via those queues.
 
+2.4 Concurrency annotations (`nonisolated(unsafe)` & `@unchecked Sendable`)
+- `nonisolated(unsafe)`: 0 occurrences remaining in `Engine/`.
+- `@unchecked Sendable`: 4 classes remaining:
+  - Engine/DownloadCoordinator.swift (line 353, `LockedHandlers`)
+  - Engine/Notifications/DownloadNotificationManager.swift (line 332, `DownloadNotificationCenter`)
+  - Engine/Observability/HostCapabilitiesStore.swift (line 28, `HostCapabilitiesStore`)
+  - Engine/Observability/MetricKitObserver.swift (line 8, `MetricKitObserver`)
+
 
 3. ARCHITECTURAL & DEPENDENCY INJECTION GAPS
 --------------------------------------------------------------------------------
@@ -57,11 +72,11 @@ Generated: 2026-12-03
 - Fix: Refactored `SwiftDownloadEngineApp.init()` to delegate all store, coordinator, engine, orchestrator, playback, and orientation wiring to `AppCompositionRoot.live(...)`.
 
 3.2 Remaining `.shared` singletons in production code (UI store fallback [FIXED])
-- Files & counts:
-  - `PipelineLogger.shared` (Engine/Streaming/PipelineLogger.swift, ~1,000 call sites)
-  - `KeychainManager.shared` (Engine/Security/KeychainManager.swift, ~68 call sites)
-  - `BrowserDiagnosticLogger.shared` (Engine/Browser/BrowserDiagnostics.swift, ~46 call sites)
-  - `StreamingDownloadOrchestrator.shared` (Engine/Streaming/StreamingDownloadOrchestrator.swift, line 15, deprecated static var)
+- Files & exact counts in `Engine/`:
+  - `PipelineLogger.shared`: 979 call sites
+  - `BrowserDiagnosticLogger.shared`: 42 call sites
+  - `KeychainManager.shared`: 37 call sites
+  - Apple/system framework `.shared` singletons (`UIApplication.shared` [23], `HTTPCookieStorage.shared` [15], `BGTaskScheduler.shared` [5], `URLSession.shared` [4], `NSWorkspace.shared` [4], `MXMetricManager.shared` [2], `MPRemoteCommandCenter.shared` [1], `VLCLibrary.shared` [1], `LIDVLCLoggingBridge.shared` [1], `WidgetCenter.shared` [1])
 - Details: While stateful feature singletons (`HostCapabilitiesStore`,
   `LIDPlaybackEngine`, `LIDNowPlayingCoordinator`, `LIDOrientationManager`,
   `LIDLibraryStore`, `LiveStreamRecorder`, `URLInspector`, `FaviconService`,
@@ -115,9 +130,27 @@ have been modularized, several other files in `Engine/` still exceed 1,500 lines
   string interpolation in `WhyIsItSlowSheet.swift`. Note: internal engine/error
   log strings remain English-only.
 
+5.3 [FIXED] Remaining raw `Button("OK")` literals in SwiftUI views
+- Files:
+  - Engine/UI/BrowserBookmarksAndHistoryView.swift (line 194)
+  - Engine/UI/BrowserResourceInspectorView.swift (line 489)
+  - Engine/UI/BrowserSettingsView.swift (line 210)
+  - Engine/UI/DownloaderSettingsView.swift (line 708)
+- Fix: Replaced `Button("OK", ...)` with `Button(L10n.tr("OK"), ...)` and added `"OK"` entries to `en`, `de`, `es`, and `fr` `Localizable.strings`.
+
 
 6. RUNTIME / TESTABILITY GAPS
 --------------------------------------------------------------------------------
 6.1 [FIXED] `DownloadManagerAppView` `.onAppear` dual-flag sync
 - File: Engine/UI/DownloadManagerAppView.swift (lines 24, 75–96)
 - Fix: Updated `.onAppear` to synchronize `hasCompletedOnboarding` and `viewModel.appSettings.hasCompletedOnboarding` via `markOnboardingCompleted()` if either flag is already `true`.
+
+
+7. MEMORY / I/O AUDIT (`Data(contentsOf:)`)
+--------------------------------------------------------------------------------
+- All 22 `Data(contentsOf:)` calls remaining in `Engine/` specify either
+  `options: .alwaysMapped` or `options: .mappedIfSafe` (e.g., persistence JSON,
+  resume data, subtitle files, init segments, archive entries). No unmapped
+  full-file `Data(contentsOf:)` reads remain, though `ArchiveExtractor.swift`
+  (lines 96, 705, 781) still maps entire archive entries into `Data` rather
+  than streaming chunk-by-chunk.

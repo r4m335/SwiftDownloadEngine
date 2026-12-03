@@ -191,7 +191,7 @@ public struct BrowserBookmarksAndHistoryView: View {
             }
             // Import Summary Alert
             .alert(L10n.tr("Bookmarks Imported"), isPresented: $isShowingImportSummaryAlert) {
-                Button("OK", role: .cancel) { }
+                Button(L10n.tr("OK"), role: .cancel) { }
             } message: {
                 Text(L10n.tr("Found: %@\nImported: %@ bookmarks, %@ folders\nSkipped: %@ (%@ duplicates)", String(describing: importSummary.totalFound), String(describing: importSummary.importedBookmarksCount), String(describing: importSummary.importedFoldersCount), String(describing: importSummary.skippedCount), String(describing: importSummary.duplicateCount)))
             }

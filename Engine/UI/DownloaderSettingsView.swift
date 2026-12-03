@@ -705,7 +705,7 @@ public struct DownloaderSettingsView: View {
             loadCurrentSettings()
         }
         .alert(L10n.tr("Downloader Settings Applied"), isPresented: $showingSavedAlert) {
-            Button("OK", role: .cancel) {}
+            Button(L10n.tr("OK"), role: .cancel) {}
         } message: {
             Text(L10n.tr("Download concurrency, network limits, scheduler rules, and storage preferences have been updated."))
         }

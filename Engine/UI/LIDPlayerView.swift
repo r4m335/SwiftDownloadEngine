@@ -186,7 +186,11 @@ public struct LIDPlayerView: View {
     public var onDismiss: (() -> Void)? = nil
 
     public var url: URL {
-        source.url ?? URL(string: "lidtorrent://\(source.title)")!
+        if let existing = source.url {
+            return existing
+        }
+        let encodedTitle = source.title.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "stream"
+        return URL(string: "lidtorrent://torrent/\(encodedTitle)") ?? URL(fileURLWithPath: "/")
     }
 
     public var title: String {

@@ -55,7 +55,8 @@ public final class LIDTorrentStreamAdapter: NSObject, Sendable {
         self.infoHash = cleanHash
         self.fileIndex = fileIndex
         self.torrentEngine = torrentEngine
-        self.customSchemeURL = URL(string: "lidtorrent://\(cleanHash)/\(fileIndex)")!
+        let encodedHash = cleanHash.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? "invalid"
+        self.customSchemeURL = URL(string: "lidtorrent://\(encodedHash)/\(fileIndex)") ?? URL(fileURLWithPath: "/")
         super.init()
     }
 
