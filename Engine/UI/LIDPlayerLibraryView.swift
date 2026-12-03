@@ -1358,6 +1358,10 @@ public struct LIDPlayerLibraryView: View {
         Task { await refreshLibrary() }
     }
 
+    private static let imageFileExtensions: Set<String> = [
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff", "svg"
+    ]
+
     private func filteredAndSortedFiles() -> [DownloadsDirectoryManager.DirectoryEntry] {
         let cleanSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered = directoryEntries.filter { entry in
@@ -1366,11 +1370,11 @@ public struct LIDPlayerLibraryView: View {
                 switch fileCategoryFilter {
                 case .all: return true
                 case .folders: return entry.isDirectory
-                case .videos: return !entry.isDirectory && entry.category == .video
+                case .videos: return !entry.isDirectory && entry.category == .videos
                 case .audio: return !entry.isDirectory && entry.category == .audio
                 case .documents: return !entry.isDirectory && entry.category == .documents
                 case .archives: return !entry.isDirectory && entry.category == .archives
-                case .images: return !entry.isDirectory && entry.category == .images
+                case .images: return !entry.isDirectory && Self.imageFileExtensions.contains(entry.url.pathExtension.lowercased())
                 }
             }()
             return matchesSearch && matchesCategory
