@@ -1481,6 +1481,19 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             changed = true
         }
         if let current = webView.url, current.absoluteString != "about:blank", tab.url != current {
+            let previousURL = tab.url
+            if let prev = previousURL,
+               prev.absoluteString != "about:blank",
+               (prev.host?.lowercased() != current.host?.lowercased() ||
+                prev.path != current.path ||
+                prev.query != current.query) {
+                resetMediaDiscovery(for: tabID)
+                if tabID == activeTabID {
+                    Task { @MainActor [weak self] in
+                        self?.inspectCurrentPageResources()
+                    }
+                }
+            }
             tab.url = current
             changed = true
         }
@@ -1539,22 +1552,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         cancelBlobCapture(for: tabID)
         cancelMSECapture(for: tabID)
         tabSessions[tabID]?.mediaDiscoveryBridge.reset()
-        resetMediaCandidateCatalog(for: tabID)
-
-        tabDiscoveredResources[tabID] = []
-        tabVariantStreamItems[tabID] = [:]
-        tabSelectedResourceIDs[tabID] = []
-        tabResourceStates[tabID] = BrowserTabResourceState(
-            discoveredResources: [],
-            variantStreamItems: [:],
-            selectedResourceIDs: []
-        )
-        if tabID == activeTabID {
-            discoveredResources = []
-            variantStreamItems = [:]
-            selectedResourceIDs = []
-            publishMediaCandidates()
-        }
+        discoveryCoordinator.clearDiscoveryState(for: tabID, activeTabID: activeTabID)
     }
     #endif
 

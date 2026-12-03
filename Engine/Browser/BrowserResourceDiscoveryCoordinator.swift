@@ -400,6 +400,33 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
         if targetID == effectiveActive { publishMediaCandidates(activeTabID: effectiveActive) }
     }
 
+    /// Completely clears all grabbed resources, stream variants, and candidate catalogs for a tab
+    /// (used when reloading a page or navigating to a different page).
+    public func clearDiscoveryState(for tabID: UUID, activeTabID: UUID?) {
+        cancelInFlightProbes(for: tabID)
+        tabDocumentGenerations[tabID] = tabDocumentGenerations[tabID, default: 0] &+ 1
+        tabDocumentIDs.removeValue(forKey: tabID)
+        for key in Array(tabDocumentResourceStates.keys) where key.tabID == tabID {
+            tabDocumentResourceStates.removeValue(forKey: key)
+        }
+        for key in Array(tabDocumentCandidateCatalogs.keys) where key.tabID == tabID {
+            tabDocumentCandidateCatalogs.removeValue(forKey: key)
+        }
+        mediaCandidateCatalogs[tabID] = BrowserMediaCandidateCatalog()
+        tabDiscoveredResources[tabID] = []
+        tabVariantStreamItems[tabID] = [:]
+        tabSelectedResourceIDs[tabID] = []
+        tabResourceStates[tabID] = BrowserTabResourceState()
+        if tabID == activeTabID {
+            discoveredResources = []
+            variantStreamItems = [:]
+            selectedResourceIDs = []
+            mediaCandidates = []
+            resourceScanError = nil
+            publishMediaCandidates(activeTabID: activeTabID)
+        }
+    }
+
     public func syncMediaCandidatesToDiscoveredResources(for tabID: UUID? = nil, activeTabID: UUID? = nil) {
         let targetTabID = tabID ?? activeTabID
         guard let targetTabID else { return }

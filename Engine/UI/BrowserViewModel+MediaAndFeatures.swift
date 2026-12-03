@@ -535,7 +535,7 @@ extension BrowserViewModel {
 
     public func inspectCurrentPageResources(includeNonVideo: Bool = false) {
         #if canImport(WebKit)
-        guard let wv = webView else {
+        guard let wv = activeSessionWebView else {
             isScanningResources = false
             resourceScanError = "Web browser engine is not ready."
             return
@@ -1042,8 +1042,11 @@ extension BrowserViewModel {
 
     public func reload() {
         errorMessage = nil
+        if let activeTabID {
+            resetMediaDiscovery(for: activeTabID)
+        }
         #if canImport(WebKit)
-        if let wv = webView, wv.url != nil {
+        if let wv = activeSessionWebView, wv.url != nil {
             wv.reload()
         } else if let url = currentURL {
             load(url: url)

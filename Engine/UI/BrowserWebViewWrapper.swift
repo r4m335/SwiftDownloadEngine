@@ -458,6 +458,9 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                     isLoading: false,
                     generation: capturedGen
                 )
+                if tabID == vm.activeTabID {
+                    vm.inspectCurrentPageResources()
+                }
                 return
             }
             vm.isLoading = false
