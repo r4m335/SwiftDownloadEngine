@@ -580,7 +580,9 @@ public actor StreamManifestResourceExpander {
         // Try original resource title if it is specific (not generic stream label or URL)
         let genericTitles: Set<String> = genericStems.union([
             "hls stream", "dash stream", "live stream", "streaming video",
-            "video stream", "untitled", "new tab", "video"
+            "video stream", "untitled", "new tab", "video",
+            "hls master playlist", "dash manifest", "hls playlist",
+            "master playlist", "hls video", "dash video", "hls media", "dash media"
         ])
         let rawTitle = (masterResource.title as NSString).deletingPathExtension
             .trimmingCharacters(in: .whitespacesAndNewlines)
