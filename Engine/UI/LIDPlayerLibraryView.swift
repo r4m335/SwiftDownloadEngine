@@ -1216,6 +1216,16 @@ public struct LIDPlayerLibraryView: View {
 
     // MARK: - Files Browser & Storage Usage Views
 
+    private func navigateUpDirectory() {
+        let activeDir = currentBrowseDirectory ?? baseDirectory
+        guard activeDir.standardizedFileURL != baseDirectory.standardizedFileURL else { return }
+        let parent = activeDir.deletingLastPathComponent()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            currentBrowseDirectory = parent.standardizedFileURL == baseDirectory.standardizedFileURL ? nil : parent
+            refreshFilesAndStorage()
+        }
+    }
+
     @ViewBuilder
     private var filesBrowserView: some View {
         let activeDir = currentBrowseDirectory ?? baseDirectory
@@ -1232,9 +1242,7 @@ public struct LIDPlayerLibraryView: View {
             HStack(spacing: 10) {
                 if !isAtRoot {
                     Button {
-                        let parent = activeDir.deletingLastPathComponent()
-                        currentBrowseDirectory = parent.standardizedFileURL == baseDirectory.standardizedFileURL ? nil : parent
-                        refreshFilesAndStorage()
+                        navigateUpDirectory()
                     } label: {
                         Label(L10n.tr("Back"), systemImage: "chevron.left")
                             .font(.subheadline.weight(.semibold))
@@ -1384,6 +1392,25 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
                 .listStyle(.plain)
+            }
+        }
+        .coordinateSpace(name: "filesBrowserContent")
+        .overlay(alignment: .leading) {
+            if !isAtRoot {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(width: 32)
+                    .highPriorityGesture(
+                        DragGesture(
+                            minimumDistance: 12,
+                            coordinateSpace: .named("filesBrowserContent")
+                        )
+                        .onEnded { value in
+                            if value.translation.width > 60 && abs(value.translation.height) < 80 {
+                                navigateUpDirectory()
+                            }
+                        }
+                    )
             }
         }
     }
