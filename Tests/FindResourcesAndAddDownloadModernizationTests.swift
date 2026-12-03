@@ -466,7 +466,10 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
         )
 
         browser.promptDownloadFromInspector(for: newResource)
-        try await Task.sleep(nanoseconds: 400_000_000)
+        for _ in 0..<40 {
+            if browser.isShowingDownloadSheet { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
 
         XCTAssertEqual(browser.resumeTargetTransferID, "failed-hls-1")
         XCTAssertTrue(browser.isShowingDownloadSheet)
