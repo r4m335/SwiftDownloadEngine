@@ -102,7 +102,7 @@ public enum BrowserDownloadDecisionPipeline {
 
         // 2. Streaming Manifests (HLS / DASH)
         if candidate.kind == .hlsManifest {
-            guard let url = candidate.url ?? URL(string: candidate.rawURL),
+            guard let url = candidate.httpURL ?? URL(string: candidate.rawURL),
                   let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
                 return BrowserDownloadDecision(
                     action: .unsupported(reason: "HLS manifest URL is missing or has an unsupported scheme."),
@@ -125,7 +125,7 @@ public enum BrowserDownloadDecisionPipeline {
         }
 
         if candidate.kind == .dashManifest {
-            guard let url = candidate.url ?? URL(string: candidate.rawURL),
+            guard let url = candidate.httpURL ?? URL(string: candidate.rawURL),
                   let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
                 return BrowserDownloadDecision(
                     action: .unsupported(reason: "DASH manifest URL is missing or has an unsupported scheme."),
@@ -231,7 +231,7 @@ public enum BrowserDownloadDecisionPipeline {
 
         // 5. Direct Media / Direct File
         if candidate.kind == .directMedia || candidate.kind == .directFile {
-            guard let url = candidate.url,
+            guard let url = candidate.httpURL,
                   let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
                 return BrowserDownloadDecision(
                     action: .unsupported(reason: "Resource URL is missing or has an unsupported scheme."),
@@ -295,7 +295,7 @@ public enum BrowserDownloadDecisionPipeline {
         let matchedCandidate = availableCandidates.first { cand in
             cand.id == resource.id ||
             cand.rawURL.caseInsensitiveCompare(resource.url.absoluteString) == .orderedSame ||
-            (cand.url != nil && cand.url == resource.url)
+            (cand.httpURL != nil && cand.url == resource.url)
         }
         let candidate: BrowserMediaCandidate
         if let matchedCandidate {
@@ -325,8 +325,8 @@ public enum BrowserDownloadDecisionPipeline {
             return matchingCand
         }
         if let manifestCandidate = availableCandidates.first(where: {
-            ($0.kind == .hlsManifest || $0.kind == .dashManifest) && $0.url != nil
-        }), let url = manifestCandidate.url {
+            ($0.kind == .hlsManifest || $0.kind == .dashManifest) && $0.httpURL != nil
+        }), let url = manifestCandidate.httpURL {
             return url
         }
         if let manifestResource = availableResources.first(where: { $0.isStreamingManifest }) {
@@ -339,10 +339,10 @@ public enum BrowserDownloadDecisionPipeline {
         candidate: BrowserMediaCandidate,
         availableResources: [WebpageResource]
     ) -> Bool {
-        if let res = availableResources.first(where: { $0.id == candidate.id || (candidate.url != nil && $0.url == candidate.url) }) {
+        if let res = availableResources.first(where: { $0.id == candidate.id || (candidate.httpURL != nil && $0.url == candidate.url) }) {
             if res.isSegmentChunk { return true }
         }
-        guard let url = candidate.url else { return false }
+        guard let url = candidate.httpURL else { return false }
         let ext = url.pathExtension.lowercased()
         if ext == "ts" || ext == "m4s" { return true }
         if let mime = candidate.mimeType?.lowercased(), mime.contains("mp2t") || mime.contains("iso.segment") {

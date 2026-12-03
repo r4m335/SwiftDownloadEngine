@@ -1,7 +1,7 @@
 import Foundation
 
 /// Deterministic preferences for selecting one HLS master-playlist variant.
-public struct HLSVariantSelectionPreferences: Sendable, Equatable, Hashable {
+public struct HLSVariantSelectionPreferences: Sendable, Codable, Equatable, Hashable {
     public let maximumBandwidth: Int?
     public let maximumWidth: Int?
     public let maximumHeight: Int?

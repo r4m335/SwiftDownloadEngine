@@ -77,7 +77,7 @@ final class BrowserMediaCandidateTests: XCTestCase {
         ))
         XCTAssertEqual(blob.kind, .completeBlob)
         XCTAssertEqual(blob.availability, .captureCandidate)
-        XCTAssertNil(blob.url)
+        XCTAssertNil(blob.httpURL)
 
         let mseWithoutObjectURL = try XCTUnwrap(BrowserMediaCandidateClassifier.classify(
             observation: BrowserMediaDiscoveryObservation(
@@ -95,7 +95,7 @@ final class BrowserMediaCandidateTests: XCTestCase {
         ))
         XCTAssertEqual(mseWithoutObjectURL.kind, .mediaSource)
         XCTAssertEqual(mseWithoutObjectURL.availability, .metadataOnly)
-        XCTAssertNil(mseWithoutObjectURL.url)
+        XCTAssertNil(mseWithoutObjectURL.httpURL)
 
         let mse = try XCTUnwrap(BrowserMediaCandidateClassifier.classify(
             observation: BrowserMediaDiscoveryObservation(
@@ -113,7 +113,7 @@ final class BrowserMediaCandidateTests: XCTestCase {
         ))
         XCTAssertEqual(mse.kind, .mediaSource)
         XCTAssertEqual(mse.availability, .captureCandidate)
-        XCTAssertNil(mse.url)
+        XCTAssertNil(mse.httpURL)
 
         let protected = try XCTUnwrap(BrowserMediaCandidateClassifier.classify(
             observation: BrowserMediaDiscoveryObservation(
@@ -130,7 +130,7 @@ final class BrowserMediaCandidateTests: XCTestCase {
         ))
         XCTAssertEqual(protected.kind, .protectedMedia)
         XCTAssertEqual(protected.availability, .unsupported)
-        XCTAssertNil(protected.url)
+        XCTAssertNil(protected.httpURL)
     }
 
     func testOrdinaryHTMLObservationIsFilteredOut() {
@@ -215,7 +215,7 @@ final class BrowserMediaCandidateTests: XCTestCase {
         XCTAssertEqual(candidate.kind, .mediaSource)
         XCTAssertEqual(candidate.blobKind, .mediaSource)
         XCTAssertEqual(candidate.availability, .metadataOnly)
-        XCTAssertNil(candidate.url)
+        XCTAssertNil(candidate.httpURL)
     }
 
     func testClassifyTrueBlobObservationSetsBlobKindAndCaptureCandidate() throws {
@@ -1118,17 +1118,17 @@ final class BrowserMediaCandidateTests: XCTestCase {
         let domainGroups = BrowserMediaCandidate.groupedByDomain(candidates)
         XCTAssertEqual(domainGroups.count, 2)
         XCTAssertEqual(domainGroups[0].domain, "cdn.audio.com")
-        XCTAssertEqual(domainGroups[0].candidates.map(\.id), ["c2"])
+        XCTAssertEqual(domainGroups[0].resources.map(\.id), ["c2"])
         XCTAssertEqual(domainGroups[1].domain, "cdn.movies.com")
-        XCTAssertEqual(domainGroups[1].candidates.map(\.id), ["c1", "c3"])
+        XCTAssertEqual(domainGroups[1].resources.map(\.id), ["c1", "c3"])
 
         // Group by Category
         let categoryGroups = BrowserMediaCandidate.groupedByCategory(candidates)
         XCTAssertEqual(categoryGroups.count, 2)
         let videoCat = categoryGroups.first { $0.category == .video }
         let audioCat = categoryGroups.first { $0.category == .audio }
-        XCTAssertEqual(videoCat?.candidates.map(\.id), ["c1", "c3"])
-        XCTAssertEqual(audioCat?.candidates.map(\.id), ["c2"])
+        XCTAssertEqual(videoCat?.resources.map(\.id), ["c1", "c3"])
+        XCTAssertEqual(audioCat?.resources.map(\.id), ["c2"])
     }
 
     @MainActor

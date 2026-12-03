@@ -1,7 +1,7 @@
 import Foundation
 
 /// Categorizes discovered media and downloadable resources on a webpage.
-public enum WebpageResourceType: String, CaseIterable, Identifiable, Sendable {
+public enum WebpageResourceType: String, CaseIterable, Identifiable, Sendable, Codable {
     case video = "Video"
     case audio = "Audio"
     case document = "Document"
@@ -165,7 +165,7 @@ public enum ResourceGroupingOption: String, CaseIterable, Identifiable, Sendable
 }
 
 /// Represents an identifiable resource discovered within a webpage's HTML or DOM tree.
-public struct WebpageResource: Identifiable, Hashable, Sendable {
+public struct WebpageResource: Identifiable, Codable, Hashable, Sendable {
     public let id: String
     public let url: URL
     public let title: String
@@ -225,7 +225,7 @@ public struct WebpageResource: Identifiable, Hashable, Sendable {
     /// Blob/MSE classification if applicable.
     public let blobKind: BlobKind?
     /// Download/capture availability classification.
-    public let availability: BrowserMediaCandidateAvailability?
+    public let availability: BrowserMediaCandidateAvailability
     /// Diagnostic evidence tags accumulated during discovery.
     public let evidence: [String]
     /// Document identifier within the tab where this resource was observed.
@@ -270,6 +270,9 @@ public struct WebpageResource: Identifiable, Hashable, Sendable {
     /// `isSupported` download path. They require planning and coordinator-
     /// backed execution before they can be offered as a stream download.
     public var isStreamingManifest: Bool {
+        if candidateKind == .hlsManifest || candidateKind == .dashManifest {
+            return true
+        }
         let classification = StreamingManifestClassifier.classify(
             url: url,
             mimeType: mimeType
@@ -426,7 +429,7 @@ public struct WebpageResource: Identifiable, Hashable, Sendable {
         self.finalURL = finalURL
         self.candidateKind = candidateKind
         self.blobKind = blobKind
-        self.availability = availability
+        self.availability = availability ?? (isSupported ? .downloadable : .unsupported)
         self.evidence = evidence
         self.documentID = documentID
         self.associatedManifestID = associatedManifestID
@@ -1042,22 +1045,273 @@ public struct WebpageResourceExtractor {
     }
 }
 
-// MARK: - BrowserMediaCandidate Bridging
+// MARK: - Unified BrowserMediaCandidate Compatibility & Helpers
 
 extension WebpageResource {
-    /// Initializes a `WebpageResource` from a `BrowserMediaCandidate`.
-    public init?(candidate: BrowserMediaCandidate) {
+    private static let nonMediaAssetExtensions: Set<String> = [
+        "js", "mjs", "cjs", "css", "scss", "html", "htm", "xhtml",
+        "php", "asp", "aspx", "jsp", "json", "xml", "map",
+        "woff", "woff2", "ttf", "otf", "eot", "wasm", "ico", "cur"
+    ]
+
+    /// HTTP/HTTPS URL if this resource is directly addressable over HTTP/HTTPS; `nil` for blob/MSE/DRM signals.
+    public var httpURL: URL? {
+        guard kind != .completeBlob && kind != .mediaSource && kind != .protectedMedia else {
+            return nil
+        }
+        let scheme = url.scheme?.lowercased()
+        return (scheme == "http" || scheme == "https") ? url : nil
+    }
+
+    /// Unified candidate kind (falls back to inferring from URL/MIME when not explicitly supplied).
+    public var kind: BrowserMediaCandidateKind {
+        if let candidateKind {
+            return candidateKind
+        }
+        if isDRMProtected { return .protectedMedia }
+        let ext = url.pathExtension.lowercased()
+        let lowerMime = mimeType?.lowercased() ?? ""
+        if ext == "m3u8" || lowerMime.contains("mpegurl") { return .hlsManifest }
+        if ext == "mpd" || lowerMime.contains("dash+xml") { return .dashManifest }
+        if blobKind == .mediaSource || rawURL.lowercased().hasPrefix("mediasource:") { return .mediaSource }
+        if blobKind == .blob || rawURL.lowercased().hasPrefix("blob:") { return .completeBlob }
+        if resourceType == .video || resourceType == .audio || lowerMime.hasPrefix("video/") || lowerMime.hasPrefix("audio/") {
+            return .directMedia
+        }
+        if resourceType == .other { return .unknown }
+        return .directFile
+    }
+
+    public var cachedManifestText: String? { manifestText }
+    public var lastObserved: Date { discoveredAt }
+
+    public var isActionable: Bool {
+        availability == .downloadable || availability == .requiresPlanning || availability == .captureCandidate
+    }
+
+    /// Evaluates whether this resource represents a live broadcast, event stream, or dynamic live manifest.
+    public var isLiveStream: Bool {
+        if isLive { return true }
+        if evidence.contains(where: { $0.localizedCaseInsensitiveContains("live") }) { return true }
+        if let manifest = manifestText {
+            if manifest.contains("#EXT-X-TARGETDURATION") && !manifest.contains("#EXT-X-ENDLIST") {
+                return true
+            }
+        }
+        let targetURL = httpURL ?? finalURL ?? url
+        let path = targetURL.path.lowercased()
+        if path.contains("/live/") || path.contains("_live") || path.contains("-live") || path.hasPrefix("live") {
+            return true
+        }
+        let fn = suggestedFilename.lowercased()
+        if fn.contains("[live]") || fn.contains("_live") || fn.contains("-live") || fn.hasPrefix("live") {
+            return true
+        }
+        return false
+    }
+
+    /// Evaluates whether this resource's URL has expired based on query parameters.
+    public var isExpired: Bool {
+        let target = finalURL ?? url
+        return DirectMediaTransferPlanner.isURLExpired(target)
+    }
+
+    /// Evaluates whether this resource's URL will expire within the given threshold (default 300 seconds).
+    public func isExpiringSoon(thresholdSeconds: TimeInterval = 300, now: Date = Date()) -> Bool {
+        let target = finalURL ?? url
+        return DirectMediaTransferPlanner.isURLExpiringSoon(target, thresholdSeconds: thresholdSeconds, now: now)
+    }
+
+    /// Extracted expiration date from signed token parameters if present.
+    public var expirationDate: Date? {
+        let target = finalURL ?? url
+        return DirectMediaTransferPlanner.urlExpirationDate(target)
+    }
+
+    /// Unified initializer matching the legacy `BrowserMediaCandidate` signature.
+    public init(
+        id: String,
+        url: URL?,
+        rawURL: String,
+        finalURL: URL? = nil,
+        kind: BrowserMediaCandidateKind,
+        blobKind: BlobKind? = nil,
+        mimeType: String? = nil,
+        suggestedFilename: String,
+        estimatedSize: Int64? = nil,
+        availability: BrowserMediaCandidateAvailability,
+        evidence: [String] = [],
+        documentID: String? = nil,
+        requestContext: BrowserRequestContext? = nil,
+        associatedManifestID: String? = nil,
+        associatedManifestURL: URL? = nil,
+        cachedManifestText: String? = nil,
+        lastObserved: Date = Date(),
+        isLive: Bool = false,
+        width: Int? = nil,
+        height: Int? = nil,
+        duration: Double? = nil,
+        codecs: String? = nil,
+        audioLanguage: String? = nil,
+        documentGeneration: UInt64? = nil,
+        navigationGeneration: UInt64? = nil
+    ) {
+        let resolvedURL = url ?? URL(string: rawURL) ?? URL(string: "about:blank")!
+        let ext = resolvedURL.pathExtension.lowercased()
+        let lowerMime = mimeType?.lowercased()
+        let hasExplicitMediaMime = lowerMime?.hasPrefix("video/") == true || lowerMime?.hasPrefix("audio/") == true
+        let categorized = WebpageResourceExtractor.categorize(extension: ext, mimeType: mimeType)
+        let lowerFilename = suggestedFilename.lowercased()
+        let isBinWithoutMediaMime = (ext == "bin" || lowerFilename.hasSuffix(".bin")) && !hasExplicitMediaMime
+
+        let inferredType: WebpageResourceType
+        switch kind {
+        case .hlsManifest, .dashManifest, .mediaSource, .protectedMedia:
+            inferredType = isBinWithoutMediaMime ? .other : .video
+        case .directMedia:
+            if isBinWithoutMediaMime {
+                inferredType = .other
+            } else {
+                switch categorized {
+                case .audio, .image, .document, .archive:
+                    inferredType = categorized
+                default:
+                    inferredType = .video
+                }
+            }
+        case .completeBlob:
+            if isBinWithoutMediaMime {
+                inferredType = .other
+            } else if categorized != .other {
+                inferredType = categorized
+            } else if let mime = lowerMime, mime.contains("audio") {
+                inferredType = .audio
+            } else if hasExplicitMediaMime || ["mp4", "webm", "mov", "m4v", "mkv", "avi", "flv"].contains(ext) ||
+                        ["mp4", "webm", "mov", "m4v"].contains((lowerFilename as NSString).pathExtension) {
+                inferredType = .video
+            } else if ["mp3", "m4a", "aac", "wav", "flac", "ogg"].contains(ext) ||
+                        ["mp3", "m4a", "aac", "wav", "flac", "ogg"].contains((lowerFilename as NSString).pathExtension) {
+                inferredType = .audio
+            } else {
+                inferredType = .other
+            }
+        case .directFile:
+            if categorized != .other {
+                inferredType = categorized
+            } else {
+                let isAudio = (lowerMime?.contains("audio") == true) ||
+                    ["mp3", "m4a", "aac", "wav", "flac", "ogg"].contains(ext)
+                inferredType = isAudio ? .audio : .other
+            }
+        case .unknown:
+            inferredType = .other
+        }
+
+        let isManifest = kind == .hlsManifest || kind == .dashManifest
+        let defaultFilename: String
+        if isManifest {
+            defaultFilename = kind == .dashManifest ? "stream.mpd" : "stream.m3u8"
+        } else {
+            defaultFilename = (inferredType == .audio) ? "audio.m4a" : "video.mp4"
+        }
+        let finalFilename = suggestedFilename.isEmpty ? defaultFilename : suggestedFilename
+        let title = suggestedFilename.isEmpty
+            ? (isManifest ? (kind == .dashManifest ? "DASH Manifest" : "HLS Master Playlist") : "Media Stream")
+            : suggestedFilename
+        let effectiveMime = mimeType ?? (isManifest ? (kind == .dashManifest ? "application/dash+xml" : "application/vnd.apple.mpegurl") : "video/mp4")
+
+        let resText: String? = {
+            if let w = width, let h = height, w > 0, h > 0 {
+                return "\(w)×\(h)"
+            }
+            return nil
+        }()
+
+        var uniqueEvidence: [String] = []
+        for item in evidence where !uniqueEvidence.contains(item) {
+            uniqueEvidence.append(item)
+        }
+
+        self.init(
+            id: id,
+            url: resolvedURL,
+            title: title,
+            suggestedFilename: finalFilename,
+            resourceType: inferredType,
+            mimeType: effectiveMime,
+            estimatedSize: estimatedSize,
+            isSupported: availability == .downloadable || availability == .requiresPlanning || availability == .captureCandidate,
+            requestContext: requestContext,
+            manifestText: cachedManifestText,
+            isDRMProtected: kind == .protectedMedia,
+            discoveredAt: lastObserved,
+            isLive: isLive,
+            resolutionText: resText,
+            duration: duration,
+            codecs: codecs,
+            audioLanguage: audioLanguage,
+            documentGeneration: documentGeneration,
+            navigationGeneration: navigationGeneration,
+            rawURL: rawURL,
+            finalURL: finalURL,
+            candidateKind: kind,
+            blobKind: blobKind,
+            availability: availability,
+            evidence: uniqueEvidence,
+            documentID: documentID,
+            associatedManifestID: associatedManifestID,
+            associatedManifestURL: associatedManifestURL,
+            width: width,
+            height: height
+        )
+    }
+
+    /// Validates whether this unified resource is eligible for download/inspector presentation.
+    public func toWebpageResource() -> WebpageResource? {
+        guard kind != .unknown, availability != .unsupported else {
+            return nil
+        }
+        if httpURL == nil && URL(string: rawURL) == nil {
+            return nil
+        }
+        let ext = url.pathExtension.lowercased()
+        let lowerMime = mimeType?.lowercased()
+        if ext == "ts" || ext == "m4s" { return nil }
+        if let mime = lowerMime, mime.contains("mp2t") || mime.contains("iso.segment") {
+            return nil
+        }
+        let hasExplicitMediaMime = lowerMime?.hasPrefix("video/") == true || lowerMime?.hasPrefix("audio/") == true
+        if Self.nonMediaAssetExtensions.contains(ext) && !hasExplicitMediaMime && kind != .hlsManifest && kind != .dashManifest {
+            return nil
+        }
+        if kind == .completeBlob, let size = estimatedSize, size > 0 && size < 4096 {
+            return nil
+        }
+        return self
+    }
+
+    public var webpageResource: WebpageResource? {
+        toWebpageResource()
+    }
+
+    /// Initializes a `WebpageResource` from a candidate (now the same unified type).
+    public init?(candidate: WebpageResource) {
         guard let res = candidate.toWebpageResource() else { return nil }
         self = res
     }
 
-    /// Converts this resource into its canonical `BrowserMediaCandidate` representation.
-    public func toMediaCandidate(now: Date = Date()) -> BrowserMediaCandidate {
+    /// Creates a `WebpageResource` classified as a media candidate.
+    public init(resource: WebpageResource, now: Date = Date()) {
+        self = BrowserMediaCandidateClassifier.classify(resource: resource, now: now)
+    }
+
+    /// Returns this resource in its canonical classified form.
+    public func toMediaCandidate(now: Date = Date()) -> WebpageResource {
         BrowserMediaCandidateClassifier.classify(resource: self, now: now)
     }
 
-    /// Associated `BrowserMediaCandidate` representation.
-    public var mediaCandidate: BrowserMediaCandidate {
+    /// Associated `BrowserMediaCandidate` representation (same unified type).
+    public var mediaCandidate: WebpageResource {
         toMediaCandidate()
     }
 }

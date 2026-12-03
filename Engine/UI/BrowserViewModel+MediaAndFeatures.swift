@@ -56,7 +56,7 @@ extension BrowserViewModel {
     public func presentQualityPicker(for candidate: BrowserMediaCandidate, preloadedOptions: [StreamQualityOption]? = nil) {
         qualityPickerTargetCandidate = candidate
         qualityPickerTargetResource = candidate.toWebpageResource()
-        let url = candidate.url ?? URL(string: candidate.rawURL)
+        let url = candidate.httpURL ?? URL(string: candidate.rawURL) ?? candidate.url
         let baseFilename = candidate.suggestedFilename.isEmpty ? (url.map { BrowserURLResolver.suggestedFilename(from: $0) } ?? "video.mp4") : candidate.suggestedFilename
         qualityPickerFilename = baseFilename
         selectedQualityOption = nil
@@ -190,7 +190,7 @@ extension BrowserViewModel {
             }
 
             promptStreamingDownload(for: configuredResource, customFilename: effectiveFilename)
-        } else if let candidate = qualityPickerTargetCandidate, let url = candidate.url ?? URL(string: candidate.rawURL) {
+        } else if let candidate = qualityPickerTargetCandidate, let url = candidate.httpURL ?? URL(string: candidate.rawURL) {
             var prefs: HLSVariantSelectionPreferences? = nil
             var targetURL = url
             if let selected = selectedQualityOption {

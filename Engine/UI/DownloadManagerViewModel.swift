@@ -2405,7 +2405,7 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
 
     /// Defensive handler for direct candidate download taps from UI components.
     public func handleDownloadTap(candidate: BrowserMediaCandidate) {
-        guard let url = candidate.url ?? URL(string: candidate.rawURL) else {
+        guard let url = candidate.httpURL ?? URL(string: candidate.rawURL) else {
             errorMessage = "Invalid URL: The grabber captured a malformed link."
             return
         }

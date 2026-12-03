@@ -177,7 +177,7 @@ public enum LIDPreviewPreflight {
         }
 
         if candidate.isExpired {
-            let targetURL = candidate.finalURL ?? candidate.url ?? URL(string: candidate.rawURL) ?? URL(fileURLWithPath: "/")
+            let targetURL = candidate.finalURL ?? candidate.httpURL ?? candidate.url
             return .failure(.tokenExpired(targetURL))
         }
 

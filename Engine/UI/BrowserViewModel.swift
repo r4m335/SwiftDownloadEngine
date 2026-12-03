@@ -95,7 +95,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         var count = 0
         for candidate in mediaCandidates {
             guard candidate.kind != .unknown, candidate.availability != .unsupported else { continue }
-            let url = candidate.url ?? URL(string: candidate.rawURL)
+            let url = candidate.httpURL ?? URL(string: candidate.rawURL) ?? candidate.url
             let ext = url?.pathExtension.lowercased()
             if ext == "ts" || ext == "m4s" { continue }
             if let mime = candidate.mimeType?.lowercased(), mime.contains("mp2t") || mime.contains("iso.segment") { continue }
@@ -239,7 +239,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             showsAllResources: showsAllResources,
             searchText: searchText
         )
-        return BrowserMediaCandidate.groupedByDomain(sorted)
+        return WebpageResource.groupedByDomain(sorted).map { (domain: $0.domain, candidates: $0.resources) }
     }
 
     /// Groups media candidates by category (WebpageResourceType).
@@ -254,7 +254,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             showsAllResources: showsAllResources,
             searchText: searchText
         )
-        return BrowserMediaCandidate.groupedByCategory(sorted)
+        return WebpageResource.groupedByCategory(sorted).map { (category: $0.category, candidates: $0.resources) }
     }
 
     // Tab-scoped media grabber candidate & variant caches (delegated to discoveryCoordinator)
@@ -2072,10 +2072,10 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             activeDownloadResource = discoveredResources.first {
                 $0.id == candidate.id ||
                 $0.url.absoluteString.caseInsensitiveCompare(candidate.rawURL) == .orderedSame ||
-                (candidate.url != nil && $0.url == candidate.url)
+                (candidate.httpURL != nil && $0.url == candidate.url)
             } ?? candidate.toWebpageResource()
         }
-        let url = candidate.url ?? URL(string: candidate.rawURL)
+        let url = candidate.httpURL ?? URL(string: candidate.rawURL) ?? candidate.url
         downloadCandidateURL = url
         let resolvedFilename: String = {
             if let custom = customFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
@@ -2105,7 +2105,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         let matchedCandidate = mediaCandidates.first { cand in
             cand.id == resource.id ||
             cand.rawURL.caseInsensitiveCompare(resource.url.absoluteString) == .orderedSame ||
-            (cand.url != nil && cand.url == resource.url)
+            (cand.httpURL != nil && cand.url == resource.url)
         }
         let candidate = matchedCandidate ?? BrowserMediaCandidateClassifier.classify(resource: resource)
         promptDownload(for: candidate, customFilename: customFilename ?? resource.suggestedFilename)
@@ -2226,7 +2226,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             let matchedCandidate = self.mediaCandidates.first { cand in
                 cand.id == resource.id ||
                 cand.rawURL.caseInsensitiveCompare(resource.url.absoluteString) == .orderedSame ||
-                (cand.url != nil && cand.url == resource.url)
+                (cand.httpURL != nil && cand.url == resource.url)
             }
             let candidate = matchedCandidate ?? BrowserMediaCandidateClassifier.classify(resource: resource)
             self.activeDownloadCandidate = candidate
@@ -2249,7 +2249,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public func sendToGlobalAddDownload(for candidate: BrowserMediaCandidate) {
         if let res = candidate.toWebpageResource() {
             sendToGlobalAddDownload(for: res)
-        } else if let url = candidate.url ?? URL(string: candidate.rawURL) {
+        } else if let url = candidate.httpURL ?? URL(string: candidate.rawURL) {
             isShowingResourceInspector = false
             onOpenAddDownload?(url)
         }
@@ -2264,7 +2264,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     func findNewerCandidate(for url: URL) -> BrowserMediaCandidate? {
         mediaCandidates
             .filter { cand in
-                guard let candURL = cand.url, !cand.isExpired else { return false }
+                guard let candURL = cand.httpURL, !cand.isExpired else { return false }
                 return candURL.host?.lowercased() == url.host?.lowercased() &&
                        candURL.path == url.path &&
                        candURL != url

@@ -128,7 +128,7 @@ public enum DirectMediaTransferPlanner {
               candidate.availability == .downloadable else {
             throw DirectMediaTransferPlanError.unsupportedCandidate
         }
-        guard let originalURL = candidate.url,
+        guard let originalURL = candidate.httpURL,
               BrowserURLResolver.isValidDownloadURL(originalURL) else {
             throw DirectMediaTransferPlanError.invalidURL
         }
@@ -245,7 +245,7 @@ public enum DirectMediaTransferPlanner {
             WebpageResourceExtractor.audioExtensions.contains(candExt) {
             return true
         }
-        guard let url = candidate.url else { return false }
+        guard let url = candidate.httpURL else { return false }
         return WebpageResourceExtractor.categorize(
             extension: BrowserDownloadClassifier.extractURLExtension(from: url),
             mimeType: mimeType

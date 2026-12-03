@@ -1392,7 +1392,7 @@ public struct BrowserDownloadSheet: View {
                 // If unexpanded HLS or DASH manifest, provide the quality picker button
                 if !isPreSelectedVariant,
                    let cand = viewModel.activeDownloadCandidate,
-                   (cand.kind == .hlsManifest || cand.kind == .dashManifest || cand.url?.pathExtension.lowercased() == "m3u8" || cand.url?.pathExtension.lowercased() == "mpd") {
+                   (cand.kind == .hlsManifest || cand.kind == .dashManifest || cand.url.pathExtension.lowercased() == "m3u8" || cand.url.pathExtension.lowercased() == "mpd") {
                     Section(header: Text(L10n.tr("Stream Resolution")), footer: Text(L10n.tr("Choose from available multi-variant resolutions or download audio only."))) {
                         Button {
                             viewModel.isShowingDownloadSheet = false

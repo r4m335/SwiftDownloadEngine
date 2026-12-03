@@ -60,7 +60,7 @@ public struct BrowserSnifferFilter: Codable, Sendable, Equatable, SchemaVersione
         }
 
         // Check path extension if present in URL or suggested filename
-        let urlExt = candidate.url?.pathExtension.lowercased() ?? ""
+        let urlExt = candidate.url.pathExtension.lowercased()
         let filenameExt = (candidate.suggestedFilename as NSString).pathExtension.lowercased()
         let ext = !urlExt.isEmpty ? urlExt : filenameExt
         if !ext.isEmpty {

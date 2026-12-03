@@ -416,7 +416,7 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
 
         for candidate in catalog.candidates {
             if candidate.kind == .hlsManifest || candidate.kind == .dashManifest {
-                guard let candidateURL = candidate.url else { continue }
+                guard let candidateURL = candidate.httpURL else { continue }
                 if let idx = currentResources.firstIndex(where: { $0.url == candidateURL }) {
                     let existing = currentResources[idx]
                     if let p = candidate.cachedManifestText, !p.isEmpty, existing.manifestText == nil {
