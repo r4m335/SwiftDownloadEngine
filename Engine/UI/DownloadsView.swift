@@ -190,13 +190,13 @@ public struct DownloadsView: View {
                         DragGesture(minimumDistance: 20, coordinateSpace: .local)
                             .onEnded { value in
                                 if value.translation.width < -30 {
-                                    if let next = viewModel.selectedFilter.next {
+                                    if let next = viewModel.selectedFilter.nextPrimaryPager {
                                         withAnimation(.easeInOut(duration: 0.25)) {
                                             viewModel.selectedFilter = next
                                         }
                                     }
                                 } else if value.translation.width > 30 {
-                                    if let prev = viewModel.selectedFilter.previous {
+                                    if let prev = viewModel.selectedFilter.previousPrimaryPager {
                                         withAnimation(.easeInOut(duration: 0.25)) {
                                             viewModel.selectedFilter = prev
                                         }
@@ -211,26 +211,30 @@ public struct DownloadsView: View {
 
                 // Horizontally Swipeable Category Pager for Downloads
                 #if os(iOS)
-                TabView(selection: $viewModel.selectedFilter) {
-                    ForEach(DownloadFilter.allCases) { filter in
-                        transferListView(for: filter)
-                            .tag(filter)
+                if DownloadFilter.primaryPagerCases.contains(viewModel.selectedFilter) {
+                    TabView(selection: $viewModel.selectedFilter) {
+                        ForEach(DownloadFilter.primaryPagerCases) { filter in
+                            transferListView(for: filter)
+                                .tag(filter)
+                        }
                     }
+                    .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+                } else {
+                    transferListView(for: viewModel.selectedFilter)
                 }
-                .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
                 #else
                 transferListView(for: viewModel.selectedFilter)
                     .gesture(
                         DragGesture(minimumDistance: 30)
                             .onEnded { value in
                                 if value.translation.width < -40 {
-                                    if let next = viewModel.selectedFilter.next {
+                                    if let next = viewModel.selectedFilter.nextPrimaryPager {
                                         withAnimation(.easeInOut(duration: 0.2)) {
                                             viewModel.selectedFilter = next
                                         }
                                     }
                                 } else if value.translation.width > 40 {
-                                    if let prev = viewModel.selectedFilter.previous {
+                                    if let prev = viewModel.selectedFilter.previousPrimaryPager {
                                         withAnimation(.easeInOut(duration: 0.2)) {
                                             viewModel.selectedFilter = prev
                                         }

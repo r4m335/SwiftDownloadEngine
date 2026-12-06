@@ -47,6 +47,9 @@ public enum DownloadFilter: String, CaseIterable, Sendable, Identifiable {
     public static let downloading = DownloadFilter.active
     public var id: String { rawValue }
 
+    /// Primary status categories displayed in the Downloads header and swipeable pager.
+    public static let primaryPagerCases: [DownloadFilter] = [.all, .active, .paused, .completed, .failed]
+
     public var next: DownloadFilter? {
         let all = Self.allCases
         guard let idx = all.firstIndex(of: self), idx + 1 < all.count else { return nil }
@@ -57,6 +60,18 @@ public enum DownloadFilter: String, CaseIterable, Sendable, Identifiable {
         let all = Self.allCases
         guard let idx = all.firstIndex(of: self), idx > 0 else { return nil }
         return all[idx - 1]
+    }
+
+    public var nextPrimaryPager: DownloadFilter? {
+        let visible = Self.primaryPagerCases
+        guard let idx = visible.firstIndex(of: self), idx + 1 < visible.count else { return nil }
+        return visible[idx + 1]
+    }
+
+    public var previousPrimaryPager: DownloadFilter? {
+        let visible = Self.primaryPagerCases
+        guard let idx = visible.firstIndex(of: self), idx > 0 else { return nil }
+        return visible[idx - 1]
     }
 }
 

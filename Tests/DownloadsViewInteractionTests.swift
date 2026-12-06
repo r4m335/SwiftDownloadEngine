@@ -383,6 +383,17 @@ final class DownloadsViewInteractionTests: XCTestCase {
         XCTAssertEqual(DownloadFilter.paused.previous, .active)
         XCTAssertEqual(DownloadFilter.active.previous, .all)
         XCTAssertNil(DownloadFilter.all.previous)
+
+        XCTAssertEqual(DownloadFilter.primaryPagerCases, [.all, .active, .paused, .completed, .failed])
+        XCTAssertEqual(DownloadFilter.all.nextPrimaryPager, .active)
+        XCTAssertEqual(DownloadFilter.active.nextPrimaryPager, .paused)
+        XCTAssertEqual(DownloadFilter.paused.nextPrimaryPager, .completed)
+        XCTAssertEqual(DownloadFilter.completed.nextPrimaryPager, .failed)
+        XCTAssertNil(DownloadFilter.failed.nextPrimaryPager)
+        XCTAssertEqual(DownloadFilter.failed.previousPrimaryPager, .completed)
+        XCTAssertNil(DownloadFilter.all.previousPrimaryPager)
+        XCTAssertNil(DownloadFilter.torrents.nextPrimaryPager)
+        XCTAssertNil(DownloadFilter.torrents.previousPrimaryPager)
     }
 
     @MainActor
