@@ -110,7 +110,7 @@ public enum SettingsSearchIndex: Sendable {
         ),
         SettingsSearchItem(
             id: "dl.torrent",
-            section: "Torrent",
+            section: "Downloader",
             title: "BitTorrent Queueing, Ports & Encryption",
             subtitle: "Max active torrents, priority, upload limit & protocol encryption policy",
             icon: "lock.shield",
@@ -119,7 +119,7 @@ public enum SettingsSearchIndex: Sendable {
         ),
         SettingsSearchItem(
             id: "dl.ipfilter",
-            section: "Torrent",
+            section: "Downloader",
             title: "IP Blocklist (.dat / .p2p)",
             subtitle: "Refuse listed BitTorrent peer addresses and refresh from URL",
             icon: "hand.raised.fill",
@@ -128,7 +128,7 @@ public enum SettingsSearchIndex: Sendable {
         ),
         SettingsSearchItem(
             id: "torrent.trackers",
-            section: "Torrent",
+            section: "Downloader",
             title: "Custom Trackers",
             subtitle: "Automatically add custom tracker URLs to every new torrent download",
             icon: "antenna.radiowaves.left.and.right",

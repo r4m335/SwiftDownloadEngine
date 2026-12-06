@@ -54,25 +54,12 @@ public struct SettingsView: View {
                     } label: {
                         SettingsCategoryRow(
                             title: L10n.tr("Downloader"),
-                            subtitle: L10n.tr("Concurrency, network, bandwidth limits, storage & scheduler"),
+                            subtitle: L10n.tr("Concurrency, network, bandwidth limits, storage, BitTorrent & scheduler"),
                             icon: "arrow.down.circle.fill",
                             gradient: [.blue, .cyan]
                         )
                     }
                     .accessibilityLabel(L10n.tr("Downloader Settings"))
-
-                    // Category 2: Torrent
-                    NavigationLink {
-                        TorrentSettingsView(viewModel: viewModel)
-                    } label: {
-                        SettingsCategoryRow(
-                            title: L10n.tr("Torrent"),
-                            subtitle: L10n.tr("BitTorrent queueing, ports, seeding, IP blocklist & custom trackers"),
-                            icon: "antenna.radiowaves.left.and.right",
-                            gradient: [.green, .teal]
-                        )
-                    }
-                    .accessibilityLabel(L10n.tr("Torrent Settings"))
 
                     // Category 2: Browser
                     NavigationLink {

@@ -12,7 +12,7 @@ final class SettingsSearchTests: XCTestCase {
     func testKeywordAndSectionFiltering() {
         let encryption = SettingsSearchIndex.groupedResults(for: "encryption")
         XCTAssertEqual(encryption.count, 1)
-        XCTAssertEqual(encryption.first?.sectionTitle, "Torrent")
+        XCTAssertEqual(encryption.first?.sectionTitle, "Downloader")
         XCTAssertTrue(encryption.first?.items.contains { $0.id == "dl.torrent" } ?? false)
 
         let youtube = SettingsSearchIndex.groupedResults(for: "youtube")

@@ -160,7 +160,32 @@ public struct DownloaderSettingsView: View {
                 }
             }
 
-            // Section 4: Storage, Categorization & Persistence
+            // Section 4: BitTorrent Category (Sub-screen under Downloader)
+            if viewModel.isTorrentEngineAvailable {
+                Section(
+                    header: Text(L10n.tr("BitTorrent")),
+                    footer: Text(L10n.tr("Configure BitTorrent queueing, ports, encryption, seeding, IP blocklist, and custom trackers."))
+                ) {
+                    NavigationLink {
+                        TorrentSettingsView(viewModel: viewModel)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "antenna.radiowaves.left.and.right")
+                                .foregroundColor(.teal)
+                                .frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.tr("Torrent Settings"))
+                                    .font(.body.weight(.medium))
+                                Text(L10n.tr("Queueing, ports, seeding, IP blocklist & custom trackers"))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 5: Storage, Categorization & Persistence
             Section(
                 header: Text(L10n.tr("Download Storage & Categorization")),
                 footer: Text(L10n.tr("Automatically classifies downloads into Videos, Music, Documents, Archives, Torrents, and Others subfolders inside the app sandbox."))
