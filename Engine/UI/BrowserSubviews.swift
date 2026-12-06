@@ -265,6 +265,7 @@ public struct BrowserTabSwitcherView: View {
                     }
                 }
                 .padding(16)
+                .animation(.spring(response: 0.30, dampingFraction: 0.84), value: viewModel.tabs.map(\.id))
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
@@ -588,185 +589,145 @@ public struct BrowserTabCardView: View {
     }
 
     public var body: some View {
-        ZStack {
-            // Swipe action background indicator (Left or Right)
-            if dragOffset.width != 0 {
-                swipeActionBackground
-            }
-
-            cardContent
-                .offset(dragOffset)
-                .rotationEffect(.degrees(max(-7, min(7, Double(dragOffset.width) / 26.0))))
-                .opacity(isDismissing ? 0 : max(0.25, 1.0 - Double(abs(dragOffset.width) / 200.0)))
-                .scaleEffect(isDismissing ? 0.85 : max(0.94, 1.0 - (abs(dragOffset.width) / 900.0)))
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .contentShape(Rectangle())
-        .onDrag {
-            NSItemProvider(object: tab.id.uuidString as NSString)
-        }
-        .onDrop(of: ["public.plain-text", "public.text"], isTargeted: $isDropTarget) { providers in
-            guard let provider = providers.first else { return false }
-            _ = provider.loadObject(ofClass: NSString.self) { string, _ in
-                if let str = string as? String, let sourceUUID = UUID(uuidString: str), sourceUUID != tab.id {
-                    Task { @MainActor in
-                        onGroup?(sourceUUID)
-                    }
-                }
-            }
-            return true
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isDropTarget ? Color.accentColor : Color.clear, lineWidth: 3)
-                .padding(-2)
-        )
-        .overlay(
-            Group {
-                if isDropTarget {
-                    VStack {
-                        Spacer()
-                        HStack(spacing: 4) {
-                            Image(systemName: "folder.badge.plus")
-                            Text(L10n.tr("Group Tabs"))
-                                .font(.caption.weight(.bold))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.ultraThinMaterial)
-                        .clipShape(Capsule())
-                        .foregroundColor(.primary)
-                        .padding(.bottom, 8)
-                    }
-                }
-            }
-        )
-        .contextMenu {
-            if let onRename = onRename {
-                Button(action: onRename) {
-                    Label(L10n.tr("Rename Tab"), systemImage: "pencil")
-                }
-            }
-            if tab.customTitle != nil, let onResetName = onResetName {
-                Button(action: onResetName) {
-                    Label(L10n.tr("Reset Tab Name"), systemImage: "arrow.counterclockwise")
-                }
-            }
-            let otherGroups = availableGroups.filter { $0.id != tab.groupID }
-            if !otherGroups.isEmpty || onMoveToNewGroup != nil {
-                Menu {
-                    ForEach(otherGroups) { group in
-                        Button {
-                            onMoveToGroup?(group.id)
-                        } label: {
-                            Label(group.title, systemImage: "folder.fill")
-                        }
-                    }
-                    if let onMoveToNewGroup = onMoveToNewGroup {
-                        if !otherGroups.isEmpty {
-                            Divider()
-                        }
-                        Button(action: onMoveToNewGroup) {
-                            Label(L10n.tr("New Group..."), systemImage: "folder.badge.plus")
-                        }
-                    }
-                } label: {
-                    Label(L10n.tr("Move to Group"), systemImage: "folder")
-                }
-            }
-            if tab.groupID != nil, let onRemoveFromGroup = onRemoveFromGroup {
-                Button(action: onRemoveFromGroup) {
-                    Label(L10n.tr("Remove from Group"), systemImage: "folder.badge.minus")
-                }
-            }
-            Divider()
-            Button(role: .destructive, action: onClose) {
-                Label(L10n.tr("Close Tab"), systemImage: "trash")
-            }
-        }
-        .gesture(
-            DragGesture(minimumDistance: 12, coordinateSpace: .local)
-                .onChanged { value in
-                    guard !isDismissing else { return }
-                    let dx = value.translation.width
-                    let dy = value.translation.height
-                    if abs(dx) >= abs(dy) {
-                        withAnimation(.interactiveSpring(response: 0.16, dampingFraction: 0.9)) {
-                            dragOffset = CGSize(width: dx, height: 0)
-                        }
-                    } else if dy < -20 && abs(dx) < 20 {
-                        withAnimation(.interactiveSpring(response: 0.16, dampingFraction: 0.9)) {
-                            dragOffset = CGSize(width: 0, height: dy)
-                        }
-                    }
-                }
-                .onEnded { value in
-                    guard !isDismissing else { return }
-                    let dx = Double(value.translation.width)
-                    let dy = Double(value.translation.height)
-                    let predictedDX = Double(value.predictedEndTranslation.width)
-                    let predictedDY = Double(value.predictedEndTranslation.height)
-                    let shouldClose = BrowserTabSwipePolicy.shouldClose(translationX: dx, translationY: dy) ||
-                        (abs(dx) > 28 && BrowserTabSwipePolicy.shouldClose(translationX: predictedDX, translationY: predictedDY))
-                    if shouldClose {
-                        #if canImport(UIKit)
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        #endif
-                        let horizontal = abs(dx) >= abs(dy)
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            if horizontal {
-                                dragOffset = CGSize(width: dx >= 0 ? 280 : -280, height: 0)
-                            } else {
-                                dragOffset = CGSize(width: 0, height: -280)
-                            }
-                            isDismissing = true
-                        }
-                        Task { @MainActor in
-            do { try await Task.sleep(nanoseconds: 180000000) } catch { return }
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                                onClose()
-                            }
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-                            dragOffset = .zero
-                        }
-                    }
-                }
-        )
-    }
-
-    var swipeActionBackground: some View {
-        RoundedRectangle(cornerRadius: 12)
-            .fill(Color.red)
+        cardContent
+            .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(
-                HStack {
-                    if dragOffset.width > 0 {
-                        // Swiping right: show close indicator on the left
-                        HStack(spacing: 6) {
-                            Image(systemName: "xmark.circle.fill")
-                                .scaledFont(size: 20, weight: .bold)
-                            Text(L10n.tr("Close"))
-                                .scaledFont(size: 14, weight: .bold)
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(isDropTarget ? Color.accentColor : Color.clear, lineWidth: 3)
+                    .padding(-2)
+            )
+            .overlay(
+                Group {
+                    if isDropTarget {
+                        VStack {
+                            Spacer()
+                            HStack(spacing: 4) {
+                                Image(systemName: "folder.badge.plus")
+                                Text(L10n.tr("Group Tabs"))
+                                    .font(.caption.weight(.bold))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Capsule())
+                            .foregroundColor(.primary)
+                            .padding(.bottom, 8)
                         }
-                        .foregroundColor(.white)
-                        .padding(.leading, 16)
-                        Spacer()
-                    } else {
-                        // Swiping left: show close indicator on the right
-                        Spacer()
-                        HStack(spacing: 6) {
-                            Text(L10n.tr("Close"))
-                                .scaledFont(size: 14, weight: .bold)
-                            Image(systemName: "xmark.circle.fill")
-                                .scaledFont(size: 20, weight: .bold)
-                        }
-                        .foregroundColor(.white)
-                        .padding(.trailing, 16)
                     }
                 }
             )
-            .opacity(min(1.0, Double(abs(dragOffset.width) / 60.0)))
+            .offset(dragOffset)
+            .rotationEffect(.degrees(max(-5, min(5, Double(dragOffset.width) / 36.0))))
+            .opacity(isDismissing ? 0 : max(0.18, 1.0 - Double(abs(dragOffset.width) / 220.0)))
+            .scaleEffect(isDismissing ? 0.82 : max(0.92, 1.0 - (abs(dragOffset.width) / 1100.0)))
+            .onDrop(of: ["public.plain-text", "public.text"], isTargeted: $isDropTarget) { providers in
+                guard let provider = providers.first else { return false }
+                _ = provider.loadObject(ofClass: NSString.self) { string, _ in
+                    if let str = string as? String, let sourceUUID = UUID(uuidString: str), sourceUUID != tab.id {
+                        Task { @MainActor in
+                            onGroup?(sourceUUID)
+                        }
+                    }
+                }
+                return true
+            }
+            .contextMenu {
+                if let onRename = onRename {
+                    Button(action: onRename) {
+                        Label(L10n.tr("Rename Tab"), systemImage: "pencil")
+                    }
+                }
+                if tab.customTitle != nil, let onResetName = onResetName {
+                    Button(action: onResetName) {
+                        Label(L10n.tr("Reset Tab Name"), systemImage: "arrow.counterclockwise")
+                    }
+                }
+                let otherGroups = availableGroups.filter { $0.id != tab.groupID }
+                if !otherGroups.isEmpty || onMoveToNewGroup != nil {
+                    Menu {
+                        ForEach(otherGroups) { group in
+                            Button {
+                                onMoveToGroup?(group.id)
+                            } label: {
+                                Label(group.title, systemImage: "folder.fill")
+                            }
+                        }
+                        if let onMoveToNewGroup = onMoveToNewGroup {
+                            if !otherGroups.isEmpty {
+                                Divider()
+                            }
+                            Button(action: onMoveToNewGroup) {
+                                Label(L10n.tr("New Group..."), systemImage: "folder.badge.plus")
+                            }
+                        }
+                    } label: {
+                        Label(L10n.tr("Move to Group"), systemImage: "folder")
+                    }
+                }
+                if tab.groupID != nil, let onRemoveFromGroup = onRemoveFromGroup {
+                    Button(action: onRemoveFromGroup) {
+                        Label(L10n.tr("Remove from Group"), systemImage: "folder.badge.minus")
+                    }
+                }
+                Divider()
+                Button(role: .destructive) {
+                    triggerAnimatedClose()
+                } label: {
+                    Label(L10n.tr("Close Tab"), systemImage: "trash")
+                }
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 14, coordinateSpace: .local)
+                    .onChanged { value in
+                        guard !isDismissing else { return }
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        if abs(dx) > abs(dy) * 1.15 {
+                            dragOffset = CGSize(width: dx, height: 0)
+                        } else if dy < -24 && abs(dx) < 20 {
+                            dragOffset = CGSize(width: 0, height: dy)
+                        }
+                    }
+                    .onEnded { value in
+                        guard !isDismissing else { return }
+                        let dx = Double(value.translation.width)
+                        let dy = Double(value.translation.height)
+                        let predictedDX = Double(value.predictedEndTranslation.width)
+                        let predictedDY = Double(value.predictedEndTranslation.height)
+                        let shouldClose = BrowserTabSwipePolicy.shouldClose(translationX: dx, translationY: dy) ||
+                            (abs(dx) > 28 && BrowserTabSwipePolicy.shouldClose(translationX: predictedDX, translationY: predictedDY))
+                        if shouldClose {
+                            let horizontal = abs(dx) >= abs(dy)
+                            triggerAnimatedClose(
+                                offsetX: horizontal ? (dx >= 0 ? 360 : -360) : 0,
+                                offsetY: horizontal ? 0 : -320
+                            )
+                        } else {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                dragOffset = .zero
+                            }
+                        }
+                    }
+            )
+    }
+
+    private func triggerAnimatedClose(offsetX: CGFloat = 0, offsetY: CGFloat = 0) {
+        guard !isDismissing else { return }
+        #if canImport(UIKit)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.86)) {
+            if offsetX != 0 || offsetY != 0 {
+                dragOffset = CGSize(width: offsetX, height: offsetY)
+            }
+            isDismissing = true
+        }
+        Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: 180_000_000) } catch { return }
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                onClose()
+            }
+        }
     }
 
     var cardContent: some View {
@@ -811,17 +772,20 @@ public struct BrowserTabCardView: View {
 
                 // Dedicated Close Button with explicit hit target
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        onClose()
-                    }
+                    triggerAnimatedClose()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .scaledFont(size: 18)
                         .foregroundColor(.secondary)
-                        .padding(4)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .contentShape(Rectangle())
+                .highPriorityGesture(
+                    TapGesture().onEnded {
+                        triggerAnimatedClose()
+                    }
+                )
                 .accessibilityLabel("Close \(tab.displayName)")
             }
             .padding(.horizontal, 10)
