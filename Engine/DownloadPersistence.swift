@@ -304,7 +304,7 @@ public struct DownloadRecord: Codable, Equatable, Identifiable, Sendable, Schema
         self.resolvedURL = try container.decodeIfPresent(URL.self, forKey: .resolvedURL)
         self.destinationURL = try container.decode(URL.self, forKey: .destinationURL)
         self.totalSize = try container.decode(Int64.self, forKey: .totalSize)
-        if let stateString = tryLogged({ try container.decode(String.self, forKey: .state) }) {
+        if let stateString = try? container.decode(String.self, forKey: .state) {
             switch stateString.lowercased() {
             case "pending": self.state = .pending
             case "probing": self.state = .probing

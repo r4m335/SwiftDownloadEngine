@@ -76,8 +76,8 @@ public struct DownloadNetworkPolicy: Codable, Sendable, Equatable, Hashable {
     }
 
     public init(from decoder: Decoder) throws {
-        if let singleValue = tryLogged({ try decoder.singleValueContainer() }),
-           let stringVal = tryLogged({ try singleValue.decode(String.self) }) {
+        if let singleValue = try? decoder.singleValueContainer(),
+           let stringVal = try? singleValue.decode(String.self) {
             switch stringVal {
             case "wifiOnly":
                 self = .wifiOnly

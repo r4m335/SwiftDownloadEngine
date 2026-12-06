@@ -101,10 +101,10 @@ public actor TorrentEngine {
         if let dl = newConfig.torrentDownloadRateLimit {
             await logAsync("updateConfiguration.setSessionDownloadLimit") { try await setSessionDownloadLimit(dl) }
         }
-        await logAsync("updateConfiguration.setSessionUploadLimit") {
-            try await setSessionUploadLimit(newConfig.torrentUploadRateLimit ?? 0)
-        }
         if isRunning {
+            await logAsync("updateConfiguration.setSessionUploadLimit") {
+                try await setSessionUploadLimit(newConfig.torrentUploadRateLimit ?? 0)
+            }
             await logAsync("updateConfiguration.setEncryptionPolicy") {
                 try await setEncryptionPolicy(newConfig.torrentEncryptionPolicy)
             }

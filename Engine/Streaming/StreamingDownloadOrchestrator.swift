@@ -605,6 +605,7 @@ public actor StreamingDownloadOrchestrator {
         })
 
         for parent in parentDirectories {
+            guard fileManager.fileExists(atPath: parent.path) else { continue }
             guard let children = tryLogged({ try fileManager.contentsOfDirectory(
                 at: parent,
                 includingPropertiesForKeys: [.isDirectoryKey],
