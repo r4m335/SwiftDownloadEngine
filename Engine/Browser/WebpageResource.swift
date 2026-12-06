@@ -280,6 +280,36 @@ public struct WebpageResource: Identifiable, Codable, Hashable, Sendable {
         return classification.kind == .hls || classification.kind == .dash
     }
 
+    /// Returns `true` when an `.m3u` / `.m3u8` playlist has fetched text that contains no media segments, variants, or media URLs.
+    public var isEmptyStreamingPlaylist: Bool {
+        let ext = url.pathExtension.lowercased()
+        let mime = mimeType?.lowercased() ?? ""
+        let isM3U = ext == "m3u" || ext == "m3u8" || mime.contains("mpegurl")
+        guard isM3U, let text = manifestText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return false
+        }
+        let upper = text.uppercased()
+        if upper.contains("#EXTINF") ||
+            upper.contains("#EXT-X-STREAM-INF") ||
+            upper.contains("#EXT-X-MEDIA") ||
+            upper.contains("#EXT-X-PART") ||
+            upper.contains("#EXT-X-MAP") {
+            return false
+        }
+        let nonCommentLines = text
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        let hasMediaURL = nonCommentLines.contains { line in
+            let lower = line.lowercased()
+            return lower.hasPrefix("http://") ||
+                lower.hasPrefix("https://") ||
+                lower.hasPrefix("/") ||
+                [".ts", ".m4s", ".mp4", ".m4a", ".mp3", ".aac", ".m3u8", ".m3u"].contains(where: { lower.contains($0) })
+        }
+        return !hasMediaURL
+    }
+
     /// Indicates whether this resource is an internal transport stream segment or media chunk
     /// (e.g. .ts, .m4s, video/mp2t, or fragmented DASH audio/video segments like bbb_a64k_24.m4a) rather than a standalone media file or manifest.
     public var isSegmentChunk: Bool {

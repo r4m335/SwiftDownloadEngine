@@ -558,6 +558,26 @@ public actor StreamManifestResourceExpander {
                 }
             }
 
+            let probeResource = WebpageResource(
+                id: manifestResource.id,
+                url: url,
+                title: manifestResource.title,
+                suggestedFilename: manifestResource.suggestedFilename,
+                resourceType: manifestResource.resourceType,
+                mimeType: manifestResource.mimeType,
+                manifestText: effectiveText
+            )
+            if probeResource.isEmptyStreamingPlaylist {
+                return ExpansionResult(
+                    masterURL: url,
+                    manifestText: effectiveText,
+                    options: [],
+                    variants: [],
+                    variantStreamItems: [],
+                    isExpanded: true
+                )
+            }
+
             return ExpansionResult(
                 masterURL: url,
                 manifestText: effectiveText,

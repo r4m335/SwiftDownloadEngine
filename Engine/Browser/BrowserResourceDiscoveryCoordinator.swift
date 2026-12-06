@@ -774,6 +774,24 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
                 if Task.isCancelled { break }
                 let expanded = await self.streamManifestExpander.expand(manifestResource: manifest, tabID: targetTabID, pageTitle: resolvedPageTitle)
                 if Task.isCancelled { break }
+                if expanded.isEmpty {
+                    let baseResources = (targetTabID == activeTabID)
+                        ? self.discoveredResources
+                        : (targetTabID.flatMap { self.tabDiscoveredResources[$0] ?? self.tabResourceStates[$0]?.discoveredResources } ?? [])
+                    let filtered = baseResources.filter { $0.id != manifest.id && $0.url != manifest.url }
+                    if filtered.count != baseResources.count {
+                        if let targetTabID {
+                            self.tabDiscoveredResources[targetTabID] = filtered
+                            self.tabResourceStates[targetTabID, default: BrowserTabResourceState()].discoveredResources = filtered
+                            if targetTabID == activeTabID {
+                                self.discoveredResources = filtered
+                            }
+                        } else {
+                            self.discoveredResources = filtered
+                        }
+                    }
+                    continue
+                }
                 guard expanded.count > 1 || (expanded.count == 1 && expanded[0].id != manifest.id) else {
                     continue
                 }

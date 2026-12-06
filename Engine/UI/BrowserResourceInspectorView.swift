@@ -96,6 +96,9 @@ public struct BrowserResourceInspectorSheet: View {
             if res.isMediaSourceBlob && hasStreamingManifest && !showsAllResources {
                 continue
             }
+            if res.isEmptyStreamingPlaylist {
+                continue
+            }
             // Discard raw child playlist URLs discovered separately without metadata
             if HLSResourceGrouping.isVariantOrRenditionURL(res.url, matchingVariantURLs: resolvedVariantURLs) && res.hlsVariantPreferences == nil {
                 continue

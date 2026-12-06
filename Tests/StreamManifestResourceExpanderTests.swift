@@ -1112,6 +1112,28 @@ final class StreamManifestResourceExpanderTests: XCTestCase {
             StreamManifestResourceExpander.meaningfulBaseStem(for: genericCodedHLS, pageTitle: "Natural High S4 Episode 44"),
             "Natural_High_S4_Episode_44"
         )
+
+        // Empty .m3u/.m3u8 playlists with no media segments/variants must be filtered out of Find Resources
+        let emptyM3U = WebpageResource(
+            url: URL(string: "https://example.com/empty.m3u")!,
+            title: "Empty Playlist",
+            suggestedFilename: "empty.m3u",
+            resourceType: .video,
+            mimeType: "application/vnd.apple.mpegurl",
+            manifestText: "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-ENDLIST"
+        )
+        XCTAssertTrue(emptyM3U.isEmptyStreamingPlaylist)
+        XCTAssertFalse(BrowserResourceInspectorView.eligibleResources(in: [emptyM3U]).contains { $0.id == emptyM3U.id })
+
+        let validM3U = WebpageResource(
+            url: URL(string: "https://example.com/valid.m3u")!,
+            title: "Valid Playlist",
+            suggestedFilename: "valid.m3u",
+            resourceType: .video,
+            mimeType: "application/vnd.apple.mpegurl",
+            manifestText: "#EXTM3U\n#EXTINF:10.0,\nseg0.ts\n#EXT-X-ENDLIST"
+        )
+        XCTAssertFalse(validM3U.isEmptyStreamingPlaylist)
     }
 }
 
