@@ -20,7 +20,6 @@ public struct DownloaderSettingsView: View {
     @State private var duplicateNamingRule: DuplicateNamingRule = .autoRename
     @State private var enableRenameTemplate: Bool = false
     @State private var enableBatchAndPatternDownloads: Bool = false
-    @State private var enableTorrentDownloads: Bool = true
     @State private var renameTemplate: String = DownloadRenameTemplate.defaultTemplate
     @State private var allowCellular: Bool = true
     @State private var allowExpensiveNetwork: Bool = true
@@ -41,23 +40,6 @@ public struct DownloaderSettingsView: View {
     @State private var maxGlobalRequests: Int = 12
     @State private var enableGlobalSpeedLimit: Bool = false
     @State private var globalSpeedLimitKBps: String = "2048"
-
-    // Torrent Settings
-    @State private var maxConcurrentTorrents: Int = 3
-    @State private var defaultTorrentPriority: TorrentPriority = .normal
-    @State private var enableTorrentUploadLimit: Bool = false
-    @State private var torrentUploadLimitKBps: String = "512"
-    @State private var torrentEncryptionPolicy: TorrentEncryptionPolicy = .enabled
-    @State private var ipFilterEnabled: Bool = false
-    @State private var ipFilterURL: String = ""
-    @State private var isImportingIPFilter: Bool = false
-    @State private var isRefreshingIPFilter: Bool = false
-    @State private var ipFilterFeedbackMessage: String? = nil
-
-    // Seeding Settings
-    @State private var seedingMode: SeedingMode = .ratio
-    @State private var targetRatio: Double = 1.0
-    @State private var targetDurationMinutes: Int = 60
 
     // Download File Categorization
     @State private var isAutomaticCategorizationEnabled: Bool = true
@@ -178,174 +160,7 @@ public struct DownloaderSettingsView: View {
                 }
             }
 
-            // Section 4: BitTorrent Concurrency & Network Ports (Platform Gated)
-            if viewModel.isTorrentEngineAvailable {
-                Section(
-                    header: Text(L10n.tr("BitTorrent Queueing & Ports")),
-                    footer: Text(L10n.tr("Limits concurrent active torrent downloads, displays the verified native listening socket, and binds the 6881–6891 port range."))
-                ) {
-                    Toggle(L10n.tr("Enable BitTorrent Downloads"), isOn: $enableTorrentDownloads)
-
-                    if enableTorrentDownloads {
-                        Stepper("Max Concurrent Torrents: \(maxConcurrentTorrents)", value: $maxConcurrentTorrents, in: 1...10)
-
-                    Picker(L10n.tr("Default Priority"), selection: $defaultTorrentPriority) {
-                        Text(L10n.tr("Low")).tag(TorrentPriority.low)
-                        Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
-                        Text(L10n.tr("High")).tag(TorrentPriority.high)
-                    }
-
-                    Picker(L10n.tr("Encryption Policy"), selection: $torrentEncryptionPolicy) {
-                        ForEach(TorrentEncryptionPolicy.allCases) { policy in
-                            Text(L10n.tr(policy.displayName)).tag(policy)
-                        }
-                    }
-
-                    Toggle(L10n.tr("Enable IP Blocklist (.dat / .p2p)"), isOn: $ipFilterEnabled)
-
-                    if ipFilterEnabled {
-                        TextField(L10n.tr("Blocklist URL (optional)"), text: $ipFilterURL)
-                            #if canImport(UIKit)
-                            .keyboardType(.URL)
-                            .autocapitalization(.none)
-                            #endif
-                            .disableAutocorrection(true)
-
-                        HStack {
-                            Button {
-                                guard let url = URL(string: ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines)),
-                                      url.scheme?.lowercased() == "http" || url.scheme?.lowercased() == "https" else {
-                                    ipFilterFeedbackMessage = L10n.tr("Enter a valid http:// or https:// blocklist URL.")
-                                    return
-                                }
-                                Task { @MainActor in
-                                    isRefreshingIPFilter = true
-                                    defer { isRefreshingIPFilter = false }
-                                    do {
-                                        let count = try await viewModel.refreshIPFilter(from: url)
-                                        ipFilterFeedbackMessage = "Loaded \(count) IP blocklist rules from URL."
-                                    } catch {
-                                        ipFilterFeedbackMessage = "Refresh failed: \(error.localizedDescription)"
-                                    }
-                                }
-                            } label: {
-                                Label(L10n.tr("Refresh from URL"), systemImage: "arrow.clockwise")
-                            }
-                            .disabled(isRefreshingIPFilter || ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                            Spacer()
-
-                            Button {
-                                isImportingIPFilter = true
-                            } label: {
-                                Label(L10n.tr("Import File"), systemImage: "doc.badge.plus")
-                            }
-                            #if canImport(UniformTypeIdentifiers)
-                            .fileImporter(
-                                isPresented: $isImportingIPFilter,
-                                allowedContentTypes: [.data, .plainText],
-                                allowsMultipleSelection: false
-                            ) { result in
-                                switch result {
-                                case .success(let urls):
-                                    guard let url = urls.first else { return }
-                                    let didAccess = url.startAccessingSecurityScopedResource()
-                                    defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-                                    Task { @MainActor in
-                                        do {
-                                            let count = try await viewModel.importIPFilter(from: url)
-                                            ipFilterFeedbackMessage = "Imported \(count) IP blocklist rules."
-                                        } catch {
-                                            ipFilterFeedbackMessage = "Import failed: \(error.localizedDescription)"
-                                        }
-                                    }
-                                case .failure(let error):
-                                    ipFilterFeedbackMessage = error.localizedDescription
-                                }
-                            }
-                            #endif
-                        }
-                        .buttonStyle(.borderless)
-
-                        if let msg = ipFilterFeedbackMessage {
-                            Text(msg)
-                                .font(.caption)
-                                .foregroundColor(.blue)
-                        }
-                    }
-
-                    Toggle(L10n.tr("Limit Torrent Upload Speed"), isOn: $enableTorrentUploadLimit)
-
-                    if enableTorrentUploadLimit {
-                        HStack {
-                            Text(L10n.tr("Max Upload Speed"))
-                            Spacer()
-                            TextField(L10n.tr("KB/s"), text: $torrentUploadLimitKBps)
-                                #if canImport(UIKit)
-                                .keyboardType(.numberPad)
-                                #endif
-                                .multilineTextAlignment(.trailing)
-                                .frame(maxWidth: 100)
-                            Text(L10n.tr("KB/s"))
-                                .foregroundColor(.secondary)
-                        }
-                    }
-
-                    HStack {
-                        Text(L10n.tr("Active Listen Port"))
-                        Spacer()
-                        Text(viewModel.torrentActivePortString)
-                            .font(.caption.monospaced())
-                            .foregroundColor(viewModel.torrentSessionStatus?.isListening == true ? .green : .secondary)
-                    }
-
-                    HStack {
-                        Text(L10n.tr("Configured Range"))
-                        Spacer()
-                        Text(viewModel.torrentPortRangeString)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-
-                    HStack {
-                        Text(L10n.tr("Backend Engine"))
-                        Spacer()
-                        Text(viewModel.isTorrentBackendNative ? "libtorrent 2.0 (Native)" : "Embedded Fallback")
-                            .font(.caption)
-                            .foregroundColor(viewModel.isTorrentBackendNative ? .green : .orange)
-                    }
-                    }
-                }
-
-                // Section 5: BitTorrent Seeding Policy
-                Section(
-                    header: Text(L10n.tr("BitTorrent Seeding Behavior")),
-                    footer: Text(L10n.tr("Controls when completed torrent downloads transition from seeding to finished."))
-                ) {
-                    Picker(L10n.tr("Seeding Policy"), selection: $seedingMode) {
-                        ForEach(SeedingMode.allCases, id: \.self) { mode in
-                            Text(mode.rawValue).tag(mode)
-                        }
-                    }
-
-                    if seedingMode == .ratio {
-                        HStack {
-                            Text(L10n.tr("Target Upload Ratio"))
-                            Spacer()
-                            Text(String(format: "%.1f×", targetRatio))
-                                .font(.caption.monospaced())
-                                .foregroundColor(.secondary)
-                        }
-                        Slider(value: $targetRatio, in: 0.1...5.0, step: 0.1)
-                    }
-
-                    if seedingMode == .duration {
-                        Stepper("Seed Duration: \(targetDurationMinutes) min", value: $targetDurationMinutes, in: 5...1440, step: 15)
-                    }
-                }
-            }
-
-            // Section 6: Storage, Categorization & Persistence
+            // Section 4: Storage, Categorization & Persistence
             Section(
                 header: Text(L10n.tr("Download Storage & Categorization")),
                 footer: Text(L10n.tr("Automatically classifies downloads into Videos, Music, Documents, Archives, Torrents, and Others subfolders inside the app sandbox."))
@@ -729,28 +544,14 @@ public struct DownloaderSettingsView: View {
         self.duplicateNamingRule = settings.duplicateNamingRule
         self.enableRenameTemplate = settings.enableRenameTemplate
         self.enableBatchAndPatternDownloads = settings.enableBatchAndPatternDownloads
-        self.enableTorrentDownloads = settings.enableTorrentDownloads
         self.renameTemplate = settings.renameTemplate
         self.allowCellular = settings.allowCellular
         self.allowExpensiveNetwork = settings.allowExpensiveNetwork
         self.allowConstrainedNetwork = settings.allowConstrainedNetwork
         self.throttleOnLowPowerMode = settings.throttleOnLowPowerMode
 
-        self.maxConcurrentTorrents = settings.maxConcurrentTorrents
-        self.defaultTorrentPriority = settings.defaultTorrentPriority
-        self.seedingMode = settings.seedingMode
-        self.targetRatio = settings.targetRatio
-        self.targetDurationMinutes = settings.targetDurationMinutes
-
         self.enableGlobalSpeedLimit = settings.enableGlobalSpeedLimit
         self.globalSpeedLimitKBps = String(settings.globalSpeedLimitKBps)
-        self.maxConcurrentTorrents = settings.maxConcurrentTorrents
-        self.defaultTorrentPriority = settings.defaultTorrentPriority
-        self.enableTorrentUploadLimit = settings.enableTorrentUploadLimit
-        self.torrentUploadLimitKBps = String(settings.torrentUploadLimitKBps)
-        self.torrentEncryptionPolicy = settings.torrentEncryptionPolicy
-        self.ipFilterEnabled = settings.ipFilterEnabled
-        self.ipFilterURL = settings.ipFilterURL
         self.isAutomaticCategorizationEnabled = settings.isAutomaticCategorizationEnabled
         self.autoMoveOnCompletion = settings.autoMoveOnCompletion
         self.defaultAutoMoveFolder = settings.defaultAutoMoveFolder ?? ""
@@ -790,7 +591,6 @@ public struct DownloaderSettingsView: View {
         updated.duplicateNamingRule = duplicateNamingRule
         updated.enableRenameTemplate = enableRenameTemplate
         updated.enableBatchAndPatternDownloads = enableBatchAndPatternDownloads
-        updated.enableTorrentDownloads = enableTorrentDownloads
         let cleanTemplate = renameTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.renameTemplate = cleanTemplate.isEmpty ? DownloadRenameTemplate.defaultTemplate : cleanTemplate
         updated.allowCellular = allowCellular
@@ -799,16 +599,6 @@ public struct DownloaderSettingsView: View {
         updated.throttleOnLowPowerMode = throttleOnLowPowerMode
         updated.enableGlobalSpeedLimit = enableGlobalSpeedLimit
         updated.globalSpeedLimitKBps = speedKB
-        updated.maxConcurrentTorrents = maxConcurrentTorrents
-        updated.defaultTorrentPriority = defaultTorrentPriority
-        updated.enableTorrentUploadLimit = enableTorrentUploadLimit
-        updated.torrentUploadLimitKBps = max(16, Int(torrentUploadLimitKBps) ?? 512)
-        updated.torrentEncryptionPolicy = torrentEncryptionPolicy
-        updated.ipFilterEnabled = ipFilterEnabled
-        updated.ipFilterURL = ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        updated.seedingMode = seedingMode
-        updated.targetRatio = targetRatio
-        updated.targetDurationMinutes = targetDurationMinutes
         updated.isAutomaticCategorizationEnabled = isAutomaticCategorizationEnabled
         updated.autoMoveOnCompletion = autoMoveOnCompletion
         updated.defaultAutoMoveFolder = defaultAutoMoveFolder.isEmpty ? nil : defaultAutoMoveFolder
@@ -871,6 +661,346 @@ public struct DownloaderSettingsView: View {
         authUsername = ""
         authPassword = ""
         keychainFeedbackMessage = "Cleared credentials for \(cleanHost)."
+    }
+}
+
+/// Dedicated Settings screen for BitTorrent queueing, ports, encryption, seeding, IP blocklist, and custom trackers.
+public struct TorrentSettingsView: View {
+    @ObservedObject public var viewModel: DownloadManagerViewModel
+
+    @State private var enableTorrentDownloads: Bool = true
+    @State private var maxConcurrentTorrents: Int = 3
+    @State private var defaultTorrentPriority: TorrentPriority = .normal
+    @State private var enableTorrentUploadLimit: Bool = false
+    @State private var torrentUploadLimitKBps: String = "512"
+    @State private var torrentEncryptionPolicy: TorrentEncryptionPolicy = .enabled
+    @State private var ipFilterEnabled: Bool = false
+    @State private var ipFilterURL: String = ""
+    @State private var isImportingIPFilter: Bool = false
+    @State private var isRefreshingIPFilter: Bool = false
+    @State private var ipFilterFeedbackMessage: String? = nil
+
+    @State private var seedingMode: SeedingMode = .ratio
+    @State private var targetRatio: Double = 1.0
+    @State private var targetDurationMinutes: Int = 60
+
+    @State private var customTrackers: [String] = []
+    @State private var newTrackerInput: String = ""
+    @State private var trackerFeedbackMessage: String? = nil
+    @State private var showingSavedAlert: Bool = false
+
+    public init(viewModel: DownloadManagerViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        Form {
+            Section(
+                header: Text(L10n.tr("BitTorrent Queueing & Ports")),
+                footer: Text(L10n.tr("Limits concurrent active torrent downloads, displays the verified native listening socket, and binds the 6881–6891 port range."))
+            ) {
+                Toggle(L10n.tr("Enable BitTorrent Downloads"), isOn: $enableTorrentDownloads)
+
+                if enableTorrentDownloads {
+                    Stepper("Max Concurrent Torrents: \(maxConcurrentTorrents)", value: $maxConcurrentTorrents, in: 1...10)
+
+                    Picker(L10n.tr("Default Priority"), selection: $defaultTorrentPriority) {
+                        Text(L10n.tr("Low")).tag(TorrentPriority.low)
+                        Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
+                        Text(L10n.tr("High")).tag(TorrentPriority.high)
+                    }
+
+                    Picker(L10n.tr("Encryption Policy"), selection: $torrentEncryptionPolicy) {
+                        ForEach(TorrentEncryptionPolicy.allCases) { policy in
+                            Text(L10n.tr(policy.displayName)).tag(policy)
+                        }
+                    }
+
+                    Toggle(L10n.tr("Enable IP Blocklist (.dat / .p2p)"), isOn: $ipFilterEnabled)
+
+                    if ipFilterEnabled {
+                        TextField(L10n.tr("Blocklist URL (optional)"), text: $ipFilterURL)
+                            #if canImport(UIKit)
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                            #endif
+                            .disableAutocorrection(true)
+
+                        HStack {
+                            Button {
+                                guard let url = URL(string: ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+                                      url.scheme?.lowercased() == "http" || url.scheme?.lowercased() == "https" else {
+                                    ipFilterFeedbackMessage = L10n.tr("Enter a valid http:// or https:// blocklist URL.")
+                                    return
+                                }
+                                Task { @MainActor in
+                                    isRefreshingIPFilter = true
+                                    defer { isRefreshingIPFilter = false }
+                                    do {
+                                        let count = try await viewModel.refreshIPFilter(from: url)
+                                        ipFilterFeedbackMessage = "Loaded \(count) IP blocklist rules from URL."
+                                    } catch {
+                                        ipFilterFeedbackMessage = "Refresh failed: \(error.localizedDescription)"
+                                    }
+                                }
+                            } label: {
+                                Label(L10n.tr("Refresh from URL"), systemImage: "arrow.clockwise")
+                            }
+                            .disabled(isRefreshingIPFilter || ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                            Spacer()
+
+                            Button {
+                                isImportingIPFilter = true
+                            } label: {
+                                Label(L10n.tr("Import File"), systemImage: "doc.badge.plus")
+                            }
+                            #if canImport(UniformTypeIdentifiers)
+                            .fileImporter(
+                                isPresented: $isImportingIPFilter,
+                                allowedContentTypes: [.data, .plainText],
+                                allowsMultipleSelection: false
+                            ) { result in
+                                switch result {
+                                case .success(let urls):
+                                    guard let url = urls.first else { return }
+                                    let didAccess = url.startAccessingSecurityScopedResource()
+                                    defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+                                    Task { @MainActor in
+                                        do {
+                                            let count = try await viewModel.importIPFilter(from: url)
+                                            ipFilterFeedbackMessage = "Imported \(count) IP blocklist rules."
+                                        } catch {
+                                            ipFilterFeedbackMessage = "Import failed: \(error.localizedDescription)"
+                                        }
+                                    }
+                                case .failure(let error):
+                                    ipFilterFeedbackMessage = error.localizedDescription
+                                }
+                            }
+                            #endif
+                        }
+                        .buttonStyle(.borderless)
+
+                        if let msg = ipFilterFeedbackMessage {
+                            Text(msg)
+                                .font(.caption)
+                                .foregroundColor(.blue)
+                        }
+                    }
+
+                    Toggle(L10n.tr("Limit Torrent Upload Speed"), isOn: $enableTorrentUploadLimit)
+
+                    if enableTorrentUploadLimit {
+                        HStack {
+                            Text(L10n.tr("Max Upload Speed"))
+                            Spacer()
+                            TextField(L10n.tr("KB/s"), text: $torrentUploadLimitKBps)
+                                #if canImport(UIKit)
+                                .keyboardType(.numberPad)
+                                #endif
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 100)
+                            Text(L10n.tr("KB/s"))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+
+                    HStack {
+                        Text(L10n.tr("Active Listen Port"))
+                        Spacer()
+                        Text(viewModel.torrentActivePortString)
+                            .font(.caption.monospaced())
+                            .foregroundColor(viewModel.torrentSessionStatus?.isListening == true ? .green : .secondary)
+                    }
+
+                    HStack {
+                        Text(L10n.tr("Configured Range"))
+                        Spacer()
+                        Text(viewModel.torrentPortRangeString)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    HStack {
+                        Text(L10n.tr("Backend Engine"))
+                        Spacer()
+                        Text(viewModel.isTorrentBackendNative ? "libtorrent 2.0 (Native)" : "Embedded Fallback")
+                            .font(.caption)
+                            .foregroundColor(viewModel.isTorrentBackendNative ? .green : .orange)
+                    }
+                }
+            }
+
+            if enableTorrentDownloads {
+                Section(
+                    header: Text(L10n.tr("Custom Trackers")),
+                    footer: Text(L10n.tr("Custom trackers listed here are automatically added to every new torrent download."))
+                ) {
+                    HStack {
+                        TextField(L10n.tr("udp://tracker.example.com:6969/announce"), text: $newTrackerInput)
+                            #if canImport(UIKit)
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                            #endif
+                            .disableAutocorrection(true)
+                        Button(L10n.tr("Add")) {
+                            addCustomTracker()
+                        }
+                        .disabled(newTrackerInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+
+                    if let msg = trackerFeedbackMessage {
+                        Text(msg)
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                    }
+
+                    if customTrackers.isEmpty {
+                        Text(L10n.tr("No custom trackers configured."))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } else {
+                        ForEach(customTrackers, id: \.self) { tracker in
+                            HStack {
+                                Text(tracker)
+                                    .font(.caption.monospaced())
+                                    .lineLimit(2)
+                                Spacer()
+                                Button(role: .destructive) {
+                                    customTrackers.removeAll { $0 == tracker }
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .foregroundColor(.red)
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                        .onDelete { indices in
+                            customTrackers.remove(atOffsets: indices)
+                        }
+                    }
+                }
+
+                Section(
+                    header: Text(L10n.tr("BitTorrent Seeding Behavior")),
+                    footer: Text(L10n.tr("Controls when completed torrent downloads transition from seeding to finished."))
+                ) {
+                    Picker(L10n.tr("Seeding Policy"), selection: $seedingMode) {
+                        ForEach(SeedingMode.allCases, id: \.self) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+
+                    if seedingMode == .ratio {
+                        HStack {
+                            Text(L10n.tr("Target Upload Ratio"))
+                            Spacer()
+                            Text(String(format: "%.1f×", targetRatio))
+                                .font(.caption.monospaced())
+                                .foregroundColor(.secondary)
+                        }
+                        Slider(value: $targetRatio, in: 0.1...5.0, step: 0.1)
+                    }
+
+                    if seedingMode == .duration {
+                        Stepper("Seed Duration: \(targetDurationMinutes) min", value: $targetDurationMinutes, in: 5...1440, step: 15)
+                    }
+                }
+            }
+        }
+        .navigationTitle(L10n.tr("Torrent"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.tr("Apply")) {
+                    saveSettings()
+                }
+            }
+        }
+        .onAppear {
+            loadCurrentSettings()
+        }
+        .alert(L10n.tr("Torrent Settings Applied"), isPresented: $showingSavedAlert) {
+            Button(L10n.tr("OK"), role: .cancel) {}
+        } message: {
+            Text(L10n.tr("BitTorrent queueing, seeding, IP blocklist, and custom tracker preferences have been updated."))
+        }
+    }
+
+    private func addCustomTracker() {
+        let lines = newTrackerInput
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return }
+
+        var addedCount = 0
+        var invalidFound = false
+        for line in lines {
+            guard let url = URL(string: line),
+                  let scheme = url.scheme?.lowercased(),
+                  ["udp", "http", "https", "wss", "ws"].contains(scheme),
+                  let host = url.host, !host.isEmpty else {
+                invalidFound = true
+                continue
+            }
+            if !customTrackers.contains(where: { $0.caseInsensitiveCompare(url.absoluteString) == .orderedSame }) {
+                customTrackers.append(url.absoluteString)
+                addedCount += 1
+            }
+        }
+        if addedCount > 0 {
+            newTrackerInput = ""
+            trackerFeedbackMessage = invalidFound
+                ? L10n.tr("Added valid tracker(s); skipped invalid URL(s).")
+                : nil
+        } else if invalidFound {
+            trackerFeedbackMessage = L10n.tr("Enter a valid udp://, http://, https://, or wss:// tracker URL.")
+        }
+    }
+
+    private func loadCurrentSettings() {
+        let settings = viewModel.appSettings
+        self.enableTorrentDownloads = settings.enableTorrentDownloads
+        self.maxConcurrentTorrents = settings.maxConcurrentTorrents
+        self.defaultTorrentPriority = settings.defaultTorrentPriority
+        self.enableTorrentUploadLimit = settings.enableTorrentUploadLimit
+        self.torrentUploadLimitKBps = String(settings.torrentUploadLimitKBps)
+        self.torrentEncryptionPolicy = settings.torrentEncryptionPolicy
+        self.ipFilterEnabled = settings.ipFilterEnabled
+        self.ipFilterURL = settings.ipFilterURL
+        self.seedingMode = settings.seedingMode
+        self.targetRatio = settings.targetRatio
+        self.targetDurationMinutes = settings.targetDurationMinutes
+        self.customTrackers = settings.customTorrentTrackers
+    }
+
+    private func saveSettings() {
+        var updated = viewModel.appSettings
+        updated.enableTorrentDownloads = enableTorrentDownloads
+        updated.maxConcurrentTorrents = maxConcurrentTorrents
+        updated.defaultTorrentPriority = defaultTorrentPriority
+        updated.enableTorrentUploadLimit = enableTorrentUploadLimit
+        updated.torrentUploadLimitKBps = max(16, Int(torrentUploadLimitKBps) ?? 512)
+        updated.torrentEncryptionPolicy = torrentEncryptionPolicy
+        updated.ipFilterEnabled = ipFilterEnabled
+        updated.ipFilterURL = ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.seedingMode = seedingMode
+        updated.targetRatio = targetRatio
+        updated.targetDurationMinutes = targetDurationMinutes
+        updated.customTorrentTrackers = customTrackers
+
+        Task { @MainActor in
+            do {
+                try await viewModel.applySettings(updated)
+                showingSavedAlert = true
+            } catch {
+                PipelineLogger.shared.log("[TorrentSettingsView] Failed to apply settings: \(error.localizedDescription)")
+            }
+        }
     }
 }
 

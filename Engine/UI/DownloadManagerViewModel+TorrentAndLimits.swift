@@ -15,6 +15,20 @@ import Combine
 extension DownloadManagerViewModel {
     // MARK: - Torrent Operations
 
+    private func applyCustomTrackers(to infoHash: String, using torrentEngine: TorrentEngine) async {
+        for rawTracker in appSettings.customTorrentTrackers {
+            let trimmed = rawTracker.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            do {
+                try await torrentEngine.addTracker(url: trimmed, tier: 0, for: infoHash)
+            } catch is CancellationError {
+                return
+            } catch {
+                PipelineLogger.shared.log(stage: .torrent, message: "[CustomTracker] Failed to add tracker \(trimmed) to \(infoHash): \(error.localizedDescription)")
+            }
+        }
+    }
+
     @discardableResult
     public func addTorrent(
         magnetURI: String,
@@ -99,6 +113,7 @@ extension DownloadManagerViewModel {
             } catch {
                 PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
             }
+            await applyCustomTrackers(to: task.infoHash, using: te)
             await refreshTorrentSnapshots()
             let transfer = UnifiedTransfer(from: task)
             showNotification("Torrent added successfully: \(task.name)")
@@ -172,6 +187,7 @@ extension DownloadManagerViewModel {
             } catch {
                 PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
             }
+            await applyCustomTrackers(to: task.infoHash, using: te)
             await refreshTorrentSnapshots()
             let transfer = UnifiedTransfer(from: task)
             showNotification("Torrent added successfully: \(task.name)")
@@ -250,6 +266,7 @@ extension DownloadManagerViewModel {
             } catch {
                 PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
             }
+            await applyCustomTrackers(to: task.infoHash, using: te)
             await refreshTorrentSnapshots()
             let transfer = UnifiedTransfer(from: task)
             showNotification("Torrent added successfully: \(task.name)")

@@ -286,4 +286,25 @@ final class DownloadManagerViewModelTorrentTests: XCTestCase {
             XCTAssertEqual(transfer?.torrentPriority, .high)
         }
     }
+
+    func testCustomTrackersAreAutomaticallyAddedToNewTorrentsAndSettingsSearch() async throws {
+        var settings = await viewModel.appSettings
+        settings.customTorrentTrackers = [
+            "udp://tracker.opentrackr.org:1337/announce",
+            "https://tracker.example.com/announce"
+        ]
+        try await viewModel.applySettings(settings)
+
+        let hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        let magnet = "magnet:?xt=urn:btih:\(hash)&dn=CustomTrackerTest"
+        _ = try await viewModel.addTorrent(magnetURI: magnet)
+
+        let trackers = try await viewModel.getTrackers(for: hash)
+        let urls = Set(trackers.map(\.url))
+        XCTAssertTrue(urls.contains("udp://tracker.opentrackr.org:1337/announce"))
+        XCTAssertTrue(urls.contains("https://tracker.example.com/announce"))
+
+        let results = SettingsSearchIndex.allItems.filter { $0.matches("tracker") }
+        XCTAssertTrue(results.contains { $0.destination == .torrent && $0.id == "torrent.trackers" })
+    }
 }

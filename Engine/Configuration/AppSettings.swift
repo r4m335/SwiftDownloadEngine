@@ -195,6 +195,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var enableBatchAndPatternDownloads: Bool
     public var enableTorrentDownloads: Bool
     public var enableResourceGrabber: Bool
+    public var customTorrentTrackers: [String]
 
     public static let `default` = AppSettings(
         version: currentVersion,
@@ -255,7 +256,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         proxyPort: 8080,
         enableBatchAndPatternDownloads: false,
         enableTorrentDownloads: true,
-        enableResourceGrabber: true
+        enableResourceGrabber: true,
+        customTorrentTrackers: []
     )
 
     public init(
@@ -317,7 +319,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         proxyPort: Int = 8080,
         enableBatchAndPatternDownloads: Bool = false,
         enableTorrentDownloads: Bool = true,
-        enableResourceGrabber: Bool = true
+        enableResourceGrabber: Bool = true,
+        customTorrentTrackers: [String] = []
     ) {
         self.version = version
         self.maxConcurrentDownloads = max(1, maxConcurrentDownloads)
@@ -380,6 +383,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.enableBatchAndPatternDownloads = enableBatchAndPatternDownloads
         self.enableTorrentDownloads = enableTorrentDownloads
         self.enableResourceGrabber = enableResourceGrabber
+        self.customTorrentTrackers = customTorrentTrackers
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 
     public init(from decoder: Decoder) throws {
@@ -447,6 +453,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.enableBatchAndPatternDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableBatchAndPatternDownloads) ?? false
         self.enableTorrentDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableTorrentDownloads) ?? true
         self.enableResourceGrabber = try container.decodeIfPresent(Bool.self, forKey: .enableResourceGrabber) ?? true
+        self.customTorrentTrackers = (try container.decodeIfPresent([String].self, forKey: .customTorrentTrackers) ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 
     /// Resolves the URL template of the currently active search engine (built-in or custom).
