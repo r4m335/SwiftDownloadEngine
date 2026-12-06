@@ -52,9 +52,9 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(selectors.contains { $0.contains(".exo_wrapper") })
         XCTAssertTrue(selectors.contains { $0.contains("sticky-ad") })
 
-        XCTAssertTrue(ContentBlockerDefaultRules.isKnownAdOrPopunderDomain(host: "sgp2.clck1.tclckrlu.com"))
-        XCTAssertTrue(ContentBlockerDefaultRules.isKnownAdOrPopunderDomain(host: "www.heatherfield.click"))
-        XCTAssertTrue(ContentBlockerDefaultRules.isKnownAdOrPopunderDomain(host: "cloverhaven.club"))
+        XCTAssertTrue(BrowserPopupPolicyEvaluator.isKnownAdOrPopunderDomain(host: "sgp2.clck1.tclckrlu.com"))
+        XCTAssertTrue(BrowserPopupPolicyEvaluator.isKnownAdOrPopunderDomain(host: "www.heatherfield.click"))
+        XCTAssertTrue(BrowserPopupPolicyEvaluator.isKnownAdOrPopunderDomain(host: "cloverhaven.club"))
 
         let script = BrowserAdShieldScriptlets.makeScriptSource()
         XCTAssertTrue(script.contains("scrubAdBannersAndFloatingWidgets"))
