@@ -442,9 +442,14 @@ public actor StreamManifestResourceExpander {
                     )
                 }
 
+                let baseStem = Self.meaningfulBaseStem(for: manifestResource, pageTitle: pageTitle)
+                let fallbackExt = manifestResource.url.pathExtension.isEmpty ? "m3u8" : manifestResource.url.pathExtension
+                let resolvedFilename = "\(baseStem).\(fallbackExt)"
                 let updatedTitle: String
                 if isLive {
-                    let base = manifestResource.title.isEmpty ? manifestResource.suggestedFilename : manifestResource.title
+                    let base = manifestResource.title.isEmpty || Self.isOpaqueOrCodeStem((manifestResource.title as NSString).deletingPathExtension)
+                        ? baseStem.replacingOccurrences(of: "_", with: " ")
+                        : manifestResource.title
                     let cleanedBase = base.hasPrefix("[LIVE]") ? base : "[LIVE] \(base)"
                     if isMediaPlaylist && !cleanedBase.contains("Media Playlist") {
                         updatedTitle = "\(cleanedBase) (Media Playlist)"
@@ -452,7 +457,9 @@ public actor StreamManifestResourceExpander {
                         updatedTitle = cleanedBase
                     }
                 } else if isMediaPlaylist && !manifestResource.title.contains("Media Playlist") {
-                    let base = manifestResource.title.isEmpty ? manifestResource.suggestedFilename : manifestResource.title
+                    let base = manifestResource.title.isEmpty || Self.isOpaqueOrCodeStem((manifestResource.title as NSString).deletingPathExtension)
+                        ? baseStem.replacingOccurrences(of: "_", with: " ")
+                        : manifestResource.title
                     updatedTitle = "\(base) (Media Playlist)"
                 } else {
                     updatedTitle = manifestResource.title
@@ -476,7 +483,7 @@ public actor StreamManifestResourceExpander {
                     id: manifestResource.id,
                     url: manifestResource.url,
                     title: updatedTitle,
-                    suggestedFilename: manifestResource.suggestedFilename,
+                    suggestedFilename: resolvedFilename,
                     resourceType: manifestResource.resourceType,
                     mimeType: manifestResource.mimeType,
                     estimatedSize: isLive ? nil : manifestResource.estimatedSize,
@@ -573,11 +580,11 @@ public actor StreamManifestResourceExpander {
         ]
         let raw = (masterResource.suggestedFilename as NSString).deletingPathExtension
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !raw.isEmpty && !genericStems.contains(raw.lowercased()) {
-            return raw
+        if !raw.isEmpty, !genericStems.contains(raw.lowercased()), !isOpaqueOrCodeStem(raw) {
+            return sanitizeFilenameStem(raw)
         }
 
-        // Try original resource title if it is specific (not generic stream label or URL)
+        // Try original resource title if it is specific (not generic stream label, opaque code, or URL)
         let genericTitles: Set<String> = genericStems.union([
             "hls stream", "dash stream", "live stream", "streaming video",
             "video stream", "untitled", "new tab", "video",
@@ -592,7 +599,7 @@ public actor StreamManifestResourceExpander {
            !lowerTitle.hasPrefix("http://"),
            !lowerTitle.hasPrefix("https://") {
             let sanitizedTitle = sanitizeFilenameStem(rawTitle)
-            if !sanitizedTitle.isEmpty && !genericStems.contains(sanitizedTitle.lowercased()) {
+            if !sanitizedTitle.isEmpty, !genericStems.contains(sanitizedTitle.lowercased()), !isOpaqueOrCodeStem(sanitizedTitle) {
                 return sanitizedTitle
             }
         }
@@ -608,8 +615,7 @@ public actor StreamManifestResourceExpander {
         for segment in pathComponents {
             let clean = segment.trimmingCharacters(in: .whitespacesAndNewlines)
             let lower = clean.lowercased()
-            let isDigitsOrHex = lower.range(of: #"^[0-9a-f\-]{1,36}$"#, options: .regularExpression) != nil
-            if clean.count >= 4, !ignoredSegments.contains(lower), !isDigitsOrHex {
+            if clean.count >= 4, !ignoredSegments.contains(lower), !isOpaqueOrCodeStem(clean) {
                 return sanitizeFilenameStem(clean)
             }
         }
@@ -623,9 +629,16 @@ public actor StreamManifestResourceExpander {
            !title.lowercased().hasPrefix("https://") {
             let trimmedTitle: String = {
                 for sep in [" | ", " - ", " — ", " :: "] {
-                    if let range = title.range(of: sep),
+                    if let range = title.range(of: sep, options: .backwards),
                        title[..<range.lowerBound].count >= 4 {
-                        return String(title[..<range.lowerBound])
+                        let suffix = title[range.upperBound...].lowercased()
+                        let isBoilerplateSuffix = suffix.contains("watch") || suffix.contains("online") ||
+                            suffix.contains("free") || suffix.contains("stream") ||
+                            suffix.contains("hd") || suffix.contains(".com") || suffix.contains(".gr") ||
+                            suffix.contains(".org") || suffix.contains(".net") || sep == " | " || sep == " :: "
+                        if isBoilerplateSuffix {
+                            return String(title[..<range.lowerBound])
+                        }
                     }
                 }
                 return title
@@ -648,6 +661,43 @@ public actor StreamManifestResourceExpander {
         return "video"
     }
 
+    private static func isOpaqueOrCodeStem(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return true }
+        let lower = trimmed.lowercased()
+        if lower.range(of: #"^[0-9a-f\-_]+$"#, options: .regularExpression) != nil {
+            return true
+        }
+        guard lower.range(of: #"[a-z]"#, options: .regularExpression) != nil else {
+            return true
+        }
+        let hasWordSeparators = trimmed.contains(" ") || trimmed.contains("_") || trimmed.contains("-")
+        if !hasWordSeparators {
+            let hasDigits = lower.range(of: #"[0-9]"#, options: .regularExpression) != nil
+            if hasDigits && trimmed.count >= 6 {
+                return true
+            }
+            let vowelCount = lower.filter { "aeiou".contains($0) }.count
+            if trimmed.count >= 8 && vowelCount == 0 {
+                return true
+            }
+            if trimmed.count >= 16 && lower != trimmed && trimmed.uppercased() != trimmed {
+                return true
+            }
+        } else {
+            let segments = lower.components(separatedBy: CharacterSet(charactersIn: "_- "))
+                .filter { !$0.isEmpty }
+            if !segments.isEmpty && segments.allSatisfy({ seg in
+                seg.range(of: #"^[0-9a-f]+$"#, options: .regularExpression) != nil ||
+                seg.range(of: #"^(v|seg|chunk|frag|part|vid|stream|hls|dash|media|tok|key|sig)[0-9a-f]*$"#, options: .regularExpression) != nil ||
+                (seg.range(of: #"[0-9]"#, options: .regularExpression) != nil && seg.count >= 5 && seg.range(of: #"^[a-z0-9]+$"#, options: .regularExpression) != nil)
+            }) {
+                return true
+            }
+        }
+        return false
+    }
+
     private static func sanitizeFilenameStem(_ raw: String) -> String {
         let invalid = CharacterSet(charactersIn: "/\\?%*|\"<>:\n\r\t")
         let parts = raw.components(separatedBy: invalid)
@@ -655,8 +705,8 @@ public actor StreamManifestResourceExpander {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: #"\s+"#, with: "_", options: .regularExpression)
             .replacingOccurrences(of: #"_+"#, with: "_", options: .regularExpression)
-        if joined.count > 60 {
-            return String(joined.prefix(60)).trimmingCharacters(in: CharacterSet(charactersIn: "_-"))
+        if joined.count > 160 {
+            return String(joined.prefix(160)).trimmingCharacters(in: CharacterSet(charactersIn: "_-"))
         }
         return joined
     }

@@ -1087,6 +1087,19 @@ final class StreamManifestResourceExpanderTests: XCTestCase {
             StreamManifestResourceExpander.meaningfulBaseStem(for: genericDASH, pageTitle: "Example"),
             "big_buck_bunny"
         )
+
+        // Opaque code/hash stems in URL or filename fall back to full pageTitle
+        let codedHLS = WebpageResource(
+            url: URL(string: "https://cdn.example/hls/x9k2m8p4q1/v_7391a8f.m3u8")!,
+            title: "x9k2m8p4q1",
+            suggestedFilename: "v_7391a8f.m3u8",
+            resourceType: .video
+        )
+        let fullPageTitle = "Natural High Season 4 - Episode 12 Full Extended Director Cut Edition"
+        XCTAssertEqual(
+            StreamManifestResourceExpander.meaningfulBaseStem(for: codedHLS, pageTitle: fullPageTitle),
+            "Natural_High_Season_4_-_Episode_12_Full_Extended_Director_Cut_Edition"
+        )
     }
 }
 

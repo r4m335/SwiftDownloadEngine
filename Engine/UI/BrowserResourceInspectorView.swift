@@ -1397,7 +1397,8 @@ public struct ResourceRowView: View {
                             Text(displayFilename)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundColor(.primary)
-                                .lineLimit(2)
+                                .lineLimit(4)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .multilineTextAlignment(.leading)
                         }
 
