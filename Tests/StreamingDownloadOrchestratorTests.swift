@@ -1573,7 +1573,7 @@ final class StreamingDownloadOrchestratorTests: XCTestCase {
         let candidate = try StreamingManifestCandidate(url: manifestURL)
         let proposal = try await orchestrator.prepare(candidate: candidate)
         if case .hls(let plan) = proposal.manifest {
-            XCTAssertEqual(plan.segments.count, 1)
+            XCTAssertEqual(plan.resources.count, 1)
         } else {
             XCTFail("Expected HLS plan after JS fetch fallback")
         }
