@@ -60,6 +60,7 @@ public struct BrowserSavedSession: Codable, Sendable, Equatable, SchemaVersioned
 @MainActor
 public final class BrowserSessionStore {
     public let fileURL: URL
+    private var lastLoggedTabCount: Int?
     public var backupFileURL: URL {
         fileURL.appendingPathExtension("bak")
     }
@@ -111,7 +112,10 @@ public final class BrowserSessionStore {
             }
 
             try DurableStorage.writeAtomically(data, to: fileURL)
-            PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Successfully persisted session with \(nonIncognito.count) tabs (schema v\(session.schemaVersion)).")
+            if lastLoggedTabCount != nonIncognito.count {
+                lastLoggedTabCount = nonIncognito.count
+                PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Successfully persisted session with \(nonIncognito.count) tabs (schema v\(session.schemaVersion)).")
+            }
         } catch {
             PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Failed to persist browser session: \(error.localizedDescription)")
         }

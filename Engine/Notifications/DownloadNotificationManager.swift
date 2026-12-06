@@ -530,11 +530,22 @@ public enum DownloadNotificationManager {
     }
 
     #if canImport(UserNotifications)
+    private static var hasLoggedNotificationsDenied = false
+
     private static func dispatchNotification(_ request: UNNotificationRequest) {
         Task {
             do {
                 try await transport.addNotification(request: request)
+                hasLoggedNotificationsDenied = false
             } catch {
+                let nsErr = error as NSError
+                if nsErr.domain == UNErrorDomain && nsErr.code == UNError.Code.notificationsNotAllowed.rawValue {
+                    if !hasLoggedNotificationsDenied {
+                        hasLoggedNotificationsDenied = true
+                        PipelineLogger.shared.log(stage: .persistence, message: "[DownloadNotificationManager] Notifications are disabled by system settings; suppressing further dispatch attempts.")
+                    }
+                    return
+                }
                 PipelineLogger.shared.log(stage: .persistence, message: "[DownloadNotificationManager] Failed to dispatch notification '\(request.identifier)': \(error.localizedDescription)")
             }
         }

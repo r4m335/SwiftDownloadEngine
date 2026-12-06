@@ -35,6 +35,7 @@ public final class DownloadLiveActivityCoordinator {
 
     #if canImport(ActivityKit) && os(iOS)
     private var activeActivityID: String?
+    private var hasLoggedLiveActivityUnavailable = false
     #endif
 
     public init() {}
@@ -78,8 +79,10 @@ public final class DownloadLiveActivityCoordinator {
     private func startOrUpdateActivity(with state: DownloadLiveActivityState) {
         #if canImport(ActivityKit) && os(iOS)
         guard #available(iOS 16.1, *),
+              !hasLoggedLiveActivityUnavailable,
               Bundle.main.bundleIdentifier != nil,
               NSClassFromString("XCTest") == nil,
+              (Bundle.main.object(forInfoDictionaryKey: "NSSupportsLiveActivities") as? Bool) == true,
               ActivityAuthorizationInfo().areActivitiesEnabled else {
             return
         }
@@ -122,10 +125,13 @@ public final class DownloadLiveActivityCoordinator {
             }
             activeActivityID = activity.id
         } catch {
-            PipelineLogger.shared.log(
-                stage: .ui,
-                message: "[DownloadLiveActivityCoordinator] Failed to start Live Activity: \(error.localizedDescription)"
-            )
+            if !hasLoggedLiveActivityUnavailable {
+                hasLoggedLiveActivityUnavailable = true
+                PipelineLogger.shared.log(
+                    stage: .ui,
+                    message: "[DownloadLiveActivityCoordinator] Live Activity unavailable: \(error.localizedDescription)"
+                )
+            }
         }
         #endif
     }
