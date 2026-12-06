@@ -771,29 +771,17 @@ public actor DownloadCoordinator {
         if deleteDestinationFile {
             do {
                 if let record = try await persistenceStore.fetch(tag: id) {
-                    do {
-                        try FileManager.default.removeItem(at: record.destinationURL)
-                    } catch {
-                        PipelineLogger.shared.log("[DownloadCoordinator] Warning: Failed to remove destination \(record.destinationURL.path): \(error.localizedDescription)")
-                    }
+                    Self.removeItemIfExists(at: record.destinationURL, label: "destination")
                     let parentDir = record.destinationURL.deletingLastPathComponent()
                     let tempDir = parentDir.appendingPathComponent(".tmp", isDirectory: true)
                     for seg in record.segments {
                         let part = tempDir.appendingPathComponent("segment-\(seg.id).part")
-                        do {
-                            try FileManager.default.removeItem(at: part)
-                        } catch {
-                            PipelineLogger.shared.log("[DownloadCoordinator] Warning: Failed to remove part file \(part.path): \(error.localizedDescription)")
-                        }
+                        Self.removeItemIfExists(at: part, label: "part file")
                     }
                     if let bgManager = backgroundSessionManager {
                         for seg in record.segments {
                             let part = bgManager.partFileURL(downloadID: id, segmentID: seg.id)
-                            do {
-                                try FileManager.default.removeItem(at: part)
-                            } catch {
-                                PipelineLogger.shared.log("[DownloadCoordinator] Warning: Failed to remove background part file \(part.path): \(error.localizedDescription)")
-                            }
+                            Self.removeItemIfExists(at: part, label: "background part file")
                         }
                     }
                 }
@@ -805,6 +793,17 @@ public actor DownloadCoordinator {
             } catch {
                 PipelineLogger.shared.log("[DownloadCoordinator] Warning: Failed to delete persistence store record for \(id): \(error.localizedDescription)")
             }
+        }
+    }
+
+    private static func removeItemIfExists(at url: URL, label: String) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileNoSuchFileError {
+            return
+        } catch {
+            PipelineLogger.shared.log("[DownloadCoordinator] Warning: Failed to remove \(label) \(url.path): \(error.localizedDescription)")
         }
     }
 

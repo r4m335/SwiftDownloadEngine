@@ -473,8 +473,8 @@ extension BrowserViewModel {
             recordFailedResourceDownload(url: resource.url, filename: requestedFilename, reason: errorMsg, mimeType: resource.mimeType)
             return
         }
-        guard !isPreparingStreaming, !isExecutingStreaming else {
-            PipelineLogger.shared.log("[HLS Pipeline] Streaming download is already preparing or executing.")
+        guard !isPreparingStreaming else {
+            PipelineLogger.shared.log("[HLS Pipeline] Streaming download is already preparing.")
             return
         }
 
@@ -681,8 +681,10 @@ extension BrowserViewModel {
     public func executeStreamingProposal() {
         guard let proposal = streamingProposal,
               let orchestrator = streamingOrchestrator ?? (downloadDelegate as? DownloadManagerViewModel)?.streamingOrchestrator,
-              !isExecutingStreaming else { return }
+              activeStreamingTasks[proposal.transferID] == nil else { return }
 
+        let customFilename = activeStreamingFilename
+        streamingProposal = nil
         isExecutingStreaming = true
         isShowingStreamingConfirmation = false
         streamingErrorMessage = nil
@@ -702,8 +704,13 @@ extension BrowserViewModel {
             }
         }
         #endif
-        streamingExecutionTask = Task { @MainActor [weak self] in
+        let transferID = proposal.transferID
+        let task = Task { @MainActor [weak self] in
             defer {
+                if let self {
+                    self.activeStreamingTasks.removeValue(forKey: transferID)
+                    self.isExecutingStreaming = !self.activeStreamingTasks.isEmpty
+                }
                 #if canImport(UIKit) && !os(watchOS)
                 if bgTaskID != .invalid {
                     UIApplication.shared.endBackgroundTask(bgTaskID)
@@ -735,7 +742,7 @@ extension BrowserViewModel {
                 switch proposal.manifest {
                 case .hls(let transferPlan):
                     let filename: String
-                    if let custom = self?.activeStreamingFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                    if let custom = customFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
                         filename = custom.hasSuffix(".mp4") ? custom : custom + ".mp4"
                     } else {
                         filename = HLSVODReconstructionPlanner.suggestedFilename(for: transferPlan)
@@ -752,7 +759,7 @@ extension BrowserViewModel {
                 case .dash(let transferPlan):
                     let filename: String
                     let isTextOnly = transferPlan.video == nil && transferPlan.audio == nil && transferPlan.text != nil
-                    if let custom = self?.activeStreamingFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                    if let custom = customFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
                         if isTextOnly {
                             if custom.hasSuffix(".vtt") {
                                 filename = custom
@@ -782,23 +789,29 @@ extension BrowserViewModel {
                 // through StreamingDownloadOrchestrator. Avoid calling importCompletedFile to prevent duplicates.
 
                 guard let self else { return }
-                self.isExecutingStreaming = false
                 self.downloadSuccessNotification = completionMessage
             } catch is CancellationError {
-                self?.isExecutingStreaming = false
             } catch {
-                self?.isExecutingStreaming = false
                 let errorMsg = "Streaming download failed: \(error.localizedDescription)"
                 PipelineLogger.shared.log("[HLS Pipeline] \(errorMsg)")
                 self?.streamingErrorMessage = errorMsg
                 self?.blobCaptureErrorMessage = errorMsg
             }
         }
+        activeStreamingTasks[transferID] = task
+        streamingExecutionTask = task
     }
 
     public func cancelStreamingDownload() {
         streamingExecutionTask?.cancel()
         streamingExecutionTask = nil
+        for (transferID, task) in activeStreamingTasks {
+            task.cancel()
+            if let orchestrator = streamingOrchestrator {
+                Task { await orchestrator.cancel(transferID: transferID) }
+            }
+        }
+        activeStreamingTasks.removeAll()
         if let transferID = streamingProposal?.transferID,
            let orchestrator = streamingOrchestrator {
             Task { await orchestrator.cancel(transferID: transferID) }

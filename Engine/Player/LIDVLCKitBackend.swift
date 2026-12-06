@@ -13,6 +13,9 @@ final class LIDVLCLoggingBridge: NSObject, VLCLogging {
     static let shared = LIDVLCLoggingBridge()
     private static let sessionLock = NSLock()
     private static var _activeSessionId: String = "IDLE"
+    private static var lastDemuxGetTimeSessionId: String?
+    private static var lastMessageKey: String?
+    private static var lastMessageTimestamp: CFAbsoluteTime = 0
     static var activeSessionId: String {
         get {
             sessionLock.lock()
@@ -47,9 +50,33 @@ final class LIDVLCLoggingBridge: NSObject, VLCLogging {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
+        let effectiveCategory: String
+        let sessionId: String
+        let now = CFAbsoluteTimeGetCurrent()
+        LIDVLCLoggingBridge.sessionLock.lock()
+        sessionId = LIDVLCLoggingBridge._activeSessionId
+        if trimmed.contains("DEMUX_GET_TIME") {
+            if LIDVLCLoggingBridge.lastDemuxGetTimeSessionId == sessionId {
+                LIDVLCLoggingBridge.sessionLock.unlock()
+                return
+            }
+            LIDVLCLoggingBridge.lastDemuxGetTimeSessionId = sessionId
+            effectiveCategory = "PlayerEngine"
+        } else {
+            effectiveCategory = category
+            let key = "\(effectiveCategory)|\(module)|\(trimmed)"
+            if LIDVLCLoggingBridge.lastMessageKey == key && (now - LIDVLCLoggingBridge.lastMessageTimestamp) < 1.0 {
+                LIDVLCLoggingBridge.sessionLock.unlock()
+                return
+            }
+            LIDVLCLoggingBridge.lastMessageKey = key
+            LIDVLCLoggingBridge.lastMessageTimestamp = now
+        }
+        LIDVLCLoggingBridge.sessionLock.unlock()
+
         PipelineLogger.shared.logPlayer(
-            session: LIDVLCLoggingBridge.activeSessionId,
-            category: category,
+            session: sessionId,
+            category: effectiveCategory,
             message: "[libVLC:\(module)] \(trimmed)"
         )
     }

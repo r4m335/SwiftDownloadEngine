@@ -410,6 +410,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public let streamingOrchestrator: StreamingDownloadOrchestrator?
     public let streamingDestinationDirectoryURL: URL
     var streamingExecutionTask: Task<Void, Never>?
+    var activeStreamingTasks: [String: Task<Void, Never>] = [:]
 
     public var activeEngineConfiguration: EngineConfiguration {
         if let manager = downloadDelegate as? DownloadManagerViewModel {
