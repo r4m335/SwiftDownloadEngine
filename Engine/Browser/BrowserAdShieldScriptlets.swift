@@ -36,6 +36,98 @@ public enum BrowserAdShieldScriptlets {
                 Object.defineProperty(window, 'isAdBlockActive', { get: function() { return false; }, set: function() {}, configurable: true });
             } catch (e) {}
 
+            // Universal Brave/Firefox-style popup, popunder, and clickjacking ad shields
+            (function installUniversalPopupShield() {
+                var adUrlPattern = /(doubleclick|googlesyndication|googleadservices|popads|propellerads|exoclick|adsterra|popcash|clickadu|yllix|mgid|revcontent|juicyads|adskeeper|hilltopads|monetag|galaksion|onclicka|trafficstars|admaven|adcash|exosrv|magsrv|highperformanceformat|profitablecpmrate|effectivegatecpm|popunder|1xbet|melbet|mostbet)/i;
+                var lastTrustedClickTime = 0;
+                document.addEventListener('pointerdown', function(ev) {
+                    if (ev && ev.isTrusted) { lastTrustedClickTime = Date.now(); }
+                }, true);
+
+                // 1. Guard window.open against unsolicited popunders & about:blank ad tabs
+                if (typeof window.open === 'function') {
+                    var origOpen = window.open;
+                    window.open = function(url, target, features) {
+                        var strUrl = (url === undefined || url === null) ? '' : String(url).trim();
+                        var hasRecentTrustedGesture = (Date.now() - lastTrustedClickTime) < 600;
+                        if (!strUrl || strUrl === 'about:blank' || adUrlPattern.test(strUrl) || !hasRecentTrustedGesture) {
+                            return { closed: false, focus: function(){}, blur: function(){}, close: function(){}, document: { write: function(){}, close: function(){} }, location: { href: strUrl } };
+                        }
+                        return origOpen.apply(this, arguments);
+                    };
+                }
+
+                // 2. Block synthetic detached <a target="_blank">.click() popunders
+                if (typeof HTMLAnchorElement !== 'undefined' && HTMLAnchorElement.prototype && typeof HTMLAnchorElement.prototype.click === 'function') {
+                    var origAnchorClick = HTMLAnchorElement.prototype.click;
+                    HTMLAnchorElement.prototype.click = function() {
+                        var href = this.href || '';
+                        var isDetached = !this.isConnected;
+                        if ((this.target === '_blank' && isDetached) || adUrlPattern.test(href)) {
+                            return;
+                        }
+                        return origAnchorClick.apply(this, arguments);
+                    };
+                }
+
+                // 3. Cosmetic CSS for known ad containers & ad network iframes
+                function injectCosmeticCSS() {
+                    try {
+                        if (document.getElementById('__lid_cosmetic_ad_css')) return;
+                        var style = document.createElement('style');
+                        style.id = '__lid_cosmetic_ad_css';
+                        style.textContent = [
+                            'ins.adsbygoogle, .adsbygoogle, [data-ad-slot], .exo-ipp, .popunder,',
+                            'iframe[src*="doubleclick"], iframe[src*="googlesyndication"],',
+                            'iframe[src*="exoclick"], iframe[src*="juicyads"],',
+                            'iframe[src*="adsterra"], iframe[src*="propellerads"],',
+                            'iframe[src*="adskeeper"], iframe[src*="mgid"]',
+                            '{ display: none !important; visibility: hidden !important; pointer-events: none !important; }'
+                        ].join(' ');
+                        (document.head || document.documentElement).appendChild(style);
+                    } catch (e) {}
+                }
+
+                // 4. Neutralize invisible full-screen clickjacking overlays
+                function scrubClickjackOverlays() {
+                    try {
+                        var vw = window.innerWidth || 0;
+                        var vh = window.innerHeight || 0;
+                        if (vw <= 0 || vh <= 0) return;
+                        var candidates = document.querySelectorAll('a[target="_blank"], div[style*="fixed"], div[style*="absolute"]');
+                        for (var i = 0; i < candidates.length; i++) {
+                            var el = candidates[i];
+                            if (!el || el.__lidCheckedSafe) continue;
+                            var cs = window.getComputedStyle(el);
+                            if (cs.position !== 'fixed' && cs.position !== 'absolute') continue;
+                            var rect = el.getBoundingClientRect();
+                            var coversLargeArea = rect.width >= vw * 0.65 && rect.height >= vh * 0.55;
+                            if (!coversLargeArea) continue;
+                            var isInvisible = cs.opacity === '0' || cs.visibility === 'hidden' || (cs.backgroundColor === 'rgba(0, 0, 0, 0)' && el.children.length === 0 && (el.textContent || '').trim() === '');
+                            var z = parseInt(cs.zIndex, 10);
+                            if (isInvisible && (isNaN(z) || z >= 10)) {
+                                el.style.setProperty('pointer-events', 'none', 'important');
+                                el.style.setProperty('display', 'none', 'important');
+                            }
+                        }
+                    } catch (e) {}
+                }
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', function() { injectCosmeticCSS(); scrubClickjackOverlays(); });
+                } else {
+                    injectCosmeticCSS();
+                    scrubClickjackOverlays();
+                }
+                if (document.documentElement) {
+                    var overlayObserver = new MutationObserver(function() {
+                        injectCosmeticCSS();
+                        scrubClickjackOverlays();
+                    });
+                    overlayObserver.observe(document.documentElement, { childList: true, subtree: true });
+                }
+            })();
+
             var isYouTube = host === 'youtube.com' || host.slice(-12) === '.youtube.com' || host === 'youtube-nocookie.com' || host.slice(-20) === '.youtube-nocookie.com';
             if (!isYouTube) return;
 

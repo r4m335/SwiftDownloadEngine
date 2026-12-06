@@ -988,7 +988,41 @@ public enum BrowserPopupPolicyEvaluator {
             "rubiconproject",
             "pubmatic",
             "zergnet",
-            "popunder"
+            "popunder",
+            "juicyads",
+            "adskeeper",
+            "hilltopads",
+            "monetag",
+            "galaksion",
+            "onclickalgo",
+            "onclicka",
+            "acscdn",
+            "adtng",
+            "trafficstars",
+            "admaven",
+            "ad-maven",
+            "adcash",
+            "bidvertiser",
+            "revpush",
+            "pushance",
+            "a-ads",
+            "coinzilla",
+            "bitmedia",
+            "exosrv",
+            "realsrv",
+            "magsrv",
+            "betteradsystem",
+            "highperformanceformat",
+            "profitablecpmrate",
+            "effectivegatecpm",
+            "topcreativeformat",
+            "popmyads",
+            "popvertising",
+            "ero-advertising",
+            "plugrush",
+            "1xbet",
+            "melbet",
+            "mostbet"
         ]
         for pattern in knownAdPatterns {
             if host.contains(pattern) {
@@ -1056,7 +1090,17 @@ public enum BrowserPopupPolicyEvaluator {
             return isUserInitiated ? .openInNewTab : .allowSameTab
         }
 
-        // 1. User clicked a link with target="_blank" -> Open in new tab
+        if let destinationURL = destinationURL {
+            let target = redirectTargetIdentifier(for: destinationURL)
+            if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectBlockedDomains) {
+                return .blockPopunder
+            }
+            if isKnownAdOrPopunderDomain(host: destinationURL.host) {
+                return .blockPopunder
+            }
+        }
+
+        // 1. User clicked a legitimate link with target="_blank" -> Open in new tab
         if isUserInitiated {
             return .openInNewTab
         }
@@ -1108,6 +1152,12 @@ public enum BrowserPopupPolicyEvaluator {
 
         // 2. User-initiated link click (navigationType == 0 is .linkActivated)
         if navigationType == 0 {
+            if isPopupBlockerEnabled {
+                if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectBlockedDomains) ||
+                    isKnownAdOrPopunderDomain(host: destinationURL.host) {
+                    return .blockPopunder
+                }
+            }
             if isTargetFrameNil {
                 // User tapped a link with target="_blank" -> Open in a new tab
                 return .openInNewTab
