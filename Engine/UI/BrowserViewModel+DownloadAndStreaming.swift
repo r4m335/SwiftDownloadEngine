@@ -567,7 +567,44 @@ extension BrowserViewModel {
                             return
                         }
                     } catch {
-                        PipelineLogger.shared.log("[HLS Pipeline] Quality inspection note: \(error.localizedDescription). Proceeding with standard preparation.")
+                        PipelineLogger.shared.log("[HLS Pipeline] Quality inspection note: \(error.localizedDescription). Trying in-page browser fetch...")
+                        if effectiveResource.manifestText == nil || effectiveResource.manifestText?.isEmpty == true {
+                            if let jsManifest = try? await self.fetchManifestText(from: effectiveResource.url, maxBytes: 10 * 1024 * 1024),
+                               !jsManifest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                effectiveResource = WebpageResource(
+                                    id: effectiveResource.id,
+                                    url: effectiveResource.url,
+                                    title: effectiveResource.title,
+                                    suggestedFilename: effectiveResource.suggestedFilename,
+                                    resourceType: effectiveResource.resourceType,
+                                    mimeType: effectiveResource.mimeType,
+                                    estimatedSize: effectiveResource.estimatedSize,
+                                    isSupported: effectiveResource.isSupported,
+                                    unsupportedReason: effectiveResource.unsupportedReason,
+                                    requestContext: effectiveResource.requestContext,
+                                    manifestText: jsManifest,
+                                    hlsVariantPreferences: effectiveResource.hlsVariantPreferences,
+                                    dashVideoRepresentationID: effectiveResource.dashVideoRepresentationID,
+                                    dashAudioRepresentationID: effectiveResource.dashAudioRepresentationID,
+                                    dashTextRepresentationID: effectiveResource.dashTextRepresentationID,
+                                    isDRMProtected: effectiveResource.isDRMProtected,
+                                    drmProtectionType: effectiveResource.drmProtectionType,
+                                    discoveredAt: effectiveResource.discoveredAt,
+                                    isLive: effectiveResource.isLive
+                                )
+                                if let jsOptions = try? await StreamQualityInspector.inspect(
+                                    manifestText: jsManifest,
+                                    url: effectiveResource.url,
+                                    mimeType: effectiveResource.mimeType,
+                                    requestContext: effectiveResource.requestContext
+                                ), jsOptions.count > 1 {
+                                    PipelineLogger.shared.log("[HLS Pipeline] Discovered \(jsOptions.count) variants via browser fetch. Presenting StreamQualityPickerSheet...")
+                                    self.isPreparingStreaming = false
+                                    self.presentQualityPicker(for: effectiveResource, preloadedOptions: jsOptions)
+                                    return
+                                }
+                            }
+                        }
                     }
                 }
 

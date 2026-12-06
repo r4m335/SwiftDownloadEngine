@@ -90,6 +90,19 @@ extension StreamingDownloadOrchestrator {
                 PipelineLogger.shared.log("[Streaming Pipeline] Server blocked request. Returned HTML instead of manifest. Snippet:\n\(htmlSnippet)")
                 throw StreamingManifestLoadError.failed("Server blocked request. Returned HTML instead of manifest.")
             }
+            let classification = StreamingManifestClassifier.classify(
+                url: response.finalURL,
+                mimeType: response.mimeType,
+                content: response.data,
+                limits: parsingLimits
+            )
+            if !classification.isManifest {
+                let snippet = String(decoding: response.data.prefix(200), as: UTF8.self)
+                PipelineLogger.shared.log("[Streaming Pipeline] URLSession returned non-manifest payload (\(response.data.count) bytes, status \(response.statusCode)): \(snippet)")
+                if self.urlResolver != nil {
+                    throw StreamingManifestLoadError.failed("Server returned non-manifest response (\(response.data.count) bytes, status \(response.statusCode)).")
+                }
+            }
             return response
         } catch is CancellationError {
             throw CancellationError()

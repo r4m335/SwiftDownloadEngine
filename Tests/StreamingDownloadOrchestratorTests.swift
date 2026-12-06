@@ -1153,6 +1153,53 @@ final class StreamingDownloadOrchestratorTests: XCTestCase {
         }
     }
 
+    func testStreamingDownloadOrchestrator_FallsBackToJSFetchWhenURLSessionReturnsNonManifest200() async throws {
+        let manifestURL = URL(string: "https://goplay.su/stream/stream_we.m3u8?d=testtoken")!
+        let validPlaylist = """
+        #EXTM3U
+        #EXT-X-VERSION:3
+        #EXT-X-TARGETDURATION:10
+        #EXTINF:10.0,
+        seg0.ts
+        #EXT-X-ENDLIST
+        """
+
+        struct NonManifest200Loader: StreamingManifestLoader {
+            func load(
+                candidate: StreamingManifestCandidate,
+                headers: [String: String],
+                limits: ManifestParsingLimits
+            ) async throws -> StreamingManifestResponse {
+                StreamingManifestResponse(
+                    data: Data("Unauthorized token 123".utf8), // 22-byte non-manifest HTTP 200
+                    finalURL: candidate.url,
+                    mimeType: "application/vnd.apple.mpegurl",
+                    statusCode: 200
+                )
+            }
+        }
+
+        struct ValidJSResolver: BrowserMediaURLResolver {
+            let text: String
+            func resolveMediaURL(_ rawURL: URL) async throws -> URL { rawURL }
+            func fetchManifestText(from url: URL) async throws -> String { text }
+        }
+
+        let orchestrator = StreamingDownloadOrchestrator(
+            manifestLoader: NonManifest200Loader(),
+            segmentExecutor: RecordingSegmentExecutor(),
+            urlResolver: ValidJSResolver(text: validPlaylist)
+        )
+
+        let candidate = try StreamingManifestCandidate(url: manifestURL)
+        let proposal = try await orchestrator.prepare(candidate: candidate)
+        if case .hls(let plan) = proposal.manifest {
+            XCTAssertEqual(plan.segments.count, 1)
+        } else {
+            XCTFail("Expected HLS plan after JS fetch fallback")
+        }
+    }
+
     func testStreamingDownloadOrchestrator_EnrichedManifestFetch_RejectsNakedRequestWith403_AcceptsEnrichedWith200() async throws {
         let manifestURL = URL(string: "https://auth.example.com/hls/manifest.m3u8?token=xyz123&expires=1999999999")!
         let config = URLSessionConfiguration.ephemeral
@@ -1529,6 +1576,53 @@ final class StreamingDownloadOrchestratorTests: XCTestCase {
             XCTAssertTrue(msg.contains("Server blocked request. Returned HTML instead of manifest."))
         } catch {
             XCTFail("Unexpected error type: \(error)")
+        }
+    }
+
+    func testStreamingDownloadOrchestrator_FallsBackToJSFetchWhenURLSessionReturnsNonManifest200() async throws {
+        let manifestURL = URL(string: "https://goplay.su/stream/stream_we.m3u8?d=testtoken")!
+        let validPlaylist = """
+        #EXTM3U
+        #EXT-X-VERSION:3
+        #EXT-X-TARGETDURATION:10
+        #EXTINF:10.0,
+        seg0.ts
+        #EXT-X-ENDLIST
+        """
+
+        struct NonManifest200Loader: StreamingManifestLoader {
+            func load(
+                candidate: StreamingManifestCandidate,
+                headers: [String: String],
+                limits: ManifestParsingLimits
+            ) async throws -> StreamingManifestResponse {
+                StreamingManifestResponse(
+                    data: Data("Unauthorized token 123".utf8), // 22-byte non-manifest HTTP 200
+                    finalURL: candidate.url,
+                    mimeType: "application/vnd.apple.mpegurl",
+                    statusCode: 200
+                )
+            }
+        }
+
+        struct ValidJSResolver: BrowserMediaURLResolver {
+            let text: String
+            func resolveMediaURL(_ rawURL: URL) async throws -> URL { rawURL }
+            func fetchManifestText(from url: URL) async throws -> String { text }
+        }
+
+        let orchestrator = StreamingDownloadOrchestrator(
+            manifestLoader: NonManifest200Loader(),
+            segmentExecutor: RecordingSegmentExecutor(),
+            urlResolver: ValidJSResolver(text: validPlaylist)
+        )
+
+        let candidate = try StreamingManifestCandidate(url: manifestURL)
+        let proposal = try await orchestrator.prepare(candidate: candidate)
+        if case .hls(let plan) = proposal.manifest {
+            XCTAssertEqual(plan.segments.count, 1)
+        } else {
+            XCTFail("Expected HLS plan after JS fetch fallback")
         }
     }
 

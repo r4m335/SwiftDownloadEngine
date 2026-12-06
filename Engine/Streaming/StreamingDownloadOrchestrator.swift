@@ -292,7 +292,9 @@ public actor StreamingDownloadOrchestrator {
         do {
             _ = try await dashStore.updateState(id: id, state: state)
         } catch {
-            PipelineLogger.shared.log("[DASH Pipeline] Failed to persist state \(state) for \(id): \(error.localizedDescription)")
+            if !error.localizedDescription.contains("not found") {
+                PipelineLogger.shared.log("[DASH Pipeline] Failed to persist state \(state) for \(id): \(error.localizedDescription)")
+            }
         }
     }
 
@@ -301,7 +303,9 @@ public actor StreamingDownloadOrchestrator {
         do {
             _ = try await dashStore.updateAssemblyState(id: id, assemblyState: assemblyState)
         } catch {
-            PipelineLogger.shared.log("[DASH Pipeline] Failed to persist assembly state \(assemblyState) for \(id): \(error.localizedDescription)")
+            if !error.localizedDescription.contains("not found") {
+                PipelineLogger.shared.log("[DASH Pipeline] Failed to persist assembly state \(assemblyState) for \(id): \(error.localizedDescription)")
+            }
         }
     }
 
