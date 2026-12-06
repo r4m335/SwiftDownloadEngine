@@ -11,6 +11,7 @@ public struct BrowserSettingsView: View {
     @ObservedObject public var viewModel: DownloadManagerViewModel
 
     // Media Sniffer Filter Settings
+    @State private var enableResourceGrabber: Bool = true
     @State private var enableSnifferFilter: Bool = true
     @State private var snifferExtensions: String = ""
     @State private var snifferMIMETypes: String = ""
@@ -139,28 +140,32 @@ public struct BrowserSettingsView: View {
                 }
             }
 
-            // Section 3: Media Sniffer Filters
+            // Section 3: Resource Grabber & Media Sniffer Filters
             Section(
                 header: Text(L10n.tr("Media Sniffer Filters")),
                 footer: Text(L10n.tr("Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes."))
             ) {
-                Toggle(L10n.tr("Enable Media Sniffer Filter"), isOn: $enableSnifferFilter)
+                Toggle(L10n.tr("Enable Resource Grabber"), isOn: $enableResourceGrabber)
 
-                if enableSnifferFilter {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L10n.tr("Allowed Extensions"))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TextField("mp4, mkv, mp3, m3u8, zip...", text: $snifferExtensions)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                    }
+                if enableResourceGrabber {
+                    Toggle(L10n.tr("Enable Media Sniffer Filter"), isOn: $enableSnifferFilter)
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L10n.tr("Allowed MIME Types"))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TextField("video/, audio/, application/...", text: $snifferMIMETypes)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                    if enableSnifferFilter {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.tr("Allowed Extensions"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            TextField("mp4, mkv, mp3, m3u8, zip...", text: $snifferExtensions)
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.tr("Allowed MIME Types"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            TextField("video/, audio/, application/...", text: $snifferMIMETypes)
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
+                        }
                     }
                 }
             }
@@ -215,6 +220,7 @@ public struct BrowserSettingsView: View {
 
     private func loadCurrentSettings() {
         let settings = viewModel.appSettings
+        self.enableResourceGrabber = settings.enableResourceGrabber
         let sniffer = BrowserSnifferFilter.load()
         self.enableSnifferFilter = sniffer.isFilterEnabled
         self.snifferExtensions = sniffer.allowedExtensions.joined(separator: ", ")
@@ -237,6 +243,7 @@ public struct BrowserSettingsView: View {
 
     private func saveSettings() {
         var updated = viewModel.appSettings
+        updated.enableResourceGrabber = enableResourceGrabber
         updated.isAdBlockerEnabled = isAdBlockerEnabled
         updated.isTrackerBlockerEnabled = isTrackerBlockerEnabled
         updated.isAnnoyanceBlockerEnabled = isAnnoyanceBlockerEnabled

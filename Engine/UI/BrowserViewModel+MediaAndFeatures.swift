@@ -337,6 +337,7 @@ extension BrowserViewModel {
         self.isAnnoyanceBlockerEnabled = currentSettings.isAnnoyanceBlockerEnabled
         self.cookiePolicy = currentSettings.cookiePolicy
         self.isPopupBlockerEnabled = currentSettings.isPopupBlockerEnabled
+        self.isResourceGrabberEnabled = currentSettings.enableResourceGrabber
         self.adBlockerWhitelistedDomains = Set(currentSettings.adBlockerWhitelistedDomains)
         self.redirectBlockedDomains = Set(currentSettings.redirectBlockedDomains)
         self.redirectAllowedDomains = Set(currentSettings.redirectAllowedDomains)
@@ -534,6 +535,10 @@ extension BrowserViewModel {
     }
 
     public func inspectCurrentPageResources(includeNonVideo: Bool = false) {
+        guard isResourceGrabberEnabled else {
+            isScanningResources = false
+            return
+        }
         #if canImport(WebKit)
         guard let wv = activeSessionWebView else {
             isScanningResources = false

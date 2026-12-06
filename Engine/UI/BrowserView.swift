@@ -593,7 +593,7 @@ public struct BrowserView: View {
                     .accessibilityLabel("Clear search bar")
                 }
 
-                if viewModel.currentURL != nil {
+                if viewModel.isResourceGrabberEnabled && viewModel.currentURL != nil {
                     Button {
                         viewModel.openResourceInspector()
                     } label: {

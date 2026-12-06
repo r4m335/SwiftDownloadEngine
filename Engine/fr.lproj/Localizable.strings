@@ -116,6 +116,7 @@
 "Documents" = "Documents";
 "Images" = "Images";
 "Enable BitTorrent Downloads" = "Activer les téléchargements BitTorrent";
+"Enable Resource Grabber" = "Activer l'extracteur de ressources";
 "Clear Browsing Data Now" = "Effacer les données de navigation";
 "Close" = "Fermer";
 "Close Player" = "Fermer le lecteur";

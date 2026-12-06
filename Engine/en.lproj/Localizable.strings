@@ -116,6 +116,7 @@
 "Documents" = "Documents";
 "Images" = "Images";
 "Enable BitTorrent Downloads" = "Enable BitTorrent Downloads";
+"Enable Resource Grabber" = "Enable Resource Grabber";
 "Clear Browsing Data Now" = "Clear Browsing Data Now";
 "Close" = "Close";
 "Close Player" = "Close Player";

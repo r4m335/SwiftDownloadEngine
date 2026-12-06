@@ -43,6 +43,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var activeSearchEngineID: String = BrowserSearchEngine.duckDuckGo.rawValue
     @Published public var customSearchEngines: [CustomSearchEngine] = []
     @Published public var isShowingSearchEngineManager: Bool = false
+    @Published public var isResourceGrabberEnabled: Bool = true
     @Published public var quickAccessShortcuts: [QuickAccessShortcut] = []
     public let quickAccessStore: QuickAccessStore
     public let bookmarkStore: BrowserBookmarkStore
@@ -692,6 +693,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.isAnnoyanceBlockerEnabled = initialSettings.isAnnoyanceBlockerEnabled
         self.cookiePolicy = initialSettings.cookiePolicy
         self.isPopupBlockerEnabled = initialSettings.isPopupBlockerEnabled
+        self.isResourceGrabberEnabled = initialSettings.enableResourceGrabber
         self.adBlockerWhitelistedDomains = Set(initialSettings.adBlockerWhitelistedDomains)
         self.redirectBlockedDomains = Set(initialSettings.redirectBlockedDomains)
         self.redirectAllowedDomains = Set(initialSettings.redirectAllowedDomains)

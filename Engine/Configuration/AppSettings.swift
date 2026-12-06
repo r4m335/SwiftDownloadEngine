@@ -194,6 +194,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var proxyPort: Int
     public var enableBatchAndPatternDownloads: Bool
     public var enableTorrentDownloads: Bool
+    public var enableResourceGrabber: Bool
 
     public static let `default` = AppSettings(
         version: currentVersion,
@@ -253,7 +254,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         proxyHost: "",
         proxyPort: 8080,
         enableBatchAndPatternDownloads: false,
-        enableTorrentDownloads: true
+        enableTorrentDownloads: true,
+        enableResourceGrabber: true
     )
 
     public init(
@@ -314,7 +316,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         proxyHost: String = "",
         proxyPort: Int = 8080,
         enableBatchAndPatternDownloads: Bool = false,
-        enableTorrentDownloads: Bool = true
+        enableTorrentDownloads: Bool = true,
+        enableResourceGrabber: Bool = true
     ) {
         self.version = version
         self.maxConcurrentDownloads = max(1, maxConcurrentDownloads)
@@ -376,6 +379,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.proxyPort = max(1, min(65535, proxyPort))
         self.enableBatchAndPatternDownloads = enableBatchAndPatternDownloads
         self.enableTorrentDownloads = enableTorrentDownloads
+        self.enableResourceGrabber = enableResourceGrabber
     }
 
     public init(from decoder: Decoder) throws {
@@ -442,6 +446,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.proxyPort = max(1, min(65535, try container.decodeIfPresent(Int.self, forKey: .proxyPort) ?? 8080))
         self.enableBatchAndPatternDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableBatchAndPatternDownloads) ?? false
         self.enableTorrentDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableTorrentDownloads) ?? true
+        self.enableResourceGrabber = try container.decodeIfPresent(Bool.self, forKey: .enableResourceGrabber) ?? true
     }
 
     /// Resolves the URL template of the currently active search engine (built-in or custom).
