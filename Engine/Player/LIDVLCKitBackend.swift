@@ -208,13 +208,14 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
             ":avcodec-hw": "any",
             ":drop-late-frames": false,
             ":skip-frames": false,
-            ":file-caching": 500,
+            ":file-caching": isTransportStream ? 1000 : 500,
             ":network-caching": 1500,
             ":clock-jitter": 5000
         ]
         if isTransportStream {
-            mediaOptions[":ts-trust-pcr"] = false
-            mediaOptions[":ts-seek-percent"] = true
+            mediaOptions[":ts-trust-pcr"] = targetURL.isFileURL
+            mediaOptions[":ts-seek-percent"] = !targetURL.isFileURL
+            mediaOptions[":ts-es-id-pid"] = true
         }
         media.addOptions(mediaOptions)
 
@@ -335,7 +336,7 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
             return
         }
         let clampedSeconds = max(0.0, min(durationSeconds, seconds))
-        if currentMediaIsTS || !player.isSeekable {
+        if !player.isSeekable {
             let fraction = clampedSeconds / max(0.001, durationSeconds)
             player.position = max(0.0, min(1.0, fraction))
         } else {

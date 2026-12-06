@@ -703,7 +703,7 @@ public struct LIDPlayerView: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .frame(width: proxy.size.width * 0.30)
-                    .gesture(
+                    .simultaneousGesture(
                         LongPressGesture(minimumDuration: 0.45)
                             .sequenced(before: DragGesture(minimumDistance: 0))
                             .onChanged { value in
@@ -767,15 +767,18 @@ public struct LIDPlayerView: View {
                                 resetControlsTimer()
                             }
                     )
-                    .onTapGesture(count: 1) {
-                        guard !isControlsLocked else { return }
-                        PipelineLogger.shared.logPlayer(
-                            session: sessionId,
-                            category: "PlayerGesture",
-                            message: "Single-tap centre zone -> toggle controls (was \(showControls))"
-                        )
-                        toggleControlsVisibility()
-                    }
+                    .highPriorityGesture(
+                        TapGesture(count: 1)
+                            .onEnded {
+                                guard !isControlsLocked && !isHoldingSpeedBoost && !isDraggingSeek else { return }
+                                PipelineLogger.shared.logPlayer(
+                                    session: sessionId,
+                                    category: "PlayerGesture",
+                                    message: "Single-tap centre zone -> toggle controls (was \(showControls))"
+                                )
+                                toggleControlsVisibility()
+                            }
+                    )
 
                 // Right 35%: Volume Drag + Double-tap Forward (+10s) + Single-tap Controls
                 Color.clear
