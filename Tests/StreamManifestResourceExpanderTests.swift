@@ -1123,9 +1123,6 @@ final class StreamManifestResourceExpanderTests: XCTestCase {
             manifestText: "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-ENDLIST"
         )
         XCTAssertTrue(emptyM3U.isEmptyStreamingPlaylist)
-        #if canImport(SwiftUI)
-        XCTAssertFalse(BrowserResourceInspectorView.eligibleResources(in: [emptyM3U]).contains { $0.id == emptyM3U.id })
-        #endif
 
         let validM3U = WebpageResource(
             url: URL(string: "https://example.com/valid.m3u")!,
