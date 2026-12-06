@@ -17,21 +17,41 @@ public final class LIDOrientationManager: ObservableObject {
 
     public init() {}
 
+    #if os(iOS)
+    @available(iOS 16.0, *)
+    private func notifyOrientationUpdate(in windowScene: UIWindowScene) {
+        func notify(_ vc: UIViewController?) {
+            guard let vc else { return }
+            vc.setNeedsUpdateOfSupportedInterfaceOrientations()
+            if let presented = vc.presentedViewController {
+                notify(presented)
+            }
+        }
+        for window in windowScene.windows {
+            notify(window.rootViewController)
+        }
+    }
+
+    @available(iOS 16.0, *)
+    private func requestGeometry(_ mask: UIInterfaceOrientationMask, in windowScene: UIWindowScene, session: String, label: String) {
+        notifyOrientationUpdate(in: windowScene)
+        windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+            PipelineLogger.shared.logPlayer(
+                session: session,
+                category: "OrientationManager",
+                message: "\(label) notice: \(error.localizedDescription)"
+            )
+        }
+    }
+    #endif
+
     /// Restores the app interface to portrait orientation upon player dismissal.
     public func restorePortrait(session: String = "IDLE") {
         self.isPlayerActive = false
         #if os(iOS)
         if #available(iOS 16.0, *) {
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            if let windowScene = scenes.first {
-                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { error in
-                    PipelineLogger.shared.logPlayer(
-                        session: session,
-                        category: "OrientationManager",
-                        message: "requestGeometryUpdate(.portrait) notice: \(error.localizedDescription)"
-                    )
-                }
-                UIViewController.attemptRotationToDeviceOrientation()
+            if let windowScene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+                requestGeometry(.portrait, in: windowScene, session: session, label: "requestGeometryUpdate(.portrait)")
             }
         } else {
             UIDevice.current.setValue(UIInterfaceOrientation.portrait.rawValue, forKey: "orientation")
@@ -47,20 +67,13 @@ public final class LIDOrientationManager: ObservableObject {
 
     /// Toggles orientation between portrait and landscape during media playback.
     public func toggleOrientation(session: String = "IDLE") {
+        self.isPlayerActive = true
         #if os(iOS)
         if #available(iOS 16.0, *) {
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            if let windowScene = scenes.first {
-                let isLandscape = windowScene.interfaceOrientation.isLandscape
+            if let windowScene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+                let isLandscape = windowScene.effectiveGeometry.interfaceOrientation.isLandscape || windowScene.interfaceOrientation.isLandscape
                 let targetMask: UIInterfaceOrientationMask = isLandscape ? .portrait : .landscapeRight
-                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: targetMask)) { error in
-                    PipelineLogger.shared.logPlayer(
-                        session: session,
-                        category: "OrientationManager",
-                        message: "toggleOrientation notice: \(error.localizedDescription)"
-                    )
-                }
-                UIViewController.attemptRotationToDeviceOrientation()
+                requestGeometry(targetMask, in: windowScene, session: session, label: "toggleOrientation")
             }
         } else {
             let isLandscape = UIDevice.current.orientation.isLandscape
@@ -81,16 +94,8 @@ public final class LIDOrientationManager: ObservableObject {
         self.isPlayerActive = true
         #if os(iOS)
         if #available(iOS 16.0, *) {
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            if let windowScene = scenes.first {
-                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { error in
-                    PipelineLogger.shared.logPlayer(
-                        session: session,
-                        category: "OrientationManager",
-                        message: "requestLandscape notice: \(error.localizedDescription)"
-                    )
-                }
-                UIViewController.attemptRotationToDeviceOrientation()
+            if let windowScene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+                requestGeometry(.landscapeRight, in: windowScene, session: session, label: "requestLandscape")
             }
         } else {
             UIDevice.current.setValue(UIInterfaceOrientation.landscapeRight.rawValue, forKey: "orientation")
@@ -109,16 +114,8 @@ public final class LIDOrientationManager: ObservableObject {
         self.isPlayerActive = true
         #if os(iOS)
         if #available(iOS 16.0, *) {
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            if let windowScene = scenes.first {
-                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { error in
-                    PipelineLogger.shared.logPlayer(
-                        session: session,
-                        category: "OrientationManager",
-                        message: "requestPortrait notice: \(error.localizedDescription)"
-                    )
-                }
-                UIViewController.attemptRotationToDeviceOrientation()
+            if let windowScene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+                requestGeometry(.portrait, in: windowScene, session: session, label: "requestPortrait")
             }
         } else {
             UIDevice.current.setValue(UIInterfaceOrientation.portrait.rawValue, forKey: "orientation")
@@ -140,10 +137,8 @@ public final class LIDOrientationManager: ObservableObject {
         case .auto:
             #if os(iOS)
             if #available(iOS 16.0, *) {
-                let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                if let windowScene = scenes.first {
-                    windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .allButUpsideDown)) { _ in }
-                    UIViewController.attemptRotationToDeviceOrientation()
+                if let windowScene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+                    requestGeometry(.allButUpsideDown, in: windowScene, session: session, label: "applyAuto")
                 }
             } else {
                 UIViewController.attemptRotationToDeviceOrientation()

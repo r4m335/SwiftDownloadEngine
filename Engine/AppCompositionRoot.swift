@@ -253,7 +253,7 @@ public final class AppCompositionRoot {
             subtitleSearchManager: subtitleSearchManager,
             subtitleStore: subtitleStore
         )
-        let orientationManager = LIDOrientationManager()
+        let orientationManager = LIDOrientationManager.shared
         let liveStreamRecorder = LiveStreamRecorder(libraryStore: libraryStore)
 
         // 6. Browser Coordinators & Handlers
@@ -432,7 +432,7 @@ public final class AppCompositionRoot {
             subtitleSearchManager: subtitleSearchManager,
             subtitleStore: subtitleStore
         )
-        let orientationManager = LIDOrientationManager()
+        let orientationManager = LIDOrientationManager.shared
         let liveStreamRecorder = LiveStreamRecorder(libraryStore: libraryStore)
 
         let contentBlocker = BrowserContentBlocker()

@@ -164,7 +164,7 @@ public final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
-        if Self.orientationManager?.isPlayerActive == true {
+        if (Self.orientationManager?.isPlayerActive == true) || LIDOrientationManager.shared.isPlayerActive {
             return [.portrait, .landscapeLeft, .landscapeRight]
         } else {
             return .portrait
