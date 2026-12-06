@@ -551,6 +551,50 @@ public actor DownloadQueueManager {
         return item
     }
 
+    /// Registers a transient preparing item (`.probing`) so the UI shows it immediately while stream preparation runs.
+    @discardableResult
+    public func addPreparingRecord(record: DownloadRecord) -> QueueItem {
+        let request = DownloadRequest(
+            id: record.id,
+            url: record.originalURL,
+            destinationURL: record.destinationURL,
+            headers: record.headers,
+            configuredThreadCount: 1,
+            storageMode: .directSeek,
+            transportPolicy: .foreground
+        )
+        if let existing = items[request.id] {
+            return existing
+        }
+
+        sequenceCounter += 1
+        let item = QueueItem(
+            request: request,
+            priority: .normal,
+            sequenceIndex: sequenceCounter,
+            enqueuedAt: record.createdAt,
+            state: .probing,
+            completedBytes: 0,
+            totalBytes: nil
+        )
+        items[item.id] = item
+        notifyQueueChanged()
+        return item
+    }
+
+    /// Removes a transient preparing item (either replaced by the real stream or dismissed for quality picking).
+    public func removePreparingRecord(id: String) {
+        guard items.removeValue(forKey: id) != nil else { return }
+        notifyQueueChanged()
+    }
+
+    /// Returns any active `stream-prep-` item IDs matching the given URL.
+    public func preparingIDs(matching url: URL) -> [String] {
+        items.values
+            .filter { $0.id.hasPrefix("stream-prep-") && $0.request.url == url }
+            .map(\.id)
+    }
+
     /// Cooperatively pauses a download.
     ///
     /// If actively downloading, awaits worker settlement and flushes disk buffers before releasing the concurrency slot.

@@ -524,6 +524,44 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
         )
     }
 
+    public func beginPreparingBrowserDownload(
+        id: String,
+        url: URL,
+        filename: String,
+        mimeType: String?
+    ) async {
+        let lastComponent = URL(fileURLWithPath: filename).lastPathComponent
+        let sanitized = FilenameExtensionHelper.sanitizeFilename(lastComponent)
+        let resolvedFilename = sanitized.isEmpty ? "stream_\(UUID().uuidString.prefix(8)).mp4" : sanitized
+        let targetDirectory: URL
+        if appSettings.isAutomaticCategorizationEnabled {
+            let cat = DownloadCategoryClassifier.classify(mimeType: mimeType, filename: resolvedFilename)
+            targetDirectory = (tryLogged({ try categoryDownloadsDirectory(for: cat) })) ?? downloadsDirectoryURL
+        } else {
+            targetDirectory = downloadsDirectoryURL
+        }
+        let destURL = targetDirectory.appendingPathComponent(resolvedFilename)
+        let snap = await engine.registerPreparingDownload(
+            id: id,
+            url: url,
+            destinationURL: destURL,
+            filename: resolvedFilename,
+            mimeType: mimeType
+        )
+        upsertSnapshot(snap)
+    }
+
+    public func completePreparingBrowserDownload(id: String) async {
+        await engine.removePreparingDownload(id: id)
+        downloads.removeAll { $0.id == id }
+        refreshUnifiedTransfers()
+    }
+
+    public func failPreparingBrowserDownload(id: String, reason: String) async {
+        await engine.failStreamingDownload(id: id, reason: reason)
+        await refreshSnapshots()
+    }
+
     /// Defensive handler for direct candidate download taps from UI components.
     public func handleDownloadTap(candidate: BrowserMediaCandidate) {
         guard let url = candidate.httpURL ?? URL(string: candidate.rawURL) else {

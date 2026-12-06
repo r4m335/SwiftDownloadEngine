@@ -66,6 +66,17 @@ public protocol BrowserDownloadDelegate: AnyObject {
         reason: String,
         mimeType: String?
     ) async
+
+    func beginPreparingBrowserDownload(
+        id: String,
+        url: URL,
+        filename: String,
+        mimeType: String?
+    ) async
+
+    func completePreparingBrowserDownload(id: String) async
+
+    func failPreparingBrowserDownload(id: String, reason: String) async
 }
 
 public extension BrowserDownloadDelegate {
@@ -77,6 +88,14 @@ public extension BrowserDownloadDelegate {
         reason: String,
         mimeType: String?
     ) async {}
+    func beginPreparingBrowserDownload(
+        id: String,
+        url: URL,
+        filename: String,
+        mimeType: String?
+    ) async {}
+    func completePreparingBrowserDownload(id: String) async {}
+    func failPreparingBrowserDownload(id: String, reason: String) async {}
     func importCompletedBrowserFile(
         fileURL: URL,
         filename: String,

@@ -820,4 +820,39 @@ final class DownloadManagerViewModelTests: XCTestCase {
         XCTAssertEqual(drmItem?.isFailed, true)
         XCTAssertEqual(drmItem?.failureReason, failedReason)
     }
+
+    func testPreparingBrowserDownloadAppearsImmediatelyAndTransitionsOnFailureOrCompletion() async throws {
+        let prepURL = URL(string: "https://example.com/slow_stream.m3u8")!
+        let prepID = "stream-prep-\(UUID().uuidString.lowercased())"
+        await viewModel.beginPreparingBrowserDownload(
+            id: prepID,
+            url: prepURL,
+            filename: "slow_stream.mp4",
+            mimeType: "video/mp4"
+        )
+
+        var transfers = await viewModel.unifiedTransfers
+        let prepItem = transfers.first { $0.id == prepID }
+        XCTAssertNotNil(prepItem)
+        XCTAssertEqual(prepItem?.state, .preparing)
+        XCTAssertEqual(prepItem?.state.badgeText, "Preparing")
+        XCTAssertTrue(prepItem?.matchesFilter(.active) == true)
+
+        await viewModel.failPreparingBrowserDownload(id: prepID, reason: "Manifest timeout")
+        transfers = await viewModel.unifiedTransfers
+        let failedItem = transfers.first { $0.id == prepID }
+        XCTAssertEqual(failedItem?.isFailed, true)
+        XCTAssertEqual(failedItem?.failureReason, "Manifest timeout")
+
+        let prepID2 = "stream-prep-\(UUID().uuidString.lowercased())"
+        await viewModel.beginPreparingBrowserDownload(
+            id: prepID2,
+            url: prepURL,
+            filename: "slow_stream_2.mp4",
+            mimeType: "video/mp4"
+        )
+        await viewModel.completePreparingBrowserDownload(id: prepID2)
+        transfers = await viewModel.unifiedTransfers
+        XCTAssertNil(transfers.first { $0.id == prepID2 })
+    }
 }

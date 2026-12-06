@@ -780,10 +780,12 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         switch event {
         case .added(let snap):
             upsertSnapshot(snap)
-            DownloadNotificationManager.postDownloadQueuedNotification(
-                filename: snap.destinationURL.lastPathComponent,
-                downloadID: snap.id
-            )
+            if !snap.id.hasPrefix("stream-prep-") {
+                DownloadNotificationManager.postDownloadQueuedNotification(
+                    filename: snap.destinationURL.lastPathComponent,
+                    downloadID: snap.id
+                )
+            }
 
         case .queued(let snap):
             upsertSnapshot(snap)

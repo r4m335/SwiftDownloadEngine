@@ -556,6 +556,10 @@ public actor DownloadEngine {
             ]
         )
         try await persistenceStore.save(record)
+        let matchingPrepIDs = await queueManager.preparingIDs(matching: manifestURL)
+        for prepID in matchingPrepIDs {
+            await removePreparingDownload(id: prepID)
+        }
         let item = try await queueManager.addActiveStreamingDownload(record: record)
         let snapshot = await makeSnapshot(from: item)
         previousStates[item.id] = .downloading
@@ -718,6 +722,52 @@ public actor DownloadEngine {
         broadcast(.added(snapshot))
         broadcast(.failed(snapshot, reason: reason))
         return snapshot
+    }
+
+    /// Registers a temporary preparing download item in `.probing` state so it immediately appears in Downloads.
+    @discardableResult
+    public func registerPreparingDownload(
+        id: DownloadID,
+        url: URL,
+        destinationURL: URL,
+        filename: String,
+        mimeType: String? = nil
+    ) async -> DownloadSnapshot {
+        await attachListeners()
+        let now = Date()
+        let record = DownloadRecord(
+            id: id,
+            originalURL: url,
+            resolvedURL: url,
+            destinationURL: destinationURL,
+            totalSize: 0,
+            state: .probing,
+            storageMode: .directSeek,
+            transportPolicy: .foreground,
+            suggestedFilename: filename,
+            mimeType: mimeType,
+            createdAt: now,
+            updatedAt: now,
+            segments: []
+        )
+        let item = await queueManager.addPreparingRecord(record: record)
+        let snapshot = await makeSnapshot(from: item)
+        previousStates[item.id] = .probing
+        broadcast(.added(snapshot))
+        return snapshot
+    }
+
+    /// Removes a temporary preparing download item (for example when replaced by the real transfer or quality picker).
+    public func removePreparingDownload(id: DownloadID) async {
+        await queueManager.removePreparingRecord(id: id)
+        previousStates.removeValue(forKey: id)
+        terminalEventsEmitted.remove(id)
+        do {
+            try await persistenceStore.delete(tag: id)
+        } catch {
+            // Preparing items are only persisted if they transition to failed
+        }
+        broadcast(.removed(id))
     }
 
     /// Enqueues multiple download requests in bulk.

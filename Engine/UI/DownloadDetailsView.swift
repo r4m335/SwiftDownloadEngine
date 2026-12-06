@@ -1130,6 +1130,7 @@ public struct DownloadDetailsView: View {
         case .completed: return .green
         case .paused: return .orange
         case .failed: return .red
+        case .preparing: return .indigo
         case .queued: return .gray
         case .seeding: return .purple
         }

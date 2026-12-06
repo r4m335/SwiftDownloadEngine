@@ -256,7 +256,7 @@ public struct BrowserDownloadMatcher: Sendable {
 
     private func dotForState(_ state: UnifiedTransferState) -> DownloadStatusDot {
         switch state {
-        case .downloading, .queued:
+        case .downloading, .preparing, .queued:
             return .downloading
         case .paused:
             return .paused

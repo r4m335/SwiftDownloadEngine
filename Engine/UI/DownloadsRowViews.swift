@@ -572,6 +572,7 @@ public struct UnifiedTransferRowView: View {
         case .completed: return [.green, .mint]
         case .paused: return [.orange, .yellow]
         case .failed: return [.red, .pink]
+        case .preparing: return [.indigo, .blue]
         case .queued: return [.gray, .secondary]
         case .seeding: return [.purple, .indigo]
         }
@@ -591,6 +592,7 @@ public struct UnifiedTransferRowView: View {
         case .completed: return .green
         case .paused: return .orange
         case .failed: return .red
+        case .preparing: return .indigo
         case .queued: return .gray
         case .seeding: return .teal
         }

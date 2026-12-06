@@ -29,6 +29,7 @@ public typealias DownloadType = TransferType
 
 /// Unified presentation states covering both HTTP segmented transfers and BitTorrent swarm transfers.
 public enum UnifiedTransferState: Sendable, Equatable, Hashable {
+    case preparing
     case queued
     case downloading
     case paused
@@ -38,6 +39,8 @@ public enum UnifiedTransferState: Sendable, Equatable, Hashable {
 
     public var displayText: String {
         switch self {
+        case .preparing:
+            return "Preparing"
         case .queued:
             return "Queued"
         case .downloading:
@@ -59,6 +62,7 @@ public enum UnifiedTransferState: Sendable, Equatable, Hashable {
 
     public var badgeText: String {
         switch self {
+        case .preparing: return "Preparing"
         case .queued: return "Queued"
         case .downloading: return "Downloading"
         case .paused: return "Paused"
@@ -119,7 +123,9 @@ public struct UnifiedTransfer: Identifiable, Sendable, Equatable {
         switch snapshot.state {
         case .pending:
             self.state = .queued
-        case .probing, .downloading:
+        case .probing:
+            self.state = .preparing
+        case .downloading:
             self.state = .downloading
         case .paused:
             self.state = .paused
@@ -335,7 +341,7 @@ public struct UnifiedTransfer: Identifiable, Sendable, Equatable {
         case .all:
             return true
         case .active:
-            return state == .downloading || state == .seeding || state == .queued
+            return state == .downloading || state == .preparing || state == .seeding || state == .queued
         case .paused:
             return state == .paused
         case .completed:
@@ -421,6 +427,8 @@ public struct UnifiedStatusBadge: View {
 
     private var statusColor: Color {
         switch state {
+        case .preparing:
+            return .indigo
         case .queued:
             return .gray
         case .downloading:

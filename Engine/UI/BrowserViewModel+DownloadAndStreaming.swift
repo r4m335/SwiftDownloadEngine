@@ -485,8 +485,16 @@ extension BrowserViewModel {
         streamingProposal = nil
         streamingProgress = nil
 
+        let preparingID = "stream-prep-\(UUID().uuidString.lowercased())"
+
         Task { @MainActor [weak self] in
             guard let self else { return }
+            await self.downloadDelegate?.beginPreparingBrowserDownload(
+                id: preparingID,
+                url: resource.url,
+                filename: requestedFilename,
+                mimeType: resource.mimeType
+            )
             do {
                 #if canImport(WebKit)
                 let sessionSnapshot: BrowserSessionSnapshot?
@@ -563,6 +571,7 @@ extension BrowserViewModel {
                         if options.count > 1 {
                             PipelineLogger.shared.log("[HLS Pipeline] Discovered \(options.count) variants. Presenting StreamQualityPickerSheet...")
                             self.isPreparingStreaming = false
+                            await self.downloadDelegate?.completePreparingBrowserDownload(id: preparingID)
                             self.presentQualityPicker(for: effectiveResource, preloadedOptions: options)
                             return
                         }
@@ -600,6 +609,7 @@ extension BrowserViewModel {
                                 ), jsOptions.count > 1 {
                                     PipelineLogger.shared.log("[HLS Pipeline] Discovered \(jsOptions.count) variants via browser fetch. Presenting StreamQualityPickerSheet...")
                                     self.isPreparingStreaming = false
+                                    await self.downloadDelegate?.completePreparingBrowserDownload(id: preparingID)
                                     self.presentQualityPicker(for: effectiveResource, preloadedOptions: jsOptions)
                                     return
                                 }
@@ -626,18 +636,14 @@ extension BrowserViewModel {
                     )
                     do {
                         try liveStreamRecorder.startRecording(request: req)
+                        await self.downloadDelegate?.completePreparingBrowserDownload(id: preparingID)
                         self.downloadSuccessNotification = L10n.tr("Live stream recording started: %@", effectiveFilename)
                         self.isPreparingStreaming = false
                     } catch {
                         let errorMsg = L10n.tr("Live recording error: %@", error.localizedDescription)
                         self.streamingErrorMessage = errorMsg
                         self.isPreparingStreaming = false
-                        self.recordFailedResourceDownload(
-                            url: effectiveResource.url,
-                            filename: effectiveFilename,
-                            reason: errorMsg,
-                            mimeType: effectiveResource.mimeType
-                        )
+                        await self.downloadDelegate?.failPreparingBrowserDownload(id: preparingID, reason: errorMsg)
                     }
                     return
                 }
@@ -667,12 +673,7 @@ extension BrowserViewModel {
                 self.blobCaptureErrorMessage = errorMsg
                 self.downloadSuccessNotification = nil
                 self.isPreparingStreaming = false
-                self.recordFailedResourceDownload(
-                    url: resource.url,
-                    filename: requestedFilename,
-                    reason: errorMsg,
-                    mimeType: resource.mimeType
-                )
+                await self.downloadDelegate?.failPreparingBrowserDownload(id: preparingID, reason: errorMsg)
             }
         }
     }
