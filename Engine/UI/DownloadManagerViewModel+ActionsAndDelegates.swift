@@ -554,7 +554,7 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
     public func completePreparingBrowserDownload(id: String) async {
         await engine.removePreparingDownload(id: id)
         downloads.removeAll { $0.id == id }
-        refreshUnifiedTransfers()
+        await refreshSnapshots()
     }
 
     public func failPreparingBrowserDownload(id: String, reason: String) async {
