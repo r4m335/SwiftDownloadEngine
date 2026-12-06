@@ -289,7 +289,8 @@ final class BrowserTabGroupingAndRenameTests: XCTestCase {
         XCTAssertTrue(BrowserTabSwipePolicy.shouldClose(translationX: -150.0, translationY: -5.0))
 
         // Swiping upward (flick up) triggers close
-        XCTAssertTrue(BrowserTabSwipePolicy.shouldClose(translationX: 5.0, translationY: -80.0))
+        // Swiping up should NOT close tab (only sideways swipes close tabs)
+        XCTAssertFalse(BrowserTabSwipePolicy.shouldClose(translationX: 5.0, translationY: -80.0))
 
         // Subtle drags below threshold do not close
         XCTAssertFalse(BrowserTabSwipePolicy.shouldClose(translationX: 30.0, translationY: 0.0))

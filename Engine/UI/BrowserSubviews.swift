@@ -684,8 +684,6 @@ public struct BrowserTabCardView: View {
                         let dy = value.translation.height
                         if abs(dx) > abs(dy) * 1.15 {
                             dragOffset = CGSize(width: dx, height: 0)
-                        } else if dy < -24 && abs(dx) < 20 {
-                            dragOffset = CGSize(width: 0, height: dy)
                         }
                     }
                     .onEnded { value in
@@ -697,10 +695,9 @@ public struct BrowserTabCardView: View {
                         let shouldClose = BrowserTabSwipePolicy.shouldClose(translationX: dx, translationY: dy) ||
                             (abs(dx) > 28 && BrowserTabSwipePolicy.shouldClose(translationX: predictedDX, translationY: predictedDY))
                         if shouldClose {
-                            let horizontal = abs(dx) >= abs(dy)
                             triggerAnimatedClose(
-                                offsetX: horizontal ? (dx >= 0 ? 360 : -360) : 0,
-                                offsetY: horizontal ? 0 : -320
+                                offsetX: dx >= 0 ? 360 : -360,
+                                offsetY: 0
                             )
                         } else {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
