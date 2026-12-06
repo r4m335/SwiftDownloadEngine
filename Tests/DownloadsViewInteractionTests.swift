@@ -396,6 +396,27 @@ final class DownloadsViewInteractionTests: XCTestCase {
         XCTAssertNil(DownloadFilter.torrents.previousPrimaryPager)
     }
 
+    func testAppTabBarScrollPolicyHidesOnScrollDownAndShowsOnScrollUp() {
+        // Vertical swipe up (scrolling down) hides the tab bar
+        XCTAssertEqual(
+            AppTabBarScrollPolicy.collapsedState(deltaX: 4, deltaY: -30, currentlyCollapsed: false),
+            true
+        )
+        // Vertical swipe down (scrolling up) shows the tab bar
+        XCTAssertEqual(
+            AppTabBarScrollPolicy.collapsedState(deltaX: 2, deltaY: 26, currentlyCollapsed: true),
+            false
+        )
+        // Horizontal swipe must not toggle the tab bar
+        XCTAssertNil(
+            AppTabBarScrollPolicy.collapsedState(deltaX: -80, deltaY: -30, currentlyCollapsed: false)
+        )
+        // Small jitter below threshold must not toggle
+        XCTAssertNil(
+            AppTabBarScrollPolicy.collapsedState(deltaX: 0, deltaY: -12, currentlyCollapsed: false)
+        )
+    }
+
     @MainActor
     func testFilteredTransfersForCategoryPager() {
         let activeTransfer = UnifiedTransfer(

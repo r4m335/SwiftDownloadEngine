@@ -19,6 +19,7 @@ public struct DownloadManagerAppView: View {
     @State private var lastScrubbedIndex: Int? = nil
     @State private var isKeyboardVisible: Bool = false
     @State private var isBrowserToolbarCollapsed: Bool = false
+    @State private var isNonBrowserTabBarCollapsed: Bool = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var splitSelectedTransferID: String? = nil
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding: Bool = false
@@ -246,11 +247,17 @@ public struct DownloadManagerAppView: View {
         .navigationTitle(L10n.tr("LID Manager"))
     }
 
+    private var isCompactTabBarHidden: Bool {
+        if isKeyboardVisible { return true }
+        if viewModel.selectedTab == 1 { return isBrowserToolbarCollapsed }
+        return isNonBrowserTabBarCollapsed
+    }
+
     @ViewBuilder
     private func withCompactTabBarClearance<Content: View>(_ content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !isKeyboardVisible {
+                if !isKeyboardVisible && !isCompactTabBarHidden {
                     Color.clear.frame(height: 72)
                 }
             }
@@ -309,13 +316,35 @@ public struct DownloadManagerAppView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 14, coordinateSpace: .local)
+                    .onChanged { value in
+                        guard viewModel.selectedTab != 1 else { return }
+                        if let nextCollapsed = AppTabBarScrollPolicy.collapsedState(
+                            deltaX: Double(value.translation.width),
+                            deltaY: Double(value.translation.height),
+                            currentlyCollapsed: isNonBrowserTabBarCollapsed
+                        ) {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                isNonBrowserTabBarCollapsed = nextCollapsed
+                            }
+                        }
+                    }
+            )
+            .onChange(of: viewModel.selectedTab) { _ in
+                if isNonBrowserTabBarCollapsed {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        isNonBrowserTabBarCollapsed = false
+                    }
+                }
+            }
 
-            if !isKeyboardVisible && !(viewModel.selectedTab == 1 && isBrowserToolbarCollapsed) {
+            if !isCompactTabBarHidden {
                 modernBottomTabBar
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isBrowserToolbarCollapsed)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isCompactTabBarHidden)
         #if canImport(UIKit)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeOut(duration: 0.18)) {
@@ -578,3 +607,21 @@ public extension View {
     }
 }
 #endif
+
+public enum AppTabBarScrollPolicy {
+    /// Returns the target collapsed state when a predominantly vertical drag crosses the hide/show threshold, or `nil` if unchanged.
+    public static func collapsedState(
+        deltaX: Double,
+        deltaY: Double,
+        currentlyCollapsed: Bool
+    ) -> Bool? {
+        guard abs(deltaY) > abs(deltaX) * 1.3 else { return nil }
+        if deltaY < -24 && !currentlyCollapsed {
+            return true
+        }
+        if deltaY > 20 && currentlyCollapsed {
+            return false
+        }
+        return nil
+    }
+}
