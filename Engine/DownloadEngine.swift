@@ -767,7 +767,7 @@ public actor DownloadEngine {
         } catch {
             // Preparing items are only persisted if they transition to failed
         }
-        broadcast(.removed(id))
+        broadcast(.removed(id: id))
     }
 
     /// Enqueues multiple download requests in bulk.
