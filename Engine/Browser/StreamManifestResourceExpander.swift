@@ -674,7 +674,7 @@ public actor StreamManifestResourceExpander {
         let hasWordSeparators = trimmed.contains(" ") || trimmed.contains("_") || trimmed.contains("-")
         if !hasWordSeparators {
             let hasDigits = lower.range(of: #"[0-9]"#, options: .regularExpression) != nil
-            if hasDigits && trimmed.count >= 6 {
+            if hasDigits && trimmed.count >= 8 {
                 return true
             }
             let vowelCount = lower.filter { "aeiou".contains($0) }.count
