@@ -299,7 +299,7 @@ final class DownloadManagerViewModelTorrentTests: XCTestCase {
         let magnet = "magnet:?xt=urn:btih:\(hash)&dn=CustomTrackerTest"
         _ = try await viewModel.addTorrent(magnetURI: magnet)
 
-        let trackers = try await viewModel.getTrackers(for: hash)
+        let trackers = await viewModel.fetchTrackers(for: hash)
         let urls = Set(trackers.map(\.url))
         XCTAssertTrue(urls.contains("udp://tracker.opentrackr.org:1337/announce"))
         XCTAssertTrue(urls.contains("https://tracker.example.com/announce"))
