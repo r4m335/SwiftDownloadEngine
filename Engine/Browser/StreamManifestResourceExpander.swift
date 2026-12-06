@@ -685,9 +685,16 @@ public actor StreamManifestResourceExpander {
                 return true
             }
         } else {
+            let genericWords: Set<String> = [
+                "stream", "video", "audio", "media", "master", "playlist",
+                "index", "manifest", "chunklist", "prog", "hls", "dash",
+                "download", "live", "vod", "clip", "source", "embed", "player"
+            ]
             let segments = lower.components(separatedBy: CharacterSet(charactersIn: "_- "))
                 .filter { !$0.isEmpty }
             if !segments.isEmpty && segments.allSatisfy({ seg in
+                genericWords.contains(seg) ||
+                seg.count <= 3 ||
                 seg.range(of: #"^[0-9a-f]+$"#, options: .regularExpression) != nil ||
                 seg.range(of: #"^(v|seg|chunk|frag|part|vid|stream|hls|dash|media|tok|key|sig)[0-9a-f]*$"#, options: .regularExpression) != nil ||
                 (seg.range(of: #"[0-9]"#, options: .regularExpression) != nil && seg.count >= 5 && seg.range(of: #"^[a-z0-9]+$"#, options: .regularExpression) != nil)

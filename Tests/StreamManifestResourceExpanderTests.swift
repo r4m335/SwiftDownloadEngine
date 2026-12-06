@@ -1100,6 +1100,18 @@ final class StreamManifestResourceExpanderTests: XCTestCase {
             StreamManifestResourceExpander.meaningfulBaseStem(for: codedHLS, pageTitle: fullPageTitle),
             "Natural_High_Season_4_-_Episode_12_Full_Extended_Director_Cut_Edition"
         )
+
+        // Generic stream + short code stems like "stream_we.m3u8" also fall back to pageTitle
+        let genericCodedHLS = WebpageResource(
+            url: URL(string: "https://goplay.su/stream/stream_we.m3u8?d=token")!,
+            title: "HLS Stream",
+            suggestedFilename: "stream_we.m3u8",
+            resourceType: .video
+        )
+        XCTAssertEqual(
+            StreamManifestResourceExpander.meaningfulBaseStem(for: genericCodedHLS, pageTitle: "Natural High S4 Episode 44"),
+            "Natural_High_S4_Episode_44"
+        )
     }
 }
 

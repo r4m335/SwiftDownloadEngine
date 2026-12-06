@@ -73,8 +73,15 @@ public struct BrowserDownloadMatcher: Sendable {
             // Check 1: Exact URL match
             if let transferURL = URL(string: transfer.source) {
                 if transferURL.absoluteString.caseInsensitiveCompare(resource.url.absoluteString) == .orderedSame {
-                    let dot = dotForState(transfer.state)
-                    return DownloadMatchResult(transferID: transfer.id, statusDot: dot, confidence: .exactURL)
+                    if transfer.type == .hls || resource.isStreamingManifest {
+                        if matchesHLSRendition(resource: resource, transfer: transfer) {
+                            let dot = dotForState(transfer.state)
+                            return DownloadMatchResult(transferID: transfer.id, statusDot: dot, confidence: .exactURL)
+                        }
+                    } else {
+                        let dot = dotForState(transfer.state)
+                        return DownloadMatchResult(transferID: transfer.id, statusDot: dot, confidence: .exactURL)
+                    }
                 }
 
                 // Check 2: Normalized URL match (scheme + host + path, ignoring ephemeral signed tokens)
@@ -175,8 +182,29 @@ public struct BrowserDownloadMatcher: Sendable {
             }
         }
 
-        // If neither specifies height explicitly, fallback to filename stem comparison
+        // Compare bitrate labels (e.g. "1.0-mbps" vs "2.0-mbps" vs "4.0-mbps") when resolution height is absent
+        let cBitrate = extractedBitrateLabel(from: resource.suggestedFilename)
+        let tBitrate = extractedBitrateLabel(from: transfer.name)
+        if let cBitrate, let tBitrate, cBitrate != tBitrate {
+            return false
+        }
+        if let cBandwidth = resource.hlsVariantPreferences?.maximumBandwidth,
+           cBandwidth > 0,
+           tBitrate != nil,
+           cBitrate == nil {
+            return false
+        }
+
+        // If neither specifies height explicitly, fallback to exact stem comparison
         return matchesFilenameStem(candidate: resource.suggestedFilename, existing: transfer.name)
+    }
+
+    private func extractedBitrateLabel(from filename: String) -> String? {
+        let lower = filename.lowercased()
+        guard let range = lower.range(of: #"\d+(?:\.\d+)?[-_ ]?(?:mbps|kbps)"#, options: .regularExpression) else {
+            return nil
+        }
+        return lower[range].replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "_", with: "").replacingOccurrences(of: "-", with: "")
     }
 
     private func matchesFilenameAndHost(resource: WebpageResource, transfer: UnifiedTransfer) -> Bool {
@@ -194,23 +222,22 @@ public struct BrowserDownloadMatcher: Sendable {
     }
 
     private func matchesFilenameStem(candidate: String, existing: String) -> Bool {
-        let stemC = (candidate as NSString).deletingPathExtension.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let stemE = (existing as NSString).deletingPathExtension.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        func normalize(_ name: String) -> String {
+            var s = (name as NSString).deletingPathExtension.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            if let dupRange = s.range(of: #"\s*\(\d+\)$"#, options: .regularExpression) {
+                s.removeSubrange(dupRange)
+            }
+            return s.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        let stemC = normalize(candidate)
+        let stemE = normalize(existing)
 
         guard !stemC.isEmpty && !stemE.isEmpty && stemC != "download" && stemE != "download" else {
             return false
         }
 
-        if stemC == stemE {
-            return true
-        }
-
-        // Check if one is a prefix/suffix variant (e.g. "x36xhzz-480p" vs "x36xhzz-480p (1)")
-        if stemC.contains(stemE) || stemE.contains(stemC) {
-            return true
-        }
-
-        return false
+        return stemC == stemE
     }
 
     private func isGenericMediaStem(_ filename: String) -> Bool {

@@ -322,6 +322,44 @@ final class DownloadRecoveryTests: XCTestCase {
         XCTAssertNotNil(match480)
         XCTAssertEqual(match480?.transferID, "t_480p")
         XCTAssertEqual(match480?.statusDot, .failed)
+
+        // Exact master URL shared across bitrate variants: only the failed 1.0-Mbps variant should get the red dot
+        let masterURL = URL(string: "https://goplay.su/stream/stream_we.m3u8?d=abc")!
+        let failed1Mbps = UnifiedTransfer(
+            id: "t_1mbps",
+            name: "Natural_High-1.0-Mbps.mp4",
+            type: .hls,
+            state: .failed(reason: "Malformed"),
+            completedBytes: 0,
+            totalBytes: 0,
+            progressFraction: 0,
+            downloadSpeedBytesPerSecond: 0,
+            uploadSpeedBytesPerSecond: 0,
+            destinationURL: tempDirectory.appendingPathComponent("Natural_High-1.0-Mbps.mp4"),
+            source: masterURL.absoluteString,
+            createdAt: Date(),
+            failureReason: "Malformed"
+        )
+        let res1Mbps = WebpageResource(
+            id: "res_1mbps",
+            url: masterURL,
+            title: "HLS 1.0 Mbps",
+            suggestedFilename: "Natural_High-1.0-Mbps.mp4",
+            resourceType: .video,
+            mimeType: "application/vnd.apple.mpegurl",
+            hlsVariantPreferences: HLSVariantSelectionPreferences(maximumBandwidth: 1_000_000)
+        )
+        let res2Mbps = WebpageResource(
+            id: "res_2mbps",
+            url: masterURL,
+            title: "HLS 2.0 Mbps",
+            suggestedFilename: "Natural_High-2.0-Mbps.mp4",
+            resourceType: .video,
+            mimeType: "application/vnd.apple.mpegurl",
+            hlsVariantPreferences: HLSVariantSelectionPreferences(maximumBandwidth: 2_000_000)
+        )
+        XCTAssertEqual(matcher.match(resource: res1Mbps, transfers: [failed1Mbps])?.statusDot, .failed)
+        XCTAssertNil(matcher.match(resource: res2Mbps, transfers: [failed1Mbps]))
     }
 
     func testBrowserDownloadMatcherStatusDotVariations() {
