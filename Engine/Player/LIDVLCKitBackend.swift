@@ -208,13 +208,13 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
             ":avcodec-hw": "any",
             ":drop-late-frames": false,
             ":skip-frames": false,
-            ":file-caching": isTransportStream ? 1000 : 500,
+            ":file-caching": isTransportStream ? 1500 : 500,
             ":network-caching": 1500,
             ":clock-jitter": 5000
         ]
         if isTransportStream {
-            mediaOptions[":ts-trust-pcr"] = targetURL.isFileURL
-            mediaOptions[":ts-seek-percent"] = !targetURL.isFileURL
+            mediaOptions[":ts-trust-pcr"] = false
+            mediaOptions[":ts-seek-percent"] = true
             mediaOptions[":ts-es-id-pid"] = true
         }
         media.addOptions(mediaOptions)
@@ -336,7 +336,7 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
             return
         }
         let clampedSeconds = max(0.0, min(durationSeconds, seconds))
-        if !player.isSeekable {
+        if currentMediaIsTS || !player.isSeekable {
             let fraction = clampedSeconds / max(0.001, durationSeconds)
             player.position = max(0.0, min(1.0, fraction))
         } else {
@@ -348,6 +348,19 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
         }
         self.currentPositionSeconds = clampedSeconds
         delegate?.engineDidUpdateTime(self, currentSeconds: clampedSeconds, durationSeconds: durationSeconds)
+
+        if currentMediaIsTS {
+            let targetSession = activeSessionGeneration
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard let self = self,
+                      self.activeSessionGeneration == targetSession else { return }
+                let tracks = self.player.audioTracks
+                if !tracks.isEmpty, !tracks.contains(where: { $0.isSelected }) {
+                    tracks.first?.isSelected = true
+                }
+            }
+        }
     }
 
     // MARK: - Track Management
@@ -627,23 +640,26 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
     nonisolated public func mediaPlayerTimeChanged(_ aNotification: Notification) {
         Task { @MainActor [weak self] in
             guard let self = self else { return }
-            let rawTimeSeconds: Double? = self.player.time.value.map { $0.doubleValue / 1000.0 }
-            if self.durationSeconds <= 0 {
-                if let mediaLen = self.player.media?.length.value?.doubleValue, mediaLen > 0 {
-                    self.durationSeconds = mediaLen / 1000.0
-                } else if let t = rawTimeSeconds, t > 2.0, self.player.position > 0.005 {
-                    self.durationSeconds = t / Double(self.player.position)
+            let resolvedTime: Double?
+            if self.currentMediaIsTS && self.durationSeconds > 0 {
+                resolvedTime = Double(max(0.0, min(1.0, self.player.position))) * self.durationSeconds
+            } else {
+                let rawTimeSeconds: Double? = self.player.time.value.map { $0.doubleValue / 1000.0 }
+                if self.durationSeconds <= 0 {
+                    if let mediaLen = self.player.media?.length.value?.doubleValue, mediaLen > 0 {
+                        self.durationSeconds = mediaLen / 1000.0
+                    } else if let t = rawTimeSeconds, t > 2.0, self.player.position > 0.005 {
+                        self.durationSeconds = t / Double(self.player.position)
+                    }
+                }
+                if let t = rawTimeSeconds, t >= 0 {
+                    resolvedTime = t
+                } else if self.durationSeconds > 0 {
+                    resolvedTime = Double(max(0.0, min(1.0, self.player.position))) * self.durationSeconds
+                } else {
+                    resolvedTime = nil
                 }
             }
-            let resolvedTime: Double? = {
-                if let t = rawTimeSeconds, t >= 0 {
-                    return t
-                }
-                if self.durationSeconds > 0 {
-                    return Double(max(0.0, min(1.0, self.player.position))) * self.durationSeconds
-                }
-                return nil
-            }()
             if let resolvedTime {
                 self.currentPositionSeconds = resolvedTime
                 self.delegate?.engineDidUpdateTime(self, currentSeconds: self.currentPositionSeconds, durationSeconds: self.durationSeconds)
