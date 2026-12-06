@@ -18,6 +18,7 @@ import AppKit
 public struct BrowserView: View {
     @StateObject public var viewModel: BrowserViewModel
     @FocusState private var isAddressBarFocused: Bool
+    @State private var isKeyboardVisible: Bool = false
     @State private var isShowingDiagnosticLogs: Bool = false
     public var onToolbarCollapsedChanged: ((Bool) -> Void)? = nil
 
@@ -283,13 +284,22 @@ public struct BrowserView: View {
             )
         }
         .overlay(alignment: .bottom) {
-            if !viewModel.isToolbarCollapsed || isAddressBarFocused || viewModel.currentURL == nil {
+            if (!viewModel.isToolbarCollapsed && !isKeyboardVisible) || isAddressBarFocused || viewModel.currentURL == nil {
                 addressBarHeader
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .padding(.bottom, isAddressBarFocused ? 8 : 70)
             }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: viewModel.isToolbarCollapsed)
+        .animation(.easeOut(duration: 0.18), value: isKeyboardVisible)
+        #if canImport(UIKit)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
+        }
+        #endif
         .onChange(of: viewModel.isToolbarCollapsed) { collapsed in
             onToolbarCollapsedChanged?(collapsed)
         }
