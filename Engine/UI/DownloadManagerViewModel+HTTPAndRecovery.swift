@@ -15,6 +15,35 @@ import Combine
 extension DownloadManagerViewModel {
     // MARK: - Download Lifecycle Actions (HTTP)
 
+    public func recordFailedDownloadItem(
+        url: URL,
+        filename: String,
+        reason: String,
+        category: DownloadCategory? = nil,
+        mimeType: String? = nil
+    ) async {
+        let lastComponent = URL(fileURLWithPath: filename).lastPathComponent
+        let sanitized = FilenameExtensionHelper.sanitizeFilename(lastComponent)
+        let resolvedFilename = sanitized.isEmpty ? "download_\(UUID().uuidString.prefix(8)).bin" : sanitized
+        let targetDirectory: URL
+        if appSettings.isAutomaticCategorizationEnabled {
+            let cat = category ?? DownloadCategoryClassifier.classify(mimeType: mimeType, filename: resolvedFilename)
+            targetDirectory = (tryLogged({ try categoryDownloadsDirectory(for: cat) })) ?? downloadsDirectoryURL
+        } else {
+            targetDirectory = downloadsDirectoryURL
+        }
+        let destURL = targetDirectory.appendingPathComponent(resolvedFilename)
+        if let snapshot = await engine.recordFailedDownload(
+            url: url,
+            destinationURL: destURL,
+            filename: resolvedFilename,
+            reason: reason,
+            mimeType: mimeType
+        ) {
+            upsertSnapshot(snapshot)
+        }
+    }
+
     @discardableResult
     public func addDownload(
         urlText: String,
@@ -29,23 +58,57 @@ extension DownloadManagerViewModel {
         category: DownloadCategory? = nil
     ) async throws -> DownloadSnapshot {
         let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackName: String = {
+            if let custom = filename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+                return custom
+            }
+            if let parsed = URL(string: trimmed), !parsed.lastPathComponent.isEmpty, parsed.lastPathComponent != "/" {
+                return parsed.lastPathComponent
+            }
+            return "download_\(UUID().uuidString.prefix(8)).bin"
+        }()
+
         guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),
               (scheme == "http" || scheme == "https"),
               let host = url.host, !host.isEmpty else {
             let error = "Invalid URL: must be an http or https address with a valid host."
             self.errorMessage = error
+            if !trimmed.isEmpty {
+                let fallbackURL = URL(string: trimmed) ?? URL(string: "https://invalid.local")!
+                await recordFailedDownloadItem(
+                    url: fallbackURL,
+                    filename: fallbackName,
+                    reason: error,
+                    category: category,
+                    mimeType: headers["Content-Type"]
+                )
+            }
             throw DownloadCoordinatorError.invalidRequest(reason: error)
         }
         let manifestKind = StreamingManifestClassifier.classify(url: url).kind
         if manifestKind == .hls || manifestKind == .dash || url.pathExtension.lowercased() == "m3u8" || url.pathExtension.lowercased() == "mpd" {
             let error = "Streaming playlist manifests (.m3u8 / .mpd) must be downloaded using the streaming workflow to assemble segments into playable media."
             self.errorMessage = error
+            await recordFailedDownloadItem(
+                url: url,
+                filename: fallbackName,
+                reason: error,
+                category: category,
+                mimeType: headers["Content-Type"]
+            )
             throw DownloadCoordinatorError.invalidRequest(reason: error)
         }
         if url.pathExtension.lowercased() == "ts" || url.pathExtension.lowercased() == "m4s" {
             let error = "Streaming segment chunks (.ts / .m4s) must be downloaded as part of a complete streaming manifest."
             self.errorMessage = error
+            await recordFailedDownloadItem(
+                url: url,
+                filename: fallbackName,
+                reason: error,
+                category: category,
+                mimeType: headers["Content-Type"]
+            )
             throw DownloadCoordinatorError.invalidRequest(reason: error)
         }
 
@@ -73,6 +136,13 @@ extension DownloadManagerViewModel {
             let msg = "Cannot start download: destination directory is not writable (\(error.localizedDescription))"
             PipelineLogger.shared.log("[DownloadManager] \(msg)")
             self.errorMessage = msg
+            await recordFailedDownloadItem(
+                url: url,
+                filename: resolvedFilename,
+                reason: msg,
+                category: category,
+                mimeType: headers["Content-Type"]
+            )
             throw error
         }
 
@@ -105,6 +175,13 @@ extension DownloadManagerViewModel {
             return snapshot
         } catch {
             self.errorMessage = error.localizedDescription
+            await recordFailedDownloadItem(
+                url: url,
+                filename: resolvedFilename,
+                reason: error.localizedDescription,
+                category: category,
+                mimeType: headers["Content-Type"]
+            )
             throw error
         }
     }

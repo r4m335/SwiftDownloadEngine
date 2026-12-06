@@ -939,7 +939,10 @@ public struct BrowserResourceInspectorSheet: View {
                     return
                 }
                 if resource.isDRMProtected || cand?.kind == .protectedMedia {
-                    drmWarningAlert = "This media stream is encrypted with Digital Rights Management (\(resource.drmProtectionType ?? "DRM")) and cannot be downloaded or captured."
+                    let reason = "This media stream is encrypted with Digital Rights Management (\(resource.drmProtectionType ?? "DRM")) and cannot be downloaded or captured."
+                    drmWarningAlert = reason
+                    let name = resource.suggestedFilename.isEmpty ? resource.title : resource.suggestedFilename
+                    viewModel.recordFailedResourceDownload(url: resource.url, filename: name, reason: reason, mimeType: resource.mimeType)
                     return
                 }
                 if resource.isExpired() {
@@ -947,7 +950,10 @@ public struct BrowserResourceInspectorSheet: View {
                     return
                 }
                 if resource.isSegmentChunk {
-                    viewModel.blobCaptureErrorMessage = "This is a streaming segment chunk. Download the playlist manifest (.m3u8 or .mpd) instead."
+                    let reason = "This is a streaming segment chunk. Download the playlist manifest (.m3u8 or .mpd) instead."
+                    viewModel.blobCaptureErrorMessage = reason
+                    let name = resource.suggestedFilename.isEmpty ? resource.title : resource.suggestedFilename
+                    viewModel.recordFailedResourceDownload(url: resource.url, filename: name, reason: reason, mimeType: resource.mimeType)
                 } else {
                     if let item = variant {
                         viewModel.variantStreamItems[resource.id] = item

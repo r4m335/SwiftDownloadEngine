@@ -519,6 +519,38 @@ public actor DownloadQueueManager {
         notifyQueueChanged()
     }
 
+    /// Registers a download that failed before or during initialization directly into the queue.
+    @discardableResult
+    public func addFailedRecord(record: DownloadRecord, reason: String) -> QueueItem {
+        let request = DownloadRequest(
+            id: record.id,
+            url: record.originalURL,
+            destinationURL: record.destinationURL,
+            headers: record.headers,
+            configuredThreadCount: 1,
+            storageMode: .directSeek,
+            transportPolicy: .foreground
+        )
+        if let existing = items[request.id] {
+            return existing
+        }
+
+        sequenceCounter += 1
+        let item = QueueItem(
+            request: request,
+            priority: .normal,
+            sequenceIndex: sequenceCounter,
+            enqueuedAt: record.createdAt,
+            state: .failed(reason: reason),
+            completedBytes: record.completedBytes,
+            totalBytes: record.totalSize > 0 ? record.totalSize : nil
+        )
+        items[item.id] = item
+        persistQueue()
+        notifyQueueChanged()
+        return item
+    }
+
     /// Cooperatively pauses a download.
     ///
     /// If actively downloading, awaits worker settlement and flushes disk buffers before releasing the concurrency slot.

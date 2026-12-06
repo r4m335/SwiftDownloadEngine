@@ -1276,6 +1276,12 @@ extension BrowserViewModel {
             streamingErrorMessage = reason
             blobCaptureErrorMessage = reason
             mseCaptureErrorMessage = reason
+            recordFailedResourceDownload(
+                url: url,
+                filename: customFilename.isEmpty ? candidate.suggestedFilename : customFilename,
+                reason: reason,
+                mimeType: candidate.mimeType
+            )
             return
 
         case .unsupported(let reason):
@@ -1283,6 +1289,12 @@ extension BrowserViewModel {
             streamingErrorMessage = reason
             blobCaptureErrorMessage = reason
             mseCaptureErrorMessage = reason
+            recordFailedResourceDownload(
+                url: url,
+                filename: customFilename.isEmpty ? candidate.suggestedFilename : customFilename,
+                reason: reason,
+                mimeType: candidate.mimeType
+            )
             return
 
         case .streaming(let manifestURL, _, let suggestedFilename, let cachedText, let requestContext):

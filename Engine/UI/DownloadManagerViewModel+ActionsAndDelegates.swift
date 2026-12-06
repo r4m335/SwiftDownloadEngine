@@ -510,6 +510,20 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
         recoveryManager
     }
 
+    public func recordFailedBrowserDownload(
+        url: URL,
+        filename: String,
+        reason: String,
+        mimeType: String?
+    ) async {
+        await recordFailedDownloadItem(
+            url: url,
+            filename: filename,
+            reason: reason,
+            mimeType: mimeType
+        )
+    }
+
     /// Defensive handler for direct candidate download taps from UI components.
     public func handleDownloadTap(candidate: BrowserMediaCandidate) {
         guard let url = candidate.httpURL ?? URL(string: candidate.rawURL) else {

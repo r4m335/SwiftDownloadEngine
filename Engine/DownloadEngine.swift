@@ -679,6 +679,47 @@ public actor DownloadEngine {
         }
     }
 
+    /// Records a download that failed before or during initialization so it appears in Downloads with error details.
+    @discardableResult
+    public func recordFailedDownload(
+        url: URL,
+        destinationURL: URL,
+        filename: String,
+        reason: String,
+        mimeType: String? = nil
+    ) async -> DownloadSnapshot? {
+        await attachListeners()
+        let now = Date()
+        let id = UUID().uuidString.lowercased()
+        let record = DownloadRecord(
+            id: id,
+            originalURL: url,
+            resolvedURL: url,
+            destinationURL: destinationURL,
+            totalSize: 0,
+            state: .failed(reason: reason),
+            storageMode: .directSeek,
+            transportPolicy: .foreground,
+            suggestedFilename: filename,
+            mimeType: mimeType,
+            createdAt: now,
+            updatedAt: now,
+            segments: []
+        )
+        do {
+            try await persistenceStore.save(record)
+        } catch {
+            PipelineLogger.shared.log("[DownloadEngine] Error persisting failed download record for \(filename): \(error.localizedDescription)")
+        }
+        let item = await queueManager.addFailedRecord(record: record, reason: reason)
+        let snapshot = await makeSnapshot(from: item)
+        previousStates[item.id] = .failed(reason: reason)
+        terminalEventsEmitted.insert(item.id)
+        broadcast(.added(snapshot))
+        broadcast(.failed(snapshot, reason: reason))
+        return snapshot
+    }
+
     /// Enqueues multiple download requests in bulk.
     @discardableResult
     public func addDownloads(

@@ -26,6 +26,15 @@ extension DownloadManagerViewModel {
         guard let te = torrentEngine else {
             let error = "Torrent engine is not initialized."
             self.errorMessage = error
+            let trimmed = magnetURI.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, let magnetURL = URL(string: trimmed) {
+                await recordFailedDownloadItem(
+                    url: magnetURL,
+                    filename: name ?? "Torrent Download",
+                    reason: error,
+                    category: .torrents
+                )
+            }
             throw TorrentEngineError.sessionNotRunning
         }
         if !TorrentEngine.isNativeBackendAvailable {
@@ -39,6 +48,15 @@ extension DownloadManagerViewModel {
         } catch {
             let message = "Invalid Magnet URI: provide a magnet link with a supported BitTorrent info-hash."
             self.errorMessage = message
+            if !trimmed.isEmpty {
+                let fallbackURL = URL(string: trimmed) ?? URL(string: "https://invalid-magnet.local")!
+                await recordFailedDownloadItem(
+                    url: fallbackURL,
+                    filename: name ?? "Invalid Magnet",
+                    reason: message,
+                    category: .torrents
+                )
+            }
             throw TorrentEngineError.invalidMagnetURI("redacted")
         }
         let normalizedMagnetURI = parsedMagnet.uri.absoluteString
@@ -57,6 +75,12 @@ extension DownloadManagerViewModel {
             let msg = "Cannot start torrent: destination directory is not writable (\(error.localizedDescription))"
             PipelineLogger.shared.log("[DownloadManager] \(msg)")
             self.errorMessage = msg
+            await recordFailedDownloadItem(
+                url: parsedMagnet.uri,
+                filename: name ?? "Torrent Download",
+                reason: msg,
+                category: .torrents
+            )
             throw error
         }
 
@@ -81,6 +105,12 @@ extension DownloadManagerViewModel {
             return transfer
         } catch {
             self.errorMessage = error.localizedDescription
+            await recordFailedDownloadItem(
+                url: parsedMagnet.uri,
+                filename: name ?? "Torrent Download",
+                reason: error.localizedDescription,
+                category: .torrents
+            )
             throw error
         }
     }
@@ -96,6 +126,12 @@ extension DownloadManagerViewModel {
         guard let te = torrentEngine else {
             let error = "Torrent engine is not initialized."
             self.errorMessage = error
+            await recordFailedDownloadItem(
+                url: fileURL,
+                filename: name ?? fileURL.lastPathComponent,
+                reason: error,
+                category: .torrents
+            )
             throw TorrentEngineError.sessionNotRunning
         }
         if !TorrentEngine.isNativeBackendAvailable {
@@ -142,6 +178,12 @@ extension DownloadManagerViewModel {
             return transfer
         } catch {
             self.errorMessage = error.localizedDescription
+            await recordFailedDownloadItem(
+                url: fileURL,
+                filename: name ?? fileURL.lastPathComponent,
+                reason: error.localizedDescription,
+                category: .torrents
+            )
             throw error
         }
     }
@@ -154,9 +196,16 @@ extension DownloadManagerViewModel {
         priority: TorrentPriority? = nil,
         isSequential: Bool = false
     ) async throws -> UnifiedTransfer {
+        let fallbackTorrentURL = URL(string: "torrent://\(UUID().uuidString.lowercased())")!
         guard let te = torrentEngine else {
             let error = "Torrent engine is not initialized."
             self.errorMessage = error
+            await recordFailedDownloadItem(
+                url: fallbackTorrentURL,
+                filename: name ?? "Torrent Download",
+                reason: error,
+                category: .torrents
+            )
             throw TorrentEngineError.sessionNotRunning
         }
         if !TorrentEngine.isNativeBackendAvailable {
@@ -178,6 +227,12 @@ extension DownloadManagerViewModel {
             let msg = "Cannot start torrent: destination directory is not writable (\(error.localizedDescription))"
             PipelineLogger.shared.log("[DownloadManager] \(msg)")
             self.errorMessage = msg
+            await recordFailedDownloadItem(
+                url: fallbackTorrentURL,
+                filename: name ?? "Torrent Download",
+                reason: msg,
+                category: .torrents
+            )
             throw error
         }
 
@@ -201,6 +256,12 @@ extension DownloadManagerViewModel {
             return transfer
         } catch {
             self.errorMessage = error.localizedDescription
+            await recordFailedDownloadItem(
+                url: fallbackTorrentURL,
+                filename: name ?? "Torrent Download",
+                reason: error.localizedDescription,
+                category: .torrents
+            )
             throw error
         }
     }

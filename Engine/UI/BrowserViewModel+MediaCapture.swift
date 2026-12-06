@@ -27,14 +27,18 @@ extension BrowserViewModel {
             isMediaSourceMIME ||
             (isGenericMIME && isBinOrStreamName)
         guard !isMediaSource else {
-            blobCaptureErrorMessage = "This site uses MediaSource streaming. You must download the manifest (.m3u8 or .mpd) instead."
+            let reason = "This site uses MediaSource streaming. You must download the manifest (.m3u8 or .mpd) instead."
+            blobCaptureErrorMessage = reason
+            recordFailedResourceDownload(url: candidate.url, filename: candidate.suggestedFilename, reason: reason, mimeType: candidate.mimeType)
             return
         }
         guard candidate.kind == .completeBlob,
               candidate.availability == .captureCandidate || candidate.availability == .uncertain,
               let blobURL = URL(string: candidate.rawURL),
               blobURL.scheme?.lowercased() == "blob" else {
-            blobCaptureErrorMessage = "This browser resource is not available for bounded Blob export."
+            let reason = "This browser resource is not available for bounded Blob export."
+            blobCaptureErrorMessage = reason
+            recordFailedResourceDownload(url: candidate.url, filename: candidate.suggestedFilename, reason: reason, mimeType: candidate.mimeType)
             BrowserDiagnosticLogger.shared.log(
                 category: .blobCapture,
                 message: "Blob capture rejected: resource not eligible",
@@ -283,8 +287,12 @@ extension BrowserViewModel {
             }
         }
         guard acknowledgement.accepted else {
-            blobCaptureErrorMessage = acknowledgement.error?.localizedDescription ??
+            let reason = acknowledgement.error?.localizedDescription ??
                 "The browser Blob could not be exported."
+            blobCaptureErrorMessage = reason
+            if let origURL = activeBlobCaptureOriginalURL {
+                recordFailedResourceDownload(url: origURL, filename: activeBlobCaptureSuggestedFilename ?? "blob_export.bin", reason: reason, mimeType: activeBlobCaptureMIMEType)
+            }
             clearActiveBlobCaptureState()
             return
         }
@@ -294,7 +302,11 @@ extension BrowserViewModel {
             guard let snapshot = acknowledgement.snapshot,
                   snapshot.bytesWritten > 0,
                   let finalURL = snapshot.finalURL else {
-                blobCaptureErrorMessage = "The Blob capture failed: 0 bytes received or no finalized output produced."
+                let reason = "The Blob capture failed: 0 bytes received or no finalized output produced."
+                blobCaptureErrorMessage = reason
+                if let origURL = activeBlobCaptureOriginalURL {
+                    recordFailedResourceDownload(url: origURL, filename: activeBlobCaptureSuggestedFilename ?? "blob_export.bin", reason: reason, mimeType: activeBlobCaptureMIMEType)
+                }
                 clearActiveBlobCaptureState()
                 return
             }
@@ -332,6 +344,9 @@ extension BrowserViewModel {
                 } catch {
                     guard let self else { return }
                     self.blobCaptureErrorMessage = error.localizedDescription
+                    if let origURL = originalURL {
+                        self.recordFailedResourceDownload(url: origURL, filename: filename, reason: error.localizedDescription, mimeType: mimeType)
+                    }
                     self.clearActiveBlobCaptureState()
                 }
             }
@@ -354,13 +369,16 @@ extension BrowserViewModel {
               candidate.availability == .captureCandidate || candidate.availability == .uncertain,
               candidate.rawURL.lowercased().hasPrefix("blob:"),
               let resolvedTabID = tabID else {
-            mseCaptureErrorMessage = "This MediaSource session is not available for bounded capture."
+            let reason = "This MediaSource session is not available for bounded capture."
+            mseCaptureErrorMessage = reason
+            recordFailedResourceDownload(url: candidate.url, filename: candidate.suggestedFilename, reason: reason, mimeType: candidate.mimeType)
             return
         }
 
         let support = BrowserMSECaptureSupportClassifier.evaluate(mimeType: candidate.mimeType)
         guard support.isCapturable else {
             mseCaptureErrorMessage = support.reason
+            recordFailedResourceDownload(url: candidate.url, filename: candidate.suggestedFilename, reason: support.reason, mimeType: candidate.mimeType)
             return
         }
 

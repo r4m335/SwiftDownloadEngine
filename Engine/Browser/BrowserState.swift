@@ -59,11 +59,24 @@ public protocol BrowserDownloadDelegate: AnyObject {
 
     var unifiedTransfersList: [UnifiedTransfer] { get }
     var downloadRecoveryManager: DownloadRecoveryManager? { get }
+
+    func recordFailedBrowserDownload(
+        url: URL,
+        filename: String,
+        reason: String,
+        mimeType: String?
+    ) async
 }
 
 public extension BrowserDownloadDelegate {
     var unifiedTransfersList: [UnifiedTransfer] { [] }
     var downloadRecoveryManager: DownloadRecoveryManager? { nil }
+    func recordFailedBrowserDownload(
+        url: URL,
+        filename: String,
+        reason: String,
+        mimeType: String?
+    ) async {}
     func importCompletedBrowserFile(
         fileURL: URL,
         filename: String,

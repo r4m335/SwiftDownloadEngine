@@ -423,12 +423,34 @@ extension BrowserViewModel {
         }
     }
 
+    public func recordFailedResourceDownload(
+        url: URL,
+        filename: String,
+        reason: String,
+        mimeType: String? = nil
+    ) {
+        let trimmedName = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = trimmedName.isEmpty
+            ? (BrowserURLResolver.suggestedFilename(from: url).isEmpty ? "download" : BrowserURLResolver.suggestedFilename(from: url))
+            : trimmedName
+        Task { @MainActor [weak self] in
+            await self?.downloadDelegate?.recordFailedBrowserDownload(
+                url: url,
+                filename: resolvedName,
+                reason: reason,
+                mimeType: mimeType
+            )
+        }
+    }
+
     public func promptStreamingDownload(
         for resource: WebpageResource,
         customFilename: String? = nil,
         transportPolicy: HTTPTransportPolicy? = nil
     ) {
         PipelineLogger.shared.log("[HLS Pipeline] promptStreamingDownload invoked for resource: \(resource.url.absoluteString)")
+        let requestedFilename = (customFilename?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+            ?? (resource.suggestedFilename.isEmpty ? resource.title : resource.suggestedFilename)
         if let custom = customFilename?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
             self.activeStreamingFilename = custom
         } else if !resource.suggestedFilename.isEmpty {
@@ -439,6 +461,7 @@ extension BrowserViewModel {
             PipelineLogger.shared.log("[HLS Pipeline] \(errorMsg)")
             streamingErrorMessage = errorMsg
             blobCaptureErrorMessage = errorMsg
+            recordFailedResourceDownload(url: resource.url, filename: requestedFilename, reason: errorMsg, mimeType: resource.mimeType)
             return
         }
         let effectiveOrchestrator = streamingOrchestrator ?? (downloadDelegate as? DownloadManagerViewModel)?.streamingOrchestrator
@@ -447,6 +470,7 @@ extension BrowserViewModel {
             PipelineLogger.shared.log("[HLS Pipeline] \(errorMsg)")
             streamingErrorMessage = errorMsg
             blobCaptureErrorMessage = errorMsg
+            recordFailedResourceDownload(url: resource.url, filename: requestedFilename, reason: errorMsg, mimeType: resource.mimeType)
             return
         }
         guard !isPreparingStreaming, !isExecutingStreaming else {
@@ -568,8 +592,15 @@ extension BrowserViewModel {
                         self.downloadSuccessNotification = L10n.tr("Live stream recording started: %@", effectiveFilename)
                         self.isPreparingStreaming = false
                     } catch {
-                        self.streamingErrorMessage = L10n.tr("Live recording error: %@", error.localizedDescription)
+                        let errorMsg = L10n.tr("Live recording error: %@", error.localizedDescription)
+                        self.streamingErrorMessage = errorMsg
                         self.isPreparingStreaming = false
+                        self.recordFailedResourceDownload(
+                            url: effectiveResource.url,
+                            filename: effectiveFilename,
+                            reason: errorMsg,
+                            mimeType: effectiveResource.mimeType
+                        )
                     }
                     return
                 }
@@ -599,6 +630,12 @@ extension BrowserViewModel {
                 self.blobCaptureErrorMessage = errorMsg
                 self.downloadSuccessNotification = nil
                 self.isPreparingStreaming = false
+                self.recordFailedResourceDownload(
+                    url: resource.url,
+                    filename: requestedFilename,
+                    reason: errorMsg,
+                    mimeType: resource.mimeType
+                )
             }
         }
     }

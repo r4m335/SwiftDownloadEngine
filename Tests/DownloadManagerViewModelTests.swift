@@ -792,4 +792,32 @@ final class DownloadManagerViewModelTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir))
         XCTAssertTrue(isDir.boolValue)
     }
+
+    func testFailedAddDownloadAndBrowserResourceAlwaysAppearInDownloadsWithReason() async throws {
+        do {
+            _ = try await viewModel.addDownload(urlText: "https://example.com/blocked.m3u8", filename: "blocked.m3u8")
+            XCTFail("Expected addDownload to throw for .m3u8")
+        } catch {
+            // expected
+        }
+
+        let failedReason = "This media stream is encrypted with Digital Rights Management (FairPlay) and cannot be downloaded or captured."
+        await viewModel.recordFailedBrowserDownload(
+            url: URL(string: "https://example.com/drm_video.mp4")!,
+            filename: "drm_video.mp4",
+            reason: failedReason,
+            mimeType: "video/mp4"
+        )
+
+        let transfers = await viewModel.unifiedTransfers
+        let m3u8Item = transfers.first { $0.name == "blocked.m3u8" }
+        XCTAssertNotNil(m3u8Item)
+        XCTAssertEqual(m3u8Item?.state, .failed)
+        XCTAssertTrue(m3u8Item?.failureReason?.contains("Streaming playlist manifests") == true)
+
+        let drmItem = transfers.first { $0.name == "drm_video.mp4" }
+        XCTAssertNotNil(drmItem)
+        XCTAssertEqual(drmItem?.state, .failed)
+        XCTAssertEqual(drmItem?.failureReason, failedReason)
+    }
 }
