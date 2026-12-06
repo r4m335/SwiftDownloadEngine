@@ -225,7 +225,9 @@ final class DownloadManagerViewModelTorrentTests: XCTestCase {
         } catch {
             await MainActor.run {
                 XCTAssertNotNil(viewModel.errorMessage)
-                XCTAssertTrue(viewModel.unifiedTransfers.isEmpty)
+                XCTAssertEqual(viewModel.unifiedTransfers.count, 1)
+                XCTAssertEqual(viewModel.unifiedTransfers.first?.isFailed, true)
+                XCTAssertNotNil(viewModel.unifiedTransfers.first?.failureReason)
             }
         }
     }
