@@ -812,12 +812,12 @@ final class DownloadManagerViewModelTests: XCTestCase {
         let transfers = await viewModel.unifiedTransfers
         let m3u8Item = transfers.first { $0.name == "blocked.m3u8" }
         XCTAssertNotNil(m3u8Item)
-        XCTAssertEqual(m3u8Item?.state, .failed)
+        XCTAssertEqual(m3u8Item?.isFailed, true)
         XCTAssertTrue(m3u8Item?.failureReason?.contains("Streaming playlist manifests") == true)
 
         let drmItem = transfers.first { $0.name == "drm_video.mp4" }
         XCTAssertNotNil(drmItem)
-        XCTAssertEqual(drmItem?.state, .failed)
+        XCTAssertEqual(drmItem?.isFailed, true)
         XCTAssertEqual(drmItem?.failureReason, failedReason)
     }
 }
