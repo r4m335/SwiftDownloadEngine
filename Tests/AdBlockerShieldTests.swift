@@ -35,4 +35,30 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(script.contains("ytp-ad-skip-button"))
         XCTAssertTrue(script.contains("\"example.com\""))
     }
+
+    func testAdBlockListAndScriptletBlockStreamingBannerAndFloatingAds() {
+        let list = ContentBlockerDefaultRules.makeAdBlockList()
+        let filters = Set(list.rules.map(\.trigger.urlFilter))
+        let selectors = Set(list.rules.compactMap(\.action.selector))
+
+        XCTAssertTrue(filters.contains("*exosrv.com*"))
+        XCTAssertTrue(filters.contains("*magsrv.com*"))
+        XCTAssertTrue(filters.contains("*realsrv.com*"))
+        XCTAssertTrue(filters.contains("*tsyndicate.com*"))
+        XCTAssertTrue(filters.contains("*tclckrlu.com*"))
+        XCTAssertTrue(filters.contains("*heatherfield.click*"))
+        XCTAssertTrue(filters.contains("*cloverhaven.club*"))
+
+        XCTAssertTrue(selectors.contains { $0.contains(".exo_wrapper") })
+        XCTAssertTrue(selectors.contains { $0.contains("sticky-ad") })
+
+        XCTAssertTrue(ContentBlockerDefaultRules.isKnownAdOrPopunderDomain(host: "sgp2.clck1.tclckrlu.com"))
+        XCTAssertTrue(ContentBlockerDefaultRules.isKnownAdOrPopunderDomain(host: "www.heatherfield.click"))
+        XCTAssertTrue(ContentBlockerDefaultRules.isKnownAdOrPopunderDomain(host: "cloverhaven.club"))
+
+        let script = BrowserAdShieldScriptlets.makeScriptSource()
+        XCTAssertTrue(script.contains("scrubAdBannersAndFloatingWidgets"))
+        XCTAssertTrue(script.contains("reward zone"))
+        XCTAssertTrue(script.contains("isCrossOriginAdURL"))
+    }
 }

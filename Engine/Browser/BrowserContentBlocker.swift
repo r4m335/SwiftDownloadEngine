@@ -332,7 +332,37 @@ public enum ContentBlockerDefaultRules {
             "*ero-advertising.com*",
             "*hilltopads.net*",
             "*admaven.com*",
-            "*monetag.com*"
+            "*ad-maven.com*",
+            "*monetag.com*",
+            "*exosrv.com*",
+            "*realsrv.com*",
+            "*magsrv.com*",
+            "*tsyndicate.com*",
+            "*tsyndicate.net*",
+            "*adtng.com*",
+            "*acscdn.com*",
+            "*galaksion.com*",
+            "*onclicka.com*",
+            "*trafficstars.com*",
+            "*adcash.com*",
+            "*highperformanceformat.com*",
+            "*profitablecpmrate.com*",
+            "*effectivegatecpm.com*",
+            "*topcreativeformat.com*",
+            "*plugrush.com*",
+            "*a-ads.com*",
+            "*coinzilla.com*",
+            "*bitmedia.io*",
+            "*bidvertiser.com*",
+            "*bidgear.com*",
+            "*twinrdsrv.com*",
+            "*popmyads.com*",
+            "*popvertising.com*",
+            "*revpush.com*",
+            "*pushance.com*",
+            "*tclckrlu.com*",
+            "*heatherfield.click*",
+            "*cloverhaven.club*"
         ]
 
         for domainPattern in adDomains {
@@ -368,7 +398,7 @@ public enum ContentBlockerDefaultRules {
 
         // 2. URL keyword and query patterns indicative of banner / popup traffic
         let urlKeywords = [
-            ".*[&?/](ad_unit|ad_type|adserver|adzone|affiliate|bannerid|popunder|sponsor).*",
+            ".*[&?/](ad_unit|ad_type|adserver|adzone|affiliate|bannerid|popunder|sponsor|exo_cid|zoneid)=?.*",
             ".*/(ads|banners|popups)/.*\\.(js|gif|png|jpg).*"
         ]
 
@@ -388,8 +418,13 @@ public enum ContentBlockerDefaultRules {
             ".ad, .ads, .ad-banner, .ad-container, .ad-wrapper, .ad-box, .advertisement",
             "[id^='ad-'], [id^='ad_'], [class^='ad-'], [class^='ad_']",
             "[id*='popunder'], [class*='popunder'], [id*='interstitial']",
+            ".exo_wrapper, [id^='exo_'], [class*='exo-'], [data-exo]",
+            "[class*='sticky-ad'], [id*='sticky-ad'], [class*='floating-ad'], [id*='floating-ad']",
             ".sponsored-content, .promoted-post, .taboola-ad, .outbrain-ad",
             "iframe[src*='doubleclick'], iframe[src*='googleads'], iframe[id*='google_ads']",
+            "iframe[src*='exoclick'], iframe[src*='exosrv'], iframe[src*='realsrv'], iframe[src*='magsrv']",
+            "iframe[src*='tsyndicate'], iframe[src*='adtng'], iframe[src*='trafficstars'], iframe[src*='juicyads']",
+            "iframe[src*='adsterra'], iframe[src*='propellerads'], iframe[src*='a-ads'], iframe[src*='bidgear']",
             "ins.adsbygoogle, .adsbygoogle, [data-ad-slot], [data-ad-client], [id*='google_ads']",
             "ytd-ad-slot-renderer, ytd-banner-promo-renderer, ytd-promoted-sparkles-web-renderer",
             "ytd-display-ad-renderer, ytd-companion-slot-renderer, ytd-in-feed-ad-layout-renderer",
@@ -1020,6 +1055,13 @@ public enum BrowserPopupPolicyEvaluator {
             "popvertising",
             "ero-advertising",
             "plugrush",
+            "tsyndicate",
+            "bidgear",
+            "twinrdsrv",
+            "tclckrlu",
+            "heatherfield.click",
+            "cloverhaven.club",
+            "dzqxwy",
             "1xbet",
             "melbet",
             "mostbet"

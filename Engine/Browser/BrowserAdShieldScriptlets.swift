@@ -38,7 +38,7 @@ public enum BrowserAdShieldScriptlets {
 
             // Universal Brave/Firefox-style popup, popunder, and clickjacking ad shields
             (function installUniversalPopupShield() {
-                var adUrlPattern = /(doubleclick|googlesyndication|googleadservices|popads|propellerads|exoclick|adsterra|popcash|clickadu|yllix|mgid|revcontent|juicyads|adskeeper|hilltopads|monetag|galaksion|onclicka|trafficstars|admaven|adcash|exosrv|magsrv|highperformanceformat|profitablecpmrate|effectivegatecpm|popunder|1xbet|melbet|mostbet)/i;
+                var adUrlPattern = /(doubleclick|googlesyndication|googleadservices|popads|propellerads|exoclick|adsterra|popcash|clickadu|yllix|mgid|revcontent|juicyads|adskeeper|hilltopads|monetag|galaksion|onclicka|trafficstars|admaven|ad-maven|adcash|exosrv|realsrv|magsrv|tsyndicate|adtng|acscdn|bidvertiser|bidgear|twinrdsrv|plugrush|a-ads|coinzilla|bitmedia|highperformanceformat|profitablecpmrate|effectivegatecpm|topcreativeformat|tclckrlu|heatherfield\\.click|cloverhaven\\.club|popunder|exo_cid=|zoneid=|1xbet|melbet|mostbet)/i;
                 var lastTrustedClickTime = 0;
                 document.addEventListener('pointerdown', function(ev) {
                     if (ev && ev.isTrusted) { lastTrustedClickTime = Date.now(); }
@@ -77,15 +77,42 @@ public enum BrowserAdShieldScriptlets {
                         var style = document.createElement('style');
                         style.id = '__lid_cosmetic_ad_css';
                         style.textContent = [
-                            'ins.adsbygoogle, .adsbygoogle, [data-ad-slot], .exo-ipp, .popunder,',
+                            'ins.adsbygoogle, .adsbygoogle, [data-ad-slot], .exo-ipp, .exo_wrapper, [id^="exo_"], [data-exo], .popunder,',
+                            '[class*="sticky-ad"], [id*="sticky-ad"], [class*="floating-ad"], [id*="floating-ad"],',
                             'iframe[src*="doubleclick"], iframe[src*="googlesyndication"],',
-                            'iframe[src*="exoclick"], iframe[src*="juicyads"],',
-                            'iframe[src*="adsterra"], iframe[src*="propellerads"],',
+                            'iframe[src*="exoclick"], iframe[src*="exosrv"], iframe[src*="realsrv"], iframe[src*="magsrv"],',
+                            'iframe[src*="tsyndicate"], iframe[src*="adtng"], iframe[src*="trafficstars"], iframe[src*="juicyads"],',
+                            'iframe[src*="adsterra"], iframe[src*="propellerads"], iframe[src*="a-ads"], iframe[src*="bidgear"],',
+                            'iframe[src*="hilltopads"], iframe[src*="monetag"], iframe[src*="admaven"], iframe[src*="adcash"],',
                             'iframe[src*="adskeeper"], iframe[src*="mgid"]',
-                            '{ display: none !important; visibility: hidden !important; pointer-events: none !important; }'
+                            '{ display: none !important; visibility: hidden !important; pointer-events: none !important; height: 0 !important; }'
                         ].join(' ');
                         (document.head || document.documentElement).appendChild(style);
                     } catch (e) {}
+                }
+
+                function hideAdElement(el) {
+                    if (!el || !el.style) return;
+                    el.style.setProperty('display', 'none', 'important');
+                    el.style.setProperty('visibility', 'hidden', 'important');
+                    el.style.setProperty('pointer-events', 'none', 'important');
+                }
+
+                function isCrossOriginAdURL(rawHref) {
+                    if (!rawHref) return false;
+                    if (adUrlPattern.test(rawHref)) return true;
+                    try {
+                        var parsed = new URL(rawHref, window.location.href);
+                        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+                        var h = parsed.hostname.toLowerCase();
+                        if (h === host || (h.length > host.length && h.slice(-host.length - 1) === '.' + host)) {
+                            return false;
+                        }
+                        if (/\\.(click|club|top|xyz|buzz|icu|cyou|cfd|sbs|pw)$/i.test(h) && /[?&](click|cid|zone|sub|tid|aff|ref|id)=/i.test(parsed.search)) {
+                            return true;
+                        }
+                    } catch (e) {}
+                    return false;
                 }
 
                 // 4. Neutralize invisible full-screen clickjacking overlays
@@ -106,23 +133,121 @@ public enum BrowserAdShieldScriptlets {
                             var isInvisible = cs.opacity === '0' || cs.visibility === 'hidden' || (cs.backgroundColor === 'rgba(0, 0, 0, 0)' && el.children.length === 0 && (el.textContent || '').trim() === '');
                             var z = parseInt(cs.zIndex, 10);
                             if (isInvisible && (isNaN(z) || z >= 10)) {
-                                el.style.setProperty('pointer-events', 'none', 'important');
-                                el.style.setProperty('display', 'none', 'important');
+                                hideAdElement(el);
                             }
                         }
                     } catch (e) {}
                 }
 
-                if (document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', function() { injectCosmeticCSS(); scrubClickjackOverlays(); });
-                } else {
+                // 5. Hide aggressive inline banner ads, bottom sticky ad bars, and floating reward/promo overlays
+                function scrubAdBannersAndFloatingWidgets() {
+                    try {
+                        var vw = window.innerWidth || 0;
+                        var vh = window.innerHeight || 0;
+                        if (vw <= 0 || vh <= 0) return;
+
+                        // 5a. Hide iframes pointing to known ad networks or standard third-party ad banner sizes
+                        var iframes = document.querySelectorAll('iframe');
+                        for (var i = 0; i < iframes.length; i++) {
+                            var frame = iframes[i];
+                            if (frame.__lidCheckedAd) continue;
+                            frame.__lidCheckedAd = true;
+                            var src = frame.getAttribute('src') || '';
+                            if (adUrlPattern.test(src)) {
+                                hideAdElement(frame);
+                                continue;
+                            }
+                            if (src && isCrossOriginAdURL(src)) {
+                                hideAdElement(frame);
+                            }
+                        }
+
+                        // 5b. Hide explicit ad-network anchor banners (and their tight wrapper if ad-only)
+                        var links = document.querySelectorAll('a[href]');
+                        for (var j = 0; j < links.length; j++) {
+                            var a = links[j];
+                            if (a.__lidCheckedAd) continue;
+                            a.__lidCheckedAd = true;
+                            var href = a.getAttribute('href') || '';
+                            if (isCrossOriginAdURL(href)) {
+                                var hasMedia = a.querySelector('img, video, canvas, svg') !== null;
+                                if (hasMedia || a.target === '_blank') {
+                                    hideAdElement(a);
+                                    var parent = a.parentElement;
+                                    if (parent && parent.tagName !== 'BODY' && parent.tagName !== 'MAIN' && parent.children.length === 1) {
+                                        var pcs = window.getComputedStyle(parent);
+                                        if (pcs.position === 'fixed' || pcs.position === 'sticky' || /ad|banner|promo|sponsor|exo/i.test((parent.className || '') + ' ' + (parent.id || ''))) {
+                                            hideAdElement(parent);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 5c. Hide visible fixed/sticky bottom ad strips and floating promotional/reward overlays
+                        var fixedNodes = document.querySelectorAll('div, section, aside, footer, ins');
+                        for (var k = 0; k < fixedNodes.length; k++) {
+                            var node = fixedNodes[k];
+                            if (node.__lidCheckedFixed) continue;
+                            if (node.closest && node.closest('header, nav, video')) continue;
+                            var ncs = window.getComputedStyle(node);
+                            if (ncs.position !== 'fixed' && ncs.position !== 'sticky') continue;
+                            var nrect = node.getBoundingClientRect();
+                            if (nrect.width < 60 || nrect.height < 30) continue;
+
+                            var hasExternalTargetBlank = false;
+                            var nodeLinks = node.querySelectorAll('a[href]');
+                            for (var m = 0; m < nodeLinks.length; m++) {
+                                var nhref = nodeLinks[m].getAttribute('href') || '';
+                                if (isCrossOriginAdURL(nhref)) {
+                                    hasExternalTargetBlank = true;
+                                    break;
+                                }
+                                if (nodeLinks[m].target === '_blank') {
+                                    try {
+                                        var nu = new URL(nhref, window.location.href);
+                                        if (nu.hostname && nu.hostname.toLowerCase() !== host && !nu.hostname.toLowerCase().endsWith('.' + host)) {
+                                            hasExternalTargetBlank = true;
+                                            break;
+                                        }
+                                    } catch (e) {}
+                                }
+                            }
+
+                            var isBottomStickyStrip = nrect.bottom >= vh - 16 && nrect.height <= 140 && nrect.width >= vw * 0.5;
+                            var hasAdIframe = node.querySelector('iframe[src]') !== null && hasExternalTargetBlank;
+                            var textLower = (node.textContent || '').toLowerCase();
+                            var isRewardFloating = (textLower.indexOf('reward zone') !== -1 || textLower.indexOf('claim reward') !== -1 || textLower.indexOf('spin & win') !== -1) && nrect.width <= vw * 0.85 && nrect.height <= vh * 0.7;
+
+                            if ((isBottomStickyStrip && (hasExternalTargetBlank || hasAdIframe || node.querySelector('img') !== null && node.querySelectorAll('a[href]').length > 0 && hasExternalTargetBlank)) || isRewardFloating) {
+                                node.__lidCheckedFixed = true;
+                                hideAdElement(node);
+                            }
+                        }
+                    } catch (e) {}
+                }
+
+                var scrubScheduled = false;
+                function runAllScrubbers() {
                     injectCosmeticCSS();
                     scrubClickjackOverlays();
+                    scrubAdBannersAndFloatingWidgets();
+                }
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', runAllScrubbers);
+                } else {
+                    runAllScrubbers();
                 }
                 if (document.documentElement) {
                     var overlayObserver = new MutationObserver(function() {
-                        injectCosmeticCSS();
-                        scrubClickjackOverlays();
+                        if (scrubScheduled) return;
+                        scrubScheduled = true;
+                        var schedule = window.requestAnimationFrame || function(cb) { return setTimeout(cb, 50); };
+                        schedule(function() {
+                            scrubScheduled = false;
+                            runAllScrubbers();
+                        });
                     });
                     overlayObserver.observe(document.documentElement, { childList: true, subtree: true });
                 }
