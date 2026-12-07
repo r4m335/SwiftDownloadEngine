@@ -1847,12 +1847,7 @@ public struct LIDPlayerLibraryView: View {
         .foregroundColor(hasSelection ? .primary : .secondary)
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(
-            Capsule()
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 3)
+        .liquidGlassCapsule()
     }
 
     // MARK: - My Files Home Screen & Floating Search Bar
@@ -1930,10 +1925,10 @@ public struct LIDPlayerLibraryView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis")
-                            .scaledFont(size: 17, weight: .semibold)
+                            .scaledFont(size: 16, weight: .semibold)
                             .foregroundColor(.primary)
-                            .frame(width: 34, height: 34)
-                            .contentShape(Rectangle())
+                            .frame(width: 38, height: 38)
+                            .liquidGlassCapsule()
                     }
                 }
                 .padding(.horizontal, 18)
@@ -1958,12 +1953,32 @@ public struct LIDPlayerLibraryView: View {
                             HStack(spacing: 12) {
                                 ZStack {
                                     Circle()
-                                        .fill(category.tintColor.opacity(0.14))
-                                        .frame(width: 40, height: 40)
+                                        .fill(.ultraThinMaterial)
+                                        .frame(width: 42, height: 42)
+                                    Circle()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [category.tintColor.opacity(0.26), category.tintColor.opacity(0.09)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                        .frame(width: 42, height: 42)
+                                    Circle()
+                                        .strokeBorder(
+                                            LinearGradient(
+                                                colors: [Color.white.opacity(0.55), category.tintColor.opacity(0.25)],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ),
+                                            lineWidth: 1
+                                        )
+                                        .frame(width: 42, height: 42)
                                     Image(systemName: category.iconName)
                                         .scaledFont(size: 16, weight: .semibold)
                                         .foregroundColor(category.tintColor)
                                 }
+                                .shadow(color: category.tintColor.opacity(0.18), radius: 6, x: 0, y: 3)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(L10n.tr(category.displayName))
                                         .font(.subheadline.weight(.medium))
@@ -1984,10 +1999,7 @@ public struct LIDPlayerLibraryView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 16)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(cardBackgroundColor)
-                )
+                .liquidGlassCard(cornerRadius: 24)
                 .padding(.horizontal, 16)
 
                 // Recent Files Card
@@ -2041,10 +2053,7 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
                 .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(cardBackgroundColor)
-                )
+                .liquidGlassCard(cornerRadius: 24)
                 .padding(.horizontal, 16)
 
                 // Storage Section (App Storage + Google Drive)
@@ -2143,10 +2152,7 @@ public struct LIDPlayerLibraryView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    .background(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(cardBackgroundColor)
-                    )
+                    .liquidGlassCard(cornerRadius: 24)
                     .padding(.horizontal, 16)
                 }
 
@@ -2220,10 +2226,7 @@ public struct LIDPlayerLibraryView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    .background(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(cardBackgroundColor)
-                    )
+                    .liquidGlassCard(cornerRadius: 24)
                     .padding(.horizontal, 16)
                 }
 
@@ -2231,7 +2234,7 @@ public struct LIDPlayerLibraryView: View {
             }
             .padding(.bottom, 16)
         }
-        .background(groupedBackgroundColor.ignoresSafeArea())
+        .background(FilesGlassBackdrop())
     }
 
     @ViewBuilder
@@ -2284,12 +2287,7 @@ public struct LIDPlayerLibraryView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
+            .liquidGlassCapsule()
         }
         .padding(.horizontal, 16)
     }

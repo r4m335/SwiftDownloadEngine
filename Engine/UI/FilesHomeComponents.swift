@@ -37,6 +37,130 @@ extension DownloadCategory {
     }
 }
 
+// MARK: - iOS Liquid Glass Surface Modifiers
+
+struct LiquidGlassCardModifier: ViewModifier {
+    var cornerRadius: CGFloat = 24
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.28),
+                                Color.white.opacity(0.06),
+                                Color.clear
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+            )
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.55),
+                            Color.white.opacity(0.16),
+                            Color.primary.opacity(0.06)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+            )
+            .shadow(color: Color.black.opacity(0.07), radius: 14, x: 0, y: 6)
+    }
+}
+
+struct LiquidGlassCapsuleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    Capsule().fill(.ultraThinMaterial)
+                    Capsule().fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.36),
+                                Color.white.opacity(0.07),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                }
+            )
+            .clipShape(Capsule())
+            .overlay(
+                Capsule().strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.62),
+                            Color.white.opacity(0.16),
+                            Color.primary.opacity(0.07)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+            )
+            .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 5)
+    }
+}
+
+extension View {
+    func liquidGlassCard(cornerRadius: CGFloat = 24) -> some View {
+        modifier(LiquidGlassCardModifier(cornerRadius: cornerRadius))
+    }
+
+    func liquidGlassCapsule() -> some View {
+        modifier(LiquidGlassCapsuleModifier())
+    }
+}
+
+struct FilesGlassBackdrop: View {
+    var body: some View {
+        ZStack {
+            #if canImport(UIKit)
+            Color(UIColor.systemGroupedBackground)
+            #else
+            Color.clear
+            #endif
+
+            GeometryReader { geo in
+                Circle()
+                    .fill(Color.blue.opacity(0.11))
+                    .frame(width: geo.size.width * 0.82, height: geo.size.width * 0.82)
+                    .blur(radius: 72)
+                    .offset(x: -geo.size.width * 0.25, y: -geo.size.height * 0.12)
+
+                Circle()
+                    .fill(Color.purple.opacity(0.09))
+                    .frame(width: geo.size.width * 0.78, height: geo.size.width * 0.78)
+                    .blur(radius: 76)
+                    .offset(x: geo.size.width * 0.42, y: geo.size.height * 0.18)
+
+                Circle()
+                    .fill(Color.cyan.opacity(0.08))
+                    .frame(width: geo.size.width * 0.72, height: geo.size.width * 0.72)
+                    .blur(radius: 70)
+                    .offset(x: geo.size.width * 0.05, y: geo.size.height * 0.58)
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
 // MARK: - Thumbnail Tile for Recent Files
 
 struct FilesRecentThumbnailTile: View {
