@@ -1180,6 +1180,7 @@ public struct LIDPlayerLibraryView: View {
             entries.append(
                 DownloadsDirectoryManager.DirectoryEntry(
                     url: fileURL,
+                    name: fileURL.lastPathComponent,
                     isDirectory: false,
                     sizeBytes: size,
                     modificationDate: modDate,
@@ -2455,7 +2456,7 @@ public struct LIDPlayerLibraryView: View {
         let totalAppUsed = report.totalDownloadsBytes + report.partialFilesBytes + recycleBinSummary.bytes
         let largestFiles = Array(allAppFiles.sorted { $0.sizeBytes > $1.sizeBytes }.prefix(10))
 
-        List {
+        return List {
             Section(
                 header: Text(L10n.tr("App Storage Overview")),
                 footer: Text(L10n.tr("Tracks storage strictly inside this app's folder."))
