@@ -739,7 +739,7 @@ public struct DownloadsView: View {
                 },
                 onOpenBrowser: {
                     triggerHaptic(.light)
-                    viewModel.selectedTab = 1
+                    viewModel.selectedTab = 0
                 }
             )
         } else if viewModel.selectedGroupingOption == .none {

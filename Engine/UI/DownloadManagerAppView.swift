@@ -105,7 +105,7 @@ public struct DownloadManagerAppView: View {
         }
         .onChange(of: viewModel.selectedTab) { newTab in
             visitedTabs.insert(newTab)
-            if newTab != 1 {
+            if newTab != 0 {
                 isBrowserToolbarCollapsed = false
             }
         }
@@ -118,7 +118,7 @@ public struct DownloadManagerAppView: View {
     @available(iOS 16.0, macOS 13.0, *)
     @ViewBuilder
     private var iPadSplitLayoutBody: some View {
-        if viewModel.selectedTab == 0 {
+        if viewModel.selectedTab == 1 {
             NavigationSplitView {
                 iPadSidebar
             } content: {
@@ -154,15 +154,15 @@ public struct DownloadManagerAppView: View {
                 iPadSidebar
             } detail: {
                 switch viewModel.selectedTab {
-                case 1:
+                case 0:
                     BrowserView(viewModel: viewModel, onDownloadInitiated: {
-                        viewModel.selectedTab = 0
+                        viewModel.selectedTab = 1
                     }, onOpenAddDownload: { url in
                         viewModel.addDownloadPrefilledURL = url.absoluteString
                         viewModel.showAddDownloadSheet = true
-                        viewModel.selectedTab = 0
+                        viewModel.selectedTab = 1
                     }, onOpenDownloads: {
-                        viewModel.selectedTab = 0
+                        viewModel.selectedTab = 1
                     })
                 case 2:
                     LIDPlayerLibraryView(
@@ -213,14 +213,14 @@ public struct DownloadManagerAppView: View {
                 ]
                 ForEach(quickFilters, id: \.0) { filter, icon in
                     Button {
-                        viewModel.selectedTab = 0
+                        viewModel.selectedTab = 1
                         viewModel.selectedCategory = nil
                         viewModel.selectedFilter = filter
                     } label: {
                         Label(L10n.tr(filter.rawValue), systemImage: icon)
                     }
                     .listRowBackground(
-                        viewModel.selectedTab == 0 && viewModel.selectedCategory == nil && viewModel.selectedFilter == filter
+                        viewModel.selectedTab == 1 && viewModel.selectedCategory == nil && viewModel.selectedFilter == filter
                             ? Color.accentColor.opacity(0.14)
                             : Color.clear
                     )
@@ -230,14 +230,14 @@ public struct DownloadManagerAppView: View {
             Section(header: Text(L10n.tr("Categories"))) {
                 ForEach(DownloadCategory.allCases) { category in
                     Button {
-                        viewModel.selectedTab = 0
+                        viewModel.selectedTab = 1
                         viewModel.selectedFilter = .all
                         viewModel.selectedCategory = category
                     } label: {
                         Label(category.displayName, systemImage: category.iconName)
                     }
                     .listRowBackground(
-                        viewModel.selectedTab == 0 && viewModel.selectedCategory == category
+                        viewModel.selectedTab == 1 && viewModel.selectedCategory == category
                             ? Color.accentColor.opacity(0.14)
                             : Color.clear
                     )
@@ -249,7 +249,7 @@ public struct DownloadManagerAppView: View {
 
     private var isCompactTabBarHidden: Bool {
         if isKeyboardVisible { return true }
-        if viewModel.selectedTab == 1 { return isBrowserToolbarCollapsed }
+        if viewModel.selectedTab == 0 { return isBrowserToolbarCollapsed }
         return isNonBrowserTabBarCollapsed
     }
 
@@ -267,28 +267,28 @@ public struct DownloadManagerAppView: View {
         ZStack(alignment: .bottom) {
             ZStack {
                 if visitedTabs.contains(0) || viewModel.selectedTab == 0 {
-                    withCompactTabBarClearance(
-                        DownloadsView(viewModel: viewModel, libraryStore: viewModel.libraryStore)
-                    )
+                    BrowserView(viewModel: viewModel, onDownloadInitiated: {
+                        viewModel.selectedTab = 1
+                    }, onOpenAddDownload: { url in
+                        viewModel.addDownloadPrefilledURL = url.absoluteString
+                        viewModel.showAddDownloadSheet = true
+                        viewModel.selectedTab = 1
+                    }, onOpenDownloads: {
+                        viewModel.selectedTab = 1
+                    }, onToolbarCollapsedChanged: { collapsed in
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            isBrowserToolbarCollapsed = collapsed
+                        }
+                    })
                     .opacity(viewModel.selectedTab == 0 ? 1 : 0)
                     .allowsHitTesting(viewModel.selectedTab == 0)
                     .zIndex(viewModel.selectedTab == 0 ? 1 : 0)
                 }
 
                 if visitedTabs.contains(1) || viewModel.selectedTab == 1 {
-                    BrowserView(viewModel: viewModel, onDownloadInitiated: {
-                        viewModel.selectedTab = 0
-                    }, onOpenAddDownload: { url in
-                        viewModel.addDownloadPrefilledURL = url.absoluteString
-                        viewModel.showAddDownloadSheet = true
-                        viewModel.selectedTab = 0
-                    }, onOpenDownloads: {
-                        viewModel.selectedTab = 0
-                    }, onToolbarCollapsedChanged: { collapsed in
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                            isBrowserToolbarCollapsed = collapsed
-                        }
-                    })
+                    withCompactTabBarClearance(
+                        DownloadsView(viewModel: viewModel, libraryStore: viewModel.libraryStore)
+                    )
                     .opacity(viewModel.selectedTab == 1 ? 1 : 0)
                     .allowsHitTesting(viewModel.selectedTab == 1)
                     .zIndex(viewModel.selectedTab == 1 ? 1 : 0)
@@ -321,7 +321,7 @@ public struct DownloadManagerAppView: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 14, coordinateSpace: .local)
                     .onChanged { value in
-                        guard viewModel.selectedTab != 1 else { return }
+                        guard viewModel.selectedTab != 0 else { return }
                         if let nextCollapsed = AppTabBarScrollPolicy.collapsedState(
                             deltaX: Double(value.translation.width),
                             deltaY: Double(value.translation.height),
@@ -376,19 +376,19 @@ public struct DownloadManagerAppView: View {
         return [
             AppTabDescriptor(
                 index: 0,
-                title: L10n.tr("Downloads", comment: "Main tab title"),
-                icon: "arrow.down.circle",
-                activeIcon: "arrow.down.circle.fill",
-                badgeCount: dlBadgeCount,
-                badgeColor: dlBadgeColor
-            ),
-            AppTabDescriptor(
-                index: 1,
                 title: L10n.tr("Browser", comment: "Main tab title"),
                 icon: "safari",
                 activeIcon: "safari.fill",
                 badgeCount: 0,
                 badgeColor: .blue
+            ),
+            AppTabDescriptor(
+                index: 1,
+                title: L10n.tr("Downloads", comment: "Main tab title"),
+                icon: "arrow.down.circle",
+                activeIcon: "arrow.down.circle.fill",
+                badgeCount: dlBadgeCount,
+                badgeColor: dlBadgeColor
             ),
             AppTabDescriptor(
                 index: 2,
@@ -567,9 +567,9 @@ public struct DownloadManagerAppView: View {
             // Reset filter / expand collapsed browser bar
             switch index {
             case 0:
-                viewModel.selectedFilter = .all
-            case 1:
                 NotificationCenter.default.post(name: .sdeBrowserTabRetapped, object: nil)
+            case 1:
+                viewModel.selectedFilter = .all
             default:
                 break
             }

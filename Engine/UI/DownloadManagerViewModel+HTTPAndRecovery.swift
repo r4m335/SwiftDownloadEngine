@@ -411,7 +411,7 @@ extension DownloadManagerViewModel {
     /// Starts a browser link-refresh session for a failed transfer, switching to the Browser tab.
     public func startBrowserLinkRefresh(for transfer: UnifiedTransfer) {
         let targetPageURL = recoveryManager.startBrowserRefresh(for: transfer)
-        self.selectedTab = 1
+        self.selectedTab = 0
         NotificationCenter.default.post(
             name: NSNotification.Name("LIDNavigateBrowserToURL"),
             object: nil,
