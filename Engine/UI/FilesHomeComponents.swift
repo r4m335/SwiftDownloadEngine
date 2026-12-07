@@ -173,7 +173,9 @@ struct GoogleDriveConnectSheet: View {
                     footer: Text(L10n.tr("Sign in with your Google OAuth iOS Client ID to browse and download files from Google Drive directly into your app folder."))
                 ) {
                     TextField(L10n.tr("Google OAuth iOS Client ID"), text: $clientIDInput)
+                        #if os(iOS)
                         .textInputAutocapitalization(.never)
+                        #endif
                         .autocorrectionDisabled(true)
 
                     Button {
@@ -203,7 +205,9 @@ struct GoogleDriveConnectSheet: View {
                 Section {
                     DisclosureGroup(L10n.tr("Or Connect with Access Token"), isExpanded: $showTokenMode) {
                         SecureField(L10n.tr("Paste OAuth 2.0 Access Token"), text: $manualTokenInput)
+                            #if os(iOS)
                             .textInputAutocapitalization(.never)
+                            #endif
                             .autocorrectionDisabled(true)
 
                         Button(L10n.tr("Connect with Token")) {
@@ -384,7 +388,9 @@ struct GoogleDriveBrowserView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                #if os(iOS)
                 .listStyle(.insetGrouped)
+                #endif
             }
         }
         .sheet(isPresented: $showConnectSheet) {
@@ -531,7 +537,9 @@ struct RecycleBinView: View {
                 }
             }
         }
+        #if os(iOS)
         .listStyle(.insetGrouped)
+        #endif
         .onAppear { reload() }
         .alert(L10n.tr("Empty Recycle Bin?"), isPresented: $showEmptyAlert) {
             Button(L10n.tr("Cancel"), role: .cancel) {}
