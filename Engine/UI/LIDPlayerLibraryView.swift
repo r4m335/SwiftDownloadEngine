@@ -1488,6 +1488,14 @@ public struct LIDPlayerLibraryView: View {
             .padding(.vertical, 8)
             .background(Color.secondary.opacity(0.08))
 
+            // Top Floating File Action Bar (Samsung My Files style positioned at top like Browser menu)
+            if isFilesSelectionMode {
+                topFileSelectionMenuBar(hasSelection: !selectedFileIDs.isEmpty)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
             // Samsung My Files Category Filter Chips
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -1691,6 +1699,11 @@ public struct LIDPlayerLibraryView: View {
                             #if canImport(UIKit) && !os(watchOS)
                             if !entry.isDirectory {
                                 Button {
+                                    DocumentOpenWithPresenter.shared.presentOpenWith(url: entry.url)
+                                } label: {
+                                    Label(L10n.tr("Open with"), systemImage: "arrow.up.forward.app")
+                                }
+                                Button {
                                     shareMediaFiles(urls: [entry.url])
                                 } label: {
                                     Label(L10n.tr("Share / Export"), systemImage: "square.and.arrow.up")
@@ -1720,80 +1733,6 @@ public struct LIDPlayerLibraryView: View {
                 }
                 .listStyle(.plain)
             }
-
-            // Samsung My Files Multi-Select Bottom Action Bar
-            if isFilesSelectionMode {
-                let hasSelection = !selectedFileIDs.isEmpty
-                HStack(spacing: 0) {
-                    Button {
-                        fileClipboardURLs = selectedDiskEntries().map(\.url)
-                        fileClipboardOperation = .copy
-                        isFilesSelectionMode = false
-                        selectedFileIDs.removeAll()
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "doc.on.doc")
-                            Text(L10n.tr("Copy")).font(.caption2)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .disabled(!hasSelection)
-
-                    Button {
-                        fileClipboardURLs = selectedDiskEntries().map(\.url)
-                        fileClipboardOperation = .move
-                        isFilesSelectionMode = false
-                        selectedFileIDs.removeAll()
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "scissors")
-                            Text(L10n.tr("Move")).font(.caption2)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .disabled(!hasSelection)
-
-                    Button {
-                        compressSelectedFiles()
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "doc.zipper")
-                            Text(L10n.tr("Zip")).font(.caption2)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .disabled(!hasSelection)
-
-                    #if canImport(UIKit) && !os(watchOS)
-                    Button {
-                        let urls = selectedDiskEntries().filter { !$0.isDirectory }.map(\.url)
-                        if !urls.isEmpty {
-                            shareMediaFiles(urls: urls)
-                        }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "square.and.arrow.up")
-                            Text(L10n.tr("Share")).font(.caption2)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .disabled(selectedDiskEntries().filter { !$0.isDirectory }.isEmpty)
-                    #endif
-
-                    Button(role: .destructive) {
-                        showBulkDeleteFilesAlert = true
-                    } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "trash")
-                            Text(L10n.tr("Delete")).font(.caption2)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .disabled(!hasSelection)
-                }
-                .padding(.vertical, 8)
-                .background(.ultraThinMaterial)
-            }
         }
         .coordinateSpace(name: "filesBrowserContent")
         .overlay(alignment: .leading) {
@@ -1817,6 +1756,170 @@ public struct LIDPlayerLibraryView: View {
     }
 
     @ViewBuilder
+    private func topFileSelectionMenuBar(hasSelection: Bool) -> some View {
+        let selected = selectedDiskEntries()
+        let singleEntry = selected.count == 1 ? selected.first : nil
+
+        HStack(spacing: 0) {
+            Button {
+                fileClipboardURLs = selected.map(\.url)
+                fileClipboardOperation = .move
+                isFilesSelectionMode = false
+                selectedFileIDs.removeAll()
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "folder.badge.minus")
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("Move"))
+                        .scaledFont(size: 11, weight: .medium)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasSelection)
+
+            Button {
+                fileClipboardURLs = selected.map(\.url)
+                fileClipboardOperation = .copy
+                isFilesSelectionMode = false
+                selectedFileIDs.removeAll()
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "doc.on.doc")
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("Copy"))
+                        .scaledFont(size: 11, weight: .medium)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasSelection)
+
+            #if canImport(UIKit) && !os(watchOS)
+            Button {
+                let urls = selected.filter { !$0.isDirectory }.map(\.url)
+                if !urls.isEmpty {
+                    shareMediaFiles(urls: urls)
+                }
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "square.and.arrow.up")
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("Share"))
+                        .scaledFont(size: 11, weight: .medium)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .disabled(selected.filter { !$0.isDirectory }.isEmpty)
+            #endif
+
+            Button(role: .destructive) {
+                showBulkDeleteFilesAlert = true
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "trash")
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("Delete"))
+                        .scaledFont(size: 11, weight: .medium)
+                }
+                .foregroundColor(hasSelection ? .red : .secondary)
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasSelection)
+
+            Menu {
+                Button {
+                    #if canImport(UIKit) && !os(watchOS)
+                    UIPasteboard.general.string = selected.map(\.name).joined(separator: "\n")
+                    #endif
+                    fileClipboardURLs = selected.map(\.url)
+                    fileClipboardOperation = .copy
+                    storageFeedbackMessage = "Copied \(selected.count) item(s) to clipboard."
+                    isFilesSelectionMode = false
+                    selectedFileIDs.removeAll()
+                } label: {
+                    Label(L10n.tr("Copy to clipboard"), systemImage: "doc.on.clipboard")
+                }
+
+                if let entry = singleEntry {
+                    Button {
+                        inspectedDiskEntry = entry
+                    } label: {
+                        Label(L10n.tr("Details"), systemImage: "info.circle")
+                    }
+
+                    Button {
+                        diskRenameText = entry.name
+                        diskEntryToRename = entry
+                    } label: {
+                        Label(L10n.tr("Rename"), systemImage: "pencil")
+                    }
+
+                    if !entry.isDirectory && ArchiveExtractor.canExtract(url: entry.url) {
+                        Button {
+                            extractDiskArchive(entry)
+                            isFilesSelectionMode = false
+                            selectedFileIDs.removeAll()
+                        } label: {
+                            Label(L10n.tr("Unzip"), systemImage: "archivebox")
+                        }
+                    }
+                }
+
+                Button {
+                    compressSelectedFiles()
+                } label: {
+                    Label(L10n.tr("Compress"), systemImage: "doc.zipper")
+                }
+
+                if let entry = singleEntry,
+                   let mediaItem = libraryStore.items.first(where: { $0.url.standardizedFileURL == entry.url.standardizedFileURL }) {
+                    let isFav = libraryStore.isFavorite(mediaItem)
+                    Button {
+                        libraryStore.toggleFavorite(for: mediaItem)
+                        storageFeedbackMessage = isFav ? "Removed from favourites." : "Added to favourites."
+                    } label: {
+                        Label(
+                            isFav ? L10n.tr("Remove from favourites") : L10n.tr("Add to favourites"),
+                            systemImage: isFav ? "star.slash" : "star"
+                        )
+                    }
+                }
+
+                #if canImport(UIKit) && !os(watchOS)
+                if let entry = singleEntry, !entry.isDirectory {
+                    Divider()
+                    Button {
+                        DocumentOpenWithPresenter.shared.presentOpenWith(url: entry.url)
+                    } label: {
+                        Label(L10n.tr("Open with"), systemImage: "arrow.up.forward.app")
+                    }
+                }
+                #endif
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "ellipsis")
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("More"))
+                        .scaledFont(size: 11, weight: .medium)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .disabled(!hasSelection)
+        }
+        .foregroundColor(hasSelection ? .primary : .secondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 3)
+    }
+
     // MARK: - My Files Home Screen & Floating Search Bar
 
     private var cardBackgroundColor: Color {
