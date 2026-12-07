@@ -106,7 +106,7 @@ extension StreamingDownloadOrchestrator {
                 // If URLSession returned a stub #EXTM3U with no segments or variants (e.g. 22 bytes),
                 // trigger the Step 1b in-page JS fetch fallback before giving up.
                 do {
-                    _ = try HLSManifestParser.parse(data: response.data, baseURL: response.finalURL, limits: parsingLimits)
+                    _ = try HLSManifestParser.parse(response.data, baseURL: response.finalURL, limits: parsingLimits)
                 } catch {
                     PipelineLogger.shared.log("[Streaming Pipeline] URLSession HLS manifest failed validation (\(response.data.count) bytes, status \(response.statusCode)): \(error.localizedDescription)")
                     throw StreamingManifestLoadError.failed("Server returned empty or malformed HLS manifest (\(response.data.count) bytes, status \(response.statusCode)).")
