@@ -85,6 +85,24 @@ final class BrowserNavigationAndSessionLifecycleTests: XCTestCase {
         XCTAssertNotNil(s1.webView)
     }
 
+    @MainActor
+    func testOpenHomeTabOnLaunchKeepsVisitedTabsInBackground() {
+        let sessionFile = tempDir.appendingPathComponent("session_home_on_launch.json")
+        let sessionStore = BrowserSessionStore(fileURL: sessionFile)
+
+        let tab1 = BrowserTabState(url: URL(string: "https://site1.org")!, title: "Site 1")
+        let tab2 = BrowserTabState(url: URL(string: "https://site2.org")!, title: "Site 2")
+        sessionStore.saveSession(tabs: [tab1, tab2], activeTabID: tab2.id)
+
+        let vm = BrowserViewModel(sessionStore: sessionStore, openHomeTabOnLaunch: true)
+        XCTAssertEqual(vm.tabs.count, 3, "Previously visited tabs must remain in background alongside the new home tab")
+        XCTAssertNil(vm.currentURL, "Active launch tab must show the Browser Home Page")
+        XCTAssertNotEqual(vm.activeTabID, tab1.id)
+        XCTAssertNotEqual(vm.activeTabID, tab2.id)
+        XCTAssertTrue(vm.tabs.contains(where: { $0.id == tab1.id }))
+        XCTAssertTrue(vm.tabs.contains(where: { $0.id == tab2.id }))
+    }
+
     // MARK: - 2. Navigation Generation Protection Against Rapid A -> B Navigations
 
     @MainActor

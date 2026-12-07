@@ -649,7 +649,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         authenticationHandler: BrowserAuthenticationHandler? = nil,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
-        liveStreamRecorder: LiveStreamRecorder = .shared
+        liveStreamRecorder: LiveStreamRecorder = .shared,
+        openHomeTabOnLaunch: Bool = false
     ) {
         self.downloadDelegate = downloadDelegate
         self.magnetDelegate = magnetDelegate
@@ -714,7 +715,18 @@ public final class BrowserViewModel: NSObject, ObservableObject {
            let sessionStore,
            let saved = sessionStore.loadSession(),
            !saved.tabs.isEmpty {
-            self.tabManager = BrowserTabManager(tabs: saved.tabs, groups: saved.groups, activeTabID: saved.activeTabID)
+            let restoredManager = BrowserTabManager(tabs: saved.tabs, groups: saved.groups, activeTabID: saved.activeTabID)
+            if openHomeTabOnLaunch {
+                let isActiveAlreadyHome = restoredManager.activeTab.map { $0.url == nil && !$0.isIncognito } ?? false
+                if !isActiveAlreadyHome {
+                    if let existingHome = restoredManager.tabs.first(where: { $0.url == nil && !$0.isIncognito }) {
+                        restoredManager.selectTab(existingHome.id)
+                    } else {
+                        _ = restoredManager.createTab(select: true, isIncognito: false, isDesktopMode: false)
+                    }
+                }
+            }
+            self.tabManager = restoredManager
         }
 
         super.init()

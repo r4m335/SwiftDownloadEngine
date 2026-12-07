@@ -39,7 +39,8 @@ public struct BrowserView: View {
             onDownloadInitiated: onDownloadInitiated,
             onOpenAddDownload: onOpenAddDownload,
             onOpenDownloads: onOpenDownloads,
-            sessionStore: BrowserSessionStore()
+            sessionStore: BrowserSessionStore(),
+            openHomeTabOnLaunch: true
         ))
     }
 
@@ -58,7 +59,8 @@ public struct BrowserView: View {
             onOpenDownloads: onOpenDownloads,
             streamingOrchestrator: viewModel.streamingOrchestrator,
             streamingDestinationDirectoryURL: viewModel.downloadsDirectoryURL,
-            sessionStore: BrowserSessionStore()
+            sessionStore: BrowserSessionStore(),
+            openHomeTabOnLaunch: true
         ))
         self.onToolbarCollapsedChanged = onToolbarCollapsedChanged
     }

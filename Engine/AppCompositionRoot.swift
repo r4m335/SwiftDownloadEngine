@@ -584,7 +584,8 @@ public final class AppCompositionRoot {
             promptHandler: promptHandler,
             authenticationHandler: authenticationHandler,
             diagnosticLogger: diagnosticLogger,
-            streamManifestExpander: streamManifestExpander
+            streamManifestExpander: streamManifestExpander,
+            openHomeTabOnLaunch: true
         )
     }
 
