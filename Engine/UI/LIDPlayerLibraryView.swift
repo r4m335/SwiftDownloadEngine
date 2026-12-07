@@ -1427,265 +1427,255 @@ public struct LIDPlayerLibraryView: View {
         let isAtRoot = activeDir.standardizedFileURL == baseDirectory.standardizedFileURL
         let filteredEntries = filteredAndSortedFiles()
 
-        VStack(spacing: 0) {
-            // Top Action Bar (Back / Selection / Sort / Select / New Folder)
-            HStack(spacing: 10) {
+        ZStack {
+            FilesGlassBackdrop()
+
+            VStack(spacing: 0) {
+                // Top Breadcrumb / Selection Bar
                 if isFilesSelectionMode {
-                    Button(L10n.tr("Done")) {
-                        isFilesSelectionMode = false
-                        selectedFileIDs.removeAll()
-                    }
-                    .font(.subheadline.weight(.semibold))
-
-                    Text(L10n.tr("%@ selected", String(describing: selectedFileIDs.count)))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-
-                    Spacer()
-
-                    Button(selectedFileIDs.count == filteredEntries.count && !filteredEntries.isEmpty ? L10n.tr("Deselect All") : L10n.tr("Select All")) {
-                        if selectedFileIDs.count == filteredEntries.count {
-                            selectedFileIDs.removeAll()
-                        } else {
-                            selectedFileIDs = Set(filteredEntries.map(\.id))
-                        }
-                    }
-                    .font(.caption.weight(.semibold))
-                } else {
-                    if !isAtRoot {
+                    HStack(spacing: 12) {
                         Button {
-                            navigateUpDirectory()
+                            if selectedFileIDs.count == filteredEntries.count && !filteredEntries.isEmpty {
+                                selectedFileIDs.removeAll()
+                            } else {
+                                selectedFileIDs = Set(filteredEntries.map(\.id))
+                            }
                         } label: {
-                            Label(L10n.tr("Back"), systemImage: "chevron.left")
-                                .font(.subheadline.weight(.semibold))
-                        }
-                    }
-
-                    Text(isAtRoot ? L10n.tr("Downloads") : activeDir.lastPathComponent)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    Menu {
-                        ForEach(FileSortOption.allCases, id: \.self) { option in
-                            Button {
-                                if fileSortOption == option {
-                                    fileSortAscending.toggle()
-                                } else {
-                                    fileSortOption = option
-                                    fileSortAscending = (option == .name || option == .type)
-                                }
-                            } label: {
-                                if fileSortOption == option {
-                                    Label(option.displayName, systemImage: fileSortAscending ? "chevron.up" : "chevron.down")
-                                } else {
-                                    Text(option.displayName)
-                                }
+                            HStack(spacing: 5) {
+                                Image(systemName: selectedFileIDs.count == filteredEntries.count && !filteredEntries.isEmpty ? "checkmark.circle.fill" : "circle")
+                                    .scaledFont(size: 18, weight: .medium)
+                                    .foregroundColor(selectedFileIDs.count == filteredEntries.count && !filteredEntries.isEmpty ? .accentColor : .secondary)
+                                Text(L10n.tr("All"))
+                                    .font(.caption.weight(.semibold))
                             }
                         }
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down.circle")
-                            .font(.subheadline)
-                    }
+                        .buttonStyle(.plain)
 
-                    if !filteredEntries.isEmpty {
-                        Button {
-                            isFilesSelectionMode = true
-                            selectedFileIDs.removeAll()
-                        } label: {
-                            Text(L10n.tr("Select"))
-                                .font(.caption.weight(.semibold))
+                        Text(L10n.tr("%@ selected", String(describing: selectedFileIDs.count)))
+                            .font(.headline.weight(.bold))
+                            .foregroundColor(.primary)
+
+                        Spacer()
+
+                        Button(L10n.tr("Cancel")) {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                isFilesSelectionMode = false
+                                selectedFileIDs.removeAll()
+                            }
                         }
+                        .font(.subheadline.weight(.semibold))
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                } else {
+                    HStack(spacing: 8) {
+                        // Breadcrumb capsule (App Storage > Subfolder)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                Button {
+                                    currentBrowseDirectory = baseDirectory
+                                    refreshFilesAndStorage()
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "house.fill")
+                                            .scaledFont(size: 11, weight: .semibold)
+                                        Text(L10n.tr("App Storage"))
+                                            .font(.caption.weight(isAtRoot ? .bold : .medium))
+                                    }
+                                    .foregroundColor(isAtRoot ? .accentColor : .primary)
+                                }
+                                .buttonStyle(.plain)
 
-                    Button {
-                        newDiskFolderName = ""
-                        showCreateDiskFolderAlert = true
-                    } label: {
-                        Image(systemName: "folder.badge.plus")
-                            .font(.subheadline)
-                    }
-                }
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
-            .background(Color.secondary.opacity(0.08))
+                                ForEach(breadcrumbTrail(for: activeDir), id: \.path) { crumb in
+                                    Image(systemName: "chevron.right")
+                                        .scaledFont(size: 9, weight: .semibold)
+                                        .foregroundColor(.secondary)
+                                    let isLast = crumb.standardizedFileURL == activeDir.standardizedFileURL
+                                    Button {
+                                        currentBrowseDirectory = crumb
+                                        refreshFilesAndStorage()
+                                    } label: {
+                                        Text(crumb.lastPathComponent)
+                                            .font(.caption.weight(isLast ? .bold : .medium))
+                                            .foregroundColor(isLast ? .accentColor : .primary)
+                                            .lineLimit(1)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                        }
+                        .liquidGlassCapsule()
 
-            // Top Floating File Action Bar (Samsung My Files style positioned at top like Browser menu)
-            if isFilesSelectionMode {
-                topFileSelectionMenuBar(hasSelection: !selectedFileIDs.isEmpty)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-
-            // Samsung My Files Category Filter Chips
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(FileCategoryFilter.allCases, id: \.self) { filter in
-                        let isActive = fileCategoryFilter == filter
-                        Button {
-                            fileCategoryFilter = filter
+                        Menu {
+                            ForEach(FileSortOption.allCases, id: \.self) { option in
+                                Button {
+                                    if fileSortOption == option {
+                                        fileSortAscending.toggle()
+                                    } else {
+                                        fileSortOption = option
+                                        fileSortAscending = (option == .name || option == .type)
+                                    }
+                                } label: {
+                                    if fileSortOption == option {
+                                        Label(option.displayName, systemImage: fileSortAscending ? "chevron.up" : "chevron.down")
+                                    } else {
+                                        Text(option.displayName)
+                                    }
+                                }
+                            }
                         } label: {
-                            Text(filter.displayName)
-                                .font(.caption.weight(isActive ? .semibold : .regular))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(isActive ? Color.accentColor : Color.secondary.opacity(0.14))
-                                .foregroundColor(isActive ? .white : .primary)
-                                .clipShape(Capsule())
+                            Image(systemName: "arrow.up.arrow.down")
+                                .scaledFont(size: 13, weight: .semibold)
+                                .foregroundColor(.primary)
+                                .frame(width: 34, height: 34)
+                                .liquidGlassCapsule()
+                        }
+
+                        if !filteredEntries.isEmpty {
+                            Button {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                    isFilesSelectionMode = true
+                                    selectedFileIDs.removeAll()
+                                }
+                            } label: {
+                                Image(systemName: "checkmark.circle")
+                                    .scaledFont(size: 14, weight: .semibold)
+                                    .foregroundColor(.primary)
+                                    .frame(width: 34, height: 34)
+                                    .liquidGlassCapsule()
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            newDiskFolderName = ""
+                            showCreateDiskFolderAlert = true
+                        } label: {
+                            Image(systemName: "folder.badge.plus")
+                                .scaledFont(size: 14, weight: .semibold)
+                                .foregroundColor(.primary)
+                                .frame(width: 34, height: 34)
+                                .liquidGlassCapsule()
                         }
                         .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 6)
-            }
-            .background(Color.secondary.opacity(0.04))
 
-            // Copy / Move Paste Banner
-            if !fileClipboardURLs.isEmpty {
-                HStack(spacing: 10) {
-                    Image(systemName: fileClipboardOperation == .copy ? "doc.on.doc.fill" : "scissors")
-                        .foregroundColor(.accentColor)
-                    Text(fileClipboardOperation == .copy
-                         ? L10n.tr("Copy %@ item(s)", String(describing: fileClipboardURLs.count))
-                         : L10n.tr("Move %@ item(s)", String(describing: fileClipboardURLs.count)))
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Spacer()
-                    Button(L10n.tr("Cancel")) {
-                        fileClipboardURLs.removeAll()
-                    }
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    Button(fileClipboardOperation == .copy ? L10n.tr("Copy Here") : L10n.tr("Move Here")) {
-                        pasteClipboardItems(into: activeDir)
-                    }
-                    .font(.caption.weight(.bold))
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                // Top Floating File Action Bar (Samsung My Files style positioned at top like Browser menu)
+                if isFilesSelectionMode {
+                    topFileSelectionMenuBar(hasSelection: !selectedFileIDs.isEmpty)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-                .background(Color.accentColor.opacity(0.1))
-            }
 
-            // Operation Feedback Banner
-            if let feedback = storageFeedbackMessage {
-                HStack(spacing: 8) {
-                    Image(systemName: "info.circle.fill")
-                        .foregroundColor(.accentColor)
-                    Text(feedback)
-                        .font(.caption)
-                        .lineLimit(2)
-                    Spacer()
-                    Button {
-                        storageFeedbackMessage = nil
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 6)
-                .background(Color.secondary.opacity(0.1))
-            }
-
-            if filteredEntries.isEmpty {
-                emptyStateView(
-                    icon: "folder",
-                    title: searchText.isEmpty ? "Folder is Empty" : "No Matching Files",
-                    message: searchText.isEmpty
-                        ? "Downloaded files and created folders will appear here."
-                        : "Try a different search term."
-                )
-            } else {
-                List {
-                    ForEach(filteredEntries) { entry in
-                        let isSelected = selectedFileIDs.contains(entry.id)
-                        HStack(spacing: 12) {
-                            if isFilesSelectionMode {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundColor(isSelected ? .accentColor : .secondary)
-                            }
-
-                            FileThumbnailView(
-                                url: entry.url,
-                                isDirectory: entry.isDirectory,
-                                category: entry.category,
-                                size: 40,
-                                cornerRadius: 10
-                            )
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(entry.name)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundColor(.primary)
-                                    .lineLimit(1)
-
-                                HStack(spacing: 8) {
-                                    if entry.isDirectory {
-                                        Text(L10n.tr("Folder"))
-                                    } else {
-                                        Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
-                                        Text("•")
-                                        Text(entry.category.displayName)
-                                    }
-                                    if let modDate = entry.modificationDate {
-                                        Text("•")
-                                        Text(modDate, style: .date)
-                                    }
+                // Liquid Glass Category Filter Pills
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(FileCategoryFilter.allCases, id: \.self) { filter in
+                            let isActive = fileCategoryFilter == filter
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.18)) {
+                                    fileCategoryFilter = filter
                                 }
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            }
-
-                            Spacer()
-
-                            if entry.isDirectory && !isFilesSelectionMode {
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if isFilesSelectionMode {
-                                if isSelected {
-                                    selectedFileIDs.remove(entry.id)
-                                } else {
-                                    selectedFileIDs.insert(entry.id)
-                                }
-                            } else if entry.isDirectory {
-                                currentBrowseDirectory = entry.url
-                                refreshFilesAndStorage()
-                            } else if entry.url.isPlayableMedia {
-                                activePlaybackTitle = entry.name
-                                activePlaybackURL = entry.url
-                            } else {
-                                #if canImport(UIKit) && !os(watchOS)
-                                shareMediaFiles(urls: [entry.url])
-                                #endif
-                            }
-                        }
-                        .onLongPressGesture(minimumDuration: 0.4) {
-                            enableSelectionMode(selecting: entry)
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                diskEntryToDelete = entry
                             } label: {
-                                Label(L10n.tr("Delete"), systemImage: "trash")
+                                Text(filter.displayName)
+                                    .font(.caption.weight(isActive ? .bold : .medium))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        Group {
+                                            if isActive {
+                                                Capsule().fill(Color.accentColor)
+                                            } else {
+                                                Capsule().fill(.ultraThinMaterial)
+                                            }
+                                        }
+                                    )
+                                    .overlay(
+                                        Capsule().strokeBorder(
+                                            isActive ? Color.clear : Color.white.opacity(0.35),
+                                            lineWidth: 0.8
+                                        )
+                                    )
+                                    .foregroundColor(isActive ? .white : .primary)
                             }
+                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
                 }
-                .listStyle(.plain)
+
+                // Copy / Move Paste Banner
+                if !fileClipboardURLs.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: fileClipboardOperation == .copy ? "doc.on.doc.fill" : "scissors")
+                            .foregroundColor(.accentColor)
+                        Text(fileClipboardOperation == .copy
+                             ? L10n.tr("Copy %@ item(s)", String(describing: fileClipboardURLs.count))
+                             : L10n.tr("Move %@ item(s)", String(describing: fileClipboardURLs.count)))
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                        Spacer()
+                        Button(L10n.tr("Cancel")) {
+                            fileClipboardURLs.removeAll()
+                        }
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        Button(fileClipboardOperation == .copy ? L10n.tr("Copy Here") : L10n.tr("Move Here")) {
+                            pasteClipboardItems(into: activeDir)
+                        }
+                        .font(.caption.weight(.bold))
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .liquidGlassCard(cornerRadius: 16)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
+                }
+
+                // Operation Feedback Banner
+                if let feedback = storageFeedbackMessage {
+                    HStack(spacing: 8) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundColor(.accentColor)
+                        Text(feedback)
+                            .font(.caption)
+                            .lineLimit(2)
+                        Spacer()
+                        Button {
+                            storageFeedbackMessage = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .liquidGlassCard(cornerRadius: 14)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
+                }
+
+                if filteredEntries.isEmpty {
+                    emptyStateView(
+                        icon: "folder",
+                        title: searchText.isEmpty ? "Folder is Empty" : "No Matching Files",
+                        message: searchText.isEmpty
+                            ? "Downloaded files and created folders will appear here."
+                            : "Try a different search term."
+                    )
+                } else {
+                    appStorageEntriesList(filteredEntries)
+                }
             }
         }
         .coordinateSpace(name: "filesBrowserContent")
@@ -1707,6 +1697,135 @@ public struct LIDPlayerLibraryView: View {
                     )
             }
         }
+    }
+
+    private func breadcrumbTrail(for directory: URL) -> [URL] {
+        let baseStd = baseDirectory.standardizedFileURL
+        var current = directory.standardizedFileURL
+        var trail: [URL] = []
+        while current.path != baseStd.path && current.path.hasPrefix(baseStd.path) {
+            trail.append(current)
+            let parent = current.deletingLastPathComponent().standardizedFileURL
+            if parent.path == current.path { break }
+            current = parent
+        }
+        return trail.reversed()
+    }
+
+    @ViewBuilder
+    private func appStorageEntriesList(_ entries: [DownloadsDirectoryManager.DirectoryEntry]) -> some View {
+        let listView = List {
+            ForEach(entries) { entry in
+                let isSelected = selectedFileIDs.contains(entry.id)
+                HStack(spacing: 12) {
+                    if isFilesSelectionMode {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundColor(isSelected ? .accentColor : .secondary)
+                    }
+
+                    FileThumbnailView(
+                        url: entry.url,
+                        isDirectory: entry.isDirectory,
+                        category: entry.category,
+                        size: 44,
+                        cornerRadius: 11
+                    )
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.name)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundColor(.primary)
+                            .lineLimit(1)
+
+                        HStack(spacing: 6) {
+                            if entry.isDirectory {
+                                Text(L10n.tr("Folder"))
+                            } else {
+                                Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
+                                Text("•")
+                                Text(entry.category.displayName)
+                            }
+                            if let modDate = entry.modificationDate {
+                                Text("•")
+                                Text(modDate, style: .date)
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    if entry.isDirectory && !isFilesSelectionMode {
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+                .listRowBackground(
+                    Group {
+                        if isSelected {
+                            Color.accentColor.opacity(0.14)
+                        } else {
+                            Color.clear
+                                .background(.ultraThinMaterial)
+                        }
+                    }
+                )
+                .onTapGesture {
+                    if isFilesSelectionMode {
+                        if isSelected {
+                            selectedFileIDs.remove(entry.id)
+                        } else {
+                            selectedFileIDs.insert(entry.id)
+                        }
+                    } else if entry.isDirectory {
+                        currentBrowseDirectory = entry.url
+                        refreshFilesAndStorage()
+                    } else if entry.url.isPlayableMedia {
+                        activePlaybackTitle = entry.name
+                        activePlaybackURL = entry.url
+                    } else {
+                        #if canImport(UIKit) && !os(watchOS)
+                        shareMediaFiles(urls: [entry.url])
+                        #endif
+                    }
+                }
+                .onLongPressGesture(minimumDuration: 0.4) {
+                    enableSelectionMode(selecting: entry)
+                }
+                .swipeActions(edge: .trailing) {
+                    Button(role: .destructive) {
+                        diskEntryToDelete = entry
+                    } label: {
+                        Label(L10n.tr("Delete"), systemImage: "trash")
+                    }
+                }
+            }
+
+            Color.clear
+                .frame(height: bottomMenuClearance > 0 ? 120 : 60)
+                .listRowBackground(Color.clear)
+                #if os(iOS)
+                .listRowSeparator(.hidden)
+                #endif
+        }
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        #endif
+
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            listView.scrollContentBackground(.hidden)
+        } else {
+            listView
+        }
+        #else
+        listView
+        #endif
     }
 
     @ViewBuilder
