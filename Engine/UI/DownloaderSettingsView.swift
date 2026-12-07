@@ -12,6 +12,8 @@ import UniformTypeIdentifiers
 /// bandwidth limits, BitTorrent policies, storage routing, scheduling, and Keychain credentials.
 public struct DownloaderSettingsView: View {
     @ObservedObject public var viewModel: DownloadManagerViewModel
+    @AppStorage("downloadsCompactMode") private var downloadsCompactMode: Bool = false
+    @State private var notificationStatus: NotificationPermissionStatus = .notDetermined
 
     // Engine Execution Settings (Codable AppSettings Layer)
     @State private var timeoutSeconds: Int = 30
@@ -445,7 +447,52 @@ public struct DownloaderSettingsView: View {
                 }
             }
 
-            // Section 10: Pipeline Diagnostics & Remote Debugging
+            // Section 10: Interface & Notifications
+            Section(header: Text(L10n.tr("Interface & Notifications"))) {
+                Toggle(isOn: $downloadsCompactMode) {
+                    Label(L10n.tr("Compact Download Cards"), systemImage: "rectangle.grid.1x2")
+                }
+
+                HStack {
+                    Label(L10n.tr("Transfer Notifications"), systemImage: "bell.badge")
+                    Spacer()
+                    Text(notificationStatusLabel)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(notificationStatusColor.opacity(0.15))
+                        .foregroundColor(notificationStatusColor)
+                        .clipShape(Capsule())
+                }
+
+                if notificationStatus == .notDetermined {
+                    Button {
+                        Task { @MainActor in
+                            _ = await DownloadNotificationManager.requestPermissionBeforeFirstDownload()
+                            notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
+                        }
+                    } label: {
+                        Label(L10n.tr("Enable Notifications"), systemImage: "bell.fill")
+                    }
+                } else {
+                    #if canImport(UIKit)
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Label(L10n.tr("Open System Notification Settings"), systemImage: "gear")
+                    }
+                    #endif
+                }
+
+                Toggle(L10n.tr("Completed Downloads"), isOn: notificationPolicyBinding(\.notifyOnCompleted))
+                Toggle(L10n.tr("Failed Downloads"), isOn: notificationPolicyBinding(\.notifyOnFailed))
+                Toggle(L10n.tr("BitTorrent Transfers"), isOn: notificationPolicyBinding(\.notifyOnTorrentTransfers))
+                Toggle(L10n.tr("Lifecycle Transitions"), isOn: notificationPolicyBinding(\.postUserBannerForLifecycleTransitions))
+            }
+
+            // Section 11: Pipeline Diagnostics & Remote Debugging
             Section(
                 header: Text(L10n.tr("Diagnostics & Remote Debugging")),
                 footer: Text(L10n.tr("Inspect in-memory diagnostic logs for HLS, DASH, HTTP and BitTorrent transfers with sensitive tokens and cookies redacted."))
@@ -472,6 +519,9 @@ public struct DownloaderSettingsView: View {
             }
         }
         .navigationTitle(L10n.tr("Downloader Settings"))
+        .task {
+            notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
+        }
         .alert(L10n.tr("New Folder"), isPresented: $showingCreateFolderAlert) {
             TextField(L10n.tr("Folder Name"), text: $newFolderName)
             Button(L10n.tr("Create")) {
@@ -686,6 +736,33 @@ public struct DownloaderSettingsView: View {
         authUsername = ""
         authPassword = ""
         keychainFeedbackMessage = "Cleared credentials for \(cleanHost)."
+    }
+
+    private var notificationStatusLabel: String {
+        switch notificationStatus {
+        case .authorized, .provisional, .ephemeral: return "Allowed"
+        case .denied: return "Denied"
+        case .notDetermined: return "Not Requested"
+        }
+    }
+
+    private var notificationStatusColor: Color {
+        switch notificationStatus {
+        case .authorized, .provisional, .ephemeral: return .green
+        case .denied: return .red
+        case .notDetermined: return .orange
+        }
+    }
+
+    private func notificationPolicyBinding(_ keyPath: WritableKeyPath<DownloadNotificationPolicy, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.appSettings.notificationPolicy[keyPath: keyPath] },
+            set: { newValue in
+                var policy = viewModel.appSettings.notificationPolicy
+                policy[keyPath: keyPath] = newValue
+                viewModel.updateNotificationPolicy(policy)
+            }
+        )
     }
 }
 

@@ -11,9 +11,6 @@ public struct SettingsView: View {
     @ObservedObject public var viewModel: DownloadManagerViewModel
     @Binding public var isTabBarCollapsed: Bool
     public var bottomMenuClearance: CGFloat = 0
-    @AppStorage("downloadsCompactMode") private var downloadsCompactMode: Bool = false
-    @AppStorage("mediaLibraryGridView") private var mediaLibraryGridView: Bool = false
-    @State private var notificationStatus: NotificationPermissionStatus = .notDetermined
     @State private var searchText: String = ""
     @FocusState private var isSearchFocused: Bool
     @State private var isKeyboardVisible: Bool = false
@@ -84,66 +81,18 @@ public struct SettingsView: View {
                     }
                     .accessibilityLabel(L10n.tr("Browser Settings"))
 
-                    // Category 3: Media Player
+                    // Category 3: Media Player & Files
                     NavigationLink {
                         MediaPlayerSettingsView()
                     } label: {
                         SettingsCategoryRow(
-                            title: L10n.tr("Media Player"),
-                            subtitle: L10n.tr("Playback speed, aspect ratio, subtitles, audio, gestures & orientation"),
+                            title: L10n.tr("Media Player & Files"),
+                            subtitle: L10n.tr("Playback speed, aspect ratio, subtitles, gestures, orientation & files layout"),
                             icon: "play.tv.fill",
                             gradient: [.orange, .pink]
                         )
                     }
-                    .accessibilityLabel(L10n.tr("Media Player Settings"))
-                }
-
-                Section(header: Text(L10n.tr("Interface & Notifications"))) {
-                    Toggle(isOn: $downloadsCompactMode) {
-                        Label(L10n.tr("Compact Download Cards"), systemImage: "rectangle.grid.1x2")
-                    }
-
-                    Toggle(isOn: $mediaLibraryGridView) {
-                        Label(L10n.tr("Media Library Grid Layout"), systemImage: "square.grid.2x2")
-                    }
-
-                    HStack {
-                        Label(L10n.tr("Transfer Notifications"), systemImage: "bell.badge")
-                        Spacer()
-                        Text(notificationStatusLabel)
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(notificationStatusColor.opacity(0.15))
-                            .foregroundColor(notificationStatusColor)
-                            .clipShape(Capsule())
-                    }
-
-                    if notificationStatus == .notDetermined {
-                        Button {
-                            Task { @MainActor in
-                                _ = await DownloadNotificationManager.requestPermissionBeforeFirstDownload()
-                                notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
-                            }
-                        } label: {
-                            Label(L10n.tr("Enable Notifications"), systemImage: "bell.fill")
-                        }
-                    } else {
-                        #if canImport(UIKit)
-                        Button {
-                            if let url = URL(string: UIApplication.openSettingsURLString) {
-                                UIApplication.shared.open(url)
-                            }
-                        } label: {
-                            Label(L10n.tr("Open System Notification Settings"), systemImage: "gear")
-                        }
-                        #endif
-                    }
-
-                    Toggle(L10n.tr("Completed Downloads"), isOn: notificationPolicyBinding(\.notifyOnCompleted))
-                    Toggle(L10n.tr("Failed Downloads"), isOn: notificationPolicyBinding(\.notifyOnFailed))
-                    Toggle(L10n.tr("BitTorrent Transfers"), isOn: notificationPolicyBinding(\.notifyOnTorrentTransfers))
-                    Toggle(L10n.tr("Lifecycle Transitions"), isOn: notificationPolicyBinding(\.postUserBannerForLifecycleTransitions))
+                    .accessibilityLabel(L10n.tr("Media Player & Files Settings"))
                 }
 
                 Section(header: Text(L10n.tr("About & System"))) {
@@ -232,9 +181,6 @@ public struct SettingsView: View {
                         .listRowBackground(Color.clear)
                 }
             }
-            .task {
-                notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
-            }
             #if os(iOS)
             .listStyle(InsetGroupedListStyle())
             #else
@@ -297,33 +243,6 @@ public struct SettingsView: View {
             .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
         }
         .padding(.horizontal, 16)
-    }
-
-    private var notificationStatusLabel: String {
-        switch notificationStatus {
-        case .authorized, .provisional, .ephemeral: return "Allowed"
-        case .denied: return "Denied"
-        case .notDetermined: return "Not Requested"
-        }
-    }
-
-    private var notificationStatusColor: Color {
-        switch notificationStatus {
-        case .authorized, .provisional, .ephemeral: return .green
-        case .denied: return .red
-        case .notDetermined: return .orange
-        }
-    }
-
-    private func notificationPolicyBinding(_ keyPath: WritableKeyPath<DownloadNotificationPolicy, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { viewModel.appSettings.notificationPolicy[keyPath: keyPath] },
-            set: { newValue in
-                var policy = viewModel.appSettings.notificationPolicy
-                policy[keyPath: keyPath] = newValue
-                viewModel.updateNotificationPolicy(policy)
-            }
-        )
     }
 
     @ViewBuilder

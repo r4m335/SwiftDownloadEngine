@@ -5,6 +5,7 @@ import SwiftUI
 /// subtitles styling, audio track defaults, VLC-style gesture controls, and display orientation.
 public struct MediaPlayerSettingsView: View {
     @ObservedObject public var settingsStore: LIDPlayerSettingsStore = LIDPlayerSettingsStore()
+    @AppStorage("mediaLibraryGridView") private var mediaLibraryGridView: Bool = false
 
     private let availableSpeeds: [Double] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
     private let availableSeekIntervals: [Int] = [5, 10, 15, 30]
@@ -180,7 +181,17 @@ public struct MediaPlayerSettingsView: View {
                 }
             }
 
-            // Section 6: Reset Action
+            // Section 6: Files & Library
+            Section(
+                header: Text(L10n.tr("Files & Library")),
+                footer: Text(L10n.tr("Display media library items in a grid instead of a list."))
+            ) {
+                Toggle(isOn: $mediaLibraryGridView) {
+                    Label(L10n.tr("Media Library Grid Layout"), systemImage: "square.grid.2x2")
+                }
+            }
+
+            // Section 7: Reset Action
             Section {
                 Button(role: .destructive) {
                     settingsStore.resetToDefaults()
@@ -193,7 +204,7 @@ public struct MediaPlayerSettingsView: View {
                 }
             }
         }
-        .navigationTitle(L10n.tr("Media Player Settings"))
+        .navigationTitle(L10n.tr("Media Player & Files"))
     }
 }
 #endif

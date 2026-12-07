@@ -192,44 +192,44 @@ public enum SettingsSearchIndex: Sendable {
             destination: .browser
         ),
 
-        // Media Player Settings
+        // Media Player & Files Settings
         SettingsSearchItem(
             id: "mp.playback",
-            section: "Media Player",
+            section: "Media Player & Files",
             title: "Media Player Controls",
             subtitle: "Playback speed, aspect ratio, subtitles, audio, gestures & orientation",
             icon: "play.tv.fill",
             keywords: ["vlc", "playback", "speed", "subtitle", "gesture", "aspect", "orientation"],
             destination: .mediaPlayer
         ),
-
-        // Interface & Notifications
-        SettingsSearchItem(
-            id: "ui.compact",
-            section: "Interface & Notifications",
-            title: "Compact Download Cards",
-            subtitle: "Use compact row density in the Downloads list",
-            icon: "rectangle.grid.1x2",
-            keywords: ["compact", "cards", "layout"],
-            destination: .interfaceAndNotifications
-        ),
         SettingsSearchItem(
             id: "ui.grid",
-            section: "Interface & Notifications",
+            section: "Media Player & Files",
             title: "Media Library Grid Layout",
             subtitle: "Display Files & Media items in a grid instead of a list",
             icon: "square.grid.2x2",
             keywords: ["grid", "files", "media", "layout"],
-            destination: .interfaceAndNotifications
+            destination: .mediaPlayer
+        ),
+
+        // Downloader Interface & Notifications
+        SettingsSearchItem(
+            id: "ui.compact",
+            section: "Downloader",
+            title: "Compact Download Cards",
+            subtitle: "Use compact row density in the Downloads list",
+            icon: "rectangle.grid.1x2",
+            keywords: ["compact", "cards", "layout"],
+            destination: .downloader
         ),
         SettingsSearchItem(
             id: "ui.notifications",
-            section: "Interface & Notifications",
+            section: "Downloader",
             title: "Transfer Notifications",
             subtitle: "Completed, failed, BitTorrent & lifecycle transition alerts",
             icon: "bell.badge",
-            keywords: ["notification", "alert", "banner", "completed", "failed"],
-            destination: .interfaceAndNotifications
+            keywords: ["notification", "alert", "banner", "completed", "failed", "bittorrent", "lifecycle"],
+            destination: .downloader
         ),
 
         // About & System
