@@ -157,12 +157,27 @@ public enum MPEGTSRemuxer {
             }
         }
 
+        // Fast lossless FFmpeg remux first when Libavformat is available
+        let ffmpegOK = await Task.detached(priority: .utility) {
+            VideoToMP4Converter.remuxWithFFmpeg(sourceURL: sourceTSURL, destinationMP4URL: tempMP4)
+        }.value
+        if ffmpegOK, fileManager.fileExists(atPath: tempMP4.path) {
+            let attrs = try? fileManager.attributesOfItem(atPath: tempMP4.path)
+            let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+            if size > 256 {
+                if fileManager.fileExists(atPath: destinationMP4URL.path) {
+                    try fileManager.removeItem(at: destinationMP4URL)
+                }
+                try fileManager.moveItem(at: tempMP4, to: destinationMP4URL)
+                PipelineLogger.shared.log("[MediaAssembler] Remux via FFmpeg succeeded: \(size) bytes")
+                return
+            }
+        }
+
         // AVFoundation requires a .ts extension (or .m3u8 playlist wrapper) to parse MPEG-TS
         let tsFileURL = tempDir.appendingPathComponent("source-\(UUID().uuidString).ts", isDirectory: false)
-        do {
-            try fileManager.removeItem(at: tsFileURL)
-        } catch {
-            PipelineLogger.shared.log("[MediaAssembler] Failed to remove tsFileURL before remux \(tsFileURL.path): \(error)")
+        if fileManager.fileExists(atPath: tsFileURL.path) {
+            try? fileManager.removeItem(at: tsFileURL)
         }
         do {
             try fileManager.copyItem(at: sourceTSURL, to: tsFileURL)

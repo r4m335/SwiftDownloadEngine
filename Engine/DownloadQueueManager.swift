@@ -1382,10 +1382,47 @@ public actor DownloadQueueManager {
             if let total = items[id]?.totalBytes {
                 items[id]?.completedBytes = total
             }
+            if let item = items[id],
+               VideoToMP4Converter.needsConversion(url: item.request.destinationURL) {
+                let sourceURL = item.request.destinationURL
+                Task { [weak self] in
+                    guard let convertedURL = await VideoToMP4Converter.convertToMP4IfNeeded(at: sourceURL) else { return }
+                    await self?.updateCompletedFileToMP4(id: id, newURL: convertedURL)
+                }
+            }
         }
 
         persistQueue()
         processQueue()
+        notifyQueueChanged()
+    }
+
+    private func updateCompletedFileToMP4(id: String, newURL: URL) {
+        guard var item = items[id] else { return }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: newURL.path)
+        let newSize = (attrs?[.size] as? NSNumber)?.int64Value ?? item.completedBytes
+        item.completedBytes = newSize
+        item.totalBytes = newSize
+        item.request = DownloadRequest(
+            id: item.request.id,
+            url: item.request.url,
+            destinationURL: newURL,
+            headers: item.request.headers,
+            persistSensitiveHeaders: item.request.persistSensitiveHeaders,
+            configuredThreadCount: item.request.configuredThreadCount,
+            advancedMode: item.request.advancedMode,
+            storageMode: item.request.storageMode,
+            reserveDiskBytes: item.request.reserveDiskBytes,
+            retryCount: item.request.retryCount,
+            expectedSHA256: item.request.expectedSHA256,
+            maxConcurrentRequests: item.request.maxConcurrentRequests,
+            speedLimitBytesPerSecond: item.request.speedLimitBytesPerSecond,
+            resumePolicy: item.request.resumePolicy,
+            transportPolicy: item.request.transportPolicy,
+            requestedByteRange: item.request.requestedByteRange
+        )
+        items[id] = item
+        persistQueue()
         notifyQueueChanged()
     }
 
