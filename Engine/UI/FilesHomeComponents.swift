@@ -580,45 +580,4 @@ struct RecycleBinView: View {
         }
     }
 }
-
-#if canImport(UIKit) && !os(watchOS)
-@MainActor
-final class DocumentOpenWithPresenter: NSObject, UIDocumentInteractionControllerDelegate {
-    static let shared = DocumentOpenWithPresenter()
-    private var controller: UIDocumentInteractionController?
-
-    func presentOpenWith(url: URL) {
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) ?? UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let rootVC = windowScene.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? windowScene.windows.first?.rootViewController else {
-            return
-        }
-        var topVC = rootVC
-        while let presented = topVC.presentedViewController {
-            topVC = presented
-        }
-        let docController = UIDocumentInteractionController(url: url)
-        docController.delegate = self
-        self.controller = docController
-        let anchor = CGRect(x: topVC.view.bounds.midX, y: 120, width: 1, height: 1)
-        if !docController.presentOpenInMenu(from: anchor, in: topVC.view, animated: true) {
-            docController.presentOptionsMenu(from: anchor, in: topVC.view, animated: true)
-        }
-    }
-
-    func documentInteractionControllerViewControllerForPreview(_ controller: UIDocumentInteractionController) -> UIViewController {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return scene?.windows.first?.rootViewController ?? UIViewController()
-    }
-
-    func documentInteractionControllerDidDismissOpenInMenu(_ controller: UIDocumentInteractionController) {
-        self.controller = nil
-    }
-
-    func documentInteractionControllerDidDismissOptionsMenu(_ controller: UIDocumentInteractionController) {
-        self.controller = nil
-    }
-}
-#endif
 #endif

@@ -1833,17 +1833,6 @@ public struct LIDPlayerLibraryView: View {
                         )
                     }
                 }
-
-                #if canImport(UIKit) && !os(watchOS)
-                if let entry = singleEntry, !entry.isDirectory {
-                    Divider()
-                    Button {
-                        DocumentOpenWithPresenter.shared.presentOpenWith(url: entry.url)
-                    } label: {
-                        Label(L10n.tr("Open with"), systemImage: "arrow.up.forward.app")
-                    }
-                }
-                #endif
             } label: {
                 VStack(spacing: 3) {
                     Image(systemName: "ellipsis")
