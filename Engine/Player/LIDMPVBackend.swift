@@ -242,7 +242,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         handleLock.unlock()
 
         applyInitialPlaybackProperties()
-        startEventLoop(for: mpv, generation: activeSessionGeneration)
+        startEventLoop(for: mpv, generation: activeSessionGeneration, sessionId: activeSessionId)
 
         let pathOrURL = targetURL.isFileURL ? targetURL.path : targetURL.absoluteString
         sendCommand(["loadfile", pathOrURL, "replace"])
@@ -440,7 +440,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         }
     }
 
-    private func startEventLoop(for mpv: OpaquePointer, generation: UInt64) {
+    private func startEventLoop(for mpv: OpaquePointer, generation: UInt64, sessionId: String) {
         eventQueue.async { [weak self] in
             while true {
                 guard let self else { break }
@@ -454,12 +454,12 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
                 if event.event_id == MPV_EVENT_NONE { continue }
                 if event.event_id == MPV_EVENT_SHUTDOWN { break }
 
-                self.handleMPVEvent(event, generation: generation)
+                self.handleMPVEvent(event, generation: generation, sessionId: sessionId)
             }
         }
     }
 
-    private nonisolated func handleMPVEvent(_ event: mpv_event, generation: UInt64) {
+    private nonisolated func handleMPVEvent(_ event: mpv_event, generation: UInt64, sessionId: String) {
         switch event.event_id {
         case MPV_EVENT_FILE_LOADED:
             Task { @MainActor [weak self] in
@@ -528,9 +528,9 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
                 Task { @MainActor [weak self] in
                     guard let self, self.activeSessionGeneration == generation else { return }
                     if buffering && !self.isPausedByEngine {
-                        self.playbackState = .buffering
-                        self.delegate?.engineDidUpdateState(self, state: .buffering)
-                    } else if !buffering && self.playbackState == .buffering {
+                        self.playbackState = .buffering(progress: nil)
+                        self.delegate?.engineDidUpdateState(self, state: .buffering(progress: nil))
+                    } else if !buffering && self.playbackState.isBuffering {
                         let next: LIDPlaybackState = self.isPausedByEngine ? .paused : .playing
                         self.playbackState = next
                         self.delegate?.engineDidUpdateState(self, state: next)
@@ -546,7 +546,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
             let text = msgPtr.pointee.text.map { String(cString: $0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
             if !text.isEmpty {
                 PipelineLogger.shared.logPlayer(
-                    session: activeSessionId,
+                    session: sessionId,
                     category: "PlayerEngine",
                     message: "[libmpv:\(prefix)] \(text)"
                 )
