@@ -1875,8 +1875,8 @@ public struct LIDPlayerLibraryView: View {
                 }
 
                 if let entry = singleEntry,
-                   let mediaItem = libraryStore.items.first(where: { $0.url.standardizedFileURL == entry.url.standardizedFileURL }) {
-                    let isFav = libraryStore.isFavorite(mediaItem)
+                   let mediaItem = libraryStore.mediaItems.first(where: { $0.url.standardizedFileURL == entry.url.standardizedFileURL }) {
+                    let isFav = mediaItem.isFavorite
                     Button {
                         libraryStore.toggleFavorite(for: mediaItem)
                         storageFeedbackMessage = isFav ? "Removed from favourites." : "Added to favourites."
