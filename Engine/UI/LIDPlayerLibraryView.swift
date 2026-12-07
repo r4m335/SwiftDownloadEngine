@@ -43,19 +43,27 @@ public enum LIDLibrarySection: String, CaseIterable, Identifiable {
 public struct LIDPlayerLibraryView: View {
     public let baseDirectory: URL
     public var knownTransfers: [UnifiedTransfer] = []
+    @Binding public var isTabBarCollapsed: Bool
     public var onDismiss: (() -> Void)? = nil
 
     @ObservedObject public var libraryStore: LIDLibraryStore
     public let historyStore: LIDPlaybackHistoryStore
+    @StateObject private var driveService = GoogleDriveService.shared
 
     @State private var selectedSection: LIDLibrarySection = .files
+    @State private var activeHomeSubpage: FilesHomeSubpage? = nil
     @State private var mediaFilter: LIDMediaType = .all
     @State private var searchText: String = ""
+    @FocusState private var isSearchFocused: Bool
+    @State private var isKeyboardVisible: Bool = false
     @AppStorage("mediaLibraryGridView") private var isGridView: Bool = false
 
     // Files browser & Storage usage state
     @State private var currentBrowseDirectory: URL? = nil
     @State private var directoryEntries: [DownloadsDirectoryManager.DirectoryEntry] = []
+    @State private var allAppFiles: [DownloadsDirectoryManager.DirectoryEntry] = []
+    @State private var recycleBinSummary: (count: Int, bytes: Int64) = (0, 0)
+    @State private var showGoogleDriveConnectSheet: Bool = false
     @State private var storageReport: StorageUsageReport? = nil
     @State private var showCreateDiskFolderAlert: Bool = false
     @State private var newDiskFolderName: String = ""
@@ -105,118 +113,46 @@ public struct LIDPlayerLibraryView: View {
         knownTransfers: [UnifiedTransfer] = [],
         libraryStore: LIDLibraryStore = .shared,
         historyStore: LIDPlaybackHistoryStore = LIDPlaybackHistoryStore(),
+        isTabBarCollapsed: Binding<Bool> = .constant(false),
         onDismiss: (() -> Void)? = nil
     ) {
         self.baseDirectory = baseDirectory
         self.knownTransfers = knownTransfers
         self.libraryStore = libraryStore
         self.historyStore = historyStore
+        self._isTabBarCollapsed = isTabBarCollapsed
         self.onDismiss = onDismiss
     }
 
     public var body: some View {
         applyLibraryModals(
             NavigationView {
-                VStack(spacing: 0) {
-                    // Top Section Horizontal Pill Bar
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(LIDLibrarySection.allCases) { sec in
-                                let isSelected = selectedSection == sec
-                                Button {
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                                        selectedSection = sec
-                                    }
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: sec.icon)
-                                            .scaledFont(size: 12, weight: .semibold)
-                                        Text(sec.rawValue)
-                                            .font(.caption.weight(.semibold))
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(
-                                        ZStack {
-                                            if isSelected {
-                                                Capsule().fill(Color.blue)
-                                            } else {
-                                                Capsule().fill(.regularMaterial)
-                                            }
-                                        }
-                                    )
-                                    .foregroundColor(isSelected ? .white : .primary)
-                                    .clipShape(Capsule())
-                                    .overlay(
-                                        Capsule()
-                                            .stroke(isSelected ? Color.clear : Color.primary.opacity(0.08), lineWidth: 1)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
+                ZStack(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        if let subpage = activeHomeSubpage {
+                            subpageHeader(for: subpage)
+                            subpageContent(for: subpage)
+                        } else if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            homeSearchResultsView
+                        } else {
+                            filesHomeRootView
                         }
-                        .padding(.horizontal)
-                        .padding(.vertical, 8)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    // Sub-filter for All Media
-                    if selectedSection == .all {
-                        allMediaFilterBar
-                    }
-
-                    // Main Content
-                    switch selectedSection {
-                    case .files:
-                        filesBrowserView
-                    case .storage:
-                        storageUsageView
-                    case .all:
-                        allMediaListView
-                    case .continueWatching:
-                        continueWatchingListView
-                    case .folders:
-                        foldersListView
-                    case .playlists:
-                        playlistsListView
-                    case .favorites:
-                        favoritesListView
-                    case .history:
-                        historyListView
+                    if (!isTabBarCollapsed && !isKeyboardVisible) || isSearchFocused || !searchText.isEmpty {
+                        floatingFilesSearchBar
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .padding(.bottom, isSearchFocused ? 8 : 10)
                     }
                 }
-                .navigationTitle(L10n.tr("Files & Media"))
+                .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isTabBarCollapsed)
+                .animation(.easeOut(duration: 0.18), value: isKeyboardVisible)
+                .navigationTitle(L10n.tr("My Files"))
                 #if os(iOS)
-                .navigationBarTitleDisplayMode(onDismiss == nil ? .large : .inline)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(.hidden, for: .navigationBar)
                 #endif
-                .searchable(text: $searchText, prompt: "Search files, videos & audio...")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        if let dismiss = onDismiss {
-                            Button(L10n.tr("Done")) { dismiss() }
-                        }
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        HStack(spacing: 12) {
-                            if selectedSection == .all {
-                                Button {
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                        isGridView.toggle()
-                                    }
-                                } label: {
-                                    Image(systemName: isGridView ? "list.bullet" : "square.grid.2x2")
-                                        .scaledFont(size: 15, weight: .semibold)
-                                }
-                                .accessibilityLabel(isGridView ? "Switch to List View" : "Switch to Grid View")
-                            }
-
-                            Button {
-                                Task { await refreshLibrary() }
-                            } label: {
-                                Image(systemName: "arrow.clockwise")
-                            }
-                        }
-                    }
-                }
                 .task {
                     await refreshLibrary()
                 }
@@ -225,11 +161,22 @@ public struct LIDPlayerLibraryView: View {
             .navigationViewStyle(.stack)
             #endif
         )
+        #if canImport(UIKit)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
+        }
+        #endif
     }
 
     @ViewBuilder
     private func applyLibraryModals<Content: View>(_ content: Content) -> some View {
         content
+            .sheet(isPresented: $showGoogleDriveConnectSheet) {
+                GoogleDriveConnectSheet(driveService: driveService)
+            }
             .lidPlayerPresentation(url: $activePlaybackURL, title: activePlaybackTitle)
             .sheet(item: Binding<IdentifiableURL?>(
                 get: { inspectingMediaURL.map { IdentifiableURL(url: $0) } },
@@ -381,12 +328,13 @@ public struct LIDPlayerLibraryView: View {
                 set: { if !$0 { diskEntryToDelete = nil } }
             )) {
                 Button(L10n.tr("Cancel"), role: .cancel) { diskEntryToDelete = nil }
-                Button(L10n.tr("Delete"), role: .destructive) {
+                Button(L10n.tr("Move to Recycle Bin"), role: .destructive) {
                     if let entry = diskEntryToDelete {
                         do {
-                            try FileManager.default.removeItem(at: entry.url)
+                            try RecycleBinManager.moveToRecycleBin(url: entry.url, baseDirectory: baseDirectory)
+                            storageFeedbackMessage = "Moved '\(entry.name)' to Recycle bin."
                         } catch {
-                            PipelineLogger.shared.log("[LIDPlayerLibraryView] Failed to delete '\(entry.name)': \(error.localizedDescription)")
+                            PipelineLogger.shared.log("[LIDPlayerLibraryView] Failed to move '\(entry.name)' to Recycle bin: \(error.localizedDescription)")
                             storageFeedbackMessage = "Failed to delete '\(entry.name)': \(error.localizedDescription)"
                         }
                         diskEntryToDelete = nil
@@ -395,7 +343,7 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
             } message: {
-                Text(L10n.tr("Are you sure you want to permanently delete '%@'?", diskEntryToDelete?.name ?? ""))
+                Text(L10n.tr("Move '%@' to the app's Recycle bin?", diskEntryToDelete?.name ?? ""))
             }
             .alert(L10n.tr("Delete Selected Items"), isPresented: $showBulkDeleteFilesAlert) {
                 Button(L10n.tr("Cancel"), role: .cancel) {}
@@ -1201,10 +1149,45 @@ public struct LIDPlayerLibraryView: View {
     private func refreshFilesAndStorage() {
         let dir = currentBrowseDirectory ?? baseDirectory
         directoryEntries = DownloadsDirectoryManager.listDirectoryEntries(in: dir)
+        allAppFiles = Self.collectAppFiles(in: baseDirectory)
+        recycleBinSummary = RecycleBinManager.usageSummary(in: baseDirectory)
         storageReport = StorageUsageAnalyzer.analyze(
             in: baseDirectory,
             activeDestinationPaths: activeTransferDestinationPaths()
         )
+    }
+
+    private static func collectAppFiles(in baseDirectory: URL) -> [DownloadsDirectoryManager.DirectoryEntry] {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
+        guard let enumerator = fm.enumerator(
+            at: baseDirectory,
+            includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else {
+            return []
+        }
+        var entries: [DownloadsDirectoryManager.DirectoryEntry] = []
+        for case let fileURL as URL in enumerator {
+            guard let values = try? fileURL.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true else { continue }
+            if StorageUsageAnalyzer.isPartialOrTemporaryFile(fileURL) { continue }
+            let ext = fileURL.pathExtension.lowercased()
+            if ext == "json" || ext == "meta" { continue }
+            let size = Int64(values.fileSize ?? 0)
+            let modDate = values.contentModificationDate ?? values.creationDate
+            let cat = DownloadCategoryClassifier.classify(url: fileURL, mimeType: nil)
+            entries.append(
+                DownloadsDirectoryManager.DirectoryEntry(
+                    url: fileURL,
+                    isDirectory: false,
+                    sizeBytes: size,
+                    modificationDate: modDate,
+                    category: cat
+                )
+            )
+        }
+        return entries.sorted { ($0.modificationDate ?? .distantPast) > ($1.modificationDate ?? .distantPast) }
     }
 
     private func activeTransferDestinationPaths() -> Set<String> {
@@ -1343,7 +1326,7 @@ public struct LIDPlayerLibraryView: View {
         var deleted = 0
         for entry in selected {
             do {
-                try FileManager.default.removeItem(at: entry.url)
+                try RecycleBinManager.moveToRecycleBin(url: entry.url, baseDirectory: baseDirectory)
                 deleted += 1
             } catch {
                 storageFeedbackMessage = "Failed to delete '\(entry.name)': \(error.localizedDescription)"
@@ -1352,7 +1335,7 @@ public struct LIDPlayerLibraryView: View {
         isFilesSelectionMode = false
         selectedFileIDs.removeAll()
         if deleted > 0 {
-            storageFeedbackMessage = "Deleted \(deleted) item\(deleted == 1 ? "" : "s")."
+            storageFeedbackMessage = "Moved \(deleted) item\(deleted == 1 ? "" : "s") to Recycle bin."
         }
         refreshFilesAndStorage()
         Task { await refreshLibrary() }
@@ -1833,15 +1816,660 @@ public struct LIDPlayerLibraryView: View {
     }
 
     @ViewBuilder
+    // MARK: - My Files Home Screen & Floating Search Bar
+
+    private var cardBackgroundColor: Color {
+        #if canImport(UIKit)
+        return Color(UIColor.secondarySystemGroupedBackground)
+        #else
+        return Color.secondary.opacity(0.08)
+        #endif
+    }
+
+    private var groupedBackgroundColor: Color {
+        #if canImport(UIKit)
+        return Color(UIColor.systemGroupedBackground)
+        #else
+        return Color.clear
+        #endif
+    }
+
+    private var recentAddedCount24h: Int {
+        let cutoff = Date().addingTimeInterval(-86_400)
+        return allAppFiles.filter { ($0.modificationDate ?? .distantPast) >= cutoff }.count
+    }
+
+    private var filesHomeRootView: some View {
+        let report = storageReport ?? StorageUsageAnalyzer.analyze(
+            in: baseDirectory,
+            activeDestinationPaths: activeTransferDestinationPaths()
+        )
+        let appTotalBytes = report.totalDownloadsBytes + report.partialFilesBytes + recycleBinSummary.bytes
+        let recentSlice = Array(allAppFiles.prefix(10))
+
+        return ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 18) {
+                // Header: "My Files" + overflow menu
+                HStack(alignment: .center) {
+                    if let dismiss = onDismiss {
+                        Button(L10n.tr("Done")) { dismiss() }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Text(L10n.tr("My Files"))
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.primary)
+                    Spacer()
+                    Menu {
+                        Button {
+                            Task { await refreshLibrary() }
+                        } label: {
+                            Label(L10n.tr("Refresh"), systemImage: "arrow.clockwise")
+                        }
+                        Button {
+                            currentBrowseDirectory = baseDirectory
+                            activeHomeSubpage = .appFolder
+                        } label: {
+                            Label(L10n.tr("Browse App Folder"), systemImage: "folder")
+                        }
+                        Button {
+                            activeHomeSubpage = .manageStorage
+                        } label: {
+                            Label(L10n.tr("Manage Storage"), systemImage: "chart.pie")
+                        }
+                        Button {
+                            activeHomeSubpage = .recycleBin
+                        } label: {
+                            Label(L10n.tr("Recycle Bin"), systemImage: "trash")
+                        }
+                        Divider()
+                        ForEach([LIDLibrarySection.all, .continueWatching, .playlists, .favorites, .history], id: \.self) { sec in
+                            Button {
+                                activeHomeSubpage = .mediaLibrary(sec)
+                            } label: {
+                                Label(sec.rawValue, systemImage: sec.icon)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .scaledFont(size: 17, weight: .semibold)
+                            .foregroundColor(.primary)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Rectangle())
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+
+                // Categories Card (2-column grid matching screenshot UI model with our app's categories)
+                let categoryCounts = Dictionary(grouping: allAppFiles, by: \.category).mapValues(\.count)
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)
+                    ],
+                    spacing: 14
+                ) {
+                    ForEach(DownloadCategory.allCases) { category in
+                        let count = categoryCounts[category] ?? 0
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                activeHomeSubpage = .category(category)
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    Circle()
+                                        .fill(category.tintColor.opacity(0.14))
+                                        .frame(width: 40, height: 40)
+                                    Image(systemName: category.iconName)
+                                        .scaledFont(size: 16, weight: .semibold)
+                                        .foregroundColor(category.tintColor)
+                                }
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(L10n.tr(category.displayName))
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundColor(.primary)
+                                        .lineLimit(1)
+                                    if count > 0 {
+                                        Text("\(count)")
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(cardBackgroundColor)
+                )
+                .padding(.horizontal, 16)
+
+                // Recent Files Card
+                VStack(alignment: .leading, spacing: 12) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            activeHomeSubpage = .recentFiles
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if recentAddedCount24h > 0 {
+                                Text(L10n.tr("%@ new added recently", "\(recentAddedCount24h)"))
+                                    .font(.headline.weight(.semibold))
+                                    .foregroundColor(.primary)
+                                Circle()
+                                    .fill(Color.orange)
+                                    .frame(width: 6, height: 6)
+                                    .offset(y: -4)
+                            } else {
+                                Text(L10n.tr("Recent files"))
+                                    .font(.headline.weight(.semibold))
+                                    .foregroundColor(.primary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .scaledFont(size: 13, weight: .semibold)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    if recentSlice.isEmpty {
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock")
+                                .foregroundColor(.secondary)
+                            Text(L10n.tr("Downloaded and saved files in your app folder will appear here."))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.vertical, 10)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(recentSlice) { entry in
+                                    FilesRecentThumbnailTile(entry: entry) {
+                                        handleQuickOpenEntry(entry)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(cardBackgroundColor)
+                )
+                .padding(.horizontal, 16)
+
+                // Storage Section (App Storage + Google Drive)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.tr("Storage"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 22)
+
+                    VStack(spacing: 0) {
+                        // App Storage (strictly app folder root — never Apple root storage)
+                        Button {
+                            currentBrowseDirectory = baseDirectory
+                            refreshFilesAndStorage()
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                activeHomeSubpage = .appFolder
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "internaldrive")
+                                    .scaledFont(size: 20, weight: .medium)
+                                    .foregroundColor(.primary)
+                                    .frame(width: 28)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L10n.tr("App Storage"))
+                                        .font(.body.weight(.medium))
+                                        .foregroundColor(.primary)
+                                    Text("\(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file)) used • \(report.totalDownloadsCount) files")
+                                        .font(.caption)
+                                        .foregroundColor(.blue)
+                                }
+
+                                Spacer()
+
+                                VStack(alignment: .trailing, spacing: 5) {
+                                    Text(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundColor(.secondary)
+                                    appStorageMiniBar(report: report, totalAppBytes: appTotalBytes)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().padding(.leading, 58)
+
+                        // Google Drive Connection
+                        Button {
+                            if driveService.isSignedIn {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    activeHomeSubpage = .googleDrive
+                                }
+                            } else {
+                                showGoogleDriveConnectSheet = true
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [.blue, .green, .yellow],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            ).opacity(0.18)
+                                        )
+                                        .frame(width: 28, height: 28)
+                                    Image(systemName: "externaldrive.badge.icloud")
+                                        .scaledFont(size: 16, weight: .semibold)
+                                        .foregroundColor(.blue)
+                                }
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L10n.tr("Google Drive"))
+                                        .font(.body.weight(.medium))
+                                        .foregroundColor(.primary)
+                                    Text(driveService.storageSummaryText)
+                                        .font(.caption)
+                                        .foregroundColor(driveService.isSignedIn ? .blue : .secondary)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer()
+
+                                Image(systemName: "chevron.right")
+                                    .scaledFont(size: 12, weight: .semibold)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 14)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(cardBackgroundColor)
+                    )
+                    .padding(.horizontal, 16)
+                }
+
+                // Utilities Section (Manage storage + Recycle bin)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.tr("Utilities"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 22)
+
+                    VStack(spacing: 0) {
+                        Button {
+                            refreshFilesAndStorage()
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                activeHomeSubpage = .manageStorage
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "chart.pie")
+                                    .scaledFont(size: 20, weight: .medium)
+                                    .foregroundColor(.primary)
+                                    .frame(width: 28)
+                                Text(L10n.tr("Manage storage"))
+                                    .font(.body.weight(.medium))
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                if report.partialFilesBytes > 0 || appTotalBytes > 0 {
+                                    Text(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundColor(.secondary)
+                                }
+                                Image(systemName: "chevron.right")
+                                    .scaledFont(size: 12, weight: .semibold)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 15)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().padding(.leading, 58)
+
+                        Button {
+                            recycleBinSummary = RecycleBinManager.usageSummary(in: baseDirectory)
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                activeHomeSubpage = .recycleBin
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "trash")
+                                    .scaledFont(size: 20, weight: .medium)
+                                    .foregroundColor(.primary)
+                                    .frame(width: 28)
+                                Text(L10n.tr("Recycle bin"))
+                                    .font(.body.weight(.medium))
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                if recycleBinSummary.count > 0 {
+                                    Text("\(recycleBinSummary.count) • \(ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file))")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundColor(.secondary)
+                                }
+                                Image(systemName: "chevron.right")
+                                    .scaledFont(size: 12, weight: .semibold)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 15)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(cardBackgroundColor)
+                    )
+                    .padding(.horizontal, 16)
+                }
+
+                Spacer(minLength: 74)
+            }
+            .padding(.bottom, 16)
+        }
+        .background(groupedBackgroundColor.ignoresSafeArea())
+    }
+
+    @ViewBuilder
+    private func appStorageMiniBar(report: StorageUsageReport, totalAppBytes: Int64) -> some View {
+        let nonZero = report.categoryUsages.filter { $0.bytes > 0 }
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.08))
+                if totalAppBytes > 0 && !nonZero.isEmpty {
+                    HStack(spacing: 1) {
+                        ForEach(nonZero) { usage in
+                            let fraction = max(0.04, CGFloat(usage.bytes) / CGFloat(totalAppBytes))
+                            Rectangle()
+                                .fill(usage.category.tintColor)
+                                .frame(width: geo.size.width * fraction)
+                        }
+                    }
+                    .clipShape(Capsule())
+                }
+            }
+        }
+        .frame(width: 68, height: 6)
+    }
+
+    private var floatingFilesSearchBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .scaledFont(size: 14, weight: .medium)
+                    .foregroundColor(.secondary)
+
+                TextField(L10n.tr("Search files..."), text: $searchText)
+                    .focused($isSearchFocused)
+                    .submitLabel(.search)
+                    .textFieldStyle(.plain)
+                    .font(.subheadline)
+                    .autocorrectionDisabled(true)
+
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .scaledFont(size: 14)
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func subpageTitle(for subpage: FilesHomeSubpage) -> String {
+        switch subpage {
+        case .appFolder: return L10n.tr("App Storage")
+        case .category(let cat): return L10n.tr(cat.displayName)
+        case .recentFiles: return L10n.tr("Recent files")
+        case .googleDrive: return L10n.tr("Google Drive")
+        case .manageStorage: return L10n.tr("Manage storage")
+        case .recycleBin: return L10n.tr("Recycle bin")
+        case .mediaLibrary(let sec): return sec.rawValue
+        }
+    }
+
+    private func subpageHeader(for subpage: FilesHomeSubpage) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    activeHomeSubpage = nil
+                    isFilesSelectionMode = false
+                    selectedFileIDs.removeAll()
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .scaledFont(size: 15, weight: .semibold)
+                    Text(L10n.tr("My Files"))
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+
+            Spacer()
+
+            Text(subpageTitle(for: subpage))
+                .font(.headline)
+                .lineLimit(1)
+
+            Spacer()
+
+            Button {
+                Task { await refreshLibrary() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .scaledFont(size: 15, weight: .medium)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.ultraThinMaterial)
+    }
+
+    @ViewBuilder
+    private func subpageContent(for subpage: FilesHomeSubpage) -> some View {
+        switch subpage {
+        case .appFolder:
+            filesBrowserView
+        case .category(let category):
+            filteredEntriesListView(
+                entries: allAppFiles.filter { $0.category == category },
+                emptyTitle: "No \(category.displayName.lowercased()) in app storage"
+            )
+        case .recentFiles:
+            filteredEntriesListView(
+                entries: allAppFiles,
+                emptyTitle: "No recent files yet"
+            )
+        case .googleDrive:
+            GoogleDriveBrowserView(
+                driveService: driveService,
+                destinationDirectory: baseDirectory,
+                searchText: searchText
+            ) { _ in
+                refreshFilesAndStorage()
+                Task { await refreshLibrary() }
+            }
+        case .manageStorage:
+            storageUsageView
+        case .recycleBin:
+            RecycleBinView(
+                baseDirectory: baseDirectory,
+                searchText: searchText
+            ) {
+                refreshFilesAndStorage()
+                Task { await refreshLibrary() }
+            }
+        case .mediaLibrary(let sec):
+            switch sec {
+            case .all:
+                VStack(spacing: 0) {
+                    allMediaFilterBar
+                    allMediaListView
+                }
+            case .continueWatching:
+                continueWatchingListView
+            case .folders:
+                foldersListView
+            case .playlists:
+                playlistsListView
+            case .favorites:
+                favoritesListView
+            case .history:
+                historyListView
+            default:
+                filesBrowserView
+            }
+        }
+    }
+
+    private var homeSearchResultsView: some View {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let matches = allAppFiles.filter { $0.name.lowercased().contains(q) }
+        return VStack(spacing: 0) {
+            HStack {
+                Text(L10n.tr("Search Results (%@)", "\(matches.count)"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            filteredEntriesListView(entries: matches, emptyTitle: "No files matching '\(searchText)'")
+        }
+    }
+
+    @ViewBuilder
+    private func filteredEntriesListView(entries: [DownloadsDirectoryManager.DirectoryEntry], emptyTitle: String) -> some View {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let visible = q.isEmpty ? entries : entries.filter { $0.name.lowercased().contains(q) }
+        if visible.isEmpty {
+            VStack(spacing: 12) {
+                Image(systemName: "doc.text.magnifyingglass")
+                    .scaledFont(size: 38, weight: .light)
+                    .foregroundColor(.secondary)
+                Text(L10n.tr(emptyTitle))
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List {
+                ForEach(visible) { entry in
+                    Button {
+                        handleQuickOpenEntry(entry)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: entry.category.iconName)
+                                .foregroundColor(entry.category.tintColor)
+                                .frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+                                HStack(spacing: 6) {
+                                    Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
+                                    if let date = entry.modificationDate {
+                                        Text("•")
+                                        Text(date, style: .date)
+                                    }
+                                }
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            diskEntryToDelete = entry
+                        } label: {
+                            Label(L10n.tr("Delete"), systemImage: "trash")
+                        }
+                    }
+                }
+            }
+            #if os(iOS)
+            .listStyle(.insetGrouped)
+            #endif
+        }
+    }
+
+    private func handleQuickOpenEntry(_ entry: DownloadsDirectoryManager.DirectoryEntry) {
+        if entry.category == .videos || entry.category == .audio {
+            activePlaybackTitle = entry.name
+            activePlaybackURL = entry.url
+        } else {
+            inspectedDiskEntry = entry
+        }
+    }
+
     private var storageUsageView: some View {
         let report = storageReport ?? StorageUsageAnalyzer.analyze(
             in: baseDirectory,
             activeDestinationPaths: activeTransferDestinationPaths()
         )
+        let totalAppUsed = report.totalDownloadsBytes + report.partialFilesBytes + recycleBinSummary.bytes
+        let largestFiles = Array(allAppFiles.sorted { $0.sizeBytes > $1.sizeBytes }.prefix(10))
+
         List {
-            Section(header: Text(L10n.tr("Storage Overview"))) {
+            Section(
+                header: Text(L10n.tr("App Storage Overview")),
+                footer: Text(L10n.tr("Tracks storage strictly inside this app's folder."))
+            ) {
                 HStack {
-                    Label(L10n.tr("Completed Downloads"), systemImage: "arrow.down.circle.fill")
+                    Label(L10n.tr("Total App Storage Used"), systemImage: "internaldrive.fill")
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: totalAppUsed, countStyle: .file))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundColor(.blue)
+                }
+
+                HStack {
+                    Label(L10n.tr("App Files"), systemImage: "doc.on.doc.fill")
                     Spacer()
                     Text("\(ByteCountFormatter.string(fromByteCount: report.totalDownloadsBytes, countStyle: .file)) (\(report.totalDownloadsCount))")
                         .font(.subheadline.monospacedDigit())
@@ -1856,20 +2484,18 @@ public struct LIDPlayerLibraryView: View {
                         .foregroundColor(report.partialFilesBytes > 0 ? .orange : .secondary)
                 }
 
-                if let freeBytes = report.freeSpaceBytes {
-                    HStack {
-                        Label(L10n.tr("Device Free Space"), systemImage: "internaldrive")
-                        Spacer()
-                        Text(ByteCountFormatter.string(fromByteCount: freeBytes, countStyle: .file))
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundColor(.green)
-                    }
+                HStack {
+                    Label(L10n.tr("Recycle Bin"), systemImage: "trash")
+                    Spacer()
+                    Text("\(ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file)) (\(recycleBinSummary.count))")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundColor(recycleBinSummary.count > 0 ? .red : .secondary)
                 }
             }
 
             Section(
                 header: Text(L10n.tr("Space by Category")),
-                footer: Text(L10n.tr("Storage used by completed downloads in each category."))
+                footer: Text(L10n.tr("Storage used by files inside your app folder in each category."))
             ) {
                 ForEach(report.categoryUsages) { usage in
                     VStack(alignment: .leading, spacing: 6) {
@@ -1891,10 +2517,37 @@ public struct LIDPlayerLibraryView: View {
 
                         if report.totalDownloadsBytes > 0 {
                             ProgressView(value: Double(usage.bytes), total: Double(report.totalDownloadsBytes))
-                                .tint(.blue)
+                                .tint(usage.category.tintColor)
                         }
                     }
                     .padding(.vertical, 2)
+                }
+            }
+
+            if !largestFiles.isEmpty {
+                Section(header: Text(L10n.tr("Large Files in App"))) {
+                    ForEach(largestFiles) { file in
+                        HStack(spacing: 10) {
+                            Image(systemName: file.category.iconName)
+                                .foregroundColor(file.category.tintColor)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(file.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                Text(ByteCountFormatter.string(fromByteCount: file.sizeBytes, countStyle: .file))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Button(L10n.tr("Remove")) {
+                                diskEntryToDelete = file
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.red)
+                            .buttonStyle(.borderless)
+                        }
+                    }
                 }
             }
 
@@ -1906,13 +2559,28 @@ public struct LIDPlayerLibraryView: View {
                     showClearPartialAlert = true
                 } label: {
                     HStack {
-                        Label(L10n.tr("Clear Leftover Partial Files"), systemImage: "trash")
+                        Label(L10n.tr("Clear Leftover Partial Files"), systemImage: "sparkles")
                         Spacer()
                         Text(ByteCountFormatter.string(fromByteCount: report.partialFilesBytes, countStyle: .file))
                             .font(.caption.monospacedDigit())
                     }
                 }
                 .disabled(report.partialFiles.isEmpty)
+
+                Button(role: .destructive) {
+                    let res = RecycleBinManager.emptyRecycleBin(in: baseDirectory)
+                    storageFeedbackMessage = "Emptied Recycle bin (\(res.deletedFileCount) items, \(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
+                    refreshFilesAndStorage()
+                    Task { await refreshLibrary() }
+                } label: {
+                    HStack {
+                        Label(L10n.tr("Empty Recycle Bin"), systemImage: "trash.slash")
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file))
+                            .font(.caption.monospacedDigit())
+                    }
+                }
+                .disabled(recycleBinSummary.count == 0)
 
                 if let msg = storageFeedbackMessage {
                     Text(msg)

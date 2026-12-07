@@ -298,7 +298,8 @@ public struct DownloadManagerAppView: View {
                     withCompactTabBarClearance(
                         LIDPlayerLibraryView(
                             baseDirectory: viewModel.downloadsDirectoryURL,
-                            knownTransfers: viewModel.unifiedTransfers
+                            knownTransfers: viewModel.unifiedTransfers,
+                            isTabBarCollapsed: $isNonBrowserTabBarCollapsed
                         )
                     )
                     .opacity(viewModel.selectedTab == 2 ? 1 : 0)
