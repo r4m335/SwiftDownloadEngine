@@ -180,6 +180,9 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
     private weak var currentRenderingView: UIView?
     private var pendingResumePositionSeconds: Double? = nil
     private var hasLoggedFirstFramePresentation: Bool = false
+    private var lastNativeSeekTimestamp: CFAbsoluteTime = 0
+    private var pendingCoalescedSeekSeconds: Double? = nil
+    private var coalescedSeekTask: Task<Void, Never>? = nil
 
     public override init() {
         self.player = VLCMediaPlayer()
@@ -226,18 +229,17 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
             return
         }
 
-        // Permit hardware decoding when supported, without aggressive frame-skipping that freezes video on seeks
+        // Permit hardware decoding and normal frame dropping so rapid seeks do not stall ES buffers
         let ext = targetURL.pathExtension.lowercased()
         let isTransportStream = (ext == "ts" || ext == "m2ts" || ext == "mts")
         self.currentMediaIsTS = isTransportStream
 
         var mediaOptions: [String: Any] = [
             ":avcodec-hw": "any",
-            ":drop-late-frames": false,
-            ":skip-frames": false,
-            ":file-caching": isTransportStream ? 1500 : 500,
-            ":network-caching": 1500,
-            ":clock-jitter": 5000
+            ":drop-late-frames": true,
+            ":skip-frames": true,
+            ":file-caching": isTransportStream ? 500 : 300,
+            ":network-caching": 1000
         ]
         if isTransportStream {
             mediaOptions[":ts-trust-pcr"] = false
@@ -329,6 +331,9 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
     }
 
     public func stop() {
+        coalescedSeekTask?.cancel()
+        coalescedSeekTask = nil
+        pendingCoalescedSeekSeconds = nil
         player.stop()
         player.media = nil
         self.currentLoadedSource = nil
@@ -362,10 +367,45 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
             )
             return
         }
-        let clampedSeconds = max(0.0, min(durationSeconds, seconds))
+        let maxSeek = durationSeconds > 1.0 ? (durationSeconds - 0.5) : durationSeconds
+        let clampedSeconds = max(0.0, min(maxSeek, seconds))
+        self.currentPositionSeconds = clampedSeconds
+        delegate?.engineDidUpdateTime(self, currentSeconds: clampedSeconds, durationSeconds: durationSeconds)
+
+        let now = CFAbsoluteTimeGetCurrent()
+        let elapsed = now - lastNativeSeekTimestamp
+        if elapsed >= 0.08 {
+            coalescedSeekTask?.cancel()
+            coalescedSeekTask = nil
+            pendingCoalescedSeekSeconds = nil
+            performNativeSeek(to: clampedSeconds)
+        } else {
+            pendingCoalescedSeekSeconds = clampedSeconds
+            if coalescedSeekTask == nil {
+                let delayNs = UInt64(max(10_000_000, (0.08 - elapsed) * 1_000_000_000))
+                let targetGen = activeSessionGeneration
+                coalescedSeekTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: delayNs)
+                    guard let self = self,
+                          !Task.isCancelled,
+                          self.activeSessionGeneration == targetGen,
+                          let finalSeconds = self.pendingCoalescedSeekSeconds else {
+                        self?.coalescedSeekTask = nil
+                        return
+                    }
+                    self.pendingCoalescedSeekSeconds = nil
+                    self.coalescedSeekTask = nil
+                    self.performNativeSeek(to: finalSeconds)
+                }
+            }
+        }
+    }
+
+    private func performNativeSeek(to clampedSeconds: Double) {
+        lastNativeSeekTimestamp = CFAbsoluteTimeGetCurrent()
         if currentMediaIsTS || !player.isSeekable {
             let fraction = clampedSeconds / max(0.001, durationSeconds)
-            player.position = max(0.0, min(1.0, fraction))
+            player.position = max(0.0, min(0.995, fraction))
         } else {
             let targetMillis = Int64((clampedSeconds * 1000.0).rounded())
             player.time = VLCTime(number: NSNumber(value: targetMillis))
@@ -373,8 +413,6 @@ public final class LIDVLCKitBackend: NSObject, LIDMediaEngineProtocol, VLCMediaP
         if playbackState == .playing && !player.isPlaying {
             player.play()
         }
-        self.currentPositionSeconds = clampedSeconds
-        delegate?.engineDidUpdateTime(self, currentSeconds: clampedSeconds, durationSeconds: durationSeconds)
 
         if currentMediaIsTS {
             let targetSession = activeSessionGeneration
