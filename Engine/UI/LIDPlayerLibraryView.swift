@@ -1291,7 +1291,25 @@ public struct LIDPlayerLibraryView: View {
     }
 
     private func selectedDiskEntries() -> [DownloadsDirectoryManager.DirectoryEntry] {
-        directoryEntries.filter { selectedFileIDs.contains($0.id) }
+        var seen = Set<String>()
+        var result: [DownloadsDirectoryManager.DirectoryEntry] = []
+        for entry in directoryEntries + allAppFiles {
+            if selectedFileIDs.contains(entry.id) && seen.insert(entry.id).inserted {
+                result.append(entry)
+            }
+        }
+        return result
+    }
+
+    private func enableSelectionMode(selecting entry: DownloadsDirectoryManager.DirectoryEntry) {
+        #if canImport(UIKit) && !os(watchOS)
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        #endif
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+            isFilesSelectionMode = true
+            selectedFileIDs.insert(entry.id)
+        }
     }
 
     private func compressSelectedFiles() {
@@ -1584,7 +1602,51 @@ public struct LIDPlayerLibraryView: View {
                 List {
                     ForEach(filteredEntries) { entry in
                         let isSelected = selectedFileIDs.contains(entry.id)
-                        Button {
+                        HStack(spacing: 12) {
+                            if isFilesSelectionMode {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundColor(isSelected ? .accentColor : .secondary)
+                            }
+
+                            Image(systemName: entry.isDirectory ? "folder.fill" : entry.category.iconName)
+                                .scaledFont(size: 20, weight: .medium)
+                                .foregroundColor(entry.isDirectory ? .blue : .accentColor)
+                                .frame(width: 30)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(entry.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+
+                                HStack(spacing: 8) {
+                                    if entry.isDirectory {
+                                        Text(L10n.tr("Folder"))
+                                    } else {
+                                        Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
+                                        Text("•")
+                                        Text(entry.category.displayName)
+                                    }
+                                    if let modDate = entry.modificationDate {
+                                        Text("•")
+                                        Text(modDate, style: .date)
+                                    }
+                                }
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            }
+
+                            Spacer()
+
+                            if entry.isDirectory && !isFilesSelectionMode {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
                             if isFilesSelectionMode {
                                 if isSelected {
                                     selectedFileIDs.remove(entry.id)
@@ -1602,127 +1664,9 @@ public struct LIDPlayerLibraryView: View {
                                 shareMediaFiles(urls: [entry.url])
                                 #endif
                             }
-                        } label: {
-                            HStack(spacing: 12) {
-                                if isFilesSelectionMode {
-                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                        .font(.title3)
-                                        .foregroundColor(isSelected ? .accentColor : .secondary)
-                                }
-
-                                Image(systemName: entry.isDirectory ? "folder.fill" : entry.category.iconName)
-                                    .scaledFont(size: 20, weight: .medium)
-                                    .foregroundColor(entry.isDirectory ? .blue : .accentColor)
-                                    .frame(width: 30)
-
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(entry.name)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundColor(.primary)
-                                        .lineLimit(1)
-
-                                    HStack(spacing: 8) {
-                                        if entry.isDirectory {
-                                            Text(L10n.tr("Folder"))
-                                        } else {
-                                            Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
-                                            Text("•")
-                                            Text(entry.category.displayName)
-                                        }
-                                        if let modDate = entry.modificationDate {
-                                            Text("•")
-                                            Text(modDate, style: .date)
-                                        }
-                                    }
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                }
-
-                                Spacer()
-
-                                if entry.isDirectory && !isFilesSelectionMode {
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                            .contentShape(Rectangle())
                         }
-                        .contextMenu {
-                            if !entry.isDirectory && ArchiveExtractor.canExtract(url: entry.url) {
-                                Button {
-                                    extractDiskArchive(entry)
-                                } label: {
-                                    Label(L10n.tr("Extract Here"), systemImage: "archivebox")
-                                }
-                            }
-                            Button {
-                                fileClipboardURLs = [entry.url]
-                                fileClipboardOperation = .copy
-                            } label: {
-                                Label(L10n.tr("Copy"), systemImage: "doc.on.doc")
-                            }
-                            Button {
-                                fileClipboardURLs = [entry.url]
-                                fileClipboardOperation = .move
-                            } label: {
-                                Label(L10n.tr("Move"), systemImage: "scissors")
-                            }
-                            Button {
-                                duplicateDiskEntry(entry)
-                            } label: {
-                                Label(L10n.tr("Duplicate"), systemImage: "plus.square.on.square")
-                            }
-                            Button {
-                                diskRenameText = entry.name
-                                diskEntryToRename = entry
-                            } label: {
-                                Label(L10n.tr("Rename"), systemImage: "pencil")
-                            }
-                            Menu {
-                                Button {
-                                    compressDiskEntry(entry, format: .zip)
-                                } label: {
-                                    Label(L10n.tr("Save as .zip"), systemImage: "doc.zipper")
-                                }
-                                Button {
-                                    compressDiskEntry(entry, format: .tarGz)
-                                } label: {
-                                    Label(L10n.tr("Save as .tar.gz"), systemImage: "archivebox.fill")
-                                }
-                            } label: {
-                                Label(L10n.tr("Compress"), systemImage: "doc.zipper")
-                            }
-                            Button {
-                                inspectedDiskEntry = entry
-                            } label: {
-                                Label(L10n.tr("Details"), systemImage: "info.circle")
-                            }
-                            #if canImport(UIKit) && !os(watchOS)
-                            if !entry.isDirectory {
-                                Button {
-                                    DocumentOpenWithPresenter.shared.presentOpenWith(url: entry.url)
-                                } label: {
-                                    Label(L10n.tr("Open with"), systemImage: "arrow.up.forward.app")
-                                }
-                                Button {
-                                    shareMediaFiles(urls: [entry.url])
-                                } label: {
-                                    Label(L10n.tr("Share / Export"), systemImage: "square.and.arrow.up")
-                                }
-                            }
-                            #endif
-                            Button {
-                                isFilesSelectionMode = true
-                                selectedFileIDs = [entry.id]
-                            } label: {
-                                Label(L10n.tr("Select"), systemImage: "checkmark.circle")
-                            }
-                            Button(role: .destructive) {
-                                diskEntryToDelete = entry
-                            } label: {
-                                Label(L10n.tr("Delete"), systemImage: "trash")
-                            }
+                        .onLongPressGesture(minimumDuration: 0.4) {
+                            enableSelectionMode(selecting: entry)
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
@@ -2498,12 +2442,49 @@ public struct LIDPlayerLibraryView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List {
-                ForEach(visible) { entry in
-                    Button {
-                        handleQuickOpenEntry(entry)
-                    } label: {
+            VStack(spacing: 0) {
+                if isFilesSelectionMode {
+                    HStack(spacing: 10) {
+                        Button(L10n.tr("Done")) {
+                            isFilesSelectionMode = false
+                            selectedFileIDs.removeAll()
+                        }
+                        .font(.subheadline.weight(.semibold))
+
+                        Text(L10n.tr("%@ selected", String(describing: selectedFileIDs.count)))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.secondary)
+
+                        Spacer()
+
+                        Button(selectedFileIDs.count == visible.count && !visible.isEmpty ? L10n.tr("Deselect All") : L10n.tr("Select All")) {
+                            if selectedFileIDs.count == visible.count {
+                                selectedFileIDs.removeAll()
+                            } else {
+                                selectedFileIDs = Set(visible.map(\.id))
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                    .background(Color.secondary.opacity(0.08))
+
+                    topFileSelectionMenuBar(hasSelection: !selectedFileIDs.isEmpty)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                List {
+                    ForEach(visible) { entry in
+                        let isSelected = selectedFileIDs.contains(entry.id)
                         HStack(spacing: 12) {
+                            if isFilesSelectionMode {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundColor(isSelected ? .accentColor : .secondary)
+                            }
                             Image(systemName: entry.category.iconName)
                                 .foregroundColor(entry.category.tintColor)
                                 .frame(width: 24)
@@ -2523,24 +2504,40 @@ public struct LIDPlayerLibraryView: View {
                                 .foregroundColor(.secondary)
                             }
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            if !isFilesSelectionMode {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
                         }
-                    }
-                    .buttonStyle(.plain)
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            diskEntryToDelete = entry
-                        } label: {
-                            Label(L10n.tr("Delete"), systemImage: "trash")
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if isFilesSelectionMode {
+                                if isSelected {
+                                    selectedFileIDs.remove(entry.id)
+                                } else {
+                                    selectedFileIDs.insert(entry.id)
+                                }
+                            } else {
+                                handleQuickOpenEntry(entry)
+                            }
+                        }
+                        .onLongPressGesture(minimumDuration: 0.4) {
+                            enableSelectionMode(selecting: entry)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                diskEntryToDelete = entry
+                            } label: {
+                                Label(L10n.tr("Delete"), systemImage: "trash")
+                            }
                         }
                     }
                 }
+                #if os(iOS)
+                .listStyle(.insetGrouped)
+                #endif
             }
-            #if os(iOS)
-            .listStyle(.insetGrouped)
-            #endif
         }
     }
 
