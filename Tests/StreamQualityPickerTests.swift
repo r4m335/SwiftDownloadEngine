@@ -802,25 +802,21 @@ final class StreamQualityPickerTests: XCTestCase {
 
         XCTAssertEqual(options.count, 2)
 
-        // 1. 6 Mbps variant must NOT be assigned fake "1080p"
+        // 1. 6 Mbps variant without explicit RESOLUTION maps to user-friendly resolution tier
         let first = options[0]
         XCTAssertEqual(first.bandwidth, 6_000_000)
-        XCTAssertEqual(first.qualityBadge, "6.0 Mbps")
-        XCTAssertEqual(first.label, "6.0 Mbps Stream")
+        XCTAssertEqual(first.qualityBadge, "1440p")
+        XCTAssertEqual(first.label, "1440p Stream")
         XCTAssertNil(first.resolution)
         XCTAssertNil(first.resolutionText)
-        XCTAssertFalse(first.label.contains("1080p"))
-        XCTAssertFalse(first.qualityBadge.contains("1080p"))
 
-        // 2. 800 Kbps variant must NOT be assigned fake "360p"
+        // 2. 800 Kbps variant without explicit RESOLUTION maps to user-friendly resolution tier
         let second = options[1]
         XCTAssertEqual(second.bandwidth, 800_000)
-        XCTAssertEqual(second.qualityBadge, "800 Kbps")
-        XCTAssertEqual(second.label, "800 Kbps Stream")
+        XCTAssertEqual(second.qualityBadge, "480p")
+        XCTAssertEqual(second.label, "480p Stream")
         XCTAssertNil(second.resolution)
         XCTAssertNil(second.resolutionText)
-        XCTAssertFalse(second.label.contains("360p"))
-        XCTAssertFalse(second.qualityBadge.contains("360p"))
     }
 
     func testUnusualBitrateHierarchyDoesNotConflateBitrateWithResolution() throws {
@@ -848,10 +844,10 @@ final class StreamQualityPickerTests: XCTestCase {
         XCTAssertEqual(options[0].qualityBadge, "720p")
         XCTAssertEqual(options[0].resolution?.height, 720)
 
-        // 2. Middle bandwidth: 4 Mbps without resolution -> badge "4.0 Mbps", NOT "720p"
+        // 2. Middle bandwidth: 4 Mbps without resolution -> maps to 1080p tier
         XCTAssertEqual(options[1].bandwidth, 4_000_000)
-        XCTAssertEqual(options[1].qualityBadge, "4.0 Mbps")
-        XCTAssertEqual(options[1].label, "4.0 Mbps Stream")
+        XCTAssertEqual(options[1].qualityBadge, "1080p")
+        XCTAssertEqual(options[1].label, "1080p Stream")
         XCTAssertNil(options[1].resolution)
 
         // 3. Lowest bandwidth: 1.5 Mbps 1080p

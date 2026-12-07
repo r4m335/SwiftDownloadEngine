@@ -135,6 +135,50 @@ public struct StreamQualityOption: Identifiable, Sendable, Equatable, Hashable, 
         }
     }
 
+    /// Resolves a user-friendly resolution quality identifier (e.g. "1080p", "720p", "480p")
+    /// from explicit height, URL resolution hints, or standard streaming bitrate tiers.
+    public static func resolutionQualityLabel(
+        height: Int?,
+        bandwidth: Int64,
+        uri: URL? = nil
+    ) -> String {
+        if let h = height, h > 0 {
+            return "\(h)p"
+        }
+        if let uriHeight = inferResolutionHeight(from: uri) {
+            return "\(uriHeight)p"
+        }
+        return inferResolutionLabel(fromBandwidth: bandwidth)
+    }
+
+    private static func inferResolutionHeight(from uri: URL?) -> Int? {
+        guard let uri else { return nil }
+        let target = uri.absoluteString.lowercased()
+        let standardHeights = [2160, 1440, 1080, 720, 540, 480, 360, 240, 144]
+        for h in standardHeights {
+            if target.range(of: #"(?:^|[^0-9])\#(h)p(?:$|[^a-z0-9])"#, options: .regularExpression) != nil ||
+               target.range(of: #"\d{3,4}x\#(h)(?:$|[^0-9])"#, options: .regularExpression) != nil ||
+               target.range(of: #"(?:/|_|-)\#(h)(?:/|_|-|\.)"#, options: .regularExpression) != nil {
+                return h
+            }
+        }
+        return nil
+    }
+
+    private static func inferResolutionLabel(fromBandwidth bps: Int64) -> String {
+        switch bps {
+        case 12_000_000...: return "2160p"
+        case 6_000_000...: return "1440p"
+        case 2_500_000...: return "1080p"
+        case 1_200_000...: return "720p"
+        case 600_000...: return "480p"
+        case 300_000...: return "360p"
+        case 150_000...: return "240p"
+        case 1...: return "144p"
+        default: return "Auto"
+        }
+    }
+
     /// Formats estimated byte size into readable size (e.g. "~142 MB").
     public static func formatByteSize(_ bytes: Int64) -> String {
         let bcf = ByteCountFormatter()
@@ -161,10 +205,11 @@ public struct StreamQualityOption: Identifiable, Sendable, Equatable, Hashable, 
     ) -> StreamQualityOption {
         let effectiveLowLatency = isLowLatency || (master?.isLowLatency ?? false)
         let height = variant.resolution?.height
-        let baseBadge: String = {
-            if let h = height { return "\(h)p" }
-            return formatBandwidth(Int64(variant.bandwidth))
-        }()
+        let baseBadge = resolutionQualityLabel(
+            height: height,
+            bandwidth: Int64(variant.bandwidth),
+            uri: variant.uri
+        )
         let qualityBadge = variant.isIFrameOnly ? "\(baseBadge) (I-Frame)" : baseBadge
 
         let label: String = {
@@ -312,10 +357,11 @@ public struct StreamQualityOption: Identifiable, Sendable, Equatable, Hashable, 
             return nil
         }()
 
-        let qualityBadge: String = {
-            if let h = height { return "\(h)p" }
-            return formatBandwidth(bw)
-        }()
+        let qualityBadge = resolutionQualityLabel(
+            height: height,
+            bandwidth: bw,
+            uri: rep.baseURL ?? baseURL
+        )
 
         let label: String = {
             if let h = height {

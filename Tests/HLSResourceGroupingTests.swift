@@ -387,21 +387,19 @@ final class HLSResourceGroupingTests: XCTestCase {
             """
         )
 
-        // Quality summary must use bitrate for variants without resolution, NOT 1080p/240p
+        // Quality summary uses resolution labels even when manifest omits RESOLUTION=
         let summary = HLSResourceGrouping.qualitySummary(for: master)
         XCTAssertNotNil(summary)
-        XCTAssertTrue(summary?.contains("8.0 Mbps") == true)
+        XCTAssertTrue(summary?.contains("1440p") == true)
         XCTAssertTrue(summary?.contains("720p") == true)
-        XCTAssertTrue(summary?.contains("600 Kbps") == true)
-        XCTAssertFalse(summary?.contains("1080p") == true, "Must not infer 1080p for 8 Mbps variant without resolution")
-        XCTAssertFalse(summary?.contains("240p") == true, "Must not infer 240p for 600 Kbps variant without resolution")
+        XCTAssertTrue(summary?.contains("480p") == true)
 
         // Items
         let items = HLSResourceGrouping.extractVariantStreamItems(for: master)
         XCTAssertEqual(items.count, 3)
 
-        // 8 Mbps
-        XCTAssertEqual(items[0].qualityLabel, "8.0 Mbps")
+        // 8 Mbps -> 1440p
+        XCTAssertEqual(items[0].qualityLabel, "1440p")
         XCTAssertNil(items[0].resolution)
         XCTAssertNil(items[0].resolutionText)
 
@@ -409,19 +407,19 @@ final class HLSResourceGroupingTests: XCTestCase {
         XCTAssertEqual(items[1].qualityLabel, "720p")
         XCTAssertEqual(items[1].resolutionText, "1280x720")
 
-        // 600 Kbps
-        XCTAssertEqual(items[2].qualityLabel, "600 Kbps")
+        // 600 Kbps -> 480p
+        XCTAssertEqual(items[2].qualityLabel, "480p")
         XCTAssertNil(items[2].resolution)
 
         // Resources
         let resources = HLSResourceGrouping.extractVariantResources(from: master)
         XCTAssertEqual(resources.count, 3)
-        XCTAssertEqual(resources[0].title, "HLS 8.0 Mbps")
-        XCTAssertEqual(resources[0].suggestedFilename, "video-8.0-Mbps.mp4")
+        XCTAssertEqual(resources[0].title, "HLS 1440p")
+        XCTAssertEqual(resources[0].suggestedFilename, "video-1440p.mp4")
         XCTAssertEqual(resources[1].title, "HLS 720p")
         XCTAssertEqual(resources[1].suggestedFilename, "video-720p.mp4")
-        XCTAssertEqual(resources[2].title, "HLS 600 Kbps")
-        XCTAssertEqual(resources[2].suggestedFilename, "video-600-Kbps.mp4")
+        XCTAssertEqual(resources[2].title, "HLS 480p")
+        XCTAssertEqual(resources[2].suggestedFilename, "video-480p.mp4")
     }
 
     func testVariantURLsIncludesRenditionsAndMatchesRegardlessOfQueryOrCase() {

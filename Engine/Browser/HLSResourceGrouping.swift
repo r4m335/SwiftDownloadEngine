@@ -164,7 +164,11 @@ public enum HLSResourceGrouping {
                     qualityBadges.append(badge)
                 }
             } else {
-                let baseBadge = formatBandwidth(variant.bandwidth)
+                let baseBadge = StreamQualityOption.resolutionQualityLabel(
+                    height: nil,
+                    bandwidth: Int64(variant.bandwidth),
+                    uri: variant.uri
+                )
                 let badge = variant.isIFrameOnly ? "\(baseBadge) (I-Frame)" : baseBadge
                 if seenBadges.insert(badge).inserted {
                     qualityBadges.append(badge)
@@ -203,7 +207,11 @@ public enum HLSResourceGrouping {
 
         return deduplicated.map { variant in
             let height = variant.resolution?.height
-            let baseLabel = height.map { "\($0)p" } ?? formatBandwidth(variant.bandwidth)
+            let baseLabel = StreamQualityOption.resolutionQualityLabel(
+                height: height,
+                bandwidth: Int64(variant.bandwidth),
+                uri: variant.uri
+            )
             let qualityLabel = variant.isIFrameOnly ? "\(baseLabel) (I-Frame)" : baseLabel
             let resText = variant.resolution.map { "\($0.width)x\($0.height)" }
             let bwText = formatBandwidth(variant.bandwidth)
