@@ -155,13 +155,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
             return
         }
 
-        if case .localFile(_, let resume) = source, let resume, resume > 0 {
-            self.pendingResumePositionSeconds = resume
-        } else if case .partialDownload(_, let resume) = source, let resume, resume > 0 {
-            self.pendingResumePositionSeconds = resume
-        } else {
-            self.pendingResumePositionSeconds = nil
-        }
+        self.pendingResumePositionSeconds = nil
 
         guard let mpv = mpv_create() else {
             let error = "Failed to allocate libmpv instance"
