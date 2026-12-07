@@ -161,6 +161,70 @@ struct FilesGlassBackdrop: View {
     }
 }
 
+// MARK: - Universal File Row Thumbnail
+
+struct FileThumbnailView: View {
+    let url: URL
+    let isDirectory: Bool
+    let category: DownloadCategory
+    var size: CGFloat = 40
+    var cornerRadius: CGFloat = 10
+
+    @State private var thumbnailImage: PlatformImage? = nil
+
+    var body: some View {
+        ZStack {
+            if isDirectory {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color.blue.opacity(0.14))
+                Image(systemName: "folder.fill")
+                    .scaledFont(size: size * 0.48, weight: .medium)
+                    .foregroundColor(.blue)
+            } else if let image = thumbnailImage {
+                #if canImport(UIKit)
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipped()
+                    .overlay(alignment: .bottomTrailing) {
+                        if category == .videos {
+                            Image(systemName: "play.fill")
+                                .scaledFont(size: max(8, size * 0.2), weight: .bold)
+                                .foregroundColor(.white)
+                                .padding(3)
+                                .background(Color.black.opacity(0.55))
+                                .clipShape(Circle())
+                                .padding(3)
+                        }
+                    }
+                #endif
+            } else {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(category.tintColor.opacity(0.14))
+                Image(systemName: category.iconName)
+                    .scaledFont(size: size * 0.45, weight: .semibold)
+                    .foregroundColor(category.tintColor)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
+        .task(id: url.standardizedFileURL.path) {
+            guard !isDirectory, thumbnailImage == nil else { return }
+            #if canImport(UIKit)
+            thumbnailImage = await FileThumbnailManager.shared.thumbnail(
+                for: url,
+                targetSize: CGSize(width: size * 2.5, height: size * 2.5)
+            )
+            #endif
+        }
+    }
+}
+
 // MARK: - Thumbnail Tile for Recent Files
 
 struct FilesRecentThumbnailTile: View {
@@ -235,41 +299,14 @@ struct FilesRecentThumbnailTile: View {
         }
         .buttonStyle(.plain)
         .task(id: entry.id) {
-            await loadThumbnailIfNeeded()
+            guard thumbnailImage == nil else { return }
+            #if canImport(UIKit)
+            thumbnailImage = await FileThumbnailManager.shared.thumbnail(
+                for: entry.url,
+                targetSize: CGSize(width: 220, height: 220)
+            )
+            #endif
         }
-    }
-
-    private func loadThumbnailIfNeeded() async {
-        guard thumbnailImage == nil else { return }
-        #if canImport(UIKit)
-        let ext = entry.url.pathExtension.lowercased()
-        let imageExts: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp"]
-        if imageExts.contains(ext) {
-            let url = entry.url
-            let loaded: UIImage? = await Task.detached(priority: .utility) {
-                guard let data = try? Data(contentsOf: url),
-                      let img = UIImage(data: data) else { return nil }
-                return img
-            }.value
-            if let loaded { thumbnailImage = loaded }
-            return
-        }
-        #if canImport(AVFoundation)
-        if entry.category == .videos {
-            let url = entry.url
-            let generated: UIImage? = await Task.detached(priority: .utility) {
-                let asset = AVURLAsset(url: url)
-                let generator = AVAssetImageGenerator(asset: asset)
-                generator.appliesPreferredTrackTransform = true
-                generator.maximumSize = CGSize(width: 220, height: 220)
-                let time = CMTime(seconds: 1.0, preferredTimescale: 600)
-                guard let cgImage = try? generator.copyCGImage(at: time, actualTime: nil) else { return nil }
-                return UIImage(cgImage: cgImage)
-            }.value
-            if let generated { thumbnailImage = generated }
-        }
-        #endif
-        #endif
     }
 }
 

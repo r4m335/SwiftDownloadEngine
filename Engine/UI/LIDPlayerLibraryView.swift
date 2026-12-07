@@ -64,6 +64,7 @@ public struct LIDPlayerLibraryView: View {
     @State private var directoryEntries: [DownloadsDirectoryManager.DirectoryEntry] = []
     @State private var allAppFiles: [DownloadsDirectoryManager.DirectoryEntry] = []
     @State private var recycleBinSummary: (count: Int, bytes: Int64) = (0, 0)
+    @State private var thumbnailCacheSummary: (count: Int, bytes: Int64) = (0, 0)
     @State private var showGoogleDriveConnectSheet: Bool = false
     @State private var storageReport: StorageUsageReport? = nil
     @State private var showCreateDiskFolderAlert: Bool = false
@@ -334,6 +335,7 @@ public struct LIDPlayerLibraryView: View {
                     if let entry = diskEntryToDelete {
                         do {
                             try RecycleBinManager.moveToRecycleBin(url: entry.url, baseDirectory: baseDirectory)
+                            FileThumbnailManager.shared.removeThumbnails(for: entry.url)
                             storageFeedbackMessage = "Moved '\(entry.name)' to Recycle bin."
                         } catch {
                             PipelineLogger.shared.log("[LIDPlayerLibraryView] Failed to move '\(entry.name)' to Recycle bin: \(error.localizedDescription)")
@@ -1153,6 +1155,8 @@ public struct LIDPlayerLibraryView: View {
         directoryEntries = DownloadsDirectoryManager.listDirectoryEntries(in: dir)
         allAppFiles = Self.collectAppFiles(in: baseDirectory)
         recycleBinSummary = RecycleBinManager.usageSummary(in: baseDirectory)
+        FileThumbnailManager.shared.enforceCacheBudget(keeping: allAppFiles.map(\.url))
+        thumbnailCacheSummary = FileThumbnailManager.shared.cacheUsage()
         storageReport = StorageUsageAnalyzer.analyze(
             in: baseDirectory,
             activeDestinationPaths: activeTransferDestinationPaths()
@@ -1348,6 +1352,7 @@ public struct LIDPlayerLibraryView: View {
         for entry in selected {
             do {
                 try RecycleBinManager.moveToRecycleBin(url: entry.url, baseDirectory: baseDirectory)
+                FileThumbnailManager.shared.removeThumbnails(for: entry.url)
                 deleted += 1
             } catch {
                 storageFeedbackMessage = "Failed to delete '\(entry.name)': \(error.localizedDescription)"
@@ -1609,10 +1614,13 @@ public struct LIDPlayerLibraryView: View {
                                     .foregroundColor(isSelected ? .accentColor : .secondary)
                             }
 
-                            Image(systemName: entry.isDirectory ? "folder.fill" : entry.category.iconName)
-                                .scaledFont(size: 20, weight: .medium)
-                                .foregroundColor(entry.isDirectory ? .blue : .accentColor)
-                                .frame(width: 30)
+                            FileThumbnailView(
+                                url: entry.url,
+                                isDirectory: entry.isDirectory,
+                                category: entry.category,
+                                size: 40,
+                                cornerRadius: 10
+                            )
 
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(entry.name)
@@ -2472,9 +2480,13 @@ public struct LIDPlayerLibraryView: View {
                                     .font(.title3)
                                     .foregroundColor(isSelected ? .accentColor : .secondary)
                             }
-                            Image(systemName: entry.category.iconName)
-                                .foregroundColor(entry.category.tintColor)
-                                .frame(width: 24)
+                            FileThumbnailView(
+                                url: entry.url,
+                                isDirectory: false,
+                                category: entry.category,
+                                size: 40,
+                                cornerRadius: 10
+                            )
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.name)
                                     .font(.subheadline.weight(.medium))
@@ -2581,6 +2593,14 @@ public struct LIDPlayerLibraryView: View {
                         .font(.subheadline.monospacedDigit())
                         .foregroundColor(recycleBinSummary.count > 0 ? .red : .secondary)
                 }
+
+                HStack {
+                    Label(L10n.tr("Thumbnail Cache"), systemImage: "photo.on.rectangle.angled")
+                    Spacer()
+                    Text("\(ByteCountFormatter.string(fromByteCount: thumbnailCacheSummary.bytes, countStyle: .file)) (\(thumbnailCacheSummary.count))")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
             }
 
             Section(
@@ -2671,6 +2691,20 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
                 .disabled(recycleBinSummary.count == 0)
+
+                Button(role: .destructive) {
+                    let res = FileThumbnailManager.shared.clearAllThumbnails()
+                    storageFeedbackMessage = "Cleared \(res.deletedFileCount) cached thumbnails (\(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
+                    refreshFilesAndStorage()
+                } label: {
+                    HStack {
+                        Label(L10n.tr("Clear Thumbnail Cache"), systemImage: "photo.stack")
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: thumbnailCacheSummary.bytes, countStyle: .file))
+                            .font(.caption.monospacedDigit())
+                    }
+                }
+                .disabled(thumbnailCacheSummary.count == 0)
 
                 if let msg = storageFeedbackMessage {
                     Text(msg)
