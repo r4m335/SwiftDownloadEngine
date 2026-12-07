@@ -151,7 +151,7 @@ public struct LIDPlayerLibraryView: View {
                 .navigationTitle(L10n.tr("My Files"))
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar(.hidden, for: .navigationBar)
+                .navigationBarHidden(true)
                 #endif
                 .task {
                     await refreshLibrary()
