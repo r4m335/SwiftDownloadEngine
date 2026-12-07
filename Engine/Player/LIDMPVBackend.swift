@@ -295,16 +295,12 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
             setStringProperty("video-aspect-override", value: "-1")
             setDoubleProperty("panscan", value: 0.0)
             setStringProperty("keepaspect", value: "yes")
-        case .ratio16_9:
+        case .fit16x9:
             setStringProperty("video-aspect-override", value: "16:9")
             setDoubleProperty("panscan", value: 0.0)
             setStringProperty("keepaspect", value: "yes")
-        case .ratio4_3:
+        case .fit4x3:
             setStringProperty("video-aspect-override", value: "4:3")
-            setDoubleProperty("panscan", value: 0.0)
-            setStringProperty("keepaspect", value: "yes")
-        case .ratio21_9:
-            setStringProperty("video-aspect-override", value: "21:9")
             setDoubleProperty("panscan", value: 0.0)
             setStringProperty("keepaspect", value: "yes")
         case .fill:
@@ -345,8 +341,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
                 id: info.id,
                 displayName: info.title.isEmpty ? "Subtitle Track \(idx + 1)" : info.title,
                 languageCode: info.lang,
-                isExternal: info.external,
-                isSelected: info.selected
+                isExternal: info.external
             )
         }
     }
