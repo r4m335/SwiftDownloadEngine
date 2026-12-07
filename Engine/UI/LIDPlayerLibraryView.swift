@@ -141,7 +141,7 @@ public struct LIDPlayerLibraryView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(L10n.tr("My Files"))
+                .navigationTitle(L10n.tr("Files"))
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationBarHidden(true)
@@ -1894,7 +1894,7 @@ public struct LIDPlayerLibraryView: View {
                         Button(L10n.tr("Done")) { dismiss() }
                             .font(.subheadline.weight(.semibold))
                     }
-                    Text(L10n.tr("My Files"))
+                    Text(L10n.tr("Files"))
                         .font(.system(size: 28, weight: .bold))
                         .foregroundColor(.primary)
                     Spacer()
@@ -2318,7 +2318,7 @@ public struct LIDPlayerLibraryView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left")
                         .scaledFont(size: 15, weight: .semibold)
-                    Text(L10n.tr("My Files"))
+                    Text(L10n.tr("Files"))
                         .font(.subheadline.weight(.semibold))
                 }
             }
