@@ -303,19 +303,17 @@ public struct SettingsView: View {
                 searchRowLabel(item)
             }
         case .interfaceAndNotifications:
-            if item.id == "ui.compact" {
-                Toggle(isOn: $downloadsCompactMode) {
-                    Label(L10n.tr(item.title), systemImage: item.icon)
-                }
-            } else if item.id == "ui.grid" {
-                Toggle(isOn: $mediaLibraryGridView) {
-                    Label(L10n.tr(item.title), systemImage: item.icon)
+            if item.id == "ui.grid" {
+                NavigationLink {
+                    MediaPlayerSettingsView()
+                } label: {
+                    searchRowLabel(item)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(L10n.tr("Completed Downloads"), isOn: notificationPolicyBinding(\.notifyOnCompleted))
-                    Toggle(L10n.tr("Failed Downloads"), isOn: notificationPolicyBinding(\.notifyOnFailed))
-                    Toggle(L10n.tr("BitTorrent Transfers"), isOn: notificationPolicyBinding(\.notifyOnTorrentTransfers))
+                NavigationLink {
+                    DownloaderSettingsView(viewModel: viewModel)
+                } label: {
+                    searchRowLabel(item)
                 }
             }
         }
