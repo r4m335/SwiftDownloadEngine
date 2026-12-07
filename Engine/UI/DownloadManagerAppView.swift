@@ -295,12 +295,11 @@ public struct DownloadManagerAppView: View {
                 }
 
                 if visitedTabs.contains(2) || viewModel.selectedTab == 2 {
-                    withCompactTabBarClearance(
-                        LIDPlayerLibraryView(
-                            baseDirectory: viewModel.downloadsDirectoryURL,
-                            knownTransfers: viewModel.unifiedTransfers,
-                            isTabBarCollapsed: $isNonBrowserTabBarCollapsed
-                        )
+                    LIDPlayerLibraryView(
+                        baseDirectory: viewModel.downloadsDirectoryURL,
+                        knownTransfers: viewModel.unifiedTransfers,
+                        isTabBarCollapsed: $isNonBrowserTabBarCollapsed,
+                        bottomMenuClearance: 76
                     )
                     .opacity(viewModel.selectedTab == 2 ? 1 : 0)
                     .allowsHitTesting(viewModel.selectedTab == 2)
@@ -308,11 +307,10 @@ public struct DownloadManagerAppView: View {
                 }
 
                 if visitedTabs.contains(3) || viewModel.selectedTab == 3 {
-                    withCompactTabBarClearance(
-                        SettingsView(
-                            viewModel: viewModel,
-                            isTabBarCollapsed: $isNonBrowserTabBarCollapsed
-                        )
+                    SettingsView(
+                        viewModel: viewModel,
+                        isTabBarCollapsed: $isNonBrowserTabBarCollapsed,
+                        bottomMenuClearance: 76
                     )
                     .opacity(viewModel.selectedTab == 3 ? 1 : 0)
                     .allowsHitTesting(viewModel.selectedTab == 3)

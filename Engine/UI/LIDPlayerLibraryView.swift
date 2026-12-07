@@ -44,6 +44,7 @@ public struct LIDPlayerLibraryView: View {
     public let baseDirectory: URL
     public var knownTransfers: [UnifiedTransfer] = []
     @Binding public var isTabBarCollapsed: Bool
+    public var bottomMenuClearance: CGFloat = 0
     public var onDismiss: (() -> Void)? = nil
 
     @ObservedObject public var libraryStore: LIDLibraryStore
@@ -114,6 +115,7 @@ public struct LIDPlayerLibraryView: View {
         libraryStore: LIDLibraryStore = .shared,
         historyStore: LIDPlaybackHistoryStore = LIDPlaybackHistoryStore(),
         isTabBarCollapsed: Binding<Bool> = .constant(false),
+        bottomMenuClearance: CGFloat = 0,
         onDismiss: (() -> Void)? = nil
     ) {
         self.baseDirectory = baseDirectory
@@ -121,33 +123,24 @@ public struct LIDPlayerLibraryView: View {
         self.libraryStore = libraryStore
         self.historyStore = historyStore
         self._isTabBarCollapsed = isTabBarCollapsed
+        self.bottomMenuClearance = bottomMenuClearance
         self.onDismiss = onDismiss
     }
 
     public var body: some View {
         applyLibraryModals(
             NavigationView {
-                ZStack(alignment: .bottom) {
-                    VStack(spacing: 0) {
-                        if let subpage = activeHomeSubpage {
-                            subpageHeader(for: subpage)
-                            subpageContent(for: subpage)
-                        } else if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            homeSearchResultsView
-                        } else {
-                            filesHomeRootView
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    if (!isTabBarCollapsed && !isKeyboardVisible) || isSearchFocused || !searchText.isEmpty {
-                        floatingFilesSearchBar
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                            .padding(.bottom, isSearchFocused ? 8 : 10)
+                VStack(spacing: 0) {
+                    if let subpage = activeHomeSubpage {
+                        subpageHeader(for: subpage)
+                        subpageContent(for: subpage)
+                    } else if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        homeSearchResultsView
+                    } else {
+                        filesHomeRootView
                     }
                 }
-                .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isTabBarCollapsed)
-                .animation(.easeOut(duration: 0.18), value: isKeyboardVisible)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationTitle(L10n.tr("My Files"))
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
@@ -160,6 +153,15 @@ public struct LIDPlayerLibraryView: View {
             #if os(iOS)
             .navigationViewStyle(.stack)
             #endif
+            .overlay(alignment: .bottom) {
+                if (!isTabBarCollapsed && !isKeyboardVisible) || isSearchFocused || !searchText.isEmpty {
+                    floatingFilesSearchBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .padding(.bottom, isSearchFocused ? 8 : (bottomMenuClearance > 0 ? bottomMenuClearance : 12))
+                }
+            }
+            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isTabBarCollapsed)
+            .animation(.easeOut(duration: 0.18), value: isKeyboardVisible)
         )
         #if canImport(UIKit)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -2292,7 +2294,7 @@ public struct LIDPlayerLibraryView: View {
                     .padding(.horizontal, 16)
                 }
 
-                Spacer(minLength: 74)
+                Spacer(minLength: bottomMenuClearance > 0 ? 140 : 78)
             }
             .padding(.bottom, 16)
         }

@@ -10,6 +10,7 @@ import UIKit
 public struct SettingsView: View {
     @ObservedObject public var viewModel: DownloadManagerViewModel
     @Binding public var isTabBarCollapsed: Bool
+    public var bottomMenuClearance: CGFloat = 0
     @AppStorage("downloadsCompactMode") private var downloadsCompactMode: Bool = false
     @AppStorage("mediaLibraryGridView") private var mediaLibraryGridView: Bool = false
     @State private var notificationStatus: NotificationPermissionStatus = .notDetermined
@@ -19,16 +20,17 @@ public struct SettingsView: View {
 
     public init(
         viewModel: DownloadManagerViewModel,
-        isTabBarCollapsed: Binding<Bool> = .constant(false)
+        isTabBarCollapsed: Binding<Bool> = .constant(false),
+        bottomMenuClearance: CGFloat = 0
     ) {
         self.viewModel = viewModel
         self._isTabBarCollapsed = isTabBarCollapsed
+        self.bottomMenuClearance = bottomMenuClearance
     }
 
     public var body: some View {
         NavigationView {
-            ZStack(alignment: .bottom) {
-                List {
+            List {
                 if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let groups = SettingsSearchIndex.groupedResults(for: searchText)
                     if groups.isEmpty {
@@ -226,7 +228,7 @@ public struct SettingsView: View {
 
                 Section {
                     Color.clear
-                        .frame(height: 54)
+                        .frame(height: bottomMenuClearance > 0 ? 130 : 64)
                         .listRowBackground(Color.clear)
                 }
             }
@@ -238,18 +240,18 @@ public struct SettingsView: View {
             #else
             .listStyle(PlainListStyle())
             #endif
-
-                if (!isTabBarCollapsed && !isKeyboardVisible) || isSearchFocused || !searchText.isEmpty {
-                    floatingSettingsSearchBar
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .padding(.bottom, isSearchFocused ? 8 : 10)
-                }
-            }
-            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isTabBarCollapsed)
-            .animation(.easeOut(duration: 0.18), value: isKeyboardVisible)
             .navigationTitle(L10n.tr("Settings"))
         }
         .modernStackNavigation()
+        .overlay(alignment: .bottom) {
+            if (!isTabBarCollapsed && !isKeyboardVisible) || isSearchFocused || !searchText.isEmpty {
+                floatingSettingsSearchBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .padding(.bottom, isSearchFocused ? 8 : (bottomMenuClearance > 0 ? bottomMenuClearance : 12))
+            }
+        }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isTabBarCollapsed)
+        .animation(.easeOut(duration: 0.18), value: isKeyboardVisible)
         #if canImport(UIKit)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             isKeyboardVisible = true
