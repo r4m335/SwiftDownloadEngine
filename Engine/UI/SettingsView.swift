@@ -9,18 +9,26 @@ import UIKit
 /// Downloader, Browser, and Media Player sub-pages.
 public struct SettingsView: View {
     @ObservedObject public var viewModel: DownloadManagerViewModel
+    @Binding public var isTabBarCollapsed: Bool
     @AppStorage("downloadsCompactMode") private var downloadsCompactMode: Bool = false
     @AppStorage("mediaLibraryGridView") private var mediaLibraryGridView: Bool = false
     @State private var notificationStatus: NotificationPermissionStatus = .notDetermined
     @State private var searchText: String = ""
+    @FocusState private var isSearchFocused: Bool
+    @State private var isKeyboardVisible: Bool = false
 
-    public init(viewModel: DownloadManagerViewModel) {
+    public init(
+        viewModel: DownloadManagerViewModel,
+        isTabBarCollapsed: Binding<Bool> = .constant(false)
+    ) {
         self.viewModel = viewModel
+        self._isTabBarCollapsed = isTabBarCollapsed
     }
 
     public var body: some View {
         NavigationView {
-            List {
+            ZStack(alignment: .bottom) {
+                List {
                 if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let groups = SettingsSearchIndex.groupedResults(for: searchText)
                     if groups.isEmpty {
@@ -215,8 +223,13 @@ public struct SettingsView: View {
                     }
                 }
                 }
+
+                Section {
+                    Color.clear
+                        .frame(height: 54)
+                        .listRowBackground(Color.clear)
+                }
             }
-            .searchable(text: $searchText, prompt: L10n.tr("Search settings..."))
             .task {
                 notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
             }
@@ -225,9 +238,63 @@ public struct SettingsView: View {
             #else
             .listStyle(PlainListStyle())
             #endif
+
+                if (!isTabBarCollapsed && !isKeyboardVisible) || isSearchFocused || !searchText.isEmpty {
+                    floatingSettingsSearchBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .padding(.bottom, isSearchFocused ? 8 : 10)
+                }
+            }
+            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isTabBarCollapsed)
+            .animation(.easeOut(duration: 0.18), value: isKeyboardVisible)
             .navigationTitle(L10n.tr("Settings"))
         }
         .modernStackNavigation()
+        #if canImport(UIKit)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
+        }
+        #endif
+    }
+
+    private var floatingSettingsSearchBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .scaledFont(size: 14, weight: .medium)
+                    .foregroundColor(.secondary)
+
+                TextField(L10n.tr("Search settings..."), text: $searchText)
+                    .focused($isSearchFocused)
+                    .submitLabel(.search)
+                    .textFieldStyle(.plain)
+                    .font(.subheadline)
+                    .autocorrectionDisabled(true)
+
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .scaledFont(size: 14)
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
+        }
+        .padding(.horizontal, 16)
     }
 
     private var notificationStatusLabel: String {

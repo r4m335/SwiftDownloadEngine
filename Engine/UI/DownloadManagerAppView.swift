@@ -309,7 +309,10 @@ public struct DownloadManagerAppView: View {
 
                 if visitedTabs.contains(3) || viewModel.selectedTab == 3 {
                     withCompactTabBarClearance(
-                        SettingsView(viewModel: viewModel)
+                        SettingsView(
+                            viewModel: viewModel,
+                            isTabBarCollapsed: $isNonBrowserTabBarCollapsed
+                        )
                     )
                     .opacity(viewModel.selectedTab == 3 ? 1 : 0)
                     .allowsHitTesting(viewModel.selectedTab == 3)
