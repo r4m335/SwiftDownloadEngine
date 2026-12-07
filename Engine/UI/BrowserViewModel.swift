@@ -715,7 +715,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
            let sessionStore,
            let saved = sessionStore.loadSession(),
            !saved.tabs.isEmpty {
-            let restoredManager = BrowserTabManager(tabs: saved.tabs, groups: saved.groups, activeTabID: saved.activeTabID)
+            var restoredManager = BrowserTabManager(tabs: saved.tabs, groups: saved.groups, activeTabID: saved.activeTabID)
             if openHomeTabOnLaunch {
                 let isActiveAlreadyHome = restoredManager.activeTab.map { $0.url == nil && !$0.isIncognito } ?? false
                 if !isActiveAlreadyHome {
