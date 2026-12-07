@@ -5,18 +5,13 @@ import Foundation
 let frameworkRelativePath = "Frameworks/LibTorrent.xcframework"
 let hasLibTorrent = FileManager.default.fileExists(atPath: frameworkRelativePath)
 
-let vlcFrameworkRelativePath = "Frameworks/VLCKit.xcframework"
-let hasVLCKit = FileManager.default.fileExists(atPath: vlcFrameworkRelativePath)
-
 var engineDependencies: [Target.Dependency] = [
     "DownloadLiveActivityKit",
-    .product(name: "Unrar", package: "Unrar.swift")
+    .product(name: "Unrar", package: "Unrar.swift"),
+    .product(name: "MPVKit", package: "MPVKit")
 ]
 if hasLibTorrent {
     engineDependencies.append("LibTorrent")
-}
-if hasVLCKit {
-    engineDependencies.append("VLCKit")
 }
 
 var packageTargets: [Target] = [
@@ -50,15 +45,6 @@ if hasLibTorrent {
     )
 }
 
-if hasVLCKit {
-    packageTargets.append(
-        .binaryTarget(
-            name: "VLCKit",
-            path: vlcFrameworkRelativePath
-        )
-    )
-}
-
 let package = Package(
     name: "SwiftDownloadEngine",
     defaultLocalization: "en",
@@ -77,7 +63,8 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/mtgto/Unrar.swift.git", from: "0.5.4")
+        .package(url: "https://github.com/mtgto/Unrar.swift.git", from: "0.5.4"),
+        .package(url: "https://github.com/mpvkit/MPVKit.git", from: "1.0.0")
     ],
     targets: packageTargets
 )

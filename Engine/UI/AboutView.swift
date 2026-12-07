@@ -34,7 +34,7 @@ public struct AboutView: View {
             Section(header: Text(L10n.tr("Core Architecture"))) {
                 LabeledRow(label: "Download Engine", value: "SwiftDownloadEngine (Native)")
                 LabeledRow(label: "BitTorrent Core", value: TorrentEngine.isNativeBackendAvailable ? "libtorrent-rasterbar 2.0.10" : "Unavailable (LibTorrent not linked)")
-                LabeledRow(label: "Media Decoding", value: LIDPlaybackEngine.isVLCKitAvailable ? "VLCKit 4.0.0 & AVFoundation" : "AVFoundation (VLCKit not linked)")
+                LabeledRow(label: "Media Decoding", value: LIDPlaybackEngine.isMPVAvailable ? "mpv (libmpv) & AVFoundation" : "AVFoundation (mpv not linked)")
                 LabeledRow(label: "Settings Schema", value: "AppSettings v7 • LIDPlayer v1")
                 LabeledRow(label: "Platform", value: "iOS 15.0+ / macOS 12.0+")
             }

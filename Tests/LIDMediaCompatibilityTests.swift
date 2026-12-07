@@ -39,7 +39,7 @@ final class LIDMediaCompatibilityTests: XCTestCase {
                 let selectedBackend = engine.selectBackend(for: source)
                 XCTAssertEqual(
                     selectedBackend,
-                    .vlcKit,
+                    .mpv,
                     "Format .\(ext) should route to VLCKit for universal playback."
                 )
                 XCTAssertTrue(
@@ -75,11 +75,11 @@ final class LIDMediaCompatibilityTests: XCTestCase {
 
             let dashURL = URL(string: "https://example.com/dash/vod.mpd")!
             let dashSource = LIDPlayerSource.dashStream(manifestURL: dashURL, title: "DASH VOD")
-            XCTAssertEqual(engine.selectBackend(for: dashSource), .vlcKit)
+            XCTAssertEqual(engine.selectBackend(for: dashSource), .mpv)
 
             let httpURL = URL(string: "https://example.com/live/stream.flv")!
             let netSource = LIDPlayerSource.networkStream(url: httpURL, headers: [:], title: "Network FLV")
-            XCTAssertEqual(engine.selectBackend(for: netSource), .vlcKit)
+            XCTAssertEqual(engine.selectBackend(for: netSource), .mpv)
         }
     }
 
@@ -155,7 +155,7 @@ final class LIDMediaCompatibilityTests: XCTestCase {
         await MainActor.run {
             let engine = LIDPlaybackEngine()
             engine.load(source: source, autoPlay: false, resumeFromHistory: false)
-            XCTAssertEqual(engine.activeBackendType, .vlcKit)
+            XCTAssertEqual(engine.activeBackendType, .mpv)
             engine.stop()
             XCTAssertEqual(engine.playbackState, .idle)
         }
@@ -173,21 +173,21 @@ final class LIDMediaCompatibilityTests: XCTestCase {
             let engine = LIDPlaybackEngine()
             let source = LIDPlayerSource.localFile(url: testFileURL, title: "Lifecycle TS")
             engine.load(source: source, autoPlay: false, resumeFromHistory: false)
-            XCTAssertEqual(engine.activeBackendType, .vlcKit)
+            XCTAssertEqual(engine.activeBackendType, .mpv)
 
             // Simulate playing
             engine.play()
-            engine.engineDidUpdateState(engine.vlcBackend, state: .playing)
+            engine.engineDidUpdateState(engine.mpvBackend, state: .playing)
             XCTAssertEqual(engine.playbackState, .playing)
 
             // Position & duration updates
-            engine.engineDidUpdateTime(engine.vlcBackend, currentSeconds: 50.0, durationSeconds: 100.0)
+            engine.engineDidUpdateTime(engine.mpvBackend, currentSeconds: 50.0, durationSeconds: 100.0)
             XCTAssertEqual(engine.currentPositionSeconds, 50.0)
             XCTAssertEqual(engine.durationSeconds, 100.0)
 
             // Pause
             engine.pause()
-            engine.engineDidUpdateState(engine.vlcBackend, state: .paused)
+            engine.engineDidUpdateState(engine.mpvBackend, state: .paused)
             XCTAssertEqual(engine.playbackState, .paused)
 
             // Seek
@@ -195,7 +195,7 @@ final class LIDMediaCompatibilityTests: XCTestCase {
             XCTAssertEqual(engine.currentPositionSeconds, 75.0)
 
             // Simulate playback completion (ended)
-            engine.engineDidUpdateState(engine.vlcBackend, state: .ended)
+            engine.engineDidUpdateState(engine.mpvBackend, state: .ended)
             XCTAssertEqual(engine.playbackState, .ended)
 
             // Replay: resets position to 0 and starts playing
@@ -258,8 +258,8 @@ final class LIDMediaCompatibilityTests: XCTestCase {
             let engine = LIDPlaybackEngine()
 
             // VLCKit backend must NOT claim PiP support on iOS
-            let vlcBackend = LIDVLCKitBackend()
-            XCTAssertFalse(vlcBackend.supportsPictureInPicture)
+            let mpvBackend = LIDMPVBackend()
+            XCTAssertFalse(mpvBackend.supportsPictureInPicture)
 
             // When VLC backend is active, engine must report supportsPictureInPicture == false
             let dummyLocal = LIDPlayerSource.localFile(url: URL(fileURLWithPath: "/tmp/sample.mkv"), title: "MKV")

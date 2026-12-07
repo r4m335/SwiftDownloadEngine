@@ -288,7 +288,7 @@ final class LIDPlaybackEngineTests: XCTestCase {
         engine.engineDidFail(engine.avBackend, error: "The server responded with 403 Forbidden")
 
         // 3. Backend must gracefully fall back to VLCKit, clearing AVPlayer
-        XCTAssertEqual(engine.activeBackendType, .vlcKit, "Engine must fall back to VLCKit on AVFoundation failure")
+        XCTAssertEqual(engine.activeBackendType, .mpv, "Engine must fall back to VLCKit on AVFoundation failure")
         #if canImport(AVFoundation)
         XCTAssertNil(engine.player, "AVPlayer reference must be nil'd on fallback to decouple layer")
         #endif
@@ -306,11 +306,11 @@ final class LIDPlaybackEngineTests: XCTestCase {
         // Non-native VP9 codec routes directly to VLCKit
         let vp9Prefs = HLSVariantSelectionPreferences(preferredCodecPrefix: "vp09")
         let vp9Source = LIDPlayerSource.hlsStream(url: streamURL, variantPreferences: vp9Prefs, title: "VP9 HLS")
-        XCTAssertEqual(engine.selectBackend(for: vp9Source), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: vp9Source), .mpv)
 
         // Non-native AV1 codec routes directly to VLCKit
         let av1Prefs = HLSVariantSelectionPreferences(preferredCodecPrefix: "av01")
         let av1Source = LIDPlayerSource.hlsStream(url: streamURL, variantPreferences: av1Prefs, title: "AV1 HLS")
-        XCTAssertEqual(engine.selectBackend(for: av1Source), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: av1Source), .mpv)
     }
 }

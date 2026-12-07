@@ -885,7 +885,7 @@ final class BrowserMediaDiscoveryTests: XCTestCase {
         engine.engineDidFail(engine.avBackend, error: "You do not have permission to access the requested resource.")
 
         // Verify graceful fallback to VLCKit
-        XCTAssertEqual(engine.activeBackendType, .vlcKit, "Engine must automatically switch to VLCKit on AVFoundation failure")
+        XCTAssertEqual(engine.activeBackendType, .mpv, "Engine must automatically switch to mpv on AVFoundation failure")
     }
 
     func testMultipleMastersVisibleWhenOneExpandsAndOtherUnexpanded() {

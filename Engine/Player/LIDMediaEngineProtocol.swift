@@ -5,15 +5,15 @@ import UIKit
 
 /// Identifies the underlying decoding and rendering engine powering media playback.
 public enum LIDMediaEngineBackendType: String, Sendable, CaseIterable, Codable {
-    /// VideoLAN VLCKit (libVLC) multi-format decoding engine.
-    case vlcKit = "VLCKit"
+    /// libmpv (MPVKit) multi-format decoding engine.
+    case mpv = "MPV"
     /// Apple AVFoundation hardware-accelerated playback engine.
     case avFoundation = "AVFoundation"
 
     public var displayName: String {
         switch self {
-        case .vlcKit:
-            return "VLCKit (libVLC)"
+        case .mpv:
+            return "mpv (libmpv)"
         case .avFoundation:
             return "AVFoundation (Native)"
         }

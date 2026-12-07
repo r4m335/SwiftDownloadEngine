@@ -199,7 +199,7 @@ public enum SettingsSearchIndex: Sendable {
             title: "Media Player Controls",
             subtitle: "Playback speed, aspect ratio, subtitles, audio, gestures & orientation",
             icon: "play.tv.fill",
-            keywords: ["vlc", "playback", "speed", "subtitle", "gesture", "aspect", "orientation"],
+            keywords: ["mpv", "libmpv", "playback", "speed", "subtitle", "gesture", "aspect", "orientation"],
             destination: .mediaPlayer
         ),
         SettingsSearchItem(
@@ -257,7 +257,7 @@ public enum SettingsSearchIndex: Sendable {
             title: "Open Source Licenses",
             subtitle: "Third-party attributions, MIT, BSD, Boost, UnRAR & LGPL notices",
             icon: "doc.text.fill",
-            keywords: ["license", "mit", "bsd", "lgpl", "unrar", "vlckit", "libtorrent"],
+            keywords: ["license", "mit", "bsd", "lgpl", "unrar", "mpvkit", "libmpv", "libtorrent"],
             destination: .licenses
         ),
         SettingsSearchItem(

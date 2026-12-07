@@ -1,0 +1,720 @@
+import Foundation
+#if canImport(UIKit)
+import UIKit
+import QuartzCore
+#endif
+#if canImport(Combine)
+import Combine
+#endif
+
+#if canImport(Libmpv)
+import Libmpv
+
+#if canImport(UIKit)
+/// CAMetalLayer-backed UIView used as the native MoltenVK/Metal drawable surface for libmpv.
+public final class LIDMPVMetalView: UIView {
+    public override class var layerClass: AnyClass {
+        CAMetalLayer.self
+    }
+
+    public var metalLayer: CAMetalLayer {
+        return self.layer as! CAMetalLayer
+    }
+
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        commonInit()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        commonInit()
+    }
+
+    private func commonInit() {
+        backgroundColor = .black
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let ml = metalLayer
+        ml.framebufferOnly = true
+        ml.contentsScale = UIScreen.main.scale
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        metalLayer.contentsScale = scale
+        if bounds.width > 0 && bounds.height > 0 {
+            metalLayer.drawableSize = CGSize(
+                width: bounds.width * scale,
+                height: bounds.height * scale
+            )
+        }
+    }
+}
+#endif
+
+/// Concrete libmpv (MPVKit) playback backend implementing `LIDMediaEngineProtocol`.
+/// Delivers universal container/codec demuxing, deadlock-free seeking, and VideoToolbox hardware decoding.
+@MainActor
+public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
+
+    public let backendType: LIDMediaEngineBackendType = .mpv
+    public weak var delegate: LIDMediaEngineDelegate?
+    public var activeSessionId: String = "IDLE"
+    public var activeSessionGeneration: UInt64 = 0
+
+    public private(set) var playbackState: LIDPlaybackState = .idle
+    public private(set) var currentPositionSeconds: Double = 0.0
+    public private(set) var durationSeconds: Double = 0.0
+    public private(set) var bufferedDurationSeconds: Double = 0.0
+
+    public var playbackRate: Double = 1.0 {
+        didSet {
+            setDoubleProperty("speed", value: playbackRate)
+        }
+    }
+
+    public var playbackSpeed: LIDPlaybackSpeed {
+        get { LIDPlaybackSpeed.fromRate(playbackRate) }
+        set { self.playbackRate = newValue.rawValue }
+    }
+
+    public var volume: Float = 1.0 {
+        didSet {
+            let clamped = max(0.0, min(1.0, volume))
+            setDoubleProperty("volume", value: Double(clamped * 100.0))
+        }
+    }
+
+    public var isMuted: Bool = false {
+        didSet {
+            setFlagProperty("mute", value: isMuted)
+        }
+    }
+
+    public var supportsPictureInPicture: Bool { false }
+
+    public var videoTrackCount: Int {
+        readTracks(matchingType: "video").count
+    }
+
+    public var hasAttachedDrawable: Bool {
+        #if canImport(UIKit)
+        return currentRenderingView != nil && metalView != nil
+        #else
+        return true
+        #endif
+    }
+
+    private var mpvHandle: OpaquePointer?
+    private let handleLock = NSLock()
+    private var eventLoopActive: Bool = false
+    private let eventQueue = DispatchQueue(label: "com.swiftdownloadengine.mpv.events", qos: .userInitiated)
+
+    private var currentLoadedSource: LIDPlayerSource?
+    private var pendingResumePositionSeconds: Double?
+    private var subtitleDelaySeconds: Double = 0.0
+    private var currentAspectRatio: LIDAspectRatio = .original
+    private var isPausedByEngine: Bool = false
+
+    #if canImport(UIKit)
+    private weak var currentRenderingView: UIView?
+    private var metalView: LIDMPVMetalView?
+    #endif
+
+    public override init() {
+        super.init()
+    }
+
+    deinit {
+        let handle = mpvHandle
+        mpvHandle = nil
+        eventLoopActive = false
+        if let handle {
+            mpv_terminate_destroy(handle)
+        }
+    }
+
+    // MARK: - Playback Control APIs
+
+    public func load(source: LIDPlayerSource, autoPlay: Bool) {
+        teardownHandle()
+
+        self.currentLoadedSource = source
+        self.currentPositionSeconds = 0.0
+        self.durationSeconds = 0.0
+        self.bufferedDurationSeconds = 0.0
+        self.isPausedByEngine = !autoPlay
+        self.playbackState = .loading
+        delegate?.engineDidUpdateState(self, state: .loading)
+
+        guard let targetURL = source.url else {
+            let error = "Media source provides no valid URL"
+            self.playbackState = .failed(error: error)
+            delegate?.engineDidFail(self, error: error)
+            return
+        }
+
+        if case .localFile(_, let resume) = source, let resume, resume > 0 {
+            self.pendingResumePositionSeconds = resume
+        } else if case .partialDownload(_, let resume) = source, let resume, resume > 0 {
+            self.pendingResumePositionSeconds = resume
+        } else {
+            self.pendingResumePositionSeconds = nil
+        }
+
+        guard let mpv = mpv_create() else {
+            let error = "Failed to allocate libmpv instance"
+            self.playbackState = .failed(error: error)
+            delegate?.engineDidFail(self, error: error)
+            return
+        }
+
+        // Core decoding, rendering & deadlock-free seeking options
+        mpv_set_option_string(mpv, "vo", "gpu-next")
+        mpv_set_option_string(mpv, "gpu-api", "vulkan")
+        mpv_set_option_string(mpv, "gpu-context", "moltenvk")
+        mpv_set_option_string(mpv, "hwdec", "videotoolbox")
+        mpv_set_option_string(mpv, "keep-open", "yes")
+        mpv_set_option_string(mpv, "hr-seek", "yes")
+        mpv_set_option_string(mpv, "cache", "yes")
+        mpv_set_option_string(mpv, "demuxer-max-bytes", "50MiB")
+        mpv_set_option_string(mpv, "demuxer-max-back-bytes", "25MiB")
+        mpv_set_option_string(mpv, "audio-display", "no")
+        mpv_set_option_string(mpv, "sub-auto", "fuzzy")
+        mpv_set_option_string(mpv, "ytdl", "no")
+        mpv_set_option_string(mpv, "pause", autoPlay ? "no" : "yes")
+
+        #if canImport(UIKit)
+        if let container = currentRenderingView {
+            let mv = ensureMetalView(in: container)
+            var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(mv.metalLayer).toOpaque()))
+            mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &wid)
+        }
+        #endif
+
+        // Request headers if present
+        var effectiveHeaders: [String: String] = [:]
+        if case .networkStream(_, let headers, _) = source {
+            effectiveHeaders = headers
+        } else if let reqContext = source.requestContext {
+            effectiveHeaders = reqContext.effectiveHeaders(for: targetURL)
+        }
+        if !effectiveHeaders.isEmpty {
+            if let ua = effectiveHeaders["User-Agent"] ?? source.requestContext?.userAgent {
+                mpv_set_option_string(mpv, "user-agent", ua)
+            }
+            if let ref = effectiveHeaders["Referer"] ?? source.requestContext?.referer {
+                mpv_set_option_string(mpv, "referrer", ref)
+            }
+            let extraFields = effectiveHeaders.compactMap { k, v -> String? in
+                if k.caseInsensitiveCompare("User-Agent") == .orderedSame ||
+                    k.caseInsensitiveCompare("Referer") == .orderedSame {
+                    return nil
+                }
+                return "\(k): \(v)"
+            }
+            if !extraFields.isEmpty {
+                mpv_set_option_string(mpv, "http-header-fields", extraFields.joined(separator: "\r\n"))
+            }
+        }
+
+        let initResult = mpv_initialize(mpv)
+        guard initResult >= 0 else {
+            mpv_terminate_destroy(mpv)
+            let errStr = String(cString: mpv_error_string(initResult))
+            let error = "libmpv initialization failed: \(errStr)"
+            self.playbackState = .failed(error: error)
+            delegate?.engineDidFail(self, error: error)
+            return
+        }
+
+        mpv_request_log_messages(mpv, "warn")
+        mpv_observe_property(mpv, 1, "time-pos", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(mpv, 2, "duration", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(mpv, 3, "demuxer-cache-duration", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(mpv, 4, "pause", MPV_FORMAT_FLAG)
+        mpv_observe_property(mpv, 5, "paused-for-cache", MPV_FORMAT_FLAG)
+
+        handleLock.lock()
+        self.mpvHandle = mpv
+        self.eventLoopActive = true
+        handleLock.unlock()
+
+        applyInitialPlaybackProperties()
+        startEventLoop(for: mpv, generation: activeSessionGeneration)
+
+        let pathOrURL = targetURL.isFileURL ? targetURL.path : targetURL.absoluteString
+        sendCommand(["loadfile", pathOrURL, "replace"])
+    }
+
+    public func play() {
+        guard currentLoadedSource != nil else { return }
+        isPausedByEngine = false
+        setFlagProperty("pause", value: false)
+        self.playbackState = .playing
+        delegate?.engineDidUpdateState(self, state: .playing)
+    }
+
+    public func pause() {
+        guard currentLoadedSource != nil else { return }
+        isPausedByEngine = true
+        setFlagProperty("pause", value: true)
+        self.playbackState = .paused
+        delegate?.engineDidUpdateState(self, state: .paused)
+    }
+
+    public func stop() {
+        teardownHandle()
+        self.currentLoadedSource = nil
+        self.activeSessionGeneration = 0
+        self.currentPositionSeconds = 0.0
+        self.durationSeconds = 0.0
+        self.bufferedDurationSeconds = 0.0
+        self.pendingResumePositionSeconds = nil
+        self.playbackState = .idle
+        delegate?.engineDidUpdateState(self, state: .idle)
+    }
+
+    public func seek(to seconds: Double) {
+        if durationSeconds <= 0 && playbackState == .loading {
+            self.pendingResumePositionSeconds = seconds
+            return
+        }
+        let maxSeek = durationSeconds > 1.0 ? (durationSeconds - 0.3) : max(0.0, durationSeconds)
+        let clamped = durationSeconds > 0 ? max(0.0, min(maxSeek, seconds)) : max(0.0, seconds)
+        self.currentPositionSeconds = clamped
+        delegate?.engineDidUpdateTime(self, currentSeconds: clamped, durationSeconds: durationSeconds)
+        sendCommand(["seek", String(format: "%.3f", clamped), "absolute"])
+    }
+
+    public func setAspectRatio(_ ratio: LIDAspectRatio) {
+        self.currentAspectRatio = ratio
+        switch ratio {
+        case .original:
+            setStringProperty("video-aspect-override", value: "-1")
+            setDoubleProperty("panscan", value: 0.0)
+            setStringProperty("keepaspect", value: "yes")
+        case .ratio16_9:
+            setStringProperty("video-aspect-override", value: "16:9")
+            setDoubleProperty("panscan", value: 0.0)
+            setStringProperty("keepaspect", value: "yes")
+        case .ratio4_3:
+            setStringProperty("video-aspect-override", value: "4:3")
+            setDoubleProperty("panscan", value: 0.0)
+            setStringProperty("keepaspect", value: "yes")
+        case .ratio21_9:
+            setStringProperty("video-aspect-override", value: "21:9")
+            setDoubleProperty("panscan", value: 0.0)
+            setStringProperty("keepaspect", value: "yes")
+        case .fill:
+            setStringProperty("video-aspect-override", value: "-1")
+            setDoubleProperty("panscan", value: 1.0)
+            setStringProperty("keepaspect", value: "yes")
+        case .stretch:
+            setStringProperty("video-aspect-override", value: "-1")
+            setDoubleProperty("panscan", value: 0.0)
+            setStringProperty("keepaspect", value: "no")
+        }
+    }
+
+    // MARK: - Track Management
+
+    public func getAudioTracks() -> [LIDAudioTrack] {
+        readTracks(matchingType: "audio").enumerated().map { idx, info in
+            LIDAudioTrack(
+                id: info.id,
+                displayName: info.title.isEmpty ? "Audio Track \(idx + 1)" : info.title,
+                languageCode: info.lang,
+                isDefault: info.selected
+            )
+        }
+    }
+
+    public func selectAudioTrack(id: String) {
+        if let numeric = Int64(id) {
+            setInt64Property("aid", value: numeric)
+        } else {
+            setStringProperty("aid", value: id)
+        }
+    }
+
+    public func getSubtitleTracks() -> [LIDSubtitleTrack] {
+        readTracks(matchingType: "sub").enumerated().map { idx, info in
+            LIDSubtitleTrack(
+                id: info.id,
+                displayName: info.title.isEmpty ? "Subtitle Track \(idx + 1)" : info.title,
+                languageCode: info.lang,
+                isExternal: info.external,
+                isSelected: info.selected
+            )
+        }
+    }
+
+    public func selectSubtitleTrack(id: String) {
+        if id == "none" || id.isEmpty {
+            setStringProperty("sid", value: "no")
+        } else if let numeric = Int64(id) {
+            setInt64Property("sid", value: numeric)
+        } else {
+            setStringProperty("sid", value: id)
+        }
+    }
+
+    public func setSubtitleDelay(seconds: Double) {
+        self.subtitleDelaySeconds = seconds
+        setDoubleProperty("sub-delay", value: seconds)
+    }
+
+    public func addExternalSubtitle(url: URL) {
+        sendCommand(["sub-add", url.path, "select"])
+    }
+
+    // MARK: - Rendering Presentation
+
+    #if canImport(UIKit)
+    public func attachRenderingView(_ view: UIView) {
+        self.currentRenderingView = view
+        let mv = ensureMetalView(in: view)
+        var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(mv.metalLayer).toOpaque()))
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        if let mpv {
+            mpv_set_property(mpv, "wid", MPV_FORMAT_INT64, &wid)
+        }
+    }
+
+    public func detachRenderingView() {
+        self.currentRenderingView = nil
+        self.metalView?.removeFromSuperview()
+        self.metalView = nil
+    }
+
+    public func updateRenderingViewBounds(_ view: UIView) {
+        guard view.bounds.width > 0 && view.bounds.height > 0 else { return }
+        if let mv = metalView {
+            mv.frame = view.bounds
+        } else {
+            attachRenderingView(view)
+        }
+    }
+
+    private func ensureMetalView(in container: UIView) -> LIDMPVMetalView {
+        if let existing = metalView, existing.superview === container {
+            existing.frame = container.bounds
+            return existing
+        }
+        for subview in container.subviews {
+            subview.removeFromSuperview()
+        }
+        let mv = LIDMPVMetalView(frame: container.bounds)
+        container.addSubview(mv)
+        self.metalView = mv
+        return mv
+    }
+    #endif
+
+    // MARK: - Private libmpv Helpers & Event Loop
+
+    private func applyInitialPlaybackProperties() {
+        setDoubleProperty("speed", value: playbackRate)
+        setDoubleProperty("volume", value: Double(max(0.0, min(1.0, volume)) * 100.0))
+        setFlagProperty("mute", value: isMuted)
+        if subtitleDelaySeconds != 0 {
+            setDoubleProperty("sub-delay", value: subtitleDelaySeconds)
+        }
+        setAspectRatio(currentAspectRatio)
+    }
+
+    private func teardownHandle() {
+        handleLock.lock()
+        eventLoopActive = false
+        let old = mpvHandle
+        mpvHandle = nil
+        handleLock.unlock()
+
+        if let old {
+            mpv_wakeup(old)
+            mpv_terminate_destroy(old)
+        }
+    }
+
+    private func startEventLoop(for mpv: OpaquePointer, generation: UInt64) {
+        eventQueue.async { [weak self] in
+            while true {
+                guard let self else { break }
+                self.handleLock.lock()
+                let stillActive = self.eventLoopActive && (self.mpvHandle == mpv)
+                self.handleLock.unlock()
+                if !stillActive { break }
+
+                guard let eventPtr = mpv_wait_event(mpv, 0.2) else { continue }
+                let event = eventPtr.pointee
+                if event.event_id == MPV_EVENT_NONE { continue }
+                if event.event_id == MPV_EVENT_SHUTDOWN { break }
+
+                self.handleMPVEvent(event, generation: generation)
+            }
+        }
+    }
+
+    private nonisolated func handleMPVEvent(_ event: mpv_event, generation: UInt64) {
+        switch event.event_id {
+        case MPV_EVENT_FILE_LOADED:
+            Task { @MainActor [weak self] in
+                guard let self, self.activeSessionGeneration == generation else { return }
+                let targetState: LIDPlaybackState = self.isPausedByEngine ? .paused : .playing
+                self.playbackState = targetState
+                self.delegate?.engineDidUpdateState(self, state: targetState)
+                if let resume = self.pendingResumePositionSeconds, resume > 0 {
+                    self.pendingResumePositionSeconds = nil
+                    self.seek(to: resume)
+                }
+            }
+
+        case MPV_EVENT_END_FILE:
+            let reason = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee.reason
+            let errorCode = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee.error ?? 0
+            Task { @MainActor [weak self] in
+                guard let self, self.activeSessionGeneration == generation else { return }
+                if reason == MPV_END_FILE_REASON_ERROR {
+                    let msg = "libmpv playback error (\(errorCode))"
+                    self.playbackState = .failed(error: msg)
+                    self.delegate?.engineDidFail(self, error: msg)
+                } else if reason == MPV_END_FILE_REASON_EOF {
+                    self.playbackState = .ended
+                    self.delegate?.engineDidUpdateState(self, state: .ended)
+                }
+            }
+
+        case MPV_EVENT_PROPERTY_CHANGE:
+            guard let prop = event.data?.assumingMemoryBound(to: mpv_event_property.self).pointee else { return }
+            let userdata = event.reply_userdata
+            switch userdata {
+            case 1 where prop.format == MPV_FORMAT_DOUBLE:
+                let pos = prop.data.assumingMemoryBound(to: Double.self).pointee
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeSessionGeneration == generation else { return }
+                    self.currentPositionSeconds = max(0.0, pos)
+                    self.delegate?.engineDidUpdateTime(self, currentSeconds: self.currentPositionSeconds, durationSeconds: self.durationSeconds)
+                }
+            case 2 where prop.format == MPV_FORMAT_DOUBLE:
+                let dur = prop.data.assumingMemoryBound(to: Double.self).pointee
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeSessionGeneration == generation else { return }
+                    self.durationSeconds = max(0.0, dur)
+                    self.delegate?.engineDidUpdateTime(self, currentSeconds: self.currentPositionSeconds, durationSeconds: self.durationSeconds)
+                }
+            case 3 where prop.format == MPV_FORMAT_DOUBLE:
+                let buf = prop.data.assumingMemoryBound(to: Double.self).pointee
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeSessionGeneration == generation else { return }
+                    self.bufferedDurationSeconds = max(0.0, buf)
+                    self.delegate?.engineDidUpdateBuffering(self, bufferedSeconds: self.bufferedDurationSeconds)
+                }
+            case 4 where prop.format == MPV_FORMAT_FLAG:
+                let paused = prop.data.assumingMemoryBound(to: Int32.self).pointee != 0
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeSessionGeneration == generation else { return }
+                    if self.playbackState != .loading && !self.playbackState.isFailed {
+                        let newState: LIDPlaybackState = paused ? .paused : .playing
+                        self.playbackState = newState
+                        self.delegate?.engineDidUpdateState(self, state: newState)
+                    }
+                }
+            case 5 where prop.format == MPV_FORMAT_FLAG:
+                let buffering = prop.data.assumingMemoryBound(to: Int32.self).pointee != 0
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeSessionGeneration == generation else { return }
+                    if buffering && !self.isPausedByEngine {
+                        self.playbackState = .buffering
+                        self.delegate?.engineDidUpdateState(self, state: .buffering)
+                    } else if !buffering && self.playbackState == .buffering {
+                        let next: LIDPlaybackState = self.isPausedByEngine ? .paused : .playing
+                        self.playbackState = next
+                        self.delegate?.engineDidUpdateState(self, state: next)
+                    }
+                }
+            default:
+                break
+            }
+
+        case MPV_EVENT_LOG_MESSAGE:
+            guard let msgPtr = event.data?.assumingMemoryBound(to: mpv_event_log_message.self) else { return }
+            let prefix = msgPtr.pointee.prefix.map { String(cString: $0) } ?? "mpv"
+            let text = msgPtr.pointee.text.map { String(cString: $0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+            if !text.isEmpty {
+                PipelineLogger.shared.logPlayer(
+                    session: activeSessionId,
+                    category: "PlayerEngine",
+                    message: "[libmpv:\(prefix)] \(text)"
+                )
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func sendCommand(_ args: [String]) {
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        guard let mpv else { return }
+
+        var cArgs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
+        cArgs.append(nil)
+        defer {
+            for ptr in cArgs where ptr != nil {
+                free(ptr)
+            }
+        }
+        cArgs.withUnsafeMutableBufferPointer { buf in
+            var constPtrs: [UnsafePointer<CChar>?] = buf.map { UnsafePointer($0) }
+            _ = constPtrs.withUnsafeMutableBufferPointer { cBuf in
+                mpv_command(mpv, cBuf.baseAddress)
+            }
+        }
+    }
+
+    private func setDoubleProperty(_ name: String, value: Double) {
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        guard let mpv else { return }
+        var v = value
+        mpv_set_property(mpv, name, MPV_FORMAT_DOUBLE, &v)
+    }
+
+    private func setInt64Property(_ name: String, value: Int64) {
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        guard let mpv else { return }
+        var v = value
+        mpv_set_property(mpv, name, MPV_FORMAT_INT64, &v)
+    }
+
+    private func setFlagProperty(_ name: String, value: Bool) {
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        guard let mpv else { return }
+        var v: Int32 = value ? 1 : 0
+        mpv_set_property(mpv, name, MPV_FORMAT_FLAG, &v)
+    }
+
+    private func setStringProperty(_ name: String, value: String) {
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        guard let mpv else { return }
+        mpv_set_property_string(mpv, name, value)
+    }
+
+    private func readTracks(matchingType targetType: String) -> [(id: String, title: String, lang: String?, external: Bool, selected: Bool)] {
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        guard let mpv else { return [] }
+
+        var count: Int64 = 0
+        guard mpv_get_property(mpv, "track-list/count", MPV_FORMAT_INT64, &count) >= 0, count > 0 else {
+            return []
+        }
+
+        var results: [(id: String, title: String, lang: String?, external: Bool, selected: Bool)] = []
+        for i in 0..<count {
+            guard let typePtr = mpv_get_property_string(mpv, "track-list/\(i)/type") else { continue }
+            let typeStr = String(cString: typePtr)
+            mpv_free(typePtr)
+            guard typeStr == targetType else { continue }
+
+            var trackId: Int64 = 0
+            mpv_get_property(mpv, "track-list/\(i)/id", MPV_FORMAT_INT64, &trackId)
+
+            var title = ""
+            if let tPtr = mpv_get_property_string(mpv, "track-list/\(i)/title") {
+                title = String(cString: tPtr)
+                mpv_free(tPtr)
+            }
+
+            var lang: String? = nil
+            if let lPtr = mpv_get_property_string(mpv, "track-list/\(i)/lang") {
+                let s = String(cString: lPtr)
+                lang = s.isEmpty ? nil : s
+                mpv_free(lPtr)
+            }
+
+            var isExt: Int32 = 0
+            mpv_get_property(mpv, "track-list/\(i)/external", MPV_FORMAT_FLAG, &isExt)
+
+            var isSel: Int32 = 0
+            mpv_get_property(mpv, "track-list/\(i)/selected", MPV_FORMAT_FLAG, &isSel)
+
+            results.append((id: String(trackId), title: title, lang: lang, external: isExt != 0, selected: isSel != 0))
+        }
+        return results
+    }
+}
+
+#else
+
+/// Stub implementation of `LIDMPVBackend` active when `Libmpv` framework is not linked.
+@MainActor
+public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
+    public let backendType: LIDMediaEngineBackendType = .mpv
+    public weak var delegate: LIDMediaEngineDelegate?
+    public var activeSessionId: String = "IDLE"
+    public var activeSessionGeneration: UInt64 = 0
+    public private(set) var playbackState: LIDPlaybackState = .idle
+    public private(set) var currentPositionSeconds: Double = 0.0
+    public private(set) var durationSeconds: Double = 0.0
+    public private(set) var bufferedDurationSeconds: Double = 0.0
+    public var playbackRate: Double = 1.0
+    public var playbackSpeed: LIDPlaybackSpeed = .speed1_00
+    public var volume: Float = 1.0
+    public var isMuted: Bool = false
+    public var supportsPictureInPicture: Bool { false }
+    public var videoTrackCount: Int { 0 }
+    public var hasAttachedDrawable: Bool { true }
+
+    public static let unavailableMessage = "mpv playback engine is not available in this build."
+
+    public override init() {
+        super.init()
+    }
+
+    public func setAspectRatio(_ ratio: LIDAspectRatio) {}
+
+    public func load(source: LIDPlayerSource, autoPlay: Bool) {
+        self.playbackState = .failed(error: Self.unavailableMessage)
+        delegate?.engineDidFail(self, error: Self.unavailableMessage)
+    }
+
+    public func play() {
+        self.playbackState = .failed(error: Self.unavailableMessage)
+        delegate?.engineDidFail(self, error: Self.unavailableMessage)
+    }
+
+    public func pause() {}
+    public func stop() {
+        self.activeSessionGeneration = 0
+        self.playbackState = .idle
+    }
+    public func seek(to seconds: Double) {}
+    public func getAudioTracks() -> [LIDAudioTrack] { [] }
+    public func selectAudioTrack(id: String) {}
+    public func getSubtitleTracks() -> [LIDSubtitleTrack] { [] }
+    public func selectSubtitleTrack(id: String) {}
+    public func setSubtitleDelay(seconds: Double) {}
+    public func addExternalSubtitle(url: URL) {}
+    #if canImport(UIKit)
+    public func attachRenderingView(_ view: UIView) {}
+    public func detachRenderingView() {}
+    public func updateRenderingViewBounds(_ view: UIView) {}
+    #endif
+}
+
+#endif

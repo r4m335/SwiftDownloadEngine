@@ -592,34 +592,10 @@ jobs:
           name: LibTorrent-iOS-XCFramework
           path: Frameworks/LibTorrent.xcframework
 
-      - name: Cache VLCKit XCFramework
-        id: cache-vlckit
-        uses: actions/cache@v4
-        with:
-          path: Frameworks/VLCKit.xcframework
-          key: vlckit-4.0-20261203-1741
-
-      - name: Download and Unpack VLCKit XCFramework
-        if: steps.cache-vlckit.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p Frameworks
-          echo "Downloading VLCKit 4.0 binary distribution from VideoLAN..."
-          curl -fL "https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20261203-1741.zip" -o vlckit.zip
-          echo "Verifying SHA-256 checksum..."
-          echo "0b64fb3008c1a4d8d8733d96e3ac726522fc814a4f026a0b1ac94bbd7bb4533d  vlckit.zip" | shasum -a 256 -c -
-          echo "Unpacking VLCKit.xcframework..."
-          unzip -q vlckit.zip "VLCKit.xcframework/*" -d Frameworks/
-          rm -f vlckit.zip
-
       - name: Verify Framework Presence
         run: |
           ls -la Frameworks/LibTorrent.xcframework
           lipo -info Frameworks/LibTorrent.xcframework/ios-arm64/*.a
-          if [ -d "Frameworks/VLCKit.xcframework" ]; then
-            echo "=== VLCKit XCFramework Verified ==="
-            ls -la Frameworks/VLCKit.xcframework
-            ls -la Frameworks/VLCKit.xcframework/ios-arm64
-          fi
 
       - name: Build iOS Application Target (Device - Unsigned)
         run: |
@@ -673,15 +649,6 @@ jobs:
             fi
             echo "=== Privacy Manifest Verified in App Bundle ==="
             ls -la "$APP_PATH/PrivacyInfo.xcprivacy"
-          fi
-
-          # Embed VLCKit dynamic framework if present
-          if [ -d "Frameworks/VLCKit.xcframework/ios-arm64/VLCKit.framework" ]; then
-            mkdir -p "$APP_PATH/Frameworks"
-            if [ ! -d "$APP_PATH/Frameworks/VLCKit.framework" ]; then
-              echo "Embedding VLCKit.framework into app bundle..."
-              cp -R "Frameworks/VLCKit.xcframework/ios-arm64/VLCKit.framework" "$APP_PATH/Frameworks/"
-            fi
           fi
 
           APP_DIR=$(dirname "$APP_PATH")

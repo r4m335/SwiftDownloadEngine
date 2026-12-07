@@ -97,11 +97,11 @@ public struct OpenSourceLicensesView: View {
                     HStack {
                         Image(systemName: "checkmark.shield.fill")
                             .foregroundColor(.green)
-                        Text(L10n.tr("VLCKit Dynamic Linking & Replacement"))
+                        Text(L10n.tr("MPVKit (libmpv & FFmpeg) LGPL-2.1+"))
                             .font(.subheadline.weight(.semibold))
                     }
 
-                    Text(L10n.tr("VLCKit is packaged and dynamically linked as VLCKit.framework inside the application bundle. In compliance with LGPL-2.1, users retain the freedom to relink or replace the dynamic library with custom builds on supported environments."))
+                    Text(L10n.tr("Media decoding is powered by the official LGPL distribution of MPVKit (libmpv and FFmpeg) without GPL-only modules, in compliance with LGPL-2.1+."))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

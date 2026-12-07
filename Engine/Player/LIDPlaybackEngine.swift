@@ -8,7 +8,7 @@ import Combine
 
 /// Unified media playback controller coordinating multi-backend decoding and playback.
 /// Automatically routes local files and universal containers (MPEG-TS, MKV, AVI, WebM, etc.)
-/// to `LIDVLCKitBackend` (libVLC), while routing native HLS manifests and swarm streams
+/// to `LIDMPVBackend` (libmpv), while routing native HLS manifests and swarm streams
 /// to `LIDAVFoundationBackend`.
 @MainActor
 public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngineDelegate {
@@ -16,7 +16,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     public static let shared = LIDPlaybackEngine()
     public static var activeSessionIdForLogging: String = "IDLE"
 
-    @Published public private(set) var activeBackendType: LIDMediaEngineBackendType = .vlcKit
+    @Published public private(set) var activeBackendType: LIDMediaEngineBackendType = .mpv
     @Published public private(set) var playbackState: LIDPlaybackState = .idle
     @Published public private(set) var currentPositionSeconds: Double = 0.0
     @Published public private(set) var durationSeconds: Double = 0.0
@@ -35,7 +35,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
     public var activeBackend: LIDMediaEngineProtocol {
         switch activeBackendType {
-        case .vlcKit: return vlcBackend
+        case .mpv: return mpvBackend
         case .avFoundation: return avBackend
         }
     }
@@ -48,8 +48,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     @Published public private(set) var player: AVPlayer? = nil
     #endif
 
-    /// Dedicated VLCKit backend handling universal container demuxing and codec decoding.
-    public let vlcBackend: LIDVLCKitBackend
+    /// Dedicated libmpv backend handling universal container demuxing and codec decoding.
+    public let mpvBackend: LIDMPVBackend
     /// Native Apple AVFoundation backend handling HLS, PiP, and swarm streaming.
     public let avBackend: LIDAVFoundationBackend
 
@@ -91,16 +91,16 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         self.subtitleSearchManager = subtitleSearchManager
         self.subtitleStore = subtitleStore
 
-        let vlc = LIDVLCKitBackend()
+        let mpv = LIDMPVBackend()
         let av = LIDAVFoundationBackend()
         av.torrentEngine = torrentEngine
 
-        self.vlcBackend = vlc
+        self.mpvBackend = mpv
         self.avBackend = av
 
         super.init()
 
-        vlc.delegate = self
+        mpv.delegate = self
         av.delegate = self
 
         nowPlayingCoordinator.setupRemoteCommands(
@@ -124,10 +124,10 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
     // MARK: - Backend Routing
 
-    #if canImport(VLCKit)
-    public static let isVLCKitAvailable: Bool = true
+    #if canImport(Libmpv)
+    public static let isMPVAvailable: Bool = true
     #else
-    public static let isVLCKitAvailable: Bool = false
+    public static let isMPVAvailable: Bool = false
     #endif
 
     public static func isNativeSupportedExtension(_ ext: String) -> Bool {
@@ -140,15 +140,12 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     public func selectBackend(for source: LIDPlayerSource) -> LIDMediaEngineBackendType {
         switch source {
         case .localFile, .partialDownload:
-            // Route all local media to VLCKit by default for universal container and codec decoding.
-            return .vlcKit
+            return .mpv
         case .hlsStream(let url, let variantPreferences, _, let requestContext):
-            // If variant preferences specifically designate a non-native codec unsupported by AVFoundation
-            // (e.g. VP9, AV1, Opus, Vorbis), route directly to VLCKit.
             if let codec = variantPreferences?.preferredCodecPrefix?.lowercased() {
                 let nonNativeCodecs = ["vp9", "vp09", "av01", "av1", "opus", "vorbis"]
                 if nonNativeCodecs.contains(where: { codec.contains($0) }) {
-                    return .vlcKit
+                    return .mpv
                 }
             }
             // Preserve native HLS adaptive bitrate streaming initially.
@@ -157,8 +154,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             // Preserve native BitTorrent AVAssetResourceLoader integration.
             return .avFoundation
         case .dashStream:
-            // MPEG-DASH manifests route through VLCKit's demuxer.
-            return .vlcKit
+            return .mpv
         case .networkStream(let url, _, _):
             let ext = url.pathExtension.lowercased()
             // Direct MP4, M4V, MOV, M4A, MP3 network streams route through AVFoundation for hardware decoding
@@ -166,7 +162,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             if ["mp4", "m4v", "mov", "m4a", "mp3", "aac"].contains(ext) {
                 return .avFoundation
             }
-            return .vlcKit
+            return .mpv
         }
     }
 
@@ -255,7 +251,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         self.currentSessionId = sid
         Self.activeSessionIdForLogging = sid
         let currentGen = self.sessionGeneration
-        vlcBackend.activeSessionId = sid
+        mpvBackend.activeSessionId = sid
         avBackend.activeSessionId = sid
 
         PipelineLogger.shared.logPlayer(
@@ -322,12 +318,12 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         )
 
         switch selected {
-        case .vlcKit:
+        case .mpv:
             #if canImport(AVFoundation)
             self.player = nil
             #endif
-            vlcBackend.load(source: source, autoPlay: autoPlay)
-            vlcBackend.activeSessionGeneration = currentGen
+            mpvBackend.load(source: source, autoPlay: autoPlay)
+            mpvBackend.activeSessionGeneration = currentGen
 
         case .avFoundation:
             avBackend.load(source: source, autoPlay: autoPlay)
@@ -373,8 +369,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             setPlaybackRate(restored)
         }
         switch activeBackendType {
-        case .vlcKit:
-            vlcBackend.play()
+        case .mpv:
+            mpvBackend.play()
         case .avFoundation:
             avBackend.play()
         }
@@ -390,8 +386,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             cancelTemporarySpeedBoost()
         }
         switch activeBackendType {
-        case .vlcKit:
-            vlcBackend.pause()
+        case .mpv:
+            mpvBackend.pause()
         case .avFoundation:
             avBackend.pause()
         }
@@ -429,9 +425,9 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         self.sessionGeneration &+= 1
         self.pendingResumePositionSeconds = nil
         self.pendingResumeSessionGeneration = self.sessionGeneration
-        vlcBackend.activeSessionGeneration = 0
+        mpvBackend.activeSessionGeneration = 0
         avBackend.activeSessionGeneration = 0
-        vlcBackend.stop()
+        mpvBackend.stop()
         avBackend.stop()
 
         #if canImport(AVFoundation)
@@ -457,8 +453,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         )
         self.currentPositionSeconds = target
         switch activeBackendType {
-        case .vlcKit:
-            vlcBackend.seek(to: target)
+        case .mpv:
+            mpvBackend.seek(to: target)
         case .avFoundation:
             avBackend.seek(to: target)
         }
@@ -483,14 +479,14 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         if clamped > 0.0 {
             self.lastNonZeroPlaybackRate = clamped
             self.playbackSpeed = LIDPlaybackSpeed.fromRate(clamped)
-            vlcBackend.playbackRate = clamped
+            mpvBackend.playbackRate = clamped
             avBackend.playbackRate = clamped
             if playbackState == .paused {
                 play()
             }
         } else {
             // Treat 0.0x as paused playback while preserving active speed
-            vlcBackend.playbackRate = 0.0
+            mpvBackend.playbackRate = 0.0
             avBackend.playbackRate = 0.0
             if playbackState == .playing {
                 pause()
@@ -515,7 +511,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             category: "PlayerEngine",
             message: "Temporary speed boost started: \(speedBeforeTemporaryBoost)x -> \(boostRate)x"
         )
-        vlcBackend.playbackRate = boostRate
+        mpvBackend.playbackRate = boostRate
         avBackend.playbackRate = boostRate
         self.playbackRate = boostRate
         if playbackState == .paused {
@@ -535,7 +531,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         )
         self.playbackRate = restored
         self.playbackSpeed = LIDPlaybackSpeed.fromRate(restored)
-        vlcBackend.playbackRate = restored
+        mpvBackend.playbackRate = restored
         avBackend.playbackRate = restored
         updateNowPlaying()
     }
@@ -544,14 +540,14 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     public func setVolume(_ newVolume: Float) {
         let clamped = max(0.0, min(newVolume, 1.0))
         self.volume = clamped
-        vlcBackend.volume = clamped
+        mpvBackend.volume = clamped
         avBackend.volume = clamped
     }
 
     @MainActor
     public func toggleMute() {
         self.isMuted.toggle()
-        vlcBackend.isMuted = self.isMuted
+        mpvBackend.isMuted = self.isMuted
         avBackend.isMuted = self.isMuted
     }
 
@@ -649,7 +645,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     @MainActor
     public func setSubtitleDelay(seconds: Double) {
         trackManager.subtitleDelay = seconds
-        vlcBackend.setSubtitleDelay(seconds: seconds)
+        mpvBackend.setSubtitleDelay(seconds: seconds)
         avBackend.setSubtitleDelay(seconds: seconds)
         trackManager.updatePosition(currentPositionSeconds)
     }
@@ -758,9 +754,9 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
               engine.activeSessionGeneration == self.sessionGeneration else { return }
 
         // If AVFoundation fails on a network or HLS stream (e.g. 403 Forbidden, unauthorized, or unsupported codec),
-        // automatically fall back to VLCKit to handle the direct stream transport.
+        // automatically fall back to libmpv to handle the direct stream transport.
         if engine.backendType == .avFoundation, let source = currentSource {
-            fallbackToVLCKit(source: source, reason: "AVFoundation failed with error (\(error))")
+            fallbackToMPV(source: source, reason: "AVFoundation failed with error (\(error))")
             return
         }
 
@@ -772,24 +768,24 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         )
     }
 
-    /// Gracefully transitions playback from AVFoundation to VLCKit, tearing down the native
+    /// Gracefully transitions playback from AVFoundation to libmpv, tearing down the native
     /// player layer and re-binding the rendering pipeline.
     @MainActor
-    public func fallbackToVLCKit(source: LIDPlayerSource, reason: String) {
+    public func fallbackToMPV(source: LIDPlayerSource, reason: String) {
         PipelineLogger.shared.logPlayer(
             session: currentSessionId,
             category: "PlayerFallback",
-            message: "\(reason). Gracefully falling back to VLCKit backend."
+            message: "\(reason). Gracefully falling back to libmpv backend."
         )
-        self.activeBackendType = .vlcKit
+        self.activeBackendType = .mpv
         self.avBackend.stop()
         #if canImport(AVFoundation)
         self.player = nil
         #endif
         self.playbackState = .loading
         self.startLoadingWatchdog()
-        self.vlcBackend.load(source: source, autoPlay: true)
-        self.vlcBackend.activeSessionGeneration = self.sessionGeneration
+        self.mpvBackend.load(source: source, autoPlay: true)
+        self.mpvBackend.activeSessionGeneration = self.sessionGeneration
     }
 
     // MARK: - Internal Helpers
@@ -812,7 +808,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
                 guard let self = self else { return }
                 if self.playbackState.isLoading {
                     if self.activeBackendType == .avFoundation, let source = self.currentSource {
-                        self.fallbackToVLCKit(
+                        self.fallbackToMPV(
                             source: source,
                             reason: "AVFoundation preview/playback loading timed out (15s)"
                         )
@@ -848,14 +844,14 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
                 lastPosition = currentPos
 
                 switch self.activeBackendType {
-                case .vlcKit:
-                    let vTracks = self.vlcBackend.videoTrackCount
-                    let hasDrawable = self.vlcBackend.hasAttachedDrawable
+                case .mpv:
+                    let vTracks = self.mpvBackend.videoTrackCount
+                    let hasDrawable = self.mpvBackend.hasAttachedDrawable
                     if isAdvancing && (!hasDrawable || vTracks == 0) {
                         PipelineLogger.shared.logPlayer(
                             session: self.currentSessionId,
                             category: "VideoRenderer",
-                            message: "[RenderingWatchdog] WARNING: Audio advancing (pos=\(String(format: "%.1f", currentPos))s) but VLC video anomaly! hasDrawable=\(hasDrawable), videoTracks=\(vTracks)"
+                            message: "[RenderingWatchdog] WARNING: Audio advancing (pos=\(String(format: "%.1f", currentPos))s) but libmpv video anomaly! hasDrawable=\(hasDrawable), videoTracks=\(vTracks)"
                         )
                     }
                 case .avFoundation:

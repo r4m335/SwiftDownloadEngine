@@ -212,10 +212,10 @@ final class LIDPlayerPreviewIntegrationTests: XCTestCase {
         engine.load(source: source1, autoPlay: false, resumeFromHistory: false)
 
         XCTAssertEqual(engine.sessionGeneration, 1)
-        XCTAssertEqual(engine.vlcBackend.activeSessionGeneration, 1)
+        XCTAssertEqual(engine.mpvBackend.activeSessionGeneration, 1)
 
         // Update from matching generation 1 should succeed
-        engine.engineDidUpdateTime(engine.vlcBackend, currentSeconds: 10.0, durationSeconds: 60.0)
+        engine.engineDidUpdateTime(engine.mpvBackend, currentSeconds: 10.0, durationSeconds: 60.0)
         XCTAssertEqual(engine.currentPositionSeconds, 10.0)
 
         // 2. Load Session 2
@@ -224,30 +224,30 @@ final class LIDPlayerPreviewIntegrationTests: XCTestCase {
         engine.load(source: source2, autoPlay: false, resumeFromHistory: false)
 
         XCTAssertEqual(engine.sessionGeneration, 2)
-        XCTAssertEqual(engine.vlcBackend.activeSessionGeneration, 2)
+        XCTAssertEqual(engine.mpvBackend.activeSessionGeneration, 2)
         XCTAssertEqual(engine.currentPositionSeconds, 0.0)
 
         // 3. Simulate stale callback from session 1 (generation 1)
-        engine.vlcBackend.activeSessionGeneration = 1
-        engine.engineDidUpdateTime(engine.vlcBackend, currentSeconds: 45.0, durationSeconds: 60.0)
+        engine.mpvBackend.activeSessionGeneration = 1
+        engine.engineDidUpdateTime(engine.mpvBackend, currentSeconds: 45.0, durationSeconds: 60.0)
         // Position MUST NOT update because generation 1 != current engine generation 2
         XCTAssertEqual(engine.currentPositionSeconds, 0.0)
 
         // 4. Update with matching generation 2 should succeed
-        engine.vlcBackend.activeSessionGeneration = 2
-        engine.engineDidUpdateTime(engine.vlcBackend, currentSeconds: 22.0, durationSeconds: 100.0)
+        engine.mpvBackend.activeSessionGeneration = 2
+        engine.engineDidUpdateTime(engine.mpvBackend, currentSeconds: 22.0, durationSeconds: 100.0)
         XCTAssertEqual(engine.currentPositionSeconds, 22.0)
         XCTAssertEqual(engine.durationSeconds, 100.0)
 
         // 5. Stop engine -> generation increments to 3, backends reset to 0
         engine.stop()
         XCTAssertEqual(engine.sessionGeneration, 3)
-        XCTAssertEqual(engine.vlcBackend.activeSessionGeneration, 0)
+        XCTAssertEqual(engine.mpvBackend.activeSessionGeneration, 0)
         XCTAssertEqual(engine.playbackState, .idle)
 
         // Stale callback after stop MUST be ignored
-        engine.vlcBackend.activeSessionGeneration = 2
-        engine.engineDidUpdateState(engine.vlcBackend, state: .playing)
+        engine.mpvBackend.activeSessionGeneration = 2
+        engine.engineDidUpdateState(engine.mpvBackend, state: .playing)
         XCTAssertEqual(engine.playbackState, .idle)
     }
 
@@ -268,9 +268,9 @@ final class LIDPlayerPreviewIntegrationTests: XCTestCase {
         engine.engineDidFail(engine.avBackend, error: "AVPlayerItemStatusFailed (HTTP 403 Forbidden)")
 
         // Must automatically fall back to VLCKit while retaining the session generation
-        XCTAssertEqual(engine.activeBackendType, .vlcKit)
+        XCTAssertEqual(engine.activeBackendType, .mpv)
         XCTAssertEqual(engine.playbackState, .loading)
-        XCTAssertEqual(engine.vlcBackend.activeSessionGeneration, currentGen)
+        XCTAssertEqual(engine.mpvBackend.activeSessionGeneration, currentGen)
         XCTAssertEqual(engine.avBackend.activeSessionGeneration, 0)
 
         // Stale callback from failing AVFoundation must be dropped

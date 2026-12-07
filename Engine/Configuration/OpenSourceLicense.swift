@@ -97,20 +97,20 @@ public enum OpenSourceLicensesRegistry {
         complianceNotes: "Header-only template dependencies leveraged during the build phase of libtorrent-rasterbar."
     )
 
-    public static let vlckit = OpenSourceLicense(
-        id: "vlckit",
-        name: "VLCKit & libVLC",
-        version: "4.0.0 (VideoLAN release distribution)",
-        licenseName: "GNU Lesser General Public License v2.1",
-        spdxIdentifier: "LGPL-2.1-only",
-        copyright: "Copyright (C) 1991, 1999 Free Software Foundation, Inc.\nCopyright (C) VideoLAN, Jean-Baptiste Kempf, and VLC contributors",
-        summary: "Allows linking with proprietary or permissively licensed programs. Users have the right to modify or replace the dynamically linked library.",
-        sourceURL: "https://code.videolan.org/videolan/VLCKit",
+    public static let mpvkit = OpenSourceLicense(
+        id: "mpvkit",
+        name: "MPVKit (libmpv & FFmpeg)",
+        version: "0.41.0 / FFmpeg 9.0 (MPVKit 1.0.0)",
+        licenseName: "GNU Lesser General Public License v2.1+",
+        spdxIdentifier: "LGPL-2.1-or-later",
+        copyright: "Copyright (C) 2013-2025 mpv contributors\nCopyright (C) FFmpeg & MPVKit contributors",
+        summary: "Universal media playback engine powered by libmpv and FFmpeg under LGPL-2.1+, allowing linking with applications while preserving user rights to inspect and relink the open-source media libraries.",
+        sourceURL: "https://github.com/mpvkit/MPVKit",
         licenseURL: "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html",
-        isDynamicallyLinked: true,
+        isDynamicallyLinked: false,
         isOfficialLGPLBuild: true,
         isLinked: true,
-        complianceNotes: "Packaged strictly as an embedded dynamic framework (VLCKit.framework) in Frameworks/ to facilitate user library replacement. Built from the official VideoLAN LGPL distribution without GPL-incompatible modules."
+        complianceNotes: "Integrated via Swift Package Manager using the official LGPL MPVKit distribution (without GPL-only modules such as Libsmbclient or MPVKit-GPL)."
     )
 
     public static let openssl = OpenSourceLicense(
@@ -147,7 +147,7 @@ public enum OpenSourceLicensesRegistry {
 
     /// Returns the complete array of licenses ordered for display.
     public static var allLicenses: [OpenSourceLicense] {
-        [swiftDownloadEngine, libtorrent, vlckit, unrarSwift, boost, openssl]
+        [swiftDownloadEngine, libtorrent, mpvkit, unrarSwift, boost, openssl]
     }
 
     /// Returns only components actively linked into the compiled binary.

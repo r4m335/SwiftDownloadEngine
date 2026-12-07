@@ -256,10 +256,10 @@ final class LiveStreamRecorderTests: XCTestCase {
         let torrentSource = LIDPlayerSource.torrentSwarm(infoHash: "0123456789abcdef0123456789abcdef01234567", fileIndex: 0, title: "Torrent")
         let dashSource = LIDPlayerSource.dashStream(manifestURL: URL(string: "https://example.com/live.mpd")!, title: "DASH")
 
-        XCTAssertEqual(engine.selectBackend(for: mp4Source), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: mp4Source), .mpv)
         XCTAssertEqual(engine.selectBackend(for: hlsSource), .avFoundation)
         XCTAssertEqual(engine.selectBackend(for: torrentSource), .avFoundation)
-        XCTAssertEqual(engine.selectBackend(for: dashSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: dashSource), .mpv)
 
         // Native extension detection helper
         XCTAssertTrue(LIDPlaybackEngine.isNativeSupportedExtension("mp4"))

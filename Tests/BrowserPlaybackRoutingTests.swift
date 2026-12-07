@@ -88,16 +88,16 @@ final class BrowserPlaybackRoutingTests: XCTestCase {
         // 2. HLS stream specifying non-native codec (VP9, AV1, Opus) -> VLCKit
         let vp9Pref = HLSVariantSelectionPreferences(preferredCodecPrefix: "vp09.00.10.08")
         let hlsVP9Source = LIDPlayerSource.hlsStream(url: hlsURL, variantPreferences: vp9Pref, title: "HLS VP9")
-        XCTAssertEqual(engine.selectBackend(for: hlsVP9Source), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: hlsVP9Source), .mpv)
 
         let av1Pref = HLSVariantSelectionPreferences(preferredCodecPrefix: "av01.0.04M.08")
         let hlsAV1Source = LIDPlayerSource.hlsStream(url: hlsURL, variantPreferences: av1Pref, title: "HLS AV1")
-        XCTAssertEqual(engine.selectBackend(for: hlsAV1Source), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: hlsAV1Source), .mpv)
 
         // 3. DASH manifest -> VLCKit
         let dashURL = URL(string: "https://stream.example.com/manifest.mpd")!
         let dashSource = LIDPlayerSource.dashStream(manifestURL: dashURL, selectedRepresentationID: nil, title: "DASH")
-        XCTAssertEqual(engine.selectBackend(for: dashSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: dashSource), .mpv)
 
         // 4. BitTorrent swarm stream -> AVFoundation (resource loader bridge)
         let torrentSource = LIDPlayerSource.torrentSwarm(infoHash: "abcdef0123456789", fileIndex: 0, title: "Torrent Stream")
@@ -111,12 +111,12 @@ final class BrowserPlaybackRoutingTests: XCTestCase {
         // 6. Direct MKV network stream -> VLCKit
         let mkvURL = URL(string: "https://stream.example.com/movie.mkv")!
         let mkvSource = LIDPlayerSource.networkStream(url: mkvURL, headers: [:], title: "MKV Stream")
-        XCTAssertEqual(engine.selectBackend(for: mkvSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: mkvSource), .mpv)
 
         // 7. Local media file -> VLCKit
         let localURL = URL(fileURLWithPath: "/tmp/sample.mp4")
         let localSource = LIDPlayerSource.localFile(url: localURL, title: "Local")
-        XCTAssertEqual(engine.selectBackend(for: localSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: localSource), .mpv)
     }
 
     // MARK: - 10/10 Action 3: Stream Quality Rendition Tracking and Selection

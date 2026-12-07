@@ -676,7 +676,7 @@ final class StreamQualityPickerTests: XCTestCase {
         let mkvSource = LIDPlayerSource.networkStream(url: mkvURL, headers: [:], title: "MKV Video")
 
         XCTAssertEqual(engine.selectBackend(for: mp4Source), .avFoundation)
-        XCTAssertEqual(engine.selectBackend(for: mkvSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: mkvSource), .mpv)
     }
 
     func testLIDPlayerSourceRejectsBlobResources() {

@@ -4,9 +4,9 @@ import XCTest
 final class LIDMediaEngineProtocolTests: XCTestCase {
 
     func testBackendTypeEnum() {
-        XCTAssertEqual(LIDMediaEngineBackendType.vlcKit.rawValue, "VLCKit")
+        XCTAssertEqual(LIDMediaEngineBackendType.mpv.rawValue, "MPV")
         XCTAssertEqual(LIDMediaEngineBackendType.avFoundation.rawValue, "AVFoundation")
-        XCTAssertEqual(LIDMediaEngineBackendType.vlcKit.displayName, "VLCKit (libVLC)")
+        XCTAssertEqual(LIDMediaEngineBackendType.mpv.displayName, "mpv (libmpv)")
         XCTAssertEqual(LIDMediaEngineBackendType.avFoundation.displayName, "AVFoundation (Native)")
     }
 
@@ -17,19 +17,19 @@ final class LIDMediaEngineProtocolTests: XCTestCase {
         // Local media files (especially TS, MKV, AVI, etc.) MUST route to VLCKit
         let tsURL = URL(fileURLWithPath: "/tmp/sample.ts")
         let tsSource = LIDPlayerSource.localFile(url: tsURL, title: "Test TS")
-        XCTAssertEqual(engine.selectBackend(for: tsSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: tsSource), .mpv)
 
         let mkvURL = URL(fileURLWithPath: "/tmp/movie.mkv")
         let mkvSource = LIDPlayerSource.localFile(url: mkvURL, title: "Movie MKV")
-        XCTAssertEqual(engine.selectBackend(for: mkvSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: mkvSource), .mpv)
 
         let aviURL = URL(fileURLWithPath: "/tmp/video.avi")
         let aviSource = LIDPlayerSource.localFile(url: aviURL, title: "Video AVI")
-        XCTAssertEqual(engine.selectBackend(for: aviSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: aviSource), .mpv)
 
         let mp4URL = URL(fileURLWithPath: "/tmp/clip.mp4")
         let mp4Source = LIDPlayerSource.localFile(url: mp4URL, title: "Clip MP4")
-        XCTAssertEqual(engine.selectBackend(for: mp4Source), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: mp4Source), .mpv)
 
         // Native HLS manifests MUST route to AVFoundation
         let hlsURL = URL(string: "https://example.com/live/master.m3u8")!
@@ -43,7 +43,7 @@ final class LIDMediaEngineProtocolTests: XCTestCase {
         // DASH manifests route to VLCKit
         let dashURL = URL(string: "https://example.com/dash/manifest.mpd")!
         let dashSource = LIDPlayerSource.dashStream(manifestURL: dashURL, title: "DASH Video")
-        XCTAssertEqual(engine.selectBackend(for: dashSource), .vlcKit)
+        XCTAssertEqual(engine.selectBackend(for: dashSource), .mpv)
     }
 
     @MainActor
@@ -58,19 +58,21 @@ final class LIDMediaEngineProtocolTests: XCTestCase {
             func engineDidFail(_ engine: LIDMediaEngineProtocol, error: String) { lastError = error }
         }
 
-        let backend = LIDVLCKitBackend()
+        let backend = LIDMPVBackend()
         let spy = FailSpy()
         backend.delegate = spy
-        XCTAssertEqual(backend.backendType, .vlcKit)
+        XCTAssertEqual(backend.backendType, .mpv)
         XCTAssertEqual(backend.playbackState, .idle)
 
+        #if !canImport(Libmpv)
         let dummySource = LIDPlayerSource.localFile(url: URL(fileURLWithPath: "/tmp/test.ts"), title: "Test")
         backend.load(source: dummySource, autoPlay: false)
-        XCTAssertEqual(backend.playbackState, .failed(error: LIDVLCKitBackend.unavailableMessage))
-        XCTAssertEqual(spy.lastError, LIDVLCKitBackend.unavailableMessage)
+        XCTAssertEqual(backend.playbackState, .failed(error: LIDMPVBackend.unavailableMessage))
+        XCTAssertEqual(spy.lastError, LIDMPVBackend.unavailableMessage)
 
         backend.play()
-        XCTAssertEqual(backend.playbackState, .failed(error: LIDVLCKitBackend.unavailableMessage))
+        XCTAssertEqual(backend.playbackState, .failed(error: LIDMPVBackend.unavailableMessage))
+        #endif
 
         backend.seek(to: 42.0)
         XCTAssertEqual(backend.currentPositionSeconds, 42.0)
@@ -102,20 +104,20 @@ final class LIDMediaEngineProtocolTests: XCTestCase {
 
         let testSource = LIDPlayerSource.localFile(url: tempFile, title: "Sample")
         engine.load(source: testSource, autoPlay: false, resumeFromHistory: false)
-        XCTAssertEqual(engine.activeBackendType, .vlcKit)
+        XCTAssertEqual(engine.activeBackendType, .mpv)
 
         // Simulate delegate events from active backend
-        engine.engineDidUpdateState(engine.vlcBackend, state: .playing)
+        engine.engineDidUpdateState(engine.mpvBackend, state: .playing)
         XCTAssertEqual(engine.playbackState, .playing)
 
-        engine.engineDidUpdateTime(engine.vlcBackend, currentSeconds: 15.5, durationSeconds: 120.0)
+        engine.engineDidUpdateTime(engine.mpvBackend, currentSeconds: 15.5, durationSeconds: 120.0)
         XCTAssertEqual(engine.currentPositionSeconds, 15.5)
         XCTAssertEqual(engine.durationSeconds, 120.0)
 
-        engine.engineDidUpdateBuffering(engine.vlcBackend, bufferedSeconds: 45.0)
+        engine.engineDidUpdateBuffering(engine.mpvBackend, bufferedSeconds: 45.0)
         XCTAssertEqual(engine.bufferedDurationSeconds, 45.0)
 
-        engine.engineDidFail(engine.vlcBackend, error: "Decoder initialization failure")
+        engine.engineDidFail(engine.mpvBackend, error: "Decoder initialization failure")
         XCTAssertEqual(engine.playbackState, .failed(error: "Decoder initialization failure"))
 
         engine.stop()
@@ -173,7 +175,7 @@ final class LIDMediaEngineProtocolTests: XCTestCase {
         XCTAssertEqual(engine.currentPositionSeconds, 0.0, "Resume position must not seek during load before media is ready")
 
         // Once backend reports ready/playing, pending resume position is applied
-        engine.engineDidUpdateState(engine.vlcBackend, state: LIDPlaybackState.playing)
+        engine.engineDidUpdateState(engine.mpvBackend, state: LIDPlaybackState.playing)
         XCTAssertNil(engine.pendingResumePositionSeconds)
         XCTAssertEqual(engine.currentPositionSeconds, 75.0)
     }

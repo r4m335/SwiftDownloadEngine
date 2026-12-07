@@ -101,7 +101,7 @@ public struct LIDNativePlayerLayerView: UIViewRepresentable {
     }
 }
 
-public final class LIDVLCRenderingContainerView: UIView {
+public final class LIDMPVRenderingContainerView: UIView {
     public var onLayoutChange: ((CGRect, Int) -> Void)? = nil
 
     public override init(frame: CGRect) {
@@ -125,7 +125,7 @@ public final class LIDVLCRenderingContainerView: UIView {
         PipelineLogger.shared.logPlayer(
             session: LIDPlaybackEngine.activeSessionIdForLogging,
             category: "VideoRenderer",
-            message: "LIDVLCRenderingContainerView didAddSubview: class=\(type(of: subview)), subviewFrame=\(subview.frame), containerBounds=\(self.bounds)"
+            message: "LIDMPVRenderingContainerView didAddSubview: class=\(type(of: subview)), subviewFrame=\(subview.frame), containerBounds=\(self.bounds)"
         )
     }
 
@@ -134,7 +134,7 @@ public final class LIDVLCRenderingContainerView: UIView {
         PipelineLogger.shared.logPlayer(
             session: LIDPlaybackEngine.activeSessionIdForLogging,
             category: "VideoRenderer",
-            message: "LIDVLCRenderingContainerView willRemoveSubview: class=\(type(of: subview)), subviewFrame=\(subview.frame)"
+            message: "LIDMPVRenderingContainerView willRemoveSubview: class=\(type(of: subview)), subviewFrame=\(subview.frame)"
         )
     }
 
@@ -149,16 +149,16 @@ public final class LIDVLCRenderingContainerView: UIView {
     }
 }
 
-/// Native VLCKit rendering view representable bridging VLCMediaPlayer.drawable
-public struct LIDVLCPlayerLayerView: UIViewRepresentable {
-    public let backend: LIDVLCKitBackend
+/// Native libmpv rendering view representable bridging `LIDMPVBackend` Metal layer
+public struct LIDMPVPlayerLayerView: UIViewRepresentable {
+    public let backend: LIDMPVBackend
 
-    public init(backend: LIDVLCKitBackend) {
+    public init(backend: LIDMPVBackend) {
         self.backend = backend
     }
 
-    public func makeUIView(context: Context) -> LIDVLCRenderingContainerView {
-        let view = LIDVLCRenderingContainerView(frame: .zero)
+    public func makeUIView(context: Context) -> LIDMPVRenderingContainerView {
+        let view = LIDMPVRenderingContainerView(frame: .zero)
         view.onLayoutChange = { [weak backend] bounds, count in
             PipelineLogger.shared.logPlayer(
                 session: LIDPlaybackEngine.activeSessionIdForLogging,
@@ -173,7 +173,7 @@ public struct LIDVLCPlayerLayerView: UIViewRepresentable {
         return view
     }
 
-    public func updateUIView(_ uiView: LIDVLCRenderingContainerView, context: Context) {
+    public func updateUIView(_ uiView: LIDMPVRenderingContainerView, context: Context) {
         backend.attachRenderingView(uiView)
     }
 }
@@ -333,7 +333,7 @@ public struct LIDPlayerView: View {
                         self.layerViewRef = layer
                     }
                 } else {
-                    LIDVLCPlayerLayerView(backend: engine.vlcBackend)
+                    LIDMPVPlayerLayerView(backend: engine.mpvBackend)
                 }
             }
             .scaleEffect(zoomScale)
@@ -362,8 +362,8 @@ public struct LIDPlayerView: View {
             // Error Overlay View (Displays real errors with prominent Close button)
             if case .failed(let error) = engine.playbackState {
                 errorOverlayView(error: error)
-            } else if !LIDPlaybackEngine.isVLCKitAvailable && engine.activeBackendType == .vlcKit {
-                errorOverlayView(error: L10n.tr("VLCKit playback engine is not available in this build."))
+            } else if !LIDPlaybackEngine.isMPVAvailable && engine.activeBackendType == .mpv {
+                errorOverlayView(error: L10n.tr("mpv playback engine is not available in this build."))
             }
 
             // Subtitle Display Overlay
@@ -550,7 +550,7 @@ public struct LIDPlayerView: View {
             #endif
             engine.stop()
             #if canImport(UIKit)
-            engine.vlcBackend.detachRenderingView()
+            engine.mpvBackend.detachRenderingView()
             #endif
             controlsTimer?.invalidate()
         }

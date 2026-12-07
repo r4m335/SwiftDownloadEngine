@@ -26,10 +26,10 @@ public struct MediaPlayerSettingsView: View {
 
     public var body: some View {
         Form {
-            if !LIDPlaybackEngine.isVLCKitAvailable {
+            if !LIDPlaybackEngine.isMPVAvailable {
                 Section {
                     Label(
-                        L10n.tr("VLCKit is not linked in this build. Only native AVFoundation playback is available."),
+                        L10n.tr("mpv (libmpv) is not linked in this build. Only native AVFoundation playback is available."),
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .foregroundColor(.orange)

@@ -10,7 +10,7 @@ final class OpenSourceLicensesTests: XCTestCase {
         XCTAssertTrue(ids.contains("swift-download-engine"), "Missing SwiftDownloadEngine MIT license entry")
         XCTAssertTrue(ids.contains("libtorrent-rasterbar"), "Missing libtorrent BSD-3-Clause license entry")
         XCTAssertTrue(ids.contains("boost-cxx-libraries"), "Missing Boost license entry")
-        XCTAssertTrue(ids.contains("vlckit"), "Missing VLCKit LGPL-2.1 license entry")
+        XCTAssertTrue(ids.contains("mpvkit"), "Missing MPVKit LGPL-2.1+ license entry")
         XCTAssertTrue(ids.contains("openssl"), "Missing OpenSSL license entry")
     }
 
@@ -37,22 +37,17 @@ final class OpenSourceLicensesTests: XCTestCase {
         XCTAssertTrue(boost.complianceNotes?.contains("Header-only") ?? false)
     }
 
-    func testVLCKitLGPLEmbeddingAndObligations() {
-        let vlckit = OpenSourceLicensesRegistry.vlckit
+    func testMPVKitLGPLObligations() {
+        let mpvkit = OpenSourceLicensesRegistry.mpvkit
 
-        XCTAssertEqual(vlckit.name, "VLCKit & libVLC")
-        XCTAssertEqual(vlckit.spdxIdentifier, "LGPL-2.1-only")
-        XCTAssertTrue(vlckit.copyright.contains("VideoLAN"))
-        XCTAssertTrue(vlckit.copyright.contains("Free Software Foundation"))
+        XCTAssertEqual(mpvkit.name, "MPVKit (libmpv & FFmpeg)")
+        XCTAssertEqual(mpvkit.spdxIdentifier, "LGPL-2.1-or-later")
+        XCTAssertTrue(mpvkit.copyright.contains("mpv"))
+        XCTAssertTrue(mpvkit.copyright.contains("MPVKit"))
 
-        // VLCKit LGPL Obligations:
-        // 1. Dynamic framework linking for user replaceability
-        XCTAssertTrue(vlckit.isDynamicallyLinked, "VLCKit must be dynamically linked for user replaceability")
-        // 2. Official LGPL build verification
-        XCTAssertTrue(vlckit.isOfficialLGPLBuild, "VLCKit must use official LGPL build")
-        // 3. Source repository link availability
-        XCTAssertEqual(vlckit.sourceURL, "https://code.videolan.org/videolan/VLCKit")
-        XCTAssertTrue(vlckit.complianceNotes?.contains("VLCKit.framework") ?? false)
+        XCTAssertTrue(mpvkit.isOfficialLGPLBuild, "MPVKit must use official LGPL build")
+        XCTAssertEqual(mpvkit.sourceURL, "https://github.com/mpvkit/MPVKit")
+        XCTAssertTrue(mpvkit.complianceNotes?.contains("MPVKit") ?? false)
     }
 
     func testOpenSSLStatusNotLinked() {
@@ -71,13 +66,13 @@ final class OpenSourceLicensesTests: XCTestCase {
         XCTAssertEqual(unlinked.first?.id, "openssl")
         XCTAssertFalse(linked.contains(where: { $0.id == "openssl" }))
         XCTAssertTrue(linked.contains(where: { $0.id == "libtorrent-rasterbar" }))
-        XCTAssertTrue(linked.contains(where: { $0.id == "vlckit" }))
+        XCTAssertTrue(linked.contains(where: { $0.id == "mpvkit" }))
         XCTAssertTrue(linked.contains(where: { $0.id == "boost-cxx-libraries" }))
         XCTAssertTrue(linked.contains(where: { $0.id == "swift-download-engine" }))
     }
 
     func testOpenSourceLicenseCodableRoundTrip() throws {
-        let original = OpenSourceLicensesRegistry.vlckit
+        let original = OpenSourceLicensesRegistry.mpvkit
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(OpenSourceLicense.self, from: data)
 
