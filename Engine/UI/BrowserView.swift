@@ -631,14 +631,9 @@ public struct BrowserView: View {
                         : "Find Resources")
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.06), radius: 4, x: 0, y: 2)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .liquidGlassCapsule()
 
             if isAddressBarFocused {
                 Button(L10n.tr("Go")) {
@@ -718,90 +713,127 @@ public struct BrowserView: View {
     // MARK: - Top Navigation Toolbar
 
     var topNavigationToolbar: some View {
-        VStack(spacing: 0) {
-            HStack {
-                // Back Button
-                Button {
-                    viewModel.goBack()
-                } label: {
+        HStack(spacing: 0) {
+            // Back Button
+            Button {
+                viewModel.goBack()
+            } label: {
+                VStack(spacing: 3) {
                     Image(systemName: "chevron.backward")
-                        .scaledFont(size: 18, weight: .semibold)
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("Back"))
+                        .scaledFont(size: 10, weight: .medium)
+                        .lineLimit(1)
                 }
-                .accessibilityLabel(L10n.tr("Back"))
-                .disabled(!viewModel.canGoBack)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(viewModel.canGoBack ? .primary : .secondary.opacity(0.45))
+            .accessibilityLabel(L10n.tr("Back"))
+            .disabled(!viewModel.canGoBack)
 
-                // Forward Button
-                Button {
-                    viewModel.goForward()
-                } label: {
+            // Forward Button
+            Button {
+                viewModel.goForward()
+            } label: {
+                VStack(spacing: 3) {
                     Image(systemName: "chevron.forward")
-                        .scaledFont(size: 18, weight: .semibold)
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("Forward"))
+                        .scaledFont(size: 10, weight: .medium)
+                        .lineLimit(1)
                 }
-                .accessibilityLabel(L10n.tr("Forward"))
-                .disabled(!viewModel.canGoForward)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(viewModel.canGoForward ? .primary : .secondary.opacity(0.45))
+            .accessibilityLabel(L10n.tr("Forward"))
+            .disabled(!viewModel.canGoForward)
 
-                // Home Button
-                Button {
-                    viewModel.goHome()
-                } label: {
+            // Home Button
+            Button {
+                viewModel.goHome()
+            } label: {
+                VStack(spacing: 3) {
                     Image(systemName: "house.fill")
-                        .scaledFont(size: 18)
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("Home"))
+                        .scaledFont(size: 10, weight: .medium)
+                        .lineLimit(1)
                 }
-                .accessibilityLabel(L10n.tr("Home"))
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(.primary)
+            .accessibilityLabel(L10n.tr("Home"))
 
-                // Tab overview button with live count badge
-                Button {
-                    viewModel.showTabSwitcher()
-                } label: {
+            // Tab overview button with live count badge
+            Button {
+                viewModel.showTabSwitcher()
+            } label: {
+                VStack(spacing: 3) {
                     if viewModel.tabs.isEmpty {
                         Image(systemName: "square.on.square")
-                            .scaledFont(size: 18)
+                            .scaledFont(size: 16, weight: .medium)
                     } else {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                                .stroke(lineWidth: 1.6)
-                                .frame(width: 19, height: 19)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .stroke(lineWidth: 1.5)
+                                .frame(width: 17, height: 17)
                             Text("\(viewModel.tabs.count)")
-                                .scaledFont(size: viewModel.tabs.count >= 100 ? 8 : 11, weight: .bold)
+                                .scaledFont(size: viewModel.tabs.count >= 100 ? 7.5 : 10, weight: .bold)
                                 .minimumScaleFactor(0.6)
                         }
+                        .frame(height: 18)
                     }
+                    Text(L10n.tr("Tabs"))
+                        .scaledFont(size: 10, weight: .medium)
+                        .lineLimit(1)
                 }
-                .accessibilityLabel(L10n.tr("Tabs (%d open)", viewModel.tabs.count))
-                .disabled(viewModel.tabs.isEmpty)
-                .frame(maxWidth: .infinity, minHeight: 44)
-
-                // Dynamic Reload / Stop Button
-                Button {
-                    if viewModel.isLoading {
-                        viewModel.stopLoading()
-                    } else {
-                        viewModel.reload()
-                    }
-                } label: {
-                    Image(systemName: viewModel.isLoading ? "xmark" : "arrow.clockwise")
-                        .scaledFont(size: 18)
-                }
-                .accessibilityLabel(viewModel.isLoading ? L10n.tr("Stop") : L10n.tr("Reload"))
-                .disabled(viewModel.currentURL == nil && !viewModel.isLoading)
-                .frame(maxWidth: .infinity, minHeight: 44)
-
-                // Vertical Three-Dot (⋮) Overflow Menu
-                overflowMenu
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 4)
-            #if canImport(UIKit)
-            .background(Color(UIColor.secondarySystemBackground))
-            #else
-            .background(Color.secondary.opacity(0.15))
-            #endif
-            Divider()
+            .buttonStyle(.plain)
+            .foregroundColor(viewModel.tabs.isEmpty ? .secondary.opacity(0.45) : .primary)
+            .accessibilityLabel(L10n.tr("Tabs (%d open)", viewModel.tabs.count))
+            .disabled(viewModel.tabs.isEmpty)
+
+            // Dynamic Reload / Stop Button
+            Button {
+                if viewModel.isLoading {
+                    viewModel.stopLoading()
+                } else {
+                    viewModel.reload()
+                }
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: viewModel.isLoading ? "xmark" : "arrow.clockwise")
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(viewModel.isLoading ? L10n.tr("Stop") : L10n.tr("Reload"))
+                        .scaledFont(size: 10, weight: .medium)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundColor((viewModel.currentURL == nil && !viewModel.isLoading) ? .secondary.opacity(0.45) : .primary)
+            .accessibilityLabel(viewModel.isLoading ? L10n.tr("Stop") : L10n.tr("Reload"))
+            .disabled(viewModel.currentURL == nil && !viewModel.isLoading)
+
+            // Vertical Three-Dot (⋮) Overflow Menu
+            overflowMenu
+                .frame(maxWidth: .infinity, minHeight: 38)
         }
+        .foregroundColor(.primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .liquidGlassCapsule()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 
     // MARK: - Overflow Menu (⋮)
@@ -886,9 +918,16 @@ struct BrowserOverflowMenu: View, Equatable {
             .disabled(!hasURL)
         } label: {
             ZStack(alignment: .topTrailing) {
-                Image(systemName: "ellipsis")
-                    .rotationEffect(.degrees(90))
-                    .scaledFont(size: 18, weight: .semibold)
+                VStack(spacing: 3) {
+                    Image(systemName: "ellipsis")
+                        .rotationEffect(.degrees(90))
+                        .scaledFont(size: 16, weight: .medium)
+                    Text(L10n.tr("More"))
+                        .scaledFont(size: 10, weight: .medium)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .contentShape(Rectangle())
 
                 // Priority Badge Indicator: Blue for active downloads
                 if activeDownloadCount > 0 {
@@ -899,10 +938,9 @@ struct BrowserOverflowMenu: View, Equatable {
                         .padding(.vertical, 1)
                         .background(Color.blue)
                         .clipShape(Capsule())
-                        .offset(x: 8, y: -6)
+                        .offset(x: -4, y: -2)
                 }
             }
-            .frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel("More Options")
     }
