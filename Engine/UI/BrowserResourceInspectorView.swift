@@ -948,6 +948,12 @@ public struct BrowserResourceInspectorSheet: View {
                     viewModel.recordFailedResourceDownload(url: resource.url, filename: name, reason: reason, mimeType: resource.mimeType)
                     return
                 }
+                if (resource.isMediaSourceBlob || resource.mimeType?.lowercased() == "application/x-mediasource") &&
+                   cand?.availability != .captureCandidate &&
+                   cand?.associatedManifestURL == nil {
+                    drmWarningAlert = "This MediaSource (MSE) stream does not expose a downloadable media file or manifest (.m3u8/.mpd) and may be DRM-protected or split-buffered by the player."
+                    return
+                }
                 if resource.isExpired() {
                     viewModel.refreshResourceToken(for: resource)
                     return
@@ -1425,6 +1431,21 @@ public struct ResourceRowView: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Color.red.opacity(0.85))
+                                .clipShape(Capsule())
+                                .fixedSize(horizontal: true, vertical: false)
+                            } else if (resource.isMediaSourceBlob || resource.mimeType?.lowercased() == "application/x-mediasource") &&
+                                      candidate?.availability != .captureCandidate &&
+                                      candidate?.associatedManifestURL == nil {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "lock.shield.fill")
+                                        .scaledFont(size: 8)
+                                    Text(L10n.tr("MSE / Protected"))
+                                        .scaledFont(size: 9, weight: .bold)
+                                }
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.9))
                                 .clipShape(Capsule())
                                 .fixedSize(horizontal: true, vertical: false)
                             } else if resource.isLive || variantItem?.isLive == true {

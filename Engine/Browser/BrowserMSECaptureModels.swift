@@ -131,6 +131,13 @@ public enum BrowserMSECaptureSupportClassifier {
                     reason: "Single fragmented-MP4 SourceBuffer can be reconstructed after validation."
                 )
             }
+            if mime == "application/x-mediasource" {
+                return BrowserMSECaptureSupport(
+                    status: .unsupported,
+                    container: .unsupported,
+                    reason: "MediaSource (MSE) stream has no capturable manifest (.m3u8/.mpd) or supported MP4 SourceBuffer."
+                )
+            }
             return BrowserMSECaptureSupport(
                 status: .unsupported,
                 container: .unsupported,

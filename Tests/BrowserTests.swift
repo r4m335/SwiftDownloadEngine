@@ -2052,4 +2052,41 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(handoff?.requestContext?.customHeaders["Referer"], "https://origin.example/")
         XCTAssertEqual(handoff?.requestContext?.cookies.count, 1)
     }
+
+    func testDotBlobNotDetectedAsMediaAndMediaSourcePlaceholderMessage() {
+        let baseURL = URL(string: "https://example.com/page")!
+        let rawCandidates = [
+            WebpageRawResourceCandidate(
+                rawURL: "https://example.com/assets/payload.blob",
+                tag: "a",
+                text: "payload.blob",
+                declaredType: nil
+            ),
+            WebpageRawResourceCandidate(
+                rawURL: "https://example.com/assets/video.mp4",
+                tag: "video",
+                text: "video.mp4",
+                declaredType: "video/mp4"
+            )
+        ]
+
+        let mediaOnly = WebpageResourceExtractor.extractFromRawCandidates(
+            rawCandidates,
+            baseURL: baseURL,
+            mediaOnly: true
+        )
+        XCTAssertEqual(mediaOnly.count, 1)
+        XCTAssertEqual(mediaOnly.first?.url.lastPathComponent, "video.mp4")
+
+        let allResources = WebpageResourceExtractor.extractFromRawCandidates(
+            rawCandidates,
+            baseURL: baseURL,
+            mediaOnly: false
+        )
+        XCTAssertFalse(allResources.contains(where: { $0.url.lastPathComponent == "payload.blob" && ($0.resourceType == .video || $0.resourceType == .audio) }))
+
+        let mseSupport = BrowserMSECaptureSupportClassifier.evaluate(mimeType: "application/x-mediasource")
+        XCTAssertEqual(mseSupport.status, .unsupported)
+        XCTAssertTrue(mseSupport.reason.contains("MediaSource (MSE) stream"))
+    }
 }

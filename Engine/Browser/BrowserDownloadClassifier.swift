@@ -372,9 +372,11 @@ public struct BrowserDownloadClassifier {
             let sanitized = sanitizeFilename(lastComponent)
             if !sanitized.isEmpty && sanitized != "download.bin" {
                 if sanitized.lowercased().hasSuffix(".blob") {
-                    let base = (sanitized as NSString).deletingPathExtension
-                    let ext = mimeType.flatMap { fileExtension(forMimeType: $0) } ?? "mp4"
-                    return "\(base).\(ext)"
+                    if let mimeExt = mimeType.flatMap({ fileExtension(forMimeType: $0) }) {
+                        let base = (sanitized as NSString).deletingPathExtension
+                        return "\(base).\(mimeExt)"
+                    }
+                    return sanitized
                 }
                 return sanitized
             }

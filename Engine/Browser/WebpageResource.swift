@@ -760,7 +760,7 @@ public struct WebpageResourceExtractor {
         }
 
         // Direct media elements and images are always relevant
-        if let t = tag?.lowercased(), t == "video" || t == "audio" || t == "source" || t == "img" || t == "mediasource" || t == "blob" {
+        if let t = tag?.lowercased(), t == "video" || t == "audio" || t == "source" || t == "img" || t == "mediasource" {
             return true
         }
 
@@ -809,19 +809,29 @@ public struct WebpageResourceExtractor {
                 type = .video
             case "source" where declaredMIME?.lowercased().hasPrefix("audio/") == true:
                 type = .audio
-            case "mediasource", "sourcebuffer", "blob":
+            case "mediasource", "sourcebuffer":
                 if declaredMIME?.lowercased().hasPrefix("audio/") == true {
                     type = .audio
                 } else {
                     type = .video
                 }
+            case "blob":
+                let lowerMIME = declaredMIME?.lowercased() ?? ""
+                if lowerMIME.hasPrefix("audio/") {
+                    type = .audio
+                } else if lowerMIME.hasPrefix("video/") {
+                    type = .video
+                } else if lowerMIME.hasPrefix("image/") {
+                    type = .image
+                }
             default:
-                if resolvedURL.scheme?.lowercased() == "blob" || ext?.lowercased() == "blob" {
-                    if declaredMIME?.lowercased().hasPrefix("audio/") == true {
+                if resolvedURL.scheme?.lowercased() == "blob" {
+                    let lowerMIME = declaredMIME?.lowercased() ?? ""
+                    if lowerMIME.hasPrefix("audio/") {
                         type = .audio
-                    } else if declaredMIME?.lowercased().hasPrefix("image/") == true {
+                    } else if lowerMIME.hasPrefix("image/") {
                         type = .image
-                    } else {
+                    } else if lowerMIME.hasPrefix("video/") || lowerMIME == "application/x-mediasource" {
                         type = .video
                     }
                 }
