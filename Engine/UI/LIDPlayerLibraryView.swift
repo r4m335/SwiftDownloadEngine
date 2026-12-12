@@ -52,6 +52,8 @@ public struct LIDPlayerLibraryView: View {
     @StateObject private var driveService = GoogleDriveService.shared
 
     @State private var selectedSection: LIDLibrarySection = .files
+    @State private var selectedRootTab: FilesRootTab = .all
+    @State private var selectedHomeCategory: DownloadCategory? = nil
     @State private var activeHomeSubpage: FilesHomeSubpage? = nil
     @State private var mediaFilter: LIDMediaType = .all
     @State private var searchText: String = ""
@@ -128,6 +130,14 @@ public struct LIDPlayerLibraryView: View {
         self.onDismiss = onDismiss
     }
 
+    private var trailingToolbarPlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        return .navigationBarTrailing
+        #else
+        return .primaryAction
+        #endif
+    }
+
     public var body: some View {
         applyLibraryModals(
             NavigationView {
@@ -135,17 +145,25 @@ public struct LIDPlayerLibraryView: View {
                     if let subpage = activeHomeSubpage {
                         subpageHeader(for: subpage)
                         subpageContent(for: subpage)
-                    } else if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        homeSearchResultsView
                     } else {
                         filesHomeRootView
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .navigationTitle(L10n.tr("Files"))
+                .navigationTitle(
+                    isFilesSelectionMode
+                        ? (selectedFileIDs.isEmpty ? L10n.tr("Select Items") : L10n.tr("%@ Selected", "\(selectedFileIDs.count)"))
+                        : L10n.tr("Files")
+                )
+                .toolbar {
+                    ToolbarItemGroup(placement: trailingToolbarPlacement) {
+                        if activeHomeSubpage == nil {
+                            filesRootToolbarContent
+                        }
+                    }
+                }
                 #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
-                .navigationBarHidden(true)
+                .navigationBarHidden(activeHomeSubpage != nil)
                 #endif
                 .task {
                     await refreshLibrary()
@@ -2000,368 +2018,667 @@ public struct LIDPlayerLibraryView: View {
         return allAppFiles.filter { ($0.modificationDate ?? .distantPast) >= cutoff }.count
     }
 
+    @ViewBuilder
+    private var filesRootToolbarContent: some View {
+        if isFilesSelectionMode {
+            Button(L10n.tr("Done")) {
+                withAnimation {
+                    isFilesSelectionMode = false
+                    selectedFileIDs.removeAll()
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+
+            let currentEntries = filesEntriesForTab(selectedRootTab)
+            let allSelected = !currentEntries.isEmpty && Set(currentEntries.map(\.id)).isSubset(of: selectedFileIDs)
+            Button(allSelected ? L10n.tr("Deselect All") : L10n.tr("Select All")) {
+                withAnimation {
+                    let ids = Set(currentEntries.map(\.id))
+                    if allSelected {
+                        selectedFileIDs.subtract(ids)
+                    } else {
+                        selectedFileIDs.formUnion(ids)
+                    }
+                }
+            }
+
+            Button(role: .destructive) {
+                if !selectedFileIDs.isEmpty {
+                    showBulkDeleteFilesAlert = true
+                }
+            } label: {
+                Label(L10n.tr("Delete"), systemImage: "trash")
+            }
+            .disabled(selectedFileIDs.isEmpty)
+        } else {
+            if let dismiss = onDismiss {
+                Button(L10n.tr("Done")) { dismiss() }
+                    .font(.subheadline.weight(.semibold))
+            }
+
+            Menu {
+                Section(L10n.tr("Sort By")) {
+                    ForEach(FileSortOption.allCases, id: \.self) { option in
+                        Button {
+                            if fileSortOption == option {
+                                fileSortAscending.toggle()
+                            } else {
+                                fileSortOption = option
+                                fileSortAscending = true
+                            }
+                        } label: {
+                            HStack {
+                                Text(option.displayName)
+                                if fileSortOption == option {
+                                    Image(systemName: fileSortAscending ? "chevron.up" : "chevron.down")
+                                }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down.circle")
+            }
+
+            Menu {
+                Button {
+                    withAnimation {
+                        isFilesSelectionMode = true
+                        selectedFileIDs.removeAll()
+                    }
+                } label: {
+                    Label(L10n.tr("Select Items"), systemImage: "checkmark.circle")
+                }
+
+                Button {
+                    showCreateDiskFolderAlert = true
+                } label: {
+                    Label(L10n.tr("New Folder"), systemImage: "folder.badge.plus")
+                }
+
+                Button {
+                    Task { await refreshLibrary() }
+                } label: {
+                    Label(L10n.tr("Refresh"), systemImage: "arrow.clockwise")
+                }
+
+                Divider()
+
+                Button {
+                    if driveService.isSignedIn {
+                        activeHomeSubpage = .googleDrive
+                    } else {
+                        showGoogleDriveConnectSheet = true
+                    }
+                } label: {
+                    Label(L10n.tr("Google Drive"), systemImage: "externaldrive.badge.icloud")
+                }
+
+                Button {
+                    refreshFilesAndStorage()
+                    activeHomeSubpage = .manageStorage
+                } label: {
+                    Label(L10n.tr("Manage Storage"), systemImage: "chart.pie")
+                }
+
+                Button {
+                    recycleBinSummary = RecycleBinManager.usageSummary(in: baseDirectory)
+                    activeHomeSubpage = .recycleBin
+                } label: {
+                    Label(L10n.tr("Recycle Bin"), systemImage: "trash")
+                }
+
+                Divider()
+
+                ForEach([LIDLibrarySection.all, .continueWatching, .playlists, .favorites, .history], id: \.self) { sec in
+                    Button {
+                        activeHomeSubpage = .mediaLibrary(sec)
+                    } label: {
+                        Label(sec.rawValue, systemImage: sec.icon)
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+
+            Button {
+                showCreateDiskFolderAlert = true
+            } label: {
+                Image(systemName: "folder.badge.plus")
+            }
+        }
+    }
+
     private var filesHomeRootView: some View {
+        VStack(spacing: 0) {
+            if isFilesSelectionMode {
+                topFileSelectionMenuBar(hasSelection: !selectedFileIDs.isEmpty)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            filesSummaryHeader
+                .padding(.top, 6)
+                .padding(.bottom, 2)
+                .gesture(
+                    DragGesture(minimumDistance: 20, coordinateSpace: .local)
+                        .onEnded { value in
+                            if value.translation.width < -30, let next = selectedRootTab.nextTab {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    selectedRootTab = next
+                                }
+                            } else if value.translation.width > 30, let prev = selectedRootTab.previousTab {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    selectedRootTab = prev
+                                }
+                            }
+                        }
+                )
+
+            if selectedRootTab == .all || selectedRootTab == .recent {
+                CategoryFilterBar(selectedCategory: $selectedHomeCategory)
+                    .padding(.bottom, 6)
+            }
+
+            #if os(iOS)
+            TabView(selection: $selectedRootTab) {
+                filesEntriesList(for: .all)
+                    .tag(FilesRootTab.all)
+                filesEntriesList(for: .recent)
+                    .tag(FilesRootTab.recent)
+                filesBrowserView
+                    .tag(FilesRootTab.folders)
+                filesStorageHubView
+                    .tag(FilesRootTab.storage)
+            }
+            .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
+            #else
+            Group {
+                switch selectedRootTab {
+                case .all:
+                    filesEntriesList(for: .all)
+                case .recent:
+                    filesEntriesList(for: .recent)
+                case .folders:
+                    filesBrowserView
+                case .storage:
+                    filesStorageHubView
+                }
+            }
+            #endif
+        }
+    }
+
+    private var filesSummaryHeader: some View {
+        HStack(spacing: 4) {
+            HeaderStat(
+                label: L10n.tr("All"),
+                count: allAppFiles.count,
+                color: .blue,
+                isSelected: selectedRootTab == .all
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    selectedRootTab = .all
+                }
+            }
+
+            HeaderStat(
+                label: L10n.tr("Recent"),
+                count: recentAddedCount24h > 0 ? recentAddedCount24h : min(allAppFiles.count, 20),
+                color: .green,
+                isSelected: selectedRootTab == .recent
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    selectedRootTab = .recent
+                }
+            }
+
+            HeaderStat(
+                label: L10n.tr("Folders"),
+                count: directoryEntries.count,
+                color: .orange,
+                isSelected: selectedRootTab == .folders
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    selectedRootTab = .folders
+                }
+            }
+
+            HeaderStat(
+                label: L10n.tr("Storage"),
+                count: recycleBinSummary.count,
+                color: .purple,
+                isSelected: selectedRootTab == .storage
+            ) {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    selectedRootTab = .storage
+                }
+            }
+        }
+        .padding(4)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(Color.primary.opacity(0.14), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 4)
+        .padding(.horizontal, 14)
+    }
+
+    private func filesEntriesForTab(_ tab: FilesRootTab) -> [DownloadsDirectoryManager.DirectoryEntry] {
+        let base: [DownloadsDirectoryManager.DirectoryEntry]
+        switch tab {
+        case .all:
+            base = allAppFiles
+        case .recent:
+            base = Array(allAppFiles.sorted { ($0.modificationDate ?? .distantPast) > ($1.modificationDate ?? .distantPast) }.prefix(30))
+        case .folders:
+            base = directoryEntries
+        case .storage:
+            base = []
+        }
+
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let categoryFiltered = selectedHomeCategory == nil
+            ? base
+            : base.filter { $0.category == selectedHomeCategory }
+        let searchFiltered = q.isEmpty
+            ? categoryFiltered
+            : categoryFiltered.filter { $0.name.lowercased().contains(q) }
+
+        guard tab != .recent else { return searchFiltered }
+
+        return searchFiltered.sorted { lhs, rhs in
+            let asc: Bool
+            switch fileSortOption {
+            case .name:
+                asc = lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            case .date:
+                asc = (lhs.modificationDate ?? .distantPast) < (rhs.modificationDate ?? .distantPast)
+            case .size:
+                asc = lhs.sizeBytes < rhs.sizeBytes
+            case .type:
+                asc = lhs.category.displayName.localizedCaseInsensitiveCompare(rhs.category.displayName) == .orderedAscending
+            }
+            return fileSortAscending ? asc : !asc
+        }
+    }
+
+    @ViewBuilder
+    private func filesEntriesList(for tab: FilesRootTab) -> some View {
+        let entries = filesEntriesForTab(tab)
+        if entries.isEmpty {
+            VStack(spacing: 14) {
+                Spacer()
+                Image(systemName: selectedHomeCategory?.iconName ?? "folder.badge.questionmark")
+                    .scaledFont(size: 46, weight: .light)
+                    .foregroundColor(.secondary.opacity(0.7))
+                Text(searchText.isEmpty ? L10n.tr("No Files Yet") : L10n.tr("No Matching Files"))
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                Text(
+                    searchText.isEmpty
+                        ? L10n.tr("Downloaded and saved files in your app folder will appear here.")
+                        : L10n.tr("Try a different search term or category filter.")
+                )
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+                Button {
+                    Task { await refreshLibrary() }
+                } label: {
+                    Label(L10n.tr("Refresh"), systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color.blue.opacity(0.12))
+                        .foregroundColor(.blue)
+                        .clipShape(Capsule())
+                }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, bottomMenuClearance > 0 ? 100 : 40)
+        } else {
+            List {
+                ForEach(entries) { entry in
+                    fileTransferStyleRow(for: entry)
+                }
+
+                Color.clear
+                    .frame(height: bottomMenuClearance > 0 ? 120 : 60)
+                    .listRowBackground(Color.clear)
+                    #if os(iOS)
+                    .listRowSeparator(.hidden)
+                    #endif
+            }
+            .listStyle(.plain)
+            .refreshable {
+                await refreshLibrary()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func fileTransferStyleRow(for entry: DownloadsDirectoryManager.DirectoryEntry) -> some View {
+        let isSelected = selectedFileIDs.contains(entry.id)
+        let extLabel = entry.isDirectory ? "FOLDER" : entry.url.pathExtension.uppercased()
+
+        HStack(spacing: 12) {
+            if isFilesSelectionMode {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundColor(isSelected ? .blue : .secondary)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.75), value: isSelected)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    FileThumbnailView(
+                        url: entry.url,
+                        isDirectory: entry.isDirectory,
+                        category: entry.category,
+                        size: 44,
+                        cornerRadius: 11
+                    )
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.name)
+                            .font(.headline)
+                            .foregroundColor(.primary)
+                            .lineLimit(1)
+
+                        HStack(spacing: 5) {
+                            Text(L10n.tr(entry.category.displayName))
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(entry.category.tintColor.opacity(0.14))
+                                .foregroundColor(entry.category.tintColor)
+                                .clipShape(Capsule())
+
+                            if !extLabel.isEmpty {
+                                Text(extLabel)
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color.secondary.opacity(0.14))
+                                    .foregroundColor(.secondary)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if !isFilesSelectionMode {
+                        Button {
+                            handleQuickOpenEntry(entry)
+                        } label: {
+                            Image(systemName: entry.isDirectory ? "folder.fill" : (entry.url.isPlayableMedia ? "play.fill" : (ArchiveExtractor.canExtract(url: entry.url) ? "doc.zipper" : "eye.fill")))
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(entry.category.tintColor)
+                                .frame(width: 28, height: 28)
+                                .background(entry.category.tintColor.opacity(0.14))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Menu {
+                            Button {
+                                handleQuickOpenEntry(entry)
+                            } label: {
+                                Label(entry.url.isPlayableMedia ? L10n.tr("Play") : L10n.tr("Open"), systemImage: entry.url.isPlayableMedia ? "play.fill" : "eye")
+                            }
+
+                            if !entry.isDirectory && ArchiveExtractor.canExtract(url: entry.url) {
+                                Button {
+                                    extractDiskArchive(entry)
+                                } label: {
+                                    Label(L10n.tr("Unzip"), systemImage: "archivebox")
+                                }
+                            }
+
+                            #if canImport(UIKit) && !os(watchOS)
+                            Button {
+                                shareMediaFiles(urls: [entry.url])
+                            } label: {
+                                Label(L10n.tr("Share"), systemImage: "square.and.arrow.up")
+                            }
+                            #endif
+
+                            Divider()
+
+                            Button {
+                                fileClipboardURLs = [entry.url]
+                                fileClipboardOperation = .copy
+                            } label: {
+                                Label(L10n.tr("Copy"), systemImage: "doc.on.doc")
+                            }
+
+                            Button {
+                                fileClipboardURLs = [entry.url]
+                                fileClipboardOperation = .move
+                            } label: {
+                                Label(L10n.tr("Move"), systemImage: "folder.badge.minus")
+                            }
+
+                            Button {
+                                diskRenameText = entry.name
+                                diskEntryToRename = entry
+                            } label: {
+                                Label(L10n.tr("Rename"), systemImage: "pencil")
+                            }
+
+                            Button {
+                                duplicateDiskEntry(entry)
+                            } label: {
+                                Label(L10n.tr("Duplicate"), systemImage: "plus.square.on.square")
+                            }
+
+                            Button {
+                                inspectedDiskEntry = entry
+                            } label: {
+                                Label(L10n.tr("Details"), systemImage: "info.circle")
+                            }
+
+                            Divider()
+
+                            Button(role: .destructive) {
+                                diskEntryToDelete = entry
+                            } label: {
+                                Label(L10n.tr("Move to Recycle Bin"), systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.title3)
+                                .foregroundColor(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                HStack {
+                    if entry.isDirectory {
+                        Text(L10n.tr("Folder"))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    if let modDate = entry.modificationDate {
+                        Text(modDate, style: .date)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .listRowBackground(isSelected ? Color.blue.opacity(0.10) : Color.clear)
+        .onTapGesture {
+            if isFilesSelectionMode {
+                if isSelected {
+                    selectedFileIDs.remove(entry.id)
+                } else {
+                    selectedFileIDs.insert(entry.id)
+                }
+            } else {
+                handleQuickOpenEntry(entry)
+            }
+        }
+        .onLongPressGesture(minimumDuration: 0.4) {
+            enableSelectionMode(selecting: entry)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                diskEntryToDelete = entry
+            } label: {
+                Label(L10n.tr("Delete"), systemImage: "trash")
+            }
+        }
+    }
+
+    private var filesStorageHubView: some View {
         let report = storageReport ?? StorageUsageAnalyzer.analyze(
             in: baseDirectory,
             activeDestinationPaths: activeTransferDestinationPaths()
         )
         let appTotalBytes = report.totalDownloadsBytes + report.partialFilesBytes + recycleBinSummary.bytes
-        let recentSlice = Array(allAppFiles.prefix(10))
 
-        return ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 18) {
-                // Header: "My Files" + overflow menu
-                HStack(alignment: .center) {
-                    if let dismiss = onDismiss {
-                        Button(L10n.tr("Done")) { dismiss() }
-                            .font(.subheadline.weight(.semibold))
-                    }
-                    Text(L10n.tr("Files"))
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundColor(.primary)
-                    Spacer()
-                    Menu {
-                        Button {
-                            Task { await refreshLibrary() }
-                        } label: {
-                            Label(L10n.tr("Refresh"), systemImage: "arrow.clockwise")
-                        }
-                        Button {
-                            currentBrowseDirectory = baseDirectory
-                            activeHomeSubpage = .appFolder
-                        } label: {
-                            Label(L10n.tr("Browse App Folder"), systemImage: "folder")
-                        }
-                        Button {
-                            activeHomeSubpage = .manageStorage
-                        } label: {
-                            Label(L10n.tr("Manage Storage"), systemImage: "chart.pie")
-                        }
-                        Button {
-                            activeHomeSubpage = .recycleBin
-                        } label: {
-                            Label(L10n.tr("Recycle Bin"), systemImage: "trash")
-                        }
-                        Divider()
-                        ForEach([LIDLibrarySection.all, .continueWatching, .playlists, .favorites, .history], id: \.self) { sec in
-                            Button {
-                                activeHomeSubpage = .mediaLibrary(sec)
-                            } label: {
-                                Label(sec.rawValue, systemImage: sec.icon)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .scaledFont(size: 16, weight: .semibold)
-                            .foregroundColor(.primary)
-                            .frame(width: 38, height: 38)
-                            .liquidGlassCapsule()
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
-
-                // Categories Card (2-column grid matching screenshot UI model with our app's categories)
-                let categoryCounts = Dictionary(grouping: allAppFiles, by: \.category).mapValues(\.count)
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 12),
-                        GridItem(.flexible(), spacing: 12)
-                    ],
-                    spacing: 14
-                ) {
-                    ForEach(DownloadCategory.allCases) { category in
-                        let count = categoryCounts[category] ?? 0
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                activeHomeSubpage = .category(category)
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                ZStack {
-                                    Circle()
-                                        .fill(.ultraThinMaterial)
-                                        .frame(width: 42, height: 42)
-                                    Circle()
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [category.tintColor.opacity(0.26), category.tintColor.opacity(0.09)],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                        .frame(width: 42, height: 42)
-                                    Circle()
-                                        .strokeBorder(
-                                            LinearGradient(
-                                                colors: [Color.white.opacity(0.55), category.tintColor.opacity(0.25)],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ),
-                                            lineWidth: 1
-                                        )
-                                        .frame(width: 42, height: 42)
-                                    Image(systemName: category.iconName)
-                                        .scaledFont(size: 16, weight: .semibold)
-                                        .foregroundColor(category.tintColor)
-                                }
-                                .shadow(color: category.tintColor.opacity(0.18), radius: 6, x: 0, y: 3)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(L10n.tr(category.displayName))
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundColor(.primary)
-                                        .lineLimit(1)
-                                    if count > 0 {
-                                        Text("\(count)")
-                                            .font(.caption2)
-                                            .foregroundColor(.secondary)
-                                    }
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 16)
-                .liquidGlassCard(cornerRadius: 24)
-                .padding(.horizontal, 16)
-
-                // Recent Files Card
-                VStack(alignment: .leading, spacing: 12) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            activeHomeSubpage = .recentFiles
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if recentAddedCount24h > 0 {
-                                Text(L10n.tr("%@ new added recently", "\(recentAddedCount24h)"))
-                                    .font(.headline.weight(.semibold))
-                                    .foregroundColor(.primary)
-                                Circle()
-                                    .fill(Color.orange)
-                                    .frame(width: 6, height: 6)
-                                    .offset(y: -4)
-                            } else {
-                                Text(L10n.tr("Recent files"))
-                                    .font(.headline.weight(.semibold))
-                                    .foregroundColor(.primary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .scaledFont(size: 13, weight: .semibold)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-
-                    if recentSlice.isEmpty {
-                        HStack(spacing: 10) {
-                            Image(systemName: "clock")
-                                .foregroundColor(.secondary)
-                            Text(L10n.tr("Downloaded and saved files in your app folder will appear here."))
+        return List {
+            Section(header: Text(L10n.tr("Storage"))) {
+                Button {
+                    currentBrowseDirectory = baseDirectory
+                    refreshFilesAndStorage()
+                    selectedRootTab = .folders
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "internaldrive")
+                            .scaledFont(size: 20, weight: .medium)
+                            .foregroundColor(.blue)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.tr("App Storage"))
+                                .font(.body.weight(.medium))
+                                .foregroundColor(.primary)
+                            Text("\(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file)) used • \(report.totalDownloadsCount) files")
                                 .font(.caption)
+                                .foregroundColor(.blue)
+                        }
+                        Spacer()
+                        appStorageMiniBar(report: report, totalAppBytes: appTotalBytes)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Button {
+                    if driveService.isSignedIn {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            activeHomeSubpage = .googleDrive
+                        }
+                    } else {
+                        showGoogleDriveConnectSheet = true
+                    }
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "externaldrive.badge.icloud")
+                            .scaledFont(size: 20, weight: .medium)
+                            .foregroundColor(.blue)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.tr("Google Drive"))
+                                .font(.body.weight(.medium))
+                                .foregroundColor(.primary)
+                            Text(driveService.storageSummaryText)
+                                .font(.caption)
+                                .foregroundColor(driveService.isSignedIn ? .blue : .secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
+            Section(header: Text(L10n.tr("Utilities"))) {
+                Button {
+                    refreshFilesAndStorage()
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        activeHomeSubpage = .manageStorage
+                    }
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "chart.pie")
+                            .scaledFont(size: 20, weight: .medium)
+                            .foregroundColor(.purple)
+                            .frame(width: 28)
+                        Text(L10n.tr("Manage storage"))
+                            .font(.body.weight(.medium))
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file))
+                            .font(.caption.monospacedDigit())
+                            .foregroundColor(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Button {
+                    recycleBinSummary = RecycleBinManager.usageSummary(in: baseDirectory)
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        activeHomeSubpage = .recycleBin
+                    }
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "trash")
+                            .scaledFont(size: 20, weight: .medium)
+                            .foregroundColor(.red)
+                            .frame(width: 28)
+                        Text(L10n.tr("Recycle bin"))
+                            .font(.body.weight(.medium))
+                            .foregroundColor(.primary)
+                        Spacer()
+                        if recycleBinSummary.count > 0 {
+                            Text("\(recycleBinSummary.count) • \(ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file))")
+                                .font(.caption.monospacedDigit())
                                 .foregroundColor(.secondary)
                         }
-                        .padding(.vertical, 10)
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(recentSlice) { entry in
-                                    FilesRecentThumbnailTile(entry: entry) {
-                                        handleQuickOpenEntry(entry)
-                                    }
-                                }
-                            }
-                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
                     }
+                    .padding(.vertical, 4)
                 }
-                .padding(16)
-                .liquidGlassCard(cornerRadius: 24)
-                .padding(.horizontal, 16)
-
-                // Storage Section (App Storage + Google Drive)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.tr("Storage"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 22)
-
-                    VStack(spacing: 0) {
-                        // App Storage (strictly app folder root — never Apple root storage)
-                        Button {
-                            currentBrowseDirectory = baseDirectory
-                            refreshFilesAndStorage()
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                activeHomeSubpage = .appFolder
-                            }
-                        } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: "internaldrive")
-                                    .scaledFont(size: 20, weight: .medium)
-                                    .foregroundColor(.primary)
-                                    .frame(width: 28)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L10n.tr("App Storage"))
-                                        .font(.body.weight(.medium))
-                                        .foregroundColor(.primary)
-                                    Text("\(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file)) used • \(report.totalDownloadsCount) files")
-                                        .font(.caption)
-                                        .foregroundColor(.blue)
-                                }
-
-                                Spacer()
-
-                                VStack(alignment: .trailing, spacing: 5) {
-                                    Text(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundColor(.secondary)
-                                    appStorageMiniBar(report: report, totalAppBytes: appTotalBytes)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Divider().padding(.leading, 58)
-
-                        // Google Drive Connection
-                        Button {
-                            if driveService.isSignedIn {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    activeHomeSubpage = .googleDrive
-                                }
-                            } else {
-                                showGoogleDriveConnectSheet = true
-                            }
-                        } label: {
-                            HStack(spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [.blue, .green, .yellow],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ).opacity(0.18)
-                                        )
-                                        .frame(width: 28, height: 28)
-                                    Image(systemName: "externaldrive.badge.icloud")
-                                        .scaledFont(size: 16, weight: .semibold)
-                                        .foregroundColor(.blue)
-                                }
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L10n.tr("Google Drive"))
-                                        .font(.body.weight(.medium))
-                                        .foregroundColor(.primary)
-                                    Text(driveService.storageSummaryText)
-                                        .font(.caption)
-                                        .foregroundColor(driveService.isSignedIn ? .blue : .secondary)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: "chevron.right")
-                                    .scaledFont(size: 12, weight: .semibold)
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .liquidGlassCard(cornerRadius: 24)
-                    .padding(.horizontal, 16)
-                }
-
-                // Utilities Section (Manage storage + Recycle bin)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.tr("Utilities"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 22)
-
-                    VStack(spacing: 0) {
-                        Button {
-                            refreshFilesAndStorage()
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                activeHomeSubpage = .manageStorage
-                            }
-                        } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: "chart.pie")
-                                    .scaledFont(size: 20, weight: .medium)
-                                    .foregroundColor(.primary)
-                                    .frame(width: 28)
-                                Text(L10n.tr("Manage storage"))
-                                    .font(.body.weight(.medium))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if report.partialFilesBytes > 0 || appTotalBytes > 0 {
-                                    Text(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundColor(.secondary)
-                                }
-                                Image(systemName: "chevron.right")
-                                    .scaledFont(size: 12, weight: .semibold)
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 15)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Divider().padding(.leading, 58)
-
-                        Button {
-                            recycleBinSummary = RecycleBinManager.usageSummary(in: baseDirectory)
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                activeHomeSubpage = .recycleBin
-                            }
-                        } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: "trash")
-                                    .scaledFont(size: 20, weight: .medium)
-                                    .foregroundColor(.primary)
-                                    .frame(width: 28)
-                                Text(L10n.tr("Recycle bin"))
-                                    .font(.body.weight(.medium))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if recycleBinSummary.count > 0 {
-                                    Text("\(recycleBinSummary.count) • \(ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file))")
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundColor(.secondary)
-                                }
-                                Image(systemName: "chevron.right")
-                                    .scaledFont(size: 12, weight: .semibold)
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 15)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .liquidGlassCard(cornerRadius: 24)
-                    .padding(.horizontal, 16)
-                }
-
-                Spacer(minLength: bottomMenuClearance > 0 ? 140 : 78)
             }
-            .padding(.bottom, 16)
+
+            Color.clear
+                .frame(height: bottomMenuClearance > 0 ? 120 : 60)
+                .listRowBackground(Color.clear)
+                #if os(iOS)
+                .listRowSeparator(.hidden)
+                #endif
         }
-        .background(FilesGlassBackdrop())
+        .listStyle(.plain)
+        .refreshable {
+            await refreshLibrary()
+        }
     }
 
     @ViewBuilder
@@ -2870,6 +3187,31 @@ public struct LIDPlayerLibraryView: View {
 private enum FileClipboardOperation {
     case copy
     case move
+}
+
+private enum FilesRootTab: Int, CaseIterable, Hashable {
+    case all
+    case recent
+    case folders
+    case storage
+
+    var nextTab: FilesRootTab? {
+        switch self {
+        case .all: return .recent
+        case .recent: return .folders
+        case .folders: return .storage
+        case .storage: return nil
+        }
+    }
+
+    var previousTab: FilesRootTab? {
+        switch self {
+        case .all: return nil
+        case .recent: return .all
+        case .folders: return .recent
+        case .storage: return .folders
+        }
+    }
 }
 
 private enum FileSortOption: CaseIterable {
