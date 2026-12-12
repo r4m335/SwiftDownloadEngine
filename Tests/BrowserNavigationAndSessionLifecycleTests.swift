@@ -248,6 +248,25 @@ final class BrowserNavigationAndSessionLifecycleTests: XCTestCase {
         XCTAssertEqual(vm.activeTabID, tabID)
         XCTAssertFalse(vm.tabs.isEmpty)
     }
+
+    @MainActor
+    func testLoadExternalAppURLDoesNotBypassAppHandoffPrompt() {
+        let vm = BrowserViewModel()
+        let youtubeURL = URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!
+
+        vm.load(url: youtubeURL)
+        XCTAssertFalse(
+            vm.isURLAllowedInBrowser(youtubeURL),
+            "Loading an external-app-capable site must still allow the Open in App / Continue in Browser prompt"
+        )
+
+        let link = BrowserExternalAppLink(url: youtubeURL, webURL: youtubeURL, serviceName: "YouTube")
+        vm.continueInBrowser(link)
+        XCTAssertTrue(
+            vm.isURLAllowedInBrowser(youtubeURL),
+            "Choosing Continue in Browser must allow the site to load in the browser"
+        )
+    }
     #endif
 
     // MARK: - 7. Session Store: Versioning, Corrupt Backup Recovery, and URL Scheme Validation

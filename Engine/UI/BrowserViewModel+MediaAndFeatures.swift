@@ -912,7 +912,6 @@ extension BrowserViewModel {
     }
 
     public func load(url: URL) {
-        allowURLInBrowser(url)
         errorMessage = nil
         let targetTabID: UUID
         if let existingID = tabManager.activeTabID {
