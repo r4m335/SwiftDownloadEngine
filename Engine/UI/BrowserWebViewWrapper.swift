@@ -1078,7 +1078,19 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             if let host = url.host {
                 viewModel?.recordTabOrigin(host, for: tabID)
             }
-            decisionHandler(.allow)
+            if isMainFrame,
+               navigationAction.navigationType == .linkActivated,
+               BrowserViewModel.externalAppService(for: url) != nil,
+               let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https" {
+                // Cancel the user-activated universal-link policy and reload programmatically
+                // so iOS does not silently hand off to the external app after the user chose
+                // to browse inside the in-app browser.
+                decisionHandler(.cancel)
+                webView.load(navigationAction.request)
+            } else {
+                decisionHandler(.allow)
+            }
 
         case .openInNewTab:
             decisionHandler(.cancel)

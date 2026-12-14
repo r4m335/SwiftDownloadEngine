@@ -237,53 +237,61 @@ public struct BrowserView: View {
         .sheet(isPresented: $isShowingDiagnosticLogs) {
             DiagnosticLogView(configuration: viewModel.activeEngineConfiguration)
         }
-        .alert(item: $viewModel.certificateWarningPrompt) { prompt in
-            Alert(
-                title: Text(L10n.tr("Security Warning")),
-                message: Text(prompt.message),
-                primaryButton: .destructive(Text(L10n.tr("Proceed Anyway"))) {
-                    prompt.onProceed()
-                },
-                secondaryButton: .cancel(Text(L10n.tr("Go Back (Safe)"))) {
-                    prompt.onCancel()
-                }
-            )
-        }
-        .alert(item: $viewModel.suspiciousDownloadPrompt) { prompt in
-            Alert(
-                title: Text(L10n.tr("Dangerous Download Warning")),
-                message: Text(prompt.warning.warningMessage),
-                primaryButton: .destructive(Text(L10n.tr("Download Anyway"))) {
-                    prompt.onProceed()
-                },
-                secondaryButton: .cancel(Text(L10n.tr("Cancel"))) {
-                    prompt.onCancel()
-                }
-            )
-        }
-        .alert(item: $viewModel.permissionPrompt) { prompt in
-            Alert(
-                title: Text(L10n.tr("Permission Request")),
-                message: Text(L10n.tr("'%@' wants access to your %@.", String(describing: prompt.host), String(describing: prompt.type.rawValue.capitalized))),
-                primaryButton: .default(Text(L10n.tr("Allow"))) {
-                    prompt.onDecision(.grant)
-                },
-                secondaryButton: .cancel(Text(L10n.tr("Deny"))) {
-                    prompt.onDecision(.deny)
-                }
-            )
-        }
-        .alert(item: $viewModel.externalAppLinkPrompt) { link in
-            Alert(
-                title: Text(L10n.tr("Open in %@?", String(describing: link.serviceName))),
-                message: Text(L10n.tr("Would you like to open this in the %@ app or continue browsing here?", String(describing: link.serviceName))),
-                primaryButton: .default(Text(L10n.tr("Continue in Browser"))) {
-                    viewModel.continueInBrowser(link)
-                },
-                secondaryButton: .default(Text(L10n.tr("Open in App"))) {
-                    viewModel.openInAssociatedApp(link)
-                }
-            )
+        .background {
+            ZStack {
+                Color.clear
+                    .alert(item: $viewModel.certificateWarningPrompt) { prompt in
+                        Alert(
+                            title: Text(L10n.tr("Security Warning")),
+                            message: Text(prompt.message),
+                            primaryButton: .destructive(Text(L10n.tr("Proceed Anyway"))) {
+                                prompt.onProceed()
+                            },
+                            secondaryButton: .cancel(Text(L10n.tr("Go Back (Safe)"))) {
+                                prompt.onCancel()
+                            }
+                        )
+                    }
+                Color.clear
+                    .alert(item: $viewModel.suspiciousDownloadPrompt) { prompt in
+                        Alert(
+                            title: Text(L10n.tr("Dangerous Download Warning")),
+                            message: Text(prompt.warning.warningMessage),
+                            primaryButton: .destructive(Text(L10n.tr("Download Anyway"))) {
+                                prompt.onProceed()
+                            },
+                            secondaryButton: .cancel(Text(L10n.tr("Cancel"))) {
+                                prompt.onCancel()
+                            }
+                        )
+                    }
+                Color.clear
+                    .alert(item: $viewModel.permissionPrompt) { prompt in
+                        Alert(
+                            title: Text(L10n.tr("Permission Request")),
+                            message: Text(L10n.tr("'%@' wants access to your %@.", String(describing: prompt.host), String(describing: prompt.type.rawValue.capitalized))),
+                            primaryButton: .default(Text(L10n.tr("Allow"))) {
+                                prompt.onDecision(.grant)
+                            },
+                            secondaryButton: .cancel(Text(L10n.tr("Deny"))) {
+                                prompt.onDecision(.deny)
+                            }
+                        )
+                    }
+                Color.clear
+                    .alert(item: $viewModel.externalAppLinkPrompt) { link in
+                        Alert(
+                            title: Text(L10n.tr("Open in %@?", String(describing: link.serviceName))),
+                            message: Text(L10n.tr("Would you like to open this in the %@ app or continue browsing here?", String(describing: link.serviceName))),
+                            primaryButton: .default(Text(L10n.tr("Continue in Browser"))) {
+                                viewModel.continueInBrowser(link)
+                            },
+                            secondaryButton: .default(Text(L10n.tr("Open in App"))) {
+                                viewModel.openInAssociatedApp(link)
+                            }
+                        )
+                    }
+            }
         }
         .overlay(alignment: .bottom) {
             if (!viewModel.isToolbarCollapsed && !isKeyboardVisible) || isAddressBarFocused || viewModel.currentURL == nil {
