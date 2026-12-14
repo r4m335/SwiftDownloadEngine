@@ -325,7 +325,7 @@ final class LIDPlaybackEngineTests: XCTestCase {
 
         engine.setPlaybackSpeed(.speed1_50)
         engine.setVolume(0.45)
-        engine.setMuted(true)
+        engine.toggleMute()
         engine.engineDidUpdateTime(engine.avBackend, currentSeconds: 42.5, durationSeconds: 120.0)
         engine.pause()
         XCTAssertEqual(engine.playbackState, .paused)
