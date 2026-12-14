@@ -127,11 +127,16 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     }
 
     deinit {
+        handleLock.lock()
+        eventLoopActive = false
         let handle = mpvHandle
         mpvHandle = nil
-        eventLoopActive = false
+        handleLock.unlock()
         if let handle {
-            mpv_terminate_destroy(handle)
+            mpv_wakeup(handle)
+            eventQueue.async {
+                mpv_terminate_destroy(handle)
+            }
         }
     }
 
@@ -165,9 +170,20 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         }
 
         // Core decoding, rendering & deadlock-free seeking options
-        mpv_set_option_string(mpv, "vo", "gpu-next")
-        mpv_set_option_string(mpv, "gpu-api", "vulkan")
-        mpv_set_option_string(mpv, "gpu-context", "moltenvk")
+        #if canImport(UIKit)
+        if let container = currentRenderingView {
+            let mv = ensureMetalView(in: container)
+            var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(mv.metalLayer).toOpaque()))
+            mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &wid)
+            mpv_set_option_string(mpv, "vo", "gpu-next")
+            mpv_set_option_string(mpv, "gpu-api", "vulkan")
+            mpv_set_option_string(mpv, "gpu-context", "moltenvk")
+        } else {
+            mpv_set_option_string(mpv, "vo", "null")
+        }
+        #else
+        mpv_set_option_string(mpv, "vo", "null")
+        #endif
         mpv_set_option_string(mpv, "hwdec", "videotoolbox")
         mpv_set_option_string(mpv, "keep-open", "yes")
         mpv_set_option_string(mpv, "hr-seek", "yes")
@@ -178,14 +194,6 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         mpv_set_option_string(mpv, "sub-auto", "fuzzy")
         mpv_set_option_string(mpv, "ytdl", "no")
         mpv_set_option_string(mpv, "pause", autoPlay ? "no" : "yes")
-
-        #if canImport(UIKit)
-        if let container = currentRenderingView {
-            let mv = ensureMetalView(in: container)
-            var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(mv.metalLayer).toOpaque()))
-            mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &wid)
-        }
-        #endif
 
         // Request headers if present
         var effectiveHeaders: [String: String] = [:]
@@ -425,7 +433,9 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
 
         if let old {
             mpv_wakeup(old)
-            mpv_terminate_destroy(old)
+            eventQueue.async {
+                mpv_terminate_destroy(old)
+            }
         }
     }
 
