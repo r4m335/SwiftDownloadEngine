@@ -134,7 +134,22 @@ public struct LIDPlayerLibraryView: View {
                 VStack(spacing: 0) {
                     if let subpage = activeHomeSubpage {
                         subpageHeader(for: subpage)
+                            .zIndex(10)
                         subpageContent(for: subpage)
+                            .clipped()
+                            .overlay(alignment: .leading) {
+                                Color.clear
+                                    .contentShape(Rectangle())
+                                    .frame(width: 34)
+                                    .highPriorityGesture(
+                                        DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                                            .onEnded { value in
+                                                if value.translation.width > 55 && abs(value.translation.height) < 80 {
+                                                    handleSubpageSwipeBack(for: subpage)
+                                                }
+                                            }
+                                    )
+                            }
                     } else if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         homeSearchResultsView
                     } else {
@@ -1679,24 +1694,6 @@ public struct LIDPlayerLibraryView: View {
             }
         }
         .coordinateSpace(name: "filesBrowserContent")
-        .overlay(alignment: .leading) {
-            if !isAtRoot {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .frame(width: 32)
-                    .highPriorityGesture(
-                        DragGesture(
-                            minimumDistance: 12,
-                            coordinateSpace: .named("filesBrowserContent")
-                        )
-                        .onEnded { value in
-                            if value.translation.width > 60 && abs(value.translation.height) < 80 {
-                                navigateUpDirectory()
-                            }
-                        }
-                    )
-            }
-        }
     }
 
     private func breadcrumbTrail(for directory: URL) -> [URL] {
@@ -2431,6 +2428,21 @@ public struct LIDPlayerLibraryView: View {
         }
     }
 
+    private func handleSubpageSwipeBack(for subpage: FilesHomeSubpage) {
+        if case .appFolder = subpage {
+            let activeDir = currentBrowseDirectory ?? baseDirectory
+            if activeDir.standardizedFileURL != baseDirectory.standardizedFileURL {
+                navigateUpDirectory()
+                return
+            }
+        }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            activeHomeSubpage = nil
+            isFilesSelectionMode = false
+            selectedFileIDs.removeAll()
+        }
+    }
+
     private func subpageHeader(for subpage: FilesHomeSubpage) -> some View {
         HStack(spacing: 10) {
             Button {
@@ -2446,7 +2458,12 @@ public struct LIDPlayerLibraryView: View {
                     Text(L10n.tr("Files"))
                         .font(.subheadline.weight(.semibold))
                 }
+                .foregroundColor(.accentColor)
+                .padding(.vertical, 6)
+                .padding(.trailing, 8)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
             Spacer()
 
