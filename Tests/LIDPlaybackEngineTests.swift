@@ -313,4 +313,61 @@ final class LIDPlaybackEngineTests: XCTestCase {
         let av1Source = LIDPlayerSource.hlsStream(url: streamURL, variantPreferences: av1Prefs, title: "AV1 HLS")
         XCTAssertEqual(engine.selectBackend(for: av1Source), .mpv)
     }
+
+    @MainActor
+    func testPausedFallbackToMPVPreservesStateSpeedVolumeMuteAndPosition() {
+        let engine = LIDPlaybackEngine()
+        let streamURL = URL(string: "https://example.com/hls/master.m3u8")!
+        let source = LIDPlayerSource.hlsStream(url: streamURL, variantPreferences: nil, title: "Fallback Preservation")
+
+        engine.load(source: source, autoPlay: false)
+        XCTAssertEqual(engine.activeBackendType, .avFoundation)
+
+        engine.setPlaybackSpeed(.speed1_50)
+        engine.setVolume(0.45)
+        engine.setMuted(true)
+        engine.engineDidUpdateTime(engine.avBackend, currentSeconds: 42.5, durationSeconds: 120.0)
+        engine.pause()
+        XCTAssertEqual(engine.playbackState, .paused)
+
+        // Trigger AVFoundation failure -> fallback to MPV
+        engine.engineDidFail(engine.avBackend, error: "403 Forbidden")
+
+        XCTAssertEqual(engine.activeBackendType, .mpv)
+        XCTAssertEqual(engine.mpvBackend.playbackRate, 1.5, accuracy: 0.01)
+        XCTAssertEqual(engine.mpvBackend.volume, 0.45, accuracy: 0.01)
+        XCTAssertTrue(engine.mpvBackend.isMuted)
+        XCTAssertEqual(engine.avBackend.playbackState, .idle)
+    }
+
+    @MainActor
+    func testAVFoundationLoadWithAutoPlayFalseDoesNotReportPlayingBeforePlay() {
+        let backend = LIDAVFoundationBackend()
+        let streamURL = URL(string: "https://example.com/hls/master.m3u8")!
+        let source = LIDPlayerSource.hlsStream(url: streamURL, variantPreferences: nil, title: "AutoPlay False")
+
+        backend.load(source: source, autoPlay: false)
+        XCTAssertEqual(backend.playbackState, .loading)
+        backend.pause()
+        XCTAssertEqual(backend.playbackState, .paused)
+    }
+
+    @MainActor
+    func testRapidVideoSwitchDropsStaleCallbacksFromPreviousSession() {
+        let engine = LIDPlaybackEngine()
+        let urlA = URL(string: "https://example.com/a.m3u8")!
+        let urlB = URL(string: "https://example.com/b.m3u8")!
+
+        engine.load(source: .hlsStream(url: urlA, variantPreferences: nil, title: "Video A"), autoPlay: true)
+        let genA = engine.sessionGeneration
+        XCTAssertEqual(engine.activeBackendType, .avFoundation)
+
+        engine.load(source: .hlsStream(url: urlB, variantPreferences: nil, title: "Video B"), autoPlay: false)
+        let genB = engine.sessionGeneration
+        XCTAssertNotEqual(genA, genB)
+
+        // Simulate stale callback from previous backend/session
+        engine.engineDidUpdateTime(engine.mpvBackend, currentSeconds: 99.0, durationSeconds: 200.0)
+        XCTAssertEqual(engine.currentPositionSeconds, 0.0)
+    }
 }

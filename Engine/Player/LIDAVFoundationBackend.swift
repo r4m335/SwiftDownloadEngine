@@ -102,6 +102,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
 
     public var torrentEngine: TorrentEngine?
     private var currentLoadedSource: LIDPlayerSource?
+    private var shouldAutoPlayOnReady: Bool = true
 
     public override init() {
         super.init()
@@ -127,6 +128,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
 
     public func load(source: LIDPlayerSource, autoPlay: Bool) {
         stop()
+        self.shouldAutoPlayOnReady = autoPlay
         self.currentLoadedSource = source
         self.playbackState = .loading
         delegate?.engineDidUpdateState(self, state: self.playbackState)
@@ -207,6 +209,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
     }
 
     public func play() {
+        self.shouldAutoPlayOnReady = true
         #if canImport(AVFoundation)
         guard let p = player else { return }
         p.play()
@@ -217,6 +220,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
     }
 
     public func pause() {
+        self.shouldAutoPlayOnReady = false
         #if canImport(AVFoundation)
         guard let p = player else { return }
         p.pause()
@@ -255,6 +259,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
         #endif
 
         self.currentLoadedSource = nil
+        self.shouldAutoPlayOnReady = false
         self.activeSessionGeneration = 0
         self.pendingSeekSeconds = nil
         self.currentPositionSeconds = 0.0
@@ -292,8 +297,9 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
             return []
         }
         return group.options.enumerated().map { (index, option) in
-            LIDAudioTrack(
-                id: option.locale?.identifier ?? "\(index)",
+            let localeID = option.locale?.identifier ?? "und"
+            return LIDAudioTrack(
+                id: "\(index):\(localeID)",
                 displayName: option.displayName,
                 languageCode: option.locale?.languageCode,
                 isDefault: group.defaultOption == option
@@ -308,7 +314,10 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
         #if canImport(AVFoundation)
         guard let item = playerItem,
               let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) else { return }
-        if let option = group.options.first(where: { ($0.locale?.identifier ?? "") == id }) {
+        if let option = group.options.enumerated().first(where: { index, opt in
+            let localeID = opt.locale?.identifier ?? "und"
+            return "\(index):\(localeID)" == id || opt.locale?.identifier == id
+        })?.element {
             item.select(option, in: group)
         }
         #endif
@@ -322,9 +331,10 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
             return tracks
         }
         for (index, option) in group.options.enumerated() {
+            let localeID = option.locale?.identifier ?? "und"
             tracks.append(
                 LIDSubtitleTrack(
-                    id: option.locale?.identifier ?? "\(index)",
+                    id: "\(index):\(localeID)",
                     displayName: option.displayName,
                     languageCode: option.locale?.languageCode,
                     isExternal: false
@@ -341,7 +351,10 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
               let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) else { return }
         if id == "off" || id == LIDSubtitleTrack.off.id {
             item.select(nil, in: group)
-        } else if let option = group.options.first(where: { ($0.locale?.identifier ?? "") == id }) {
+        } else if let option = group.options.enumerated().first(where: { index, opt in
+            let localeID = opt.locale?.identifier ?? "und"
+            return "\(index):\(localeID)" == id || opt.locale?.identifier == id
+        })?.element {
             item.select(option, in: group)
         }
         #endif
@@ -385,7 +398,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
     private func setupItemObservers(item: AVPlayerItem, source: LIDPlayerSource) {
         statusObserver = item.observe(\.status, options: [.initial, .new]) { [weak self] observedItem, _ in
             Task { @MainActor [weak self] in
-                guard let self = self else { return }
+                guard let self = self, observedItem === self.playerItem else { return }
                 PipelineLogger.shared.logPlayer(
                     session: self.activeSessionId,
                     category: "VideoRenderer",
@@ -396,7 +409,14 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
                     let rawDuration = observedItem.duration.seconds
                     let isLive = observedItem.duration.isIndefinite
                     self.durationSeconds = (rawDuration.isNaN || isLive) ? 0.0 : rawDuration
-                    self.playbackState = .playing
+                    if self.shouldAutoPlayOnReady {
+                        self.player?.play()
+                        self.player?.rate = Float(self.playbackRate)
+                        self.playbackState = .playing
+                    } else {
+                        self.player?.pause()
+                        self.playbackState = .paused
+                    }
                     self.delegate?.engineDidUpdateState(self, state: self.playbackState)
                     self.delegate?.engineDidUpdateTime(self, currentSeconds: self.currentPositionSeconds, durationSeconds: self.durationSeconds)
                     if let pending = self.pendingSeekSeconds {
@@ -422,7 +442,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
 
         bufferEmptyObserver = item.observe(\.isPlaybackBufferEmpty, options: [.new]) { [weak self] observedItem, _ in
             Task { @MainActor [weak self] in
-                guard let self = self, observedItem.isPlaybackBufferEmpty else { return }
+                guard let self = self, observedItem === self.playerItem, observedItem.isPlaybackBufferEmpty else { return }
                 self.playbackState = .buffering(progress: 0.0)
                 self.delegate?.engineDidUpdateState(self, state: self.playbackState)
             }
@@ -430,9 +450,9 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
 
         likelyToKeepUpObserver = item.observe(\.isPlaybackLikelyToKeepUp, options: [.new]) { [weak self] observedItem, _ in
             Task { @MainActor [weak self] in
-                guard let self = self, observedItem.isPlaybackLikelyToKeepUp else { return }
+                guard let self = self, observedItem === self.playerItem, observedItem.isPlaybackLikelyToKeepUp else { return }
                 if case .buffering = self.playbackState {
-                    self.playbackState = .playing
+                    self.playbackState = self.shouldAutoPlayOnReady ? .playing : .paused
                     self.delegate?.engineDidUpdateState(self, state: self.playbackState)
                 }
             }
@@ -440,7 +460,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
 
         loadedTimeRangesObserver = item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] observedItem, _ in
             Task { @MainActor [weak self] in
-                guard let self = self else { return }
+                guard let self = self, observedItem === self.playerItem else { return }
                 if let range = observedItem.loadedTimeRanges.first?.timeRangeValue {
                     self.bufferedDurationSeconds = range.end.seconds
                     self.delegate?.engineDidUpdateBuffering(self, bufferedSeconds: self.bufferedDurationSeconds)
@@ -452,9 +472,9 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
             forName: .AVPlayerItemFailedToPlayToEndTime,
             object: item,
             queue: .main
-        ) { [weak self] notification in
-            Task { @MainActor [weak self] in
-                guard let self = self else { return }
+        ) { [weak self, weak item] notification in
+            Task { @MainActor [weak self, weak item] in
+                guard let self = self, let item = item, item === self.playerItem else { return }
                 let err = (notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
                     ?? "AVPlayerItem failed to play stream to end time"
                 self.playbackState = .failed(error: err)

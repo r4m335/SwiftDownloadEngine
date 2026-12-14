@@ -40,6 +40,12 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         }
     }
 
+    private var requestedAutoPlay: Bool = true
+
+    public var supportsEmbeddedSubtitleDelay: Bool {
+        activeBackendType == .mpv
+    }
+
     public var supportsPictureInPicture: Bool {
         activeBackend.supportsPictureInPicture
     }
@@ -261,6 +267,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         )
 
         self.currentSource = source
+        self.requestedAutoPlay = autoPlay
         self.playbackState = .loading
         self.currentPositionSeconds = 0.0
         self.durationSeconds = 0.0
@@ -360,6 +367,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
     @MainActor
     public func play() {
+        self.requestedAutoPlay = true
         PipelineLogger.shared.logPlayer(session: currentSessionId, category: "PlayerEngine", message: "play() triggered")
         #if os(iOS) && canImport(AVFoundation)
         Self.configureAudioSession(enableBackgroundAudio: playerSettingsStore.settings.enableBackgroundAudio)
@@ -381,6 +389,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
     @MainActor
     public func pause() {
+        self.requestedAutoPlay = false
         PipelineLogger.shared.logPlayer(session: currentSessionId, category: "PlayerEngine", message: "pause() triggered at \(currentPositionSeconds)s")
         if isTemporarySpeedBoostActive {
             cancelTemporarySpeedBoost()
@@ -777,15 +786,32 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             category: "PlayerFallback",
             message: "\(reason). Gracefully falling back to libmpv backend."
         )
+        let shouldAutoPlay = self.playbackState.isPlaying || (self.playbackState.isLoading && self.requestedAutoPlay)
+        let resumePosition = self.currentPositionSeconds > 0 ? self.currentPositionSeconds : self.pendingResumePositionSeconds
+        let savedRate = self.playbackSpeed.rawValue
+        let savedVolume = self.volume
+        let savedMute = self.isMuted
+        let savedSubtitleDelay = self.trackManager.subtitleDelay
+
         self.activeBackendType = .mpv
         self.avBackend.stop()
         #if canImport(AVFoundation)
         self.player = nil
         #endif
+
+        self.mpvBackend.playbackRate = savedRate
+        self.mpvBackend.volume = savedVolume
+        self.mpvBackend.isMuted = savedMute
+        self.mpvBackend.setSubtitleDelay(seconds: savedSubtitleDelay)
+        if let resumePosition, resumePosition > 0 {
+            self.pendingResumePositionSeconds = resumePosition
+            self.pendingResumeSessionGeneration = self.sessionGeneration
+        }
+
         self.playbackState = .loading
         self.startLoadingWatchdog()
         self.mpvBackend.activeSessionGeneration = self.sessionGeneration
-        self.mpvBackend.load(source: source, autoPlay: true)
+        self.mpvBackend.load(source: source, autoPlay: shouldAutoPlay)
     }
 
     // MARK: - Internal Helpers
