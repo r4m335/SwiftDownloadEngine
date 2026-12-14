@@ -764,7 +764,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
                     isAdBlockerEnabled: self.isAdBlockerEnabled,
                     isTrackerBlockerEnabled: self.isTrackerBlockerEnabled,
                     isAnnoyanceBlockerEnabled: self.isAnnoyanceBlockerEnabled,
-                    cookiePolicy: self.cookiePolicy
+                    cookiePolicy: self.cookiePolicy,
+                    isCurrentDomainWhitelisted: false
                 )
             }
         }
