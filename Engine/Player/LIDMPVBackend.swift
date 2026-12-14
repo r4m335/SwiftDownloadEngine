@@ -117,6 +117,8 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     private let handleLock = NSLock()
     private var eventLoopActive: Bool = false
     private let eventQueue = DispatchQueue(label: "com.swiftdownloadengine.mpv.events", qos: .userInitiated)
+    private var lastNotifiedDrawableSize: CGSize = .zero
+    private var resizeResyncWorkItem: DispatchWorkItem?
 
     private var currentLoadedSource: LIDPlayerSource?
     private var pendingResumePositionSeconds: Double?
@@ -380,7 +382,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     public func attachRenderingView(_ view: UIView) {
         if currentRenderingView === view, let existing = metalView, existing.superview === view {
             if view.bounds.width > 0 && view.bounds.height > 0 {
-                existing.frame = view.bounds
+                updateRenderingViewBounds(view)
             }
             return
         }
@@ -399,6 +401,9 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     }
 
     public func detachRenderingView() {
+        self.resizeResyncWorkItem?.cancel()
+        self.resizeResyncWorkItem = nil
+        self.lastNotifiedDrawableSize = .zero
         self.currentRenderingView = nil
         self.metalView?.removeFromSuperview()
         self.metalView = nil
@@ -407,15 +412,59 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     public func updateRenderingViewBounds(_ view: UIView) {
         guard view.bounds.width > 0 && view.bounds.height > 0 else { return }
         if let mv = metalView {
-            mv.frame = view.bounds
+            let scale = view.window?.screen.scale ?? UIScreen.main.scale
+            let targetDrawableSize = CGSize(
+                width: (view.bounds.width * scale).rounded(),
+                height: (view.bounds.height * scale).rounded()
+            )
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if mv.frame != view.bounds {
+                mv.frame = view.bounds
+            }
+            mv.metalLayer.bounds = mv.bounds
+            mv.metalLayer.position = CGPoint(x: mv.bounds.midX, y: mv.bounds.midY)
+            mv.metalLayer.contentsGravity = .resize
+            mv.metalLayer.contentsScale = scale
+            if targetDrawableSize.width > 0 && targetDrawableSize.height > 0 {
+                mv.metalLayer.drawableSize = targetDrawableSize
+            }
+            CATransaction.commit()
+
+            let widthDelta = abs(targetDrawableSize.width - lastNotifiedDrawableSize.width)
+            let heightDelta = abs(targetDrawableSize.height - lastNotifiedDrawableSize.height)
+            if widthDelta >= 1 || heightDelta >= 1 {
+                lastNotifiedDrawableSize = targetDrawableSize
+                notifyRenderingSurfaceResized(for: view)
+            }
         } else {
             attachRenderingView(view)
         }
     }
 
+    private func notifyRenderingSurfaceResized(for view: UIView) {
+        let targetKeepAspect = (currentAspectRatio == .stretch) ? "no" : "yes"
+        let nudgedKeepAspect = (targetKeepAspect == "yes") ? "no" : "yes"
+        setStringProperty("keepaspect", value: nudgedKeepAspect)
+        setStringProperty("keepaspect", value: targetKeepAspect)
+
+        resizeResyncWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self, weak view] in
+            guard let self, let view, view.window != nil else { return }
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+            self.updateRenderingViewBounds(view)
+        }
+        resizeResyncWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
+
     private func ensureMetalView(in container: UIView) -> LIDMPVMetalView {
         if let existing = metalView, existing.superview === container {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             existing.frame = container.bounds
+            CATransaction.commit()
             return existing
         }
         for subview in container.subviews {

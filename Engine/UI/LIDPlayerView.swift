@@ -334,6 +334,7 @@ public struct LIDPlayerView: View {
                     }
                 } else {
                     LIDMPVPlayerLayerView(backend: engine.mpvBackend)
+                        .transaction { $0.animation = nil }
                 }
             }
             .scaleEffect(zoomScale)
