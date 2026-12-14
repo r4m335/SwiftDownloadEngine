@@ -322,12 +322,12 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             #if canImport(AVFoundation)
             self.player = nil
             #endif
-            mpvBackend.load(source: source, autoPlay: autoPlay)
             mpvBackend.activeSessionGeneration = currentGen
+            mpvBackend.load(source: source, autoPlay: autoPlay)
 
         case .avFoundation:
-            avBackend.load(source: source, autoPlay: autoPlay)
             avBackend.activeSessionGeneration = currentGen
+            avBackend.load(source: source, autoPlay: autoPlay)
             #if canImport(AVFoundation)
             self.player = avBackend.player
             #endif
@@ -784,8 +784,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         #endif
         self.playbackState = .loading
         self.startLoadingWatchdog()
-        self.mpvBackend.load(source: source, autoPlay: true)
         self.mpvBackend.activeSessionGeneration = self.sessionGeneration
+        self.mpvBackend.load(source: source, autoPlay: true)
     }
 
     // MARK: - Internal Helpers

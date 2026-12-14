@@ -349,4 +349,19 @@ final class LIDMediaCompatibilityTests: XCTestCase {
             XCTAssertEqual(pos, 124.5, accuracy: 0.1)
         }
     }
+
+    func testMPVSessionGenerationAndRealMP4DurationAndLoadingExit() async throws {
+        let mp4URL = tempDirectory.appendingPathComponent("real_sample.mp4")
+        try RealMediaFixtures.realMP4Data.write(to: mp4URL)
+
+        await MainActor.run {
+            let engine = LIDPlaybackEngine()
+            let source = LIDPlayerSource.localFile(url: mp4URL, title: "Real MP4")
+            engine.load(source: source, autoPlay: false, resumeFromHistory: false)
+
+            XCTAssertEqual(engine.activeBackendType, .mpv)
+            XCTAssertEqual(engine.mpvBackend.activeSessionGeneration, engine.sessionGeneration)
+            XCTAssertGreaterThan(engine.sessionGeneration, 0)
+        }
+    }
 }

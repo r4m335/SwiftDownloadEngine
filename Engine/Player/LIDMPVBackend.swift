@@ -3,6 +3,9 @@ import Foundation
 import UIKit
 import QuartzCore
 #endif
+#if canImport(Metal)
+import Metal
+#endif
 #if canImport(Combine)
 import Combine
 #endif
@@ -35,6 +38,10 @@ public final class LIDMPVMetalView: UIView {
         backgroundColor = .black
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         let ml = metalLayer
+        #if canImport(Metal)
+        ml.device = MTLCreateSystemDefaultDevice()
+        ml.pixelFormat = .bgra8Unorm
+        #endif
         ml.framebufferOnly = true
         ml.contentsScale = UIScreen.main.scale
     }
@@ -217,7 +224,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
                 return "\(k): \(v)"
             }
             if !extraFields.isEmpty {
-                mpv_set_option_string(mpv, "http-header-fields", extraFields.joined(separator: "\r\n"))
+                setStringArrayOption(mpv, name: "http-header-fields", values: extraFields)
             }
         }
 
@@ -294,7 +301,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         self.currentAspectRatio = ratio
         switch ratio {
         case .original:
-            setStringProperty("video-aspect-override", value: "-1")
+            setStringProperty("video-aspect-override", value: "no")
             setDoubleProperty("panscan", value: 0.0)
             setStringProperty("keepaspect", value: "yes")
         case .fit16x9:
@@ -306,11 +313,11 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
             setDoubleProperty("panscan", value: 0.0)
             setStringProperty("keepaspect", value: "yes")
         case .fill:
-            setStringProperty("video-aspect-override", value: "-1")
+            setStringProperty("video-aspect-override", value: "no")
             setDoubleProperty("panscan", value: 1.0)
             setStringProperty("keepaspect", value: "yes")
         case .stretch:
-            setStringProperty("video-aspect-override", value: "-1")
+            setStringProperty("video-aspect-override", value: "no")
             setDoubleProperty("panscan", value: 0.0)
             setStringProperty("keepaspect", value: "no")
         }
@@ -472,6 +479,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         case MPV_EVENT_FILE_LOADED:
             Task { @MainActor [weak self] in
                 guard let self, self.activeSessionGeneration == generation else { return }
+                self.refreshTimeAndDurationFromHandle()
                 let targetState: LIDPlaybackState = self.isPausedByEngine ? .paused : .playing
                 self.playbackState = targetState
                 self.delegate?.engineDidUpdateState(self, state: targetState)
@@ -481,13 +489,25 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
                 }
             }
 
+        case MPV_EVENT_PLAYBACK_RESTART:
+            Task { @MainActor [weak self] in
+                guard let self, self.activeSessionGeneration == generation else { return }
+                self.refreshTimeAndDurationFromHandle()
+                if self.playbackState.isLoading || self.playbackState.isBuffering {
+                    let targetState: LIDPlaybackState = self.isPausedByEngine ? .paused : .playing
+                    self.playbackState = targetState
+                    self.delegate?.engineDidUpdateState(self, state: targetState)
+                }
+            }
+
         case MPV_EVENT_END_FILE:
             let reason = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee.reason
             let errorCode = event.data?.assumingMemoryBound(to: mpv_event_end_file.self).pointee.error ?? 0
+            let errorString = errorCode != 0 ? String(cString: mpv_error_string(errorCode)) : "unknown error"
             Task { @MainActor [weak self] in
                 guard let self, self.activeSessionGeneration == generation else { return }
                 if reason == MPV_END_FILE_REASON_ERROR {
-                    let msg = "libmpv playback error (\(errorCode))"
+                    let msg = "libmpv playback error: \(errorString) (\(errorCode))"
                     self.playbackState = .failed(error: msg)
                     self.delegate?.engineDidFail(self, error: msg)
                 } else if reason == MPV_END_FILE_REASON_EOF {
@@ -562,6 +582,56 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
 
         default:
             break
+        }
+    }
+
+    private func refreshTimeAndDurationFromHandle() {
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        guard let mpv else { return }
+
+        var dur: Double = 0
+        if mpv_get_property(mpv, "duration", MPV_FORMAT_DOUBLE, &dur) >= 0, dur > 0 {
+            self.durationSeconds = dur
+        }
+        var pos: Double = 0
+        if mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &pos) >= 0, pos >= 0 {
+            self.currentPositionSeconds = pos
+        }
+        if self.durationSeconds > 0 || self.currentPositionSeconds > 0 {
+            self.delegate?.engineDidUpdateTime(
+                self,
+                currentSeconds: self.currentPositionSeconds,
+                durationSeconds: self.durationSeconds
+            )
+        }
+    }
+
+    private func setStringArrayOption(_ mpv: OpaquePointer, name: String, values: [String]) {
+        guard !values.isEmpty else { return }
+        var cStrings: [UnsafeMutablePointer<CChar>?] = values.map { strdup($0) }
+        defer {
+            for ptr in cStrings where ptr != nil {
+                free(ptr)
+            }
+        }
+        var nodes: [mpv_node] = cStrings.map { ptr in
+            var node = mpv_node()
+            node.format = MPV_FORMAT_STRING
+            node.u.string = ptr
+            return node
+        }
+        nodes.withUnsafeMutableBufferPointer { buf in
+            var list = mpv_node_list()
+            list.num = Int32(buf.count)
+            list.values = buf.baseAddress
+            withUnsafeMutablePointer(to: &list) { listPtr in
+                var root = mpv_node()
+                root.format = MPV_FORMAT_NODE_ARRAY
+                root.u.list = listPtr
+                mpv_set_option(mpv, name, MPV_FORMAT_NODE, &root)
+            }
         }
     }
 
