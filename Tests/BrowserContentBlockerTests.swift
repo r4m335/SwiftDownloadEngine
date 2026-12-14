@@ -65,13 +65,14 @@ final class BrowserContentBlockerTests: XCTestCase {
         XCTAssertEqual(adList.identifier, "lid-adblock-standard")
         XCTAssertFalse(adList.rules.isEmpty)
 
-        // Verify major ad networks are covered
+        // Verify major ad networks are covered with valid WebKit regexes (no leading *)
         let allPatterns = adList.rules.map { $0.trigger.urlFilter }
-        XCTAssertTrue(allPatterns.contains("*doubleclick.net*"))
-        XCTAssertTrue(allPatterns.contains("*googleadservices.com*"))
-        XCTAssertTrue(allPatterns.contains("*popads.net*"))
-        XCTAssertTrue(allPatterns.contains("*taboola.com*"))
-        XCTAssertTrue(allPatterns.contains("*outbrain.com*"))
+        XCTAssertFalse(allPatterns.contains(where: { $0.hasPrefix("*") }))
+        XCTAssertTrue(allPatterns.contains(".*doubleclick\\.net.*"))
+        XCTAssertTrue(allPatterns.contains(".*googleadservices\\.com.*"))
+        XCTAssertTrue(allPatterns.contains(".*popads\\.net.*"))
+        XCTAssertTrue(allPatterns.contains(".*taboola\\.com.*"))
+        XCTAssertTrue(allPatterns.contains(".*outbrain\\.com.*"))
 
         // Verify cosmetic hiding rules are included
         let cosmeticRules = adList.rules.filter { $0.action.type == .cssDisplayNone }
@@ -86,9 +87,10 @@ final class BrowserContentBlockerTests: XCTestCase {
         XCTAssertFalse(trackerList.rules.isEmpty)
 
         let allPatterns = trackerList.rules.map { $0.trigger.urlFilter }
-        XCTAssertTrue(allPatterns.contains("*google-analytics.com*"))
-        XCTAssertTrue(allPatterns.contains("*hotjar.com*"))
-        XCTAssertTrue(allPatterns.contains("*coinhive.com*")) // crypto miner
+        XCTAssertFalse(allPatterns.contains(where: { $0.hasPrefix("*") }))
+        XCTAssertTrue(allPatterns.contains(".*google-analytics\\.com.*"))
+        XCTAssertTrue(allPatterns.contains(".*hotjar\\.com.*"))
+        XCTAssertTrue(allPatterns.contains(".*coinhive\\.com.*")) // crypto miner
 
         // Verify block-cookies actions are present
         let cookieBlockRules = trackerList.rules.filter { $0.action.type == .blockCookies }

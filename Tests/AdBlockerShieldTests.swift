@@ -10,8 +10,8 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(filters.contains(".*youtube\\.com/api/stats/ads.*"))
         XCTAssertTrue(filters.contains(".*youtube\\.com/pagead/.*"))
         XCTAssertTrue(filters.contains(".*youtube\\.com/youtubei/v1/player/ad_break.*"))
-        XCTAssertTrue(filters.contains("*imasdk.googleapis.com*"))
-        XCTAssertTrue(filters.contains("*amazon-adsystem.com*"))
+        XCTAssertTrue(filters.contains(".*imasdk\\.googleapis\\.com.*"))
+        XCTAssertTrue(filters.contains(".*amazon-adsystem\\.com.*"))
 
         XCTAssertTrue(selectors.contains { $0.contains("ytd-ad-slot-renderer") })
         XCTAssertTrue(selectors.contains { $0.contains("#player-ads") })
@@ -22,9 +22,9 @@ final class AdBlockerShieldTests: XCTestCase {
         let list = ContentBlockerDefaultRules.makeTrackerBlockList()
         let filters = Set(list.rules.map(\.trigger.urlFilter))
 
-        XCTAssertTrue(filters.contains("*connect.facebook.net/signals/*"))
-        XCTAssertTrue(filters.contains("*analytics.tiktok.com*"))
-        XCTAssertTrue(filters.contains("*app.appsflyer.com*"))
+        XCTAssertTrue(filters.contains(".*connect\\.facebook\\.net/signals/.*"))
+        XCTAssertTrue(filters.contains(".*analytics\\.tiktok\\.com.*"))
+        XCTAssertTrue(filters.contains(".*app\\.appsflyer\\.com.*"))
     }
 
     func testAdShieldScriptletContainsYouTubePrunerAndWhitelist() {
@@ -41,13 +41,13 @@ final class AdBlockerShieldTests: XCTestCase {
         let filters = Set(list.rules.map(\.trigger.urlFilter))
         let selectors = Set(list.rules.compactMap(\.action.selector))
 
-        XCTAssertTrue(filters.contains("*exosrv.com*"))
-        XCTAssertTrue(filters.contains("*magsrv.com*"))
-        XCTAssertTrue(filters.contains("*realsrv.com*"))
-        XCTAssertTrue(filters.contains("*tsyndicate.com*"))
-        XCTAssertTrue(filters.contains("*tclckrlu.com*"))
-        XCTAssertTrue(filters.contains("*heatherfield.click*"))
-        XCTAssertTrue(filters.contains("*cloverhaven.club*"))
+        XCTAssertTrue(filters.contains(".*exosrv\\.com.*"))
+        XCTAssertTrue(filters.contains(".*magsrv\\.com.*"))
+        XCTAssertTrue(filters.contains(".*realsrv\\.com.*"))
+        XCTAssertTrue(filters.contains(".*tsyndicate\\.com.*"))
+        XCTAssertTrue(filters.contains(".*tclckrlu\\.com.*"))
+        XCTAssertTrue(filters.contains(".*heatherfield\\.click.*"))
+        XCTAssertTrue(filters.contains(".*cloverhaven\\.club.*"))
 
         XCTAssertTrue(selectors.contains { $0.contains(".exo_wrapper") })
         XCTAssertTrue(selectors.contains { $0.contains("sticky-ad") })
@@ -66,10 +66,10 @@ final class AdBlockerShieldTests: XCTestCase {
         let list = ContentBlockerDefaultRules.makeAdBlockList()
         let filters = Set(list.rules.map(\.trigger.urlFilter))
 
-        XCTAssertTrue(filters.contains("*aarems.org*"))
-        XCTAssertTrue(filters.contains("*valuesuffering.com*"))
-        XCTAssertTrue(filters.contains("*welcomingexpulsion.com*"))
-        XCTAssertTrue(filters.contains("*bertapert.com*"))
+        XCTAssertTrue(filters.contains(".*aarems\\.org.*"))
+        XCTAssertTrue(filters.contains(".*valuesuffering\\.com.*"))
+        XCTAssertTrue(filters.contains(".*welcomingexpulsion\\.com.*"))
+        XCTAssertTrue(filters.contains(".*bertapert\\.com.*"))
         XCTAssertTrue(filters.contains(".*/[a-f0-9]+/invoke\\.js.*"))
         XCTAssertTrue(filters.contains(".*/[0-9]+/[a-f0-9]+$"))
 
@@ -79,5 +79,18 @@ final class AdBlockerShieldTests: XCTestCase {
         let script = BrowserAdShieldScriptlets.makeScriptSource()
         XCTAssertTrue(script.contains("atOptions"))
         XCTAssertTrue(script.contains("aarems\\.org"))
+        XCTAssertTrue(script.contains("attributeFilter"))
     }
+
+    #if canImport(WebKit)
+    @MainActor
+    func testBuiltInContentRuleListsCompileWithWKContentRuleListStore() async {
+        let blocker = BrowserContentBlocker()
+        await blocker.prepareRuleLists()
+        XCTAssertNil(blocker.lastCompilationError, "All built-in content blocker lists must compile cleanly in WebKit: \(blocker.lastCompilationError ?? "")")
+        XCTAssertNotNil(blocker.compiledRuleLists[BrowserContentBlocker.adBlockListID])
+        XCTAssertNotNil(blocker.compiledRuleLists[BrowserContentBlocker.trackerBlockListID])
+        XCTAssertNotNil(blocker.compiledRuleLists[BrowserContentBlocker.annoyanceBlockListID])
+    }
+    #endif
 }

@@ -151,15 +151,26 @@ public enum BrowserAdShieldScriptlets {
                         var iframes = document.querySelectorAll('iframe');
                         for (var i = 0; i < iframes.length; i++) {
                             var frame = iframes[i];
-                            if (frame.__lidCheckedAd) continue;
-                            frame.__lidCheckedAd = true;
                             var src = frame.getAttribute('src') || '';
-                            if (adUrlPattern.test(src)) {
+                            if (frame.__lidLastSrc === src && src !== '') continue;
+                            frame.__lidLastSrc = src;
+                            if (adUrlPattern.test(src) || (src && isCrossOriginAdURL(src))) {
                                 hideAdElement(frame);
                                 continue;
                             }
-                            if (src && isCrossOriginAdURL(src)) {
-                                hideAdElement(frame);
+                            var frect = frame.getBoundingClientRect();
+                            var isStandardBannerSize = (frect.width === 728 && frect.height === 90) ||
+                                (frect.width === 320 && (frect.height === 50 || frect.height === 100)) ||
+                                (frect.width === 300 && (frect.height === 250 || frect.height === 50)) ||
+                                (frect.width === 468 && frect.height === 60) ||
+                                (frect.width === 160 && frect.height === 600);
+                            if (isStandardBannerSize && !frame.closest('video, .player, #player')) {
+                                try {
+                                    var fUrl = new URL(src, window.location.href);
+                                    if (fUrl.hostname.toLowerCase() !== host && !fUrl.hostname.toLowerCase().endsWith('.' + host)) {
+                                        hideAdElement(frame);
+                                    }
+                                } catch (e) {}
                             }
                         }
 
@@ -167,10 +178,24 @@ public enum BrowserAdShieldScriptlets {
                         var links = document.querySelectorAll('a[href]');
                         for (var j = 0; j < links.length; j++) {
                             var a = links[j];
-                            if (a.__lidCheckedAd) continue;
-                            a.__lidCheckedAd = true;
                             var href = a.getAttribute('href') || '';
+                            if (a.__lidLastHref === href && href !== '') continue;
+                            a.__lidLastHref = href;
+                            var isCrossOriginBanner = false;
                             if (isCrossOriginAdURL(href)) {
+                                isCrossOriginBanner = true;
+                            } else if (a.target === '_blank' && a.querySelector('img') !== null && (a.textContent || '').trim() === '') {
+                                try {
+                                    var aUrl = new URL(href, window.location.href);
+                                    if (aUrl.hostname && aUrl.hostname.toLowerCase() !== host && !aUrl.hostname.toLowerCase().endsWith('.' + host)) {
+                                        var imgRect = a.getBoundingClientRect();
+                                        if (imgRect.width >= 200 && imgRect.height >= 40) {
+                                            isCrossOriginBanner = true;
+                                        }
+                                    }
+                                } catch (e) {}
+                            }
+                            if (isCrossOriginBanner) {
                                 var hasMedia = a.querySelector('img, video, canvas, svg') !== null;
                                 if (hasMedia || a.target === '_blank') {
                                     hideAdElement(a);
@@ -185,12 +210,12 @@ public enum BrowserAdShieldScriptlets {
                             }
                         }
 
-                        // 5c. Hide visible fixed/sticky bottom ad strips and floating promotional/reward overlays
+                        // 5c. Hide visible fixed/sticky bottom ad strips, floating corner/circular widgets, and promotional/reward overlays
                         var fixedNodes = document.querySelectorAll('div, section, aside, footer, ins');
                         for (var k = 0; k < fixedNodes.length; k++) {
                             var node = fixedNodes[k];
-                            if (node.__lidCheckedFixed) continue;
-                            if (node.closest && node.closest('header, nav, video')) continue;
+                            if (node.closest && node.closest('header, nav, video, .video-player, #player')) continue;
+                            if (node.querySelector && node.querySelector('video') !== null) continue;
                             var ncs = window.getComputedStyle(node);
                             if (ncs.position !== 'fixed' && ncs.position !== 'sticky') continue;
                             var nrect = node.getBoundingClientRect();
@@ -216,13 +241,12 @@ public enum BrowserAdShieldScriptlets {
                             }
 
                             var isBottomStickyStrip = nrect.bottom >= vh - 16 && nrect.height <= 140 && nrect.width >= vw * 0.5;
-                            var isFloatingCornerWidget = ncs.position === 'fixed' && hasExternalTargetBlank && nrect.width <= 260 && nrect.height <= 260;
+                            var isFloatingCornerWidget = ncs.position === 'fixed' && (hasExternalTargetBlank || (node.querySelector('img') !== null && node.querySelector('span, button, svg') !== null && parseInt(ncs.zIndex, 10) >= 100 && nrect.width <= 260 && nrect.height <= 260 && nrect.left >= vw * 0.35));
                             var hasAdIframe = node.querySelector('iframe[src]') !== null && hasExternalTargetBlank;
                             var textLower = (node.textContent || '').toLowerCase();
                             var isRewardFloating = (textLower.indexOf('reward zone') !== -1 || textLower.indexOf('claim reward') !== -1 || textLower.indexOf('spin & win') !== -1) && nrect.width <= vw * 0.85 && nrect.height <= vh * 0.7;
 
                             if ((isBottomStickyStrip && (hasExternalTargetBlank || hasAdIframe || node.querySelector('img') !== null && node.querySelectorAll('a[href]').length > 0 && hasExternalTargetBlank)) || isFloatingCornerWidget || isRewardFloating) {
-                                node.__lidCheckedFixed = true;
                                 hideAdElement(node);
                             }
                         }
@@ -251,7 +275,12 @@ public enum BrowserAdShieldScriptlets {
                             runAllScrubbers();
                         });
                     });
-                    overlayObserver.observe(document.documentElement, { childList: true, subtree: true });
+                    overlayObserver.observe(document.documentElement, {
+                        childList: true,
+                        subtree: true,
+                        attributes: true,
+                        attributeFilter: ['src', 'href', 'class', 'id', 'style']
+                    });
                 }
             })();
 

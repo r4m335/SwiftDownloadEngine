@@ -264,6 +264,28 @@ public enum EasyListRuleConverter {
 
 public enum ContentBlockerDefaultRules {
 
+    /// Converts wildcard/domain patterns (e.g. `"*doubleclick.net*"` or `"doubleclick.net"`)
+    /// into valid WebKit `WKContentRuleList` regular expressions (`".*doubleclick\\.net.*"`).
+    static func domainRegexFilter(from pattern: String) -> String {
+        var trimmed = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        while trimmed.hasPrefix("*") { trimmed.removeFirst() }
+        while trimmed.hasSuffix("*") { trimmed.removeLast() }
+        var escaped = ""
+        for ch in trimmed {
+            switch ch {
+            case ".":
+                escaped += "\\."
+            case "*":
+                escaped += ".*"
+            case "?", "+", "(", ")", "[", "]", "{", "}", "^", "$", "|", "\\":
+                escaped += "\\\(ch)"
+            default:
+                escaped.append(ch)
+            }
+        }
+        return ".*\(escaped).*"
+    }
+
     /// Standard EasyList-compatible rules targeting invasive ad servers, banners, and popunders.
     public static func makeAdBlockList(whitelistedDomains: [String] = []) -> ContentBlockerList {
         let unless = whitelistedDomains.isEmpty ? nil : whitelistedDomains
@@ -372,7 +394,8 @@ public enum ContentBlockerDefaultRules {
         for domainPattern in adDomains {
             rules.append(ContentBlockerRule(
                 trigger: ContentBlockerTrigger(
-                    urlFilter: domainPattern,
+                    urlFilter: domainRegexFilter(from: domainPattern),
+                    urlFilterIsCaseSensitive: false,
                     unlessDomain: unless
                 ),
                 action: .block()
@@ -394,6 +417,7 @@ public enum ContentBlockerDefaultRules {
             rules.append(ContentBlockerRule(
                 trigger: ContentBlockerTrigger(
                     urlFilter: pattern,
+                    urlFilterIsCaseSensitive: false,
                     unlessDomain: unless
                 ),
                 action: .block()
@@ -412,6 +436,7 @@ public enum ContentBlockerDefaultRules {
             rules.append(ContentBlockerRule(
                 trigger: ContentBlockerTrigger(
                     urlFilter: pattern,
+                    urlFilterIsCaseSensitive: false,
                     loadType: [.thirdParty],
                     unlessDomain: unless
                 ),
@@ -495,16 +520,19 @@ public enum ContentBlockerDefaultRules {
         ]
 
         for domain in trackerDomains {
+            let regex = domainRegexFilter(from: domain)
             rules.append(ContentBlockerRule(
                 trigger: ContentBlockerTrigger(
-                    urlFilter: domain,
+                    urlFilter: regex,
+                    urlFilterIsCaseSensitive: false,
                     unlessDomain: unless
                 ),
                 action: .block()
             ))
             rules.append(ContentBlockerRule(
                 trigger: ContentBlockerTrigger(
-                    urlFilter: domain,
+                    urlFilter: regex,
+                    urlFilterIsCaseSensitive: false,
                     unlessDomain: unless
                 ),
                 action: .blockCookies()
@@ -523,7 +551,8 @@ public enum ContentBlockerDefaultRules {
         for domain in minerDomains {
             rules.append(ContentBlockerRule(
                 trigger: ContentBlockerTrigger(
-                    urlFilter: domain,
+                    urlFilter: domainRegexFilter(from: domain),
+                    urlFilterIsCaseSensitive: false,
                     unlessDomain: unless
                 ),
                 action: .block()
@@ -557,7 +586,11 @@ public enum ContentBlockerDefaultRules {
         ]
         for domain in cmpDomains {
             rules.append(ContentBlockerRule(
-                trigger: ContentBlockerTrigger(urlFilter: domain, unlessDomain: unless),
+                trigger: ContentBlockerTrigger(
+                    urlFilter: domainRegexFilter(from: domain),
+                    urlFilterIsCaseSensitive: false,
+                    unlessDomain: unless
+                ),
                 action: .block()
             ))
         }
@@ -572,7 +605,11 @@ public enum ContentBlockerDefaultRules {
         ]
         for domain in socialDomains {
             rules.append(ContentBlockerRule(
-                trigger: ContentBlockerTrigger(urlFilter: domain, unlessDomain: unless),
+                trigger: ContentBlockerTrigger(
+                    urlFilter: domainRegexFilter(from: domain),
+                    urlFilterIsCaseSensitive: false,
+                    unlessDomain: unless
+                ),
                 action: .block()
             ))
         }
