@@ -326,8 +326,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             mpvBackend.load(source: source, autoPlay: autoPlay)
 
         case .avFoundation:
-            avBackend.activeSessionGeneration = currentGen
             avBackend.load(source: source, autoPlay: autoPlay)
+            avBackend.activeSessionGeneration = currentGen
             #if canImport(AVFoundation)
             self.player = avBackend.player
             #endif
