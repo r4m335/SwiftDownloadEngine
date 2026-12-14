@@ -404,8 +404,8 @@ public enum ContentBlockerDefaultRules {
         let urlKeywords = [
             ".*[&?/](ad_unit|ad_type|adserver|adzone|affiliate|bannerid|popunder|sponsor|exo_cid|zoneid)=?.*",
             ".*/(ads|banners|popups)/.*\\.(js|gif|png|jpg).*",
-            ".*/[a-f0-9]{32}/invoke\\.js.*",
-            ".*/[0-9]+/[a-f0-9]{32}(\\?.*)?$"
+            ".*/[a-f0-9]+/invoke\\.js.*",
+            ".*/[0-9]+/[a-f0-9]+$"
         ]
 
         for pattern in urlKeywords {
@@ -701,40 +701,34 @@ public final class BrowserContentBlocker: ObservableObject {
         lastCompilationError = nil
         defer { isCompiling = false }
 
-        do {
-            let adList = ContentBlockerDefaultRules.makeAdBlockList(whitelistedDomains: whitelistedDomains)
-            let adJSON = try adList.jsonString()
-            let compiledAds = try await compileRuleList(identifier: Self.adBlockListID, json: adJSON)
-            compiledRuleLists[Self.adBlockListID] = compiledAds
+        let builtInLists: [(String, ContentBlockerList)] = [
+            (Self.adBlockListID, ContentBlockerDefaultRules.makeAdBlockList(whitelistedDomains: whitelistedDomains)),
+            (Self.trackerBlockListID, ContentBlockerDefaultRules.makeTrackerBlockList(whitelistedDomains: whitelistedDomains)),
+            (Self.annoyanceBlockListID, ContentBlockerDefaultRules.makeAnnoyanceBlockList(whitelistedDomains: whitelistedDomains)),
+            (Self.thirdPartyCookieBlockListID, ContentBlockerDefaultRules.makeThirdPartyCookieBlockList(whitelistedDomains: whitelistedDomains)),
+            (Self.allCookieBlockListID, ContentBlockerDefaultRules.makeAllCookieBlockList(whitelistedDomains: whitelistedDomains))
+        ]
 
-            let trackerList = ContentBlockerDefaultRules.makeTrackerBlockList(whitelistedDomains: whitelistedDomains)
-            let trackerJSON = try trackerList.jsonString()
-            let compiledTrackers = try await compileRuleList(identifier: Self.trackerBlockListID, json: trackerJSON)
-            compiledRuleLists[Self.trackerBlockListID] = compiledTrackers
-
-            let annoyanceList = ContentBlockerDefaultRules.makeAnnoyanceBlockList(whitelistedDomains: whitelistedDomains)
-            let annoyanceJSON = try annoyanceList.jsonString()
-            let compiledAnnoyance = try await compileRuleList(identifier: Self.annoyanceBlockListID, json: annoyanceJSON)
-            compiledRuleLists[Self.annoyanceBlockListID] = compiledAnnoyance
-
-            let thirdPartyCookieList = ContentBlockerDefaultRules.makeThirdPartyCookieBlockList(whitelistedDomains: whitelistedDomains)
-            let thirdPartyCookieJSON = try thirdPartyCookieList.jsonString()
-            let compiledTPCookies = try await compileRuleList(identifier: Self.thirdPartyCookieBlockListID, json: thirdPartyCookieJSON)
-            compiledRuleLists[Self.thirdPartyCookieBlockListID] = compiledTPCookies
-
-            let allCookieList = ContentBlockerDefaultRules.makeAllCookieBlockList(whitelistedDomains: whitelistedDomains)
-            let allCookieJSON = try allCookieList.jsonString()
-            let compiledAllCookies = try await compileRuleList(identifier: Self.allCookieBlockListID, json: allCookieJSON)
-            compiledRuleLists[Self.allCookieBlockListID] = compiledAllCookies
-
-            for (id, customList) in registeredCustomLists {
-                if let customJSON = tryLogged({ try customList.jsonString() }) {
-                    let compiled = try await compileRuleList(identifier: id, json: customJSON)
-                    compiledRuleLists[id] = compiled
-                }
+        for (identifier, list) in builtInLists {
+            do {
+                let json = try list.jsonString()
+                let compiled = try await compileRuleList(identifier: identifier, json: json)
+                compiledRuleLists[identifier] = compiled
+            } catch {
+                lastCompilationError = error.localizedDescription
+                PipelineLogger.shared.log("[BrowserContentBlocker] Failed to compile \(identifier): \(error.localizedDescription)")
             }
-        } catch {
-            lastCompilationError = error.localizedDescription
+        }
+
+        for (id, customList) in registeredCustomLists {
+            do {
+                let customJSON = try customList.jsonString()
+                let compiled = try await compileRuleList(identifier: id, json: customJSON)
+                compiledRuleLists[id] = compiled
+            } catch {
+                lastCompilationError = error.localizedDescription
+                PipelineLogger.shared.log("[BrowserContentBlocker] Failed to compile custom \(id): \(error.localizedDescription)")
+            }
         }
     }
 

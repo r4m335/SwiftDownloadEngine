@@ -216,11 +216,12 @@ public enum BrowserAdShieldScriptlets {
                             }
 
                             var isBottomStickyStrip = nrect.bottom >= vh - 16 && nrect.height <= 140 && nrect.width >= vw * 0.5;
+                            var isFloatingCornerWidget = ncs.position === 'fixed' && hasExternalTargetBlank && nrect.width <= 260 && nrect.height <= 260;
                             var hasAdIframe = node.querySelector('iframe[src]') !== null && hasExternalTargetBlank;
                             var textLower = (node.textContent || '').toLowerCase();
                             var isRewardFloating = (textLower.indexOf('reward zone') !== -1 || textLower.indexOf('claim reward') !== -1 || textLower.indexOf('spin & win') !== -1) && nrect.width <= vw * 0.85 && nrect.height <= vh * 0.7;
 
-                            if ((isBottomStickyStrip && (hasExternalTargetBlank || hasAdIframe || node.querySelector('img') !== null && node.querySelectorAll('a[href]').length > 0 && hasExternalTargetBlank)) || isRewardFloating) {
+                            if ((isBottomStickyStrip && (hasExternalTargetBlank || hasAdIframe || node.querySelector('img') !== null && node.querySelectorAll('a[href]').length > 0 && hasExternalTargetBlank)) || isFloatingCornerWidget || isRewardFloating) {
                                 node.__lidCheckedFixed = true;
                                 hideAdElement(node);
                             }

@@ -753,10 +753,20 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
         #if canImport(WebKit)
         let blocker = self.contentBlocker
-        Task {
+        Task { @MainActor [weak self] in
             await blocker.prepareRuleLists(
                 whitelistedDomains: initialSettings.adBlockerWhitelistedDomains
             )
+            guard let self else { return }
+            for session in self.tabSessions.values {
+                blocker.apply(
+                    to: session.webView.configuration,
+                    isAdBlockerEnabled: self.isAdBlockerEnabled,
+                    isTrackerBlockerEnabled: self.isTrackerBlockerEnabled,
+                    isAnnoyanceBlockerEnabled: self.isAnnoyanceBlockerEnabled,
+                    cookiePolicy: self.cookieBlockingPolicy
+                )
+            }
         }
         #endif
 

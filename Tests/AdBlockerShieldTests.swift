@@ -70,8 +70,8 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(filters.contains("*valuesuffering.com*"))
         XCTAssertTrue(filters.contains("*welcomingexpulsion.com*"))
         XCTAssertTrue(filters.contains("*bertapert.com*"))
-        XCTAssertTrue(filters.contains(".*/[a-f0-9]{32}/invoke\\.js.*"))
-        XCTAssertTrue(filters.contains(".*/[0-9]+/[a-f0-9]{32}(\\?.*)?$"))
+        XCTAssertTrue(filters.contains(".*/[a-f0-9]+/invoke\\.js.*"))
+        XCTAssertTrue(filters.contains(".*/[0-9]+/[a-f0-9]+$"))
 
         XCTAssertTrue(BrowserPopupPolicyEvaluator.isKnownAdOrPopunderDomain(host: "aarems.org"))
         XCTAssertTrue(BrowserPopupPolicyEvaluator.isKnownAdOrPopunderDomain(host: "wc.bertapert.com"))
