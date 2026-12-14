@@ -362,7 +362,11 @@ public enum ContentBlockerDefaultRules {
             "*pushance.com*",
             "*tclckrlu.com*",
             "*heatherfield.click*",
-            "*cloverhaven.club*"
+            "*cloverhaven.club*",
+            "*aarems.org*",
+            "*valuesuffering.com*",
+            "*welcomingexpulsion.com*",
+            "*bertapert.com*"
         ]
 
         for domainPattern in adDomains {
@@ -399,7 +403,9 @@ public enum ContentBlockerDefaultRules {
         // 2. URL keyword and query patterns indicative of banner / popup traffic
         let urlKeywords = [
             ".*[&?/](ad_unit|ad_type|adserver|adzone|affiliate|bannerid|popunder|sponsor|exo_cid|zoneid)=?.*",
-            ".*/(ads|banners|popups)/.*\\.(js|gif|png|jpg).*"
+            ".*/(ads|banners|popups)/.*\\.(js|gif|png|jpg).*",
+            ".*/[a-f0-9]{32}/invoke\\.js.*",
+            ".*/[0-9]+/[a-f0-9]{32}(\\?.*)?$"
         ]
 
         for pattern in urlKeywords {
@@ -1056,6 +1062,10 @@ public enum BrowserPopupPolicyEvaluator {
             "ero-advertising",
             "plugrush",
             "tsyndicate",
+            "aarems.org",
+            "valuesuffering.com",
+            "welcomingexpulsion.com",
+            "bertapert.com",
             "bidgear",
             "twinrdsrv",
             "tclckrlu",

@@ -30,15 +30,16 @@ public enum BrowserAdShieldScriptlets {
                 }
             }
 
-            // Neutralize common anti-adblock bait globals
+            // Neutralize common anti-adblock bait globals & Adsterra atOptions
             try {
                 Object.defineProperty(window, 'canRunAds', { get: function() { return true; }, set: function() {}, configurable: true });
                 Object.defineProperty(window, 'isAdBlockActive', { get: function() { return false; }, set: function() {}, configurable: true });
+                Object.defineProperty(window, 'atOptions', { get: function() { return undefined; }, set: function() {}, configurable: true });
             } catch (e) {}
 
             // Universal Brave/Firefox-style popup, popunder, and clickjacking ad shields
             (function installUniversalPopupShield() {
-                var adUrlPattern = /(doubleclick|googlesyndication|googleadservices|popads|propellerads|exoclick|adsterra|popcash|clickadu|yllix|mgid|revcontent|juicyads|adskeeper|hilltopads|monetag|galaksion|onclicka|trafficstars|admaven|ad-maven|adcash|exosrv|realsrv|magsrv|tsyndicate|adtng|acscdn|bidvertiser|bidgear|twinrdsrv|plugrush|a-ads|coinzilla|bitmedia|highperformanceformat|profitablecpmrate|effectivegatecpm|topcreativeformat|tclckrlu|heatherfield\\.click|cloverhaven\\.club|popunder|exo_cid=|zoneid=|1xbet|melbet|mostbet)/i;
+                var adUrlPattern = /(doubleclick|googlesyndication|googleadservices|popads|propellerads|exoclick|adsterra|popcash|clickadu|yllix|mgid|revcontent|juicyads|adskeeper|hilltopads|monetag|galaksion|onclicka|trafficstars|admaven|ad-maven|adcash|exosrv|realsrv|magsrv|tsyndicate|adtng|acscdn|bidvertiser|bidgear|twinrdsrv|plugrush|a-ads|coinzilla|bitmedia|highperformanceformat|profitablecpmrate|effectivegatecpm|topcreativeformat|tclckrlu|heatherfield\\.click|cloverhaven\\.club|aarems\\.org|valuesuffering\\.com|welcomingexpulsion\\.com|bertapert\\.com|\\/[a-f0-9]{32}\\/invoke\\.js|popunder|exo_cid=|zoneid=|1xbet|melbet|mostbet)/i;
                 var lastTrustedClickTime = 0;
                 document.addEventListener('pointerdown', function(ev) {
                     if (ev && ev.isTrusted) { lastTrustedClickTime = Date.now(); }

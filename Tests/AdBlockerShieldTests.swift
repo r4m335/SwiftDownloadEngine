@@ -61,4 +61,23 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(script.contains("reward zone"))
         XCTAssertTrue(script.contains("isCrossOriginAdURL"))
     }
+
+    func testAsiaflixRotatingAdScriptsAndDomainsAreBlocked() {
+        let list = ContentBlockerDefaultRules.makeAdBlockList()
+        let filters = Set(list.rules.map(\.trigger.urlFilter))
+
+        XCTAssertTrue(filters.contains("*aarems.org*"))
+        XCTAssertTrue(filters.contains("*valuesuffering.com*"))
+        XCTAssertTrue(filters.contains("*welcomingexpulsion.com*"))
+        XCTAssertTrue(filters.contains("*bertapert.com*"))
+        XCTAssertTrue(filters.contains(".*/[a-f0-9]{32}/invoke\\.js.*"))
+        XCTAssertTrue(filters.contains(".*/[0-9]+/[a-f0-9]{32}(\\?.*)?$"))
+
+        XCTAssertTrue(BrowserPopupPolicyEvaluator.isKnownAdOrPopunderDomain(host: "aarems.org"))
+        XCTAssertTrue(BrowserPopupPolicyEvaluator.isKnownAdOrPopunderDomain(host: "wc.bertapert.com"))
+
+        let script = BrowserAdShieldScriptlets.makeScriptSource()
+        XCTAssertTrue(script.contains("atOptions"))
+        XCTAssertTrue(script.contains("aarems\\.org"))
+    }
 }
