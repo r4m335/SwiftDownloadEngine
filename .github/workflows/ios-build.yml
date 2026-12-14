@@ -32,7 +32,7 @@ jobs:
           set -o pipefail
           perl -e 'alarm 1200; exec @ARGV' swift test 2>&1 | tee test_run.log || {
             echo "::error::Swift test failed. Printing failure details:"
-            grep -E "Test Case '.*' failed|error:|failed - " test_run.log | while IFS= read -r line; do
+            grep -E "Test Case '.*' failed|failed - " test_run.log | head -n 9 | while IFS= read -r line; do
               echo "::error::$line"
             done
             echo "=== Test Failure Summary ==="
