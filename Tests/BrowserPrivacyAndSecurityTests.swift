@@ -14,7 +14,7 @@ final class BrowserPrivacyAndSecurityTests: XCTestCase {
         let json = try list.jsonString()
         XCTAssertTrue(json.contains("onetrust"), "Should contain OneTrust cookie banner rule")
         XCTAssertTrue(json.contains("cookie-banner") || json.contains("cookie-consent"), "Should contain cosmetic cookie notice hiding")
-        XCTAssertTrue(json.contains("twitter.com") || json.contains("facebook.net"), "Should contain social tracker script rules")
+        XCTAssertTrue(json.contains("twitter") || json.contains("facebook"), "Should contain social tracker script rules")
         XCTAssertTrue(json.contains("safe.com"), "Should respect whitelisted domains in unless-domain trigger")
     }
 

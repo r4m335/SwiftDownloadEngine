@@ -1,5 +1,8 @@
 import XCTest
 @testable import DownloadEngineKit
+#if canImport(WebKit)
+import WebKit
+#endif
 
 final class AdBlockerShieldTests: XCTestCase {
     func testAdBlockListIncludesYouTubeEndpointsAndCosmeticSelectors() {
@@ -84,8 +87,13 @@ final class AdBlockerShieldTests: XCTestCase {
 
     #if canImport(WebKit)
     @MainActor
-    func testBuiltInContentRuleListsCompileWithWKContentRuleListStore() async {
-        let blocker = BrowserContentBlocker()
+    func testBuiltInContentRuleListsCompileWithWKContentRuleListStore() async throws {
+        let storeDir = FileManager.default.temporaryDirectory.appendingPathComponent("wk-rules-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: storeDir) }
+
+        let store = WKContentRuleListStore(url: storeDir)
+        let blocker = BrowserContentBlocker(ruleListStore: store)
         await blocker.prepareRuleLists()
         XCTAssertNil(blocker.lastCompilationError, "All built-in content blocker lists must compile cleanly in WebKit: \(blocker.lastCompilationError ?? "")")
         XCTAssertNotNil(blocker.compiledRuleLists[BrowserContentBlocker.adBlockListID])

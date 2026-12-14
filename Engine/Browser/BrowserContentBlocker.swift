@@ -425,9 +425,20 @@ public enum ContentBlockerDefaultRules {
         }
 
         // 2. URL keyword and query patterns indicative of banner / popup traffic
+        // Note: WebKit WKContentRuleList regexes do not support `|` alternation or `{n}` quantifiers.
         let urlKeywords = [
-            ".*[&?/](ad_unit|ad_type|adserver|adzone|affiliate|bannerid|popunder|sponsor|exo_cid|zoneid)=?.*",
-            ".*/(ads|banners|popups)/.*\\.(js|gif|png|jpg).*",
+            ".*[&?/]ad_unit=.*",
+            ".*[&?/]ad_type=.*",
+            ".*[&?/]adserver=.*",
+            ".*[&?/]adzone=.*",
+            ".*[&?/]affiliate=.*",
+            ".*[&?/]bannerid=.*",
+            ".*[&?/]popunder.*",
+            ".*[&?/]exo_cid=.*",
+            ".*[&?/]zoneid=.*",
+            ".*/ads/.*\\.js.*",
+            ".*/banners/.*\\.js.*",
+            ".*/popups/.*\\.js.*",
             ".*/[a-f0-9]+/invoke\\.js.*",
             ".*/[0-9]+/[a-f0-9]+$"
         ]
@@ -727,8 +738,11 @@ public final class BrowserContentBlocker: ObservableObject {
     @Published public private(set) var compiledRuleLists: [String: WKContentRuleList] = [:]
     @Published public private(set) var registeredCustomLists: [String: ContentBlockerList] = [:]
     @Published public private(set) var lastCompilationError: String? = nil
+    private let customRuleListStore: WKContentRuleListStore?
 
-    public init() {}
+    public init(ruleListStore: WKContentRuleListStore? = nil) {
+        self.customRuleListStore = ruleListStore
+    }
 
     // MARK: - Rule Compilation & Preparation
 
@@ -769,9 +783,9 @@ public final class BrowserContentBlocker: ObservableObject {
         }
     }
 
-    /// Compiles an individual rule list using `WKContentRuleListStore.default()`.
+    /// Compiles an individual rule list using the configured store or `WKContentRuleListStore.default()`.
     private func compileRuleList(identifier: String, json: String) async throws -> WKContentRuleList {
-        guard let store = WKContentRuleListStore.default() else {
+        guard let store = customRuleListStore ?? WKContentRuleListStore.default() else {
             throw NSError(domain: "BrowserContentBlocker", code: 2, userInfo: [NSLocalizedDescriptionKey: "WKContentRuleListStore is unavailable on this device."])
         }
 
