@@ -371,6 +371,12 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
 
     #if canImport(UIKit)
     public func attachRenderingView(_ view: UIView) {
+        if currentRenderingView === view, let existing = metalView, existing.superview === view {
+            if view.bounds.width > 0 && view.bounds.height > 0 {
+                existing.frame = view.bounds
+            }
+            return
+        }
         self.currentRenderingView = view
         let mv = ensureMetalView(in: view)
         var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(mv.metalLayer).toOpaque()))
@@ -378,7 +384,10 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         let mpv = mpvHandle
         handleLock.unlock()
         if let mpv {
+            mpv_set_property_string(mpv, "gpu-api", "vulkan")
+            mpv_set_property_string(mpv, "gpu-context", "moltenvk")
             mpv_set_property(mpv, "wid", MPV_FORMAT_INT64, &wid)
+            mpv_set_property_string(mpv, "vo", "gpu-next")
         }
     }
 
