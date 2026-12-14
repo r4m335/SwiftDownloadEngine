@@ -728,6 +728,7 @@ public struct BrowserView: View {
                 VStack(spacing: 3) {
                     Image(systemName: "chevron.backward")
                         .scaledFont(size: 16, weight: .medium)
+                        .frame(height: 18)
                     Text(L10n.tr("Back"))
                         .scaledFont(size: 10, weight: .medium)
                         .lineLimit(1)
@@ -747,6 +748,7 @@ public struct BrowserView: View {
                 VStack(spacing: 3) {
                     Image(systemName: "chevron.forward")
                         .scaledFont(size: 16, weight: .medium)
+                        .frame(height: 18)
                     Text(L10n.tr("Forward"))
                         .scaledFont(size: 10, weight: .medium)
                         .lineLimit(1)
@@ -766,6 +768,7 @@ public struct BrowserView: View {
                 VStack(spacing: 3) {
                     Image(systemName: "house.fill")
                         .scaledFont(size: 16, weight: .medium)
+                        .frame(height: 18)
                     Text(L10n.tr("Home"))
                         .scaledFont(size: 10, weight: .medium)
                         .lineLimit(1)
@@ -819,6 +822,7 @@ public struct BrowserView: View {
                 VStack(spacing: 3) {
                     Image(systemName: viewModel.isLoading ? "xmark" : "arrow.clockwise")
                         .scaledFont(size: 16, weight: .medium)
+                        .frame(height: 18)
                     Text(viewModel.isLoading ? L10n.tr("Stop") : L10n.tr("Reload"))
                         .scaledFont(size: 10, weight: .medium)
                         .lineLimit(1)
@@ -925,16 +929,11 @@ struct BrowserOverflowMenu: View, Equatable {
             .disabled(!hasURL)
         } label: {
             ZStack(alignment: .topTrailing) {
-                VStack(spacing: 3) {
-                    Image(systemName: "ellipsis")
-                        .rotationEffect(.degrees(90))
-                        .scaledFont(size: 16, weight: .medium)
-                    Text(L10n.tr("More"))
-                        .scaledFont(size: 10, weight: .medium)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, minHeight: 38)
-                .contentShape(Rectangle())
+                Image(systemName: "ellipsis")
+                    .rotationEffect(.degrees(90))
+                    .scaledFont(size: 17, weight: .medium)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .contentShape(Rectangle())
 
                 // Priority Badge Indicator: Blue for active downloads
                 if activeDownloadCount > 0 {
@@ -945,7 +944,7 @@ struct BrowserOverflowMenu: View, Equatable {
                         .padding(.vertical, 1)
                         .background(Color.blue)
                         .clipShape(Capsule())
-                        .offset(x: -4, y: -2)
+                        .offset(x: -4, y: 2)
                 }
             }
         }
