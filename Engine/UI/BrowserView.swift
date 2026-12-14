@@ -696,12 +696,11 @@ public struct BrowserView: View {
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                #if canImport(UIKit)
-                .background(Color(UIColor.tertiarySystemFill))
-                #else
-                .background(Color.secondary.opacity(0.12))
-                #endif
-                .cornerRadius(12)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(Color.primary.opacity(0.14), lineWidth: 0.75)
+                )
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Active search engine: \(viewModel.currentSearchEngineName). Tap to switch.")

@@ -45,76 +45,24 @@ struct LiquidGlassCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
-            .background(
-                ZStack {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.28),
-                                Color.white.opacity(0.06),
-                                Color.clear
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                }
-            )
-            .clipShape(shape)
+            .background(.ultraThinMaterial, in: shape)
             .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.55),
-                            Color.white.opacity(0.16),
-                            Color.primary.opacity(0.06)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
+                shape
+                    .stroke(Color.primary.opacity(0.14), lineWidth: 0.75)
             )
-            .shadow(color: Color.black.opacity(0.07), radius: 14, x: 0, y: 6)
+            .shadow(color: Color.black.opacity(0.14), radius: 12, x: 0, y: 5)
     }
 }
 
 struct LiquidGlassCapsuleModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .background(
-                ZStack {
-                    Capsule().fill(.ultraThinMaterial)
-                    Capsule().fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.36),
-                                Color.white.opacity(0.07),
-                                Color.clear
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                }
-            )
-            .clipShape(Capsule())
+            .background(.ultraThinMaterial, in: Capsule())
             .overlay(
-                Capsule().strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.62),
-                            Color.white.opacity(0.16),
-                            Color.primary.opacity(0.07)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
+                Capsule()
+                    .stroke(Color.primary.opacity(0.14), lineWidth: 0.75)
             )
-            .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 5)
+            .shadow(color: Color.black.opacity(0.22), radius: 14, x: 0, y: 6)
     }
 }
 

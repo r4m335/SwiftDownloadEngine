@@ -78,12 +78,7 @@ public struct QueueSummaryHeader: View {
             }
         }
         .padding(4)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(
-            Capsule()
-                .stroke(Color.primary.opacity(0.14), lineWidth: 0.75)
-        )
-        .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 4)
+        .liquidGlassCapsule()
         .padding(.horizontal, 14)
     }
 }

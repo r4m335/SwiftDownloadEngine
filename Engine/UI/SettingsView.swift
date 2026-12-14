@@ -235,12 +235,7 @@ public struct SettingsView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(
-                Capsule()
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
+            .liquidGlassCapsule()
         }
         .padding(.horizontal, 16)
     }
