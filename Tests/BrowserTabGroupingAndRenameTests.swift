@@ -299,6 +299,10 @@ final class BrowserTabGroupingAndRenameTests: XCTestCase {
 
         // Downward drag does not close
         XCTAssertFalse(BrowserTabSwipePolicy.shouldClose(translationX: 10.0, translationY: 80.0))
+
+        // Diagonal scrolling drags do not close
+        XCTAssertFalse(BrowserTabSwipePolicy.shouldClose(translationX: 70.0, translationY: 50.0))
+        XCTAssertFalse(BrowserTabSwipePolicy.shouldClose(translationX: -80.0, translationY: 60.0))
     }
 
     func testCloseTabAfterSwipeUpdatesActiveTabAndPrunesEmptyGroup() {

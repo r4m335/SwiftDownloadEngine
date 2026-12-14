@@ -338,7 +338,7 @@ public struct BrowserTabSwipePolicy: Sendable {
     public static let defaultThreshold: Double = 65.0
 
     public static func shouldClose(translationX: Double, translationY: Double, threshold: Double = defaultThreshold) -> Bool {
-        return abs(translationX) > threshold && abs(translationX) > abs(translationY)
+        return abs(translationX) > threshold && abs(translationX) > abs(translationY) * 1.75
     }
 }
 

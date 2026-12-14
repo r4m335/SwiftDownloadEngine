@@ -677,13 +677,15 @@ public struct BrowserTabCardView: View {
                 }
             }
             .simultaneousGesture(
-                DragGesture(minimumDistance: 14, coordinateSpace: .local)
+                DragGesture(minimumDistance: 24, coordinateSpace: .local)
                     .onChanged { value in
                         guard !isDismissing else { return }
                         let dx = value.translation.width
                         let dy = value.translation.height
-                        if abs(dx) > abs(dy) * 1.15 {
+                        if abs(dx) > 24 && abs(dx) > abs(dy) * 1.75 {
                             dragOffset = CGSize(width: dx, height: 0)
+                        } else if abs(dy) > abs(dx) {
+                            dragOffset = .zero
                         }
                     }
                     .onEnded { value in
@@ -692,8 +694,9 @@ public struct BrowserTabCardView: View {
                         let dy = Double(value.translation.height)
                         let predictedDX = Double(value.predictedEndTranslation.width)
                         let predictedDY = Double(value.predictedEndTranslation.height)
-                        let shouldClose = BrowserTabSwipePolicy.shouldClose(translationX: dx, translationY: dy) ||
-                            (abs(dx) > 28 && BrowserTabSwipePolicy.shouldClose(translationX: predictedDX, translationY: predictedDY))
+                        let isClearlyHorizontal = abs(dx) > abs(dy) * 1.75
+                        let shouldClose = BrowserTabSwipePolicy.shouldClose(translationX: dx, translationY: dy, threshold: 110.0) ||
+                            (isClearlyHorizontal && abs(dx) > 70 && BrowserTabSwipePolicy.shouldClose(translationX: predictedDX, translationY: predictedDY, threshold: 140.0))
                         if shouldClose {
                             triggerAnimatedClose(
                                 offsetX: dx >= 0 ? 360 : -360,
