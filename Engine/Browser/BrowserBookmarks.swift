@@ -186,6 +186,11 @@ public final class BrowserBookmarkStore {
 
     // MARK: - Bookmark CRUD
 
+    private func validatedFolderID(_ folderID: UUID?) -> UUID? {
+        guard let folderID else { return nil }
+        return folders.contains(where: { $0.id == folderID }) ? folderID : nil
+    }
+
     @discardableResult
     public func addBookmark(
         title: String,
@@ -193,24 +198,41 @@ public final class BrowserBookmarkStore {
         folderID: UUID? = nil,
         dateAdded: Date = Date()
     ) -> BrowserBookmarkItem {
-        let item = BrowserBookmarkItem(title: title, url: url, folderID: folderID, dateAdded: dateAdded)
+        let validFolder = validatedFolderID(folderID)
+        let item = BrowserBookmarkItem(title: title, url: url, folderID: validFolder, dateAdded: dateAdded)
         bookmarks.append(item)
         save()
         return item
     }
 
+    /// Strict bookmark creation that enforces duplicate-URL rejection at the store boundary.
+    @discardableResult
+    public func addBookmarkChecked(
+        title: String,
+        url: URL,
+        folderID: UUID? = nil,
+        dateAdded: Date = Date()
+    ) throws -> BrowserBookmarkItem {
+        if findDuplicate(for: url) != nil {
+            throw BrowserBookmarkError.duplicateURL
+        }
+        return addBookmark(title: title, url: url, folderID: folderID, dateAdded: dateAdded)
+    }
+
     public func updateBookmark(id: UUID, title: String, url: URL, folderID: UUID?) {
+        let validFolder = validatedFolderID(folderID)
         if let index = bookmarks.firstIndex(where: { $0.id == id }) {
             bookmarks[index].title = title
             bookmarks[index].url = url
-            bookmarks[index].folderID = folderID
+            bookmarks[index].folderID = validFolder
         }
         save()
     }
 
     public func moveBookmark(id: UUID, toFolderID: UUID?) {
+        let validFolder = validatedFolderID(toFolderID)
         if let index = bookmarks.firstIndex(where: { $0.id == id }) {
-            bookmarks[index].folderID = toFolderID
+            bookmarks[index].folderID = validFolder
         }
         save()
     }
@@ -245,7 +267,8 @@ public final class BrowserBookmarkStore {
 
     @discardableResult
     public func createFolder(title: String, parentFolderID: UUID? = nil) -> BrowserBookmarkFolder {
-        let folder = BrowserBookmarkFolder(title: title, parentFolderID: parentFolderID)
+        let validParent = validatedFolderID(parentFolderID)
+        let folder = BrowserBookmarkFolder(title: title, parentFolderID: validParent)
         folders.append(folder)
         save()
         return folder
@@ -261,9 +284,12 @@ public final class BrowserBookmarkStore {
     }
 
     public func updateFolder(id: UUID, title: String, parentFolderID: UUID?) {
+        let validParent = validatedFolderID(parentFolderID)
         if let index = folders.firstIndex(where: { $0.id == id }) {
             folders[index].title = title
-            folders[index].parentFolderID = parentFolderID
+            if canMoveFolder(id: id, toParentID: validParent) {
+                folders[index].parentFolderID = validParent
+            }
         }
         save()
     }

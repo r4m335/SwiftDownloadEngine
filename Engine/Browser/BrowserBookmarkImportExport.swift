@@ -170,71 +170,70 @@ public enum BrowserBookmarkImporter {
         // Track folder nesting using a stack of folder IDs
         var folderStack: [UUID?] = [targetFolderID]
 
-        // Parse line by line or tag by tag
-        let lines = html.components(separatedBy: .newlines)
         var pendingFolderTitle: String? = nil
-        var pendingFolderDate: Date? = nil
 
-        for rawLine in lines {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !line.isEmpty else { continue }
-            let lower = line.lowercased()
+        // Tokenize relevant HTML tags in document order (supports both single-line and multi-line exports)
+        let tokenPattern = #"<h3\b[^>]*>.*?</h3>|<dl\b[^>]*>|</dl\s*>|<a\b[^>]*>.*?</a>"#
+        guard let tokenRegex = tryLogged({
+            try NSRegularExpression(pattern: tokenPattern, options: [.caseInsensitive, .dotMatchesLineSeparators])
+        }) else {
+            return BookmarkImportSummary(totalFound: 0, importedBookmarksCount: 0, importedFoldersCount: 0, skippedCount: 0, duplicateCount: 0)
+        }
+        let fullRange = NSRange(html.startIndex..<html.endIndex, in: html)
+        let matches = tokenRegex.matches(in: html, range: fullRange)
 
-            // 1. Detect Folder definition: <DT><H3 ...>Title</H3> or <H3 ...>Title</H3>
-            if lower.contains("<h3") {
-                if let h3Start = lower.range(of: "<h3"),
-                   let h3Close = lower.range(of: ">", range: h3Start.upperBound..<lower.endIndex),
+        for match in matches {
+            guard let tokenRange = Range(match.range, in: html) else { continue }
+            let token = String(html[tokenRange])
+            let lower = token.lowercased()
+
+            // 1. Detect Folder definition: <H3 ...>Title</H3>
+            if lower.hasPrefix("<h3") {
+                if let h3Close = lower.range(of: ">"),
                    let h3End = lower.range(of: "</h3", range: h3Close.upperBound..<lower.endIndex) {
-                    let titleRaw = String(line[h3Close.upperBound..<h3End.lowerBound])
+                    let titleRaw = String(token[h3Close.upperBound..<h3End.lowerBound])
                     let title = unescapeHTML(titleRaw)
-                    let tagAttributes = String(line[h3Start.upperBound..<h3Close.lowerBound])
-
-                    var dateCreated = Date()
-                    if let dateStr = extractAttribute("add_date", from: tagAttributes),
-                       let sec = Double(dateStr) {
-                        dateCreated = Date(timeIntervalSince1970: sec)
-                    }
-
                     pendingFolderTitle = title.isEmpty ? "Imported Folder" : title
-                    pendingFolderDate = dateCreated
                 }
+                continue
             }
 
             // 2. Detect <DL> entering a folder
-            if lower.contains("<dl") {
+            if lower.hasPrefix("<dl") {
                 if let folderTitle = pendingFolderTitle {
                     let parentID = folderStack.last ?? targetFolderID
                     let folder = store.createFolder(title: folderTitle, parentFolderID: parentID)
                     folderStack.append(folder.id)
                     importedFolders += 1
                     pendingFolderTitle = nil
-                    pendingFolderDate = nil
                 } else if folderStack.count > 1 {
                     // Nested DL without explicit H3, retain current parent
                     folderStack.append(folderStack.last ?? targetFolderID)
                 }
+                continue
             }
 
             // 3. Detect </DL> exiting a folder
-            if lower.contains("</dl") {
+            if lower.hasPrefix("</dl") {
                 if folderStack.count > 1 {
                     _ = folderStack.popLast()
                 }
+                continue
             }
 
-            // 4. Detect Bookmark: <DT><A HREF="url" ...>Title</A> or <A HREF="url" ...>Title</A>
-            if lower.contains("<a ") && lower.contains("href=") {
+            // 4. Detect Bookmark: <A HREF="url" ...>Title</A>
+            if lower.hasPrefix("<a") && lower.contains("href=") {
                 totalFound += 1
-                if let hrefVal = extractAttribute("href", from: line) {
+                if let hrefVal = extractAttribute("href", from: token) {
                     let cleanURLString = unescapeHTML(hrefVal)
                     if let url = URL(string: cleanURLString),
                        let scheme = url.scheme?.lowercased(),
                        (scheme == "http" || scheme == "https" || scheme == "ftp") {
 
                         let title: String
-                        if let aClose = lower.range(of: ">", range: lower.range(of: "<a ")!.upperBound..<lower.endIndex),
+                        if let aClose = lower.range(of: ">"),
                            let aEnd = lower.range(of: "</a", range: aClose.upperBound..<lower.endIndex) {
-                            let rawTitle = String(line[aClose.upperBound..<aEnd.lowerBound])
+                            let rawTitle = String(token[aClose.upperBound..<aEnd.lowerBound])
                             let unescaped = unescapeHTML(rawTitle)
                             title = unescaped.isEmpty ? (url.host ?? cleanURLString) : unescaped
                         } else {
@@ -242,7 +241,7 @@ public enum BrowserBookmarkImporter {
                         }
 
                         var dateAdded = Date()
-                        if let addDateStr = extractAttribute("add_date", from: line),
+                        if let addDateStr = extractAttribute("add_date", from: token),
                            let sec = Double(addDateStr) {
                             dateAdded = Date(timeIntervalSince1970: sec)
                         }

@@ -302,6 +302,31 @@ public final class FaviconService {
         cache.setObject(data as NSData, forKey: key)
     }
 
+    public static let maxFaviconBytes: Int = 512 * 1024
+
+    /// Validates that downloaded bytes match a supported image signature (PNG, JPEG, GIF, ICO, WebP, or SVG).
+    public static func isLikelyValidImageData(_ data: Data) -> Bool {
+        guard !data.isEmpty, data.count <= maxFaviconBytes else { return false }
+        let bytes = [UInt8](data.prefix(16))
+        // PNG: 89 50 4E 47
+        if bytes.count >= 4 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 { return true }
+        // JPEG: FF D8 FF
+        if bytes.count >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF { return true }
+        // GIF: "GIF8"
+        if bytes.count >= 4 && bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x38 { return true }
+        // ICO: 00 00 01 00
+        if bytes.count >= 4 && bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0x01 && bytes[3] == 0x00 { return true }
+        // WebP: "RIFF....WEBP"
+        if bytes.count >= 12 && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46
+            && bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50 { return true }
+        // SVG text
+        if let prefix = String(data: data.prefix(256), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           prefix.hasPrefix("<svg") || prefix.contains("<svg") {
+            return true
+        }
+        return false
+    }
+
     public func fetchFaviconData(for url: URL) async -> Data? {
         guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
         if let cached = cachedFaviconData(for: host) {
@@ -315,7 +340,9 @@ public final class FaviconService {
 
         do {
             let (data, response) = try await session.data(for: request)
-            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), !data.isEmpty {
+            if let http = response as? HTTPURLResponse,
+               (200...299).contains(http.statusCode),
+               Self.isLikelyValidImageData(data) {
                 setCachedFaviconData(data, for: host)
                 return data
             }

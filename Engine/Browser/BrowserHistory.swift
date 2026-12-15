@@ -198,7 +198,8 @@ public final class BrowserHistoryStore {
                 today.append(item)
             } else if calendar.isDateInYesterday(item.visitDate) {
                 yesterday.append(item)
-            } else if let diff = calendar.dateComponents([.day], from: item.visitDate, to: now).day, diff <= 7 {
+            } else if let diff = calendar.dateComponents([.day], from: item.visitDate, to: now).day,
+                      diff >= 0 && diff <= 7 {
                 last7Days.append(item)
             } else {
                 older.append(item)

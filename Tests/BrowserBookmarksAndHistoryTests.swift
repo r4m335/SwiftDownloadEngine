@@ -447,4 +447,45 @@ final class BrowserBookmarksAndHistoryTests: XCTestCase {
         wait(for: [hExpectation], timeout: 2.0)
         NotificationCenter.default.removeObserver(hObserver)
     }
+
+    func testBookmarkStoreCheckedDuplicatesInvalidFoldersAndCycleProtection() throws {
+        let store = BrowserBookmarkStore(customStorageURL: tempDirectory.appendingPathComponent("checked_bookmarks.json"))
+        let url = URL(string: "https://example.com/page")!
+        let missingFolderID = UUID()
+
+        let created = try store.addBookmarkChecked(title: "Example", url: url, folderID: missingFolderID)
+        XCTAssertNil(created.folderID)
+        XCTAssertThrowsError(try store.addBookmarkChecked(title: "Dup", url: url))
+
+        let parent = store.createFolder(title: "Parent")
+        let child = store.createFolder(title: "Child", parentFolderID: parent.id)
+        store.updateFolder(id: parent.id, title: "Parent", parentFolderID: child.id)
+        XCTAssertNil(store.allFolders.first(where: { $0.id == parent.id })?.parentFolderID)
+    }
+
+    func testFutureDatedHistoryEntryNotMisgroupedIntoLast7Days() {
+        let storageURL = tempDirectory.appendingPathComponent("future_history.json")
+        let futureDate = Calendar.current.date(byAdding: .day, value: 3, to: Date())!
+        let entry = BrowserHistoryEntry(title: "Future", url: URL(string: "https://future.example.com")!, visitDate: futureDate)
+        if let data = try? JSONEncoder().encode([entry]) {
+            try? data.write(to: storageURL)
+        }
+        let store = BrowserHistoryStore(customStorageURL: storageURL)
+        let groups = store.groupedChronologically()
+        XCTAssertFalse(groups.contains(where: { $0.sectionTitle == "Last 7 Days" }))
+    }
+
+    func testSingleLineBookmarkHTMLImportAndFaviconValidation() {
+        let store = BrowserBookmarkStore(customStorageURL: tempDirectory.appendingPathComponent("singleline_import.json"))
+        let html = "<DL><DT><H3>SingleLine</H3><DL><DT><A HREF=\"https://example.org/item\">Item</A></DL></DL>"
+        let summary = BrowserBookmarkImportExport.importHTMLString(html, store: store)
+        XCTAssertEqual(summary.importedFoldersCount, 1)
+        XCTAssertEqual(summary.importedBookmarksCount, 1)
+        XCTAssertEqual(store.allBookmarks.first?.folderID, store.allFolders.first?.id)
+
+        let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        XCTAssertTrue(FaviconService.isLikelyValidImageData(pngBytes))
+        XCTAssertFalse(FaviconService.isLikelyValidImageData(Data("not an image".utf8)))
+        XCTAssertFalse(FaviconService.isLikelyValidImageData(Data(repeating: 0x89, count: FaviconService.maxFaviconBytes + 1)))
+    }
 }
