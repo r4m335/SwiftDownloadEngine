@@ -209,7 +209,7 @@ final class BrowserAuthenticationTests: XCTestCase {
         waitForExpectations(timeout: 2.0)
     }
 
-    func testDifferentRealmDoesNotReuseRootPathCredential() {
+    func testRealmSpecificCredentialTakesPrecedenceOverRootCredential() {
         KeychainManager.shared.storeInternetPassword(
             username: "rootUser",
             password: "rootPassword",
@@ -217,6 +217,14 @@ final class BrowserAuthenticationTests: XCTestCase {
             protocolType: "https",
             path: "/"
         )
+        KeychainManager.shared.storeInternetPassword(
+            username: "adminUser",
+            password: "adminPassword",
+            server: "realm.example.com",
+            protocolType: "https",
+            path: "/RestrictedAdmin"
+        )
+        defer { KeychainManager.shared.deleteInternetPassword(server: "realm.example.com") }
 
         let handler = BrowserAuthenticationHandler(keychain: .shared)
         let space = URLProtectionSpace(
@@ -235,10 +243,11 @@ final class BrowserAuthenticationTests: XCTestCase {
             sender: DummyChallengeSender()
         )
 
-        let expectation = self.expectation(description: "Realm mismatch skips root fallback")
+        let expectation = self.expectation(description: "Realm-specific credential preferred")
         handler.handleChallenge(challenge, targetPageURL: URL(string: "https://realm.example.com/admin")!) { disposition, credential in
-            XCTAssertEqual(disposition, .cancelAuthenticationChallenge)
-            XCTAssertNil(credential)
+            XCTAssertEqual(disposition, .useCredential)
+            XCTAssertEqual(credential?.user, "adminUser")
+            XCTAssertEqual(credential?.password, "adminPassword")
             expectation.fulfill()
         }
 

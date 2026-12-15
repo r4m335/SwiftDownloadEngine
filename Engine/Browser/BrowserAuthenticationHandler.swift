@@ -86,12 +86,10 @@ public final class BrowserAuthenticationHandler {
             authPath = "/"
         }
 
-        // Check Keychain if this is the first attempt
+        // Check Keychain if this is the first attempt (realm-specific path takes precedence over host root fallback)
         if challenge.previousFailureCount == 0 {
-            let allowRootFallback = (space.realm?.isEmpty ?? true)
-            let saved = keychain.getInternetPassword(server: serverKey, path: authPath)
-                ?? (allowRootFallback ? keychain.getInternetPassword(server: host, path: "/") : nil)
-            if let saved {
+            if let saved = keychain.getInternetPassword(server: serverKey, path: authPath) ??
+                           keychain.getInternetPassword(server: host, path: "/") {
                 let credential = URLCredential(
                     user: saved.username,
                     password: saved.password,
