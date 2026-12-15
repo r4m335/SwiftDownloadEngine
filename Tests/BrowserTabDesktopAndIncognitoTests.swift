@@ -87,6 +87,10 @@ final class BrowserTabDesktopAndIncognitoTests: XCTestCase {
         XCTAssertTrue(ua.contains("Safari"), "Desktop User-Agent must identify Safari browser engine")
         XCTAssertTrue(ua.contains("AppleWebKit"), "Desktop User-Agent must identify WebKit engine")
         XCTAssertFalse(ua.contains("iPhone"), "Desktop User-Agent must not identify as iPhone")
+
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        XCTAssertTrue(ua.contains("Version/\(os.majorVersion).\(os.minorVersion)"))
+        XCTAssertTrue(BrowserUserAgentHelper.isStandardSafariUserAgent(BrowserTabState.defaultMobileUserAgent))
     }
 
     // MARK: - 4. BrowserViewModel Tab Operations (Apple Platforms / SwiftUI)

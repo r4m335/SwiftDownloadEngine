@@ -904,8 +904,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         #endif
     }
 
-    public static let defaultDesktopUserAgent = BrowserTabState.defaultDesktopUserAgent
-    public static let defaultMobileUserAgent = BrowserTabState.defaultMobileUserAgent
+    public static var defaultDesktopUserAgent: String { BrowserTabState.defaultDesktopUserAgent }
+    public static var defaultMobileUserAgent: String { BrowserTabState.defaultMobileUserAgent }
 
     public var activeTab: BrowserTabState? {
         tabManager.activeTab

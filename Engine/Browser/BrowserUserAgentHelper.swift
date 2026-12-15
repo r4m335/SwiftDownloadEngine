@@ -8,18 +8,33 @@ import Foundation
 /// or restricted embedded client.
 public struct BrowserUserAgentHelper: Sendable {
 
-    /// Standard Safari User-Agent matching the host platform and operating system version.
-    public static var standardSafariUserAgent: String {
+    /// Dynamic desktop Safari User-Agent derived from the host operating system version.
+    public static var desktopSafariUserAgent: String {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let versionString = "\(os.majorVersion).\(os.minorVersion)"
+        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(versionString) Safari/605.1.15"
+    }
+
+    /// Dynamic mobile Safari User-Agent derived from the host iOS version when running on iOS.
+    public static var mobileSafariUserAgent: String {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         #if os(iOS)
         let osString = "\(os.majorVersion)_\(os.minorVersion)"
         let versionString = "\(os.majorVersion).\(os.minorVersion)"
         return "Mozilla/5.0 (iPhone; CPU iPhone OS \(osString) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(versionString) Mobile/15E148 Safari/604.1"
-        #elseif os(macOS)
-        let versionString = "\(os.majorVersion).\(os.minorVersion)"
-        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(versionString) Safari/605.1.15"
         #else
-        return "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+        return "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+        #endif
+    }
+
+    /// Standard Safari User-Agent matching the host platform and operating system version.
+    public static var standardSafariUserAgent: String {
+        #if os(iOS)
+        return mobileSafariUserAgent
+        #elseif os(macOS)
+        return desktopSafariUserAgent
+        #else
+        return "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
         #endif
     }
 
