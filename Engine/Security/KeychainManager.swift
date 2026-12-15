@@ -83,6 +83,7 @@ public final class KeychainManager: Sendable {
         let query: [String: Any] = [
             kSecClass as String: kSecClassInternetPassword,
             kSecAttrServer as String: normalizedServer,
+            kSecAttrPath as String: path,
             kSecMatchLimit as String: kSecMatchLimitOne,
             kSecReturnAttributes as String: true,
             kSecReturnData as String: true
