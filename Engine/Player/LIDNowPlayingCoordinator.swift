@@ -15,10 +15,16 @@ public final class LIDNowPlayingCoordinator {
     public static let shared = LIDNowPlayingCoordinator()
 
     private var isConfigured = false
+    private var onPlayHandler: (@MainActor () -> Void)?
+    private var onPauseHandler: (@MainActor () -> Void)?
+    private var onTogglePlayPauseHandler: (@MainActor () -> Void)?
+    private var onSeekToHandler: (@MainActor (Double) -> Void)?
+    private var onSkipHandler: (@MainActor (Double) -> Void)?
 
     public init() {}
 
-    /// Configure remote command center targets.
+    /// Configure or update remote command center handlers.
+    /// Safe to call across multiple `LIDPlaybackEngine` lifetimes without leaving stale handlers.
     public func setupRemoteCommands(
         onPlay: @escaping @MainActor () -> Void,
         onPause: @escaping @MainActor () -> Void,
@@ -26,6 +32,12 @@ public final class LIDNowPlayingCoordinator {
         onSeekTo: @escaping @MainActor (Double) -> Void,
         onSkip: @escaping @MainActor (Double) -> Void
     ) {
+        self.onPlayHandler = onPlay
+        self.onPauseHandler = onPause
+        self.onTogglePlayPauseHandler = onTogglePlayPause
+        self.onSeekToHandler = onSeekTo
+        self.onSkipHandler = onSkip
+
         #if canImport(MediaPlayer)
         guard !isConfigured else { return }
         isConfigured = true
@@ -33,27 +45,27 @@ public final class LIDNowPlayingCoordinator {
         let commandCenter = MPRemoteCommandCenter.shared()
 
         commandCenter.playCommand.isEnabled = true
-        commandCenter.playCommand.addTarget { _ in
-            Task { @MainActor in onPlay() }
+        commandCenter.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.onPlayHandler?() }
             return .success
         }
 
         commandCenter.pauseCommand.isEnabled = true
-        commandCenter.pauseCommand.addTarget { _ in
-            Task { @MainActor in onPause() }
+        commandCenter.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.onPauseHandler?() }
             return .success
         }
 
         commandCenter.togglePlayPauseCommand.isEnabled = true
-        commandCenter.togglePlayPauseCommand.addTarget { _ in
-            Task { @MainActor in onTogglePlayPause() }
+        commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.onTogglePlayPauseHandler?() }
             return .success
         }
 
         commandCenter.changePlaybackPositionCommand.isEnabled = true
-        commandCenter.changePlaybackPositionCommand.addTarget { event in
+        commandCenter.changePlaybackPositionCommand.addTarget { [weak self] event in
             if let posEvent = event as? MPChangePlaybackPositionCommandEvent {
-                Task { @MainActor in onSeekTo(posEvent.positionTime) }
+                Task { @MainActor [weak self] in self?.onSeekToHandler?(posEvent.positionTime) }
                 return .success
             }
             return .commandFailed
@@ -61,15 +73,15 @@ public final class LIDNowPlayingCoordinator {
 
         commandCenter.skipForwardCommand.isEnabled = true
         commandCenter.skipForwardCommand.preferredIntervals = [10.0]
-        commandCenter.skipForwardCommand.addTarget { _ in
-            Task { @MainActor in onSkip(10.0) }
+        commandCenter.skipForwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.onSkipHandler?(10.0) }
             return .success
         }
 
         commandCenter.skipBackwardCommand.isEnabled = true
         commandCenter.skipBackwardCommand.preferredIntervals = [10.0]
-        commandCenter.skipBackwardCommand.addTarget { _ in
-            Task { @MainActor in onSkip(-10.0) }
+        commandCenter.skipBackwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor [weak self] in self?.onSkipHandler?(-10.0) }
             return .success
         }
         #endif

@@ -36,6 +36,10 @@ public final class LIDPlayerLayerView: UIView, AVPictureInPictureControllerDeleg
     public private(set) var pipController: AVPictureInPictureController?
 
     public func setupPiP() {
+        guard playerLayer.player != nil else {
+            teardownPiP()
+            return
+        }
         guard pipController == nil, AVPictureInPictureController.isPictureInPictureSupported() else { return }
         let controller = AVPictureInPictureController(playerLayer: playerLayer)
         controller?.delegate = self
@@ -43,6 +47,14 @@ public final class LIDPlayerLayerView: UIView, AVPictureInPictureControllerDeleg
             controller?.canStartPictureInPictureAutomaticallyFromInline = true
         }
         pipController = controller
+    }
+
+    public func teardownPiP() {
+        if let pip = pipController, pip.isPictureInPictureActive {
+            pip.stopPictureInPicture()
+        }
+        pipController?.delegate = nil
+        pipController = nil
     }
 
     public func togglePiP() {
@@ -53,6 +65,24 @@ public final class LIDPlayerLayerView: UIView, AVPictureInPictureControllerDeleg
         } else {
             pip.startPictureInPicture()
         }
+    }
+
+    public func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        failedToStartPictureInPictureWithError error: Error
+    ) {
+        PipelineLogger.shared.logPlayer(
+            session: LIDPlaybackEngine.activeSessionIdForLogging,
+            category: "PictureInPicture",
+            message: "PiP failed to start: \(error.localizedDescription)"
+        )
+    }
+
+    public func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+    ) {
+        completionHandler(true)
     }
 }
 
@@ -87,6 +117,9 @@ public struct LIDNativePlayerLayerView: UIViewRepresentable {
 
     public func updateUIView(_ uiView: LIDPlayerLayerView, context: Context) {
         if uiView.playerLayer.player !== player {
+            if player == nil {
+                uiView.teardownPiP()
+            }
             uiView.playerLayer.player = player
             PipelineLogger.shared.logPlayer(
                 session: sessionId,

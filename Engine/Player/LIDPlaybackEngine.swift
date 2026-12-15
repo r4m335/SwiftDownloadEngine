@@ -82,6 +82,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     private var lastRecordedSecond: Int = 0
     private var loadingWatchdogTimer: Timer? = nil
     private var renderingWatchdogTimer: Timer? = nil
+    private var settingsCancellable: AnyCancellable? = nil
+    private var wasPlayingBeforeAudioInterruption: Bool = false
     public private(set) var currentSessionId: String = "IDLE"
     @Published public private(set) var sessionGeneration: UInt64 = 0
 
@@ -121,6 +123,67 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             onSeekTo: { [weak self] target in self?.seek(to: target) },
             onSkip: { [weak self] delta in self?.seekBy(offsetSeconds: delta) }
         )
+
+        observeAudioSessionAndSettings()
+    }
+
+    private func observeAudioSessionAndSettings() {
+        #if os(iOS) && canImport(AVFoundation)
+        settingsCancellable = playerSettingsStore.$settings
+            .dropFirst()
+            .sink { [weak self] newSettings in
+                guard let self else { return }
+                if self.playbackState.isPlaying || self.playbackState.isPaused {
+                    Self.configureAudioSession(enableBackgroundAudio: newSettings.enableBackgroundAudio)
+                }
+            }
+
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            guard let userInfo = notification.userInfo,
+                  let typeValue = userInfo[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
+            let optionsRaw = userInfo[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch type {
+                case .began:
+                    self.wasPlayingBeforeAudioInterruption = self.playbackState.isPlaying
+                    if self.wasPlayingBeforeAudioInterruption {
+                        self.pause()
+                    }
+                case .ended:
+                    let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
+                    if self.wasPlayingBeforeAudioInterruption && options.contains(.shouldResume) {
+                        self.wasPlayingBeforeAudioInterruption = false
+                        self.play()
+                    } else {
+                        self.wasPlayingBeforeAudioInterruption = false
+                    }
+                @unknown default:
+                    break
+                }
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            guard let userInfo = notification.userInfo,
+                  let reasonValue = userInfo[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: reasonValue),
+                  reason == .oldDeviceUnavailable else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.playbackState.isPlaying else { return }
+                self.pause()
+            }
+        }
+        #endif
     }
 
     deinit {
@@ -819,7 +882,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
     private func updateNowPlaying() {
         guard let source = currentSource else { return }
-        let rate: Float = playbackState.isPlaying ? Float(playbackSpeed.rawValue) : 0.0
+        let rate: Float = playbackState.isPlaying ? Float(playbackRate) : 0.0
         nowPlayingCoordinator.updateNowPlaying(
             title: source.title,
             duration: durationSeconds,

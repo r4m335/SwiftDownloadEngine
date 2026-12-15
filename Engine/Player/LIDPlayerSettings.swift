@@ -55,9 +55,9 @@ public struct LIDPlayerSettings: Codable, Sendable, Equatable, SchemaVersioned {
     /// Resolves the effective initial playback rate for a new session according to user preferences.
     public var effectivePlaybackSpeed: Double {
         if rememberPlaybackSpeed, let last = lastSelectedPlaybackSpeed, last > 0 {
-            return max(0.25, min(2.0, last))
+            return max(0.25, min(4.0, last))
         }
-        return max(0.25, min(2.0, defaultPlaybackSpeed))
+        return max(0.25, min(4.0, defaultPlaybackSpeed))
     }
 
     // MARK: - Subtitles & Captions
@@ -209,9 +209,9 @@ public struct LIDPlayerSettings: Codable, Sendable, Equatable, SchemaVersioned {
 
     /// Validates and clamps persisted values to safe runtime engine ranges.
     public mutating func validateAndClamp() {
-        self.defaultPlaybackSpeed = max(0.25, min(2.0, self.defaultPlaybackSpeed))
+        self.defaultPlaybackSpeed = max(0.25, min(4.0, self.defaultPlaybackSpeed))
         if let last = self.lastSelectedPlaybackSpeed {
-            self.lastSelectedPlaybackSpeed = max(0.25, min(2.0, last))
+            self.lastSelectedPlaybackSpeed = max(0.25, min(4.0, last))
         }
         self.subtitleFontSize = max(12.0, min(32.0, self.subtitleFontSize))
         self.subtitleBackgroundOpacity = max(0.0, min(1.0, self.subtitleBackgroundOpacity))

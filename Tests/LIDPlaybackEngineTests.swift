@@ -460,4 +460,17 @@ final class LIDPlaybackEngineTests: XCTestCase {
         XCTAssertEqual(LIDAVFoundationBackend.bufferedAheadSeconds(currentPosition: 10.0, loadedRanges: ranges), 30.0, accuracy: 0.001)
         XCTAssertEqual(LIDAVFoundationBackend.bufferedAheadSeconds(currentPosition: 60.0, loadedRanges: ranges), 0.0, accuracy: 0.001)
     }
+
+    @MainActor
+    func testPlayerSettingsSupports4xPlaybackSpeed() {
+        let settings = LIDPlayerSettings(defaultPlaybackSpeed: 4.0, rememberPlaybackSpeed: false)
+        XCTAssertEqual(settings.effectivePlaybackSpeed, 4.0, accuracy: 0.001)
+
+        let remembered = LIDPlayerSettings(
+            defaultPlaybackSpeed: 1.0,
+            rememberPlaybackSpeed: true,
+            lastSelectedPlaybackSpeed: 4.0
+        )
+        XCTAssertEqual(remembered.effectivePlaybackSpeed, 4.0, accuracy: 0.001)
+    }
 }
