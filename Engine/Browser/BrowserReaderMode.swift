@@ -224,6 +224,7 @@ public enum BrowserReaderExtractor {
         let fontStack = fontFamilyStack(for: settings.fontFamily)
 
         let safeTitle = escapeHTML(article.title)
+        let safeBodyHTML = sanitizeArticleHTML(article.contentHTML)
         var metadataLine = ""
         if let byline = article.byline, !byline.isEmpty {
             metadataLine += "<span>By \(escapeHTML(byline))</span>"
@@ -239,6 +240,7 @@ public enum BrowserReaderExtractor {
         <html>
         <head>
             <meta charset="utf-8">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http:; style-src 'unsafe-inline';">
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0">
             <title>\(safeTitle)</title>
             <style>
@@ -329,7 +331,7 @@ public enum BrowserReaderExtractor {
                 <h1 class="article-title">\(safeTitle)</h1>
                 <div class="article-meta">\(metadataLine)</div>
                 <div class="article-body">
-                    \(article.contentHTML)
+                    \(safeBodyHTML)
                 </div>
             </div>
         </body>
@@ -359,6 +361,152 @@ public enum BrowserReaderExtractor {
         case .monospace:
             return "'SF Mono', Menlo, Monaco, Consolas, 'Courier New', monospace"
         }
+    }
+
+    /// Generates lightweight JavaScript that updates Reader Mode CSS variables in place
+    /// without reloading the HTML document or resetting scroll position.
+    public static func appearanceUpdateScript(for settings: BrowserReaderSettings) -> String {
+        let (bgHex, textHex, linkHex, mutedHex) = themeColors(for: settings.theme)
+        let fontStack = fontFamilyStack(for: settings.fontFamily)
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return """
+        (function() {
+            var r = document.documentElement.style;
+            r.setProperty('--bg-color', '\(bgHex)');
+            r.setProperty('--text-color', '\(textHex)');
+            r.setProperty('--link-color', '\(linkHex)');
+            r.setProperty('--muted-color', '\(mutedHex)');
+            r.setProperty('--font-family', "\(fontStack)");
+            r.setProperty('--font-size', '\(settings.fontSize)px');
+            r.setProperty('--line-spacing', '\(settings.lineSpacing)');
+        })();
+        """
+    }
+
+    private static let allowedHTMLTags: Set<String> = [
+        "p", "h1", "h2", "h3", "h4", "h5", "h6",
+        "ul", "ol", "li", "blockquote", "pre", "code",
+        "a", "img", "figure", "figcaption",
+        "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
+        "strong", "b", "em", "i", "u", "s", "del", "ins", "mark", "small", "sub", "sup",
+        "br", "hr", "div", "span", "section", "article", "cite", "q", "abbr", "time", "dl", "dt", "dd"
+    ]
+
+    private static let voidHTMLTags: Set<String> = ["br", "hr", "img"]
+
+    /// Allowlist-based HTML sanitizer that removes active elements (`script`, `iframe`, `form`, `svg`, `style`, etc.),
+    /// inline event handlers (`on*`), and non-HTTP(S) URLs (`javascript:`, `data:`, `vbscript:`).
+    public static func sanitizeArticleHTML(_ html: String) -> String {
+        var cleaned = html
+        // 1. Remove active/non-content blocks including their inner content
+        let blockedContainers = ["script", "style", "iframe", "object", "embed", "form", "svg", "noscript", "template"]
+        for tag in blockedContainers {
+            let pattern = "<\(tag)\\b[^>]*>.*?</\(tag)\\s*>"
+            if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) {
+                cleaned = regex.stringByReplacingMatches(in: cleaned, range: NSRange(cleaned.startIndex..<cleaned.endIndex, in: cleaned), withTemplate: "")
+            }
+        }
+
+        // 2. Filter remaining tags against strict allowlist and scrub attributes
+        guard let tagRegex = try? NSRegularExpression(pattern: "<[^>]+>", options: [.dotMatchesLineSeparators]) else {
+            return escapeHTML(cleaned)
+        }
+
+        let nsString = cleaned as NSString
+        let matches = tagRegex.matches(in: cleaned, range: NSRange(location: 0, length: nsString.length))
+        var result = ""
+        var lastEnd = 0
+
+        for match in matches {
+            let range = match.range
+            if range.location > lastEnd {
+                result += nsString.substring(with: NSRange(location: lastEnd, length: range.location - lastEnd))
+            }
+            let rawTag = nsString.substring(with: range)
+            if let sanitizedTag = sanitizeTag(rawTag) {
+                result += sanitizedTag
+            }
+            lastEnd = range.location + range.length
+        }
+
+        if lastEnd < nsString.length {
+            result += nsString.substring(from: lastEnd)
+        }
+        return result
+    }
+
+    private static func sanitizeTag(_ rawTag: String) -> String? {
+        let trimmed = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("<"), trimmed.hasSuffix(">") else { return nil }
+        if trimmed.hasPrefix("<!--") || trimmed.hasPrefix("<!") { return nil }
+
+        let inner = String(trimmed.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !inner.isEmpty else { return nil }
+
+        let isClosing = inner.hasPrefix("/")
+        let body = isClosing ? String(inner.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) : inner
+        let parts = body.split(maxSplits: 1, whereSeparator: { $0.isWhitespace || $0 == "/" })
+        guard let tagNameRaw = parts.first else { return nil }
+        let tagName = String(tagNameRaw).lowercased()
+        guard allowedHTMLTags.contains(tagName) else { return nil }
+
+        if isClosing {
+            return "</\(tagName)>"
+        }
+
+        let attrSection = parts.count > 1 ? String(parts[1]) : ""
+        let safeAttrs = sanitizeAttributes(in: attrSection, forTag: tagName)
+        let selfClosing = voidHTMLTags.contains(tagName) ? " /" : ""
+        if safeAttrs.isEmpty {
+            return "<\(tagName)\(selfClosing)>"
+        }
+        return "<\(tagName) \(safeAttrs)\(selfClosing)>"
+    }
+
+    private static func sanitizeAttributes(in rawAttrs: String, forTag tagName: String) -> String {
+        guard !rawAttrs.isEmpty else { return "" }
+        let pattern = #"([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return "" }
+
+        let nsAttrs = rawAttrs as NSString
+        let matches = regex.matches(in: rawAttrs, range: NSRange(location: 0, length: nsAttrs.length))
+        var kept: [String] = []
+
+        for m in matches {
+            let name = nsAttrs.substring(with: m.range(at: 1)).lowercased()
+            // Never allow event handlers or style/srcset injection
+            if name.hasPrefix("on") || name == "style" { continue }
+
+            let valRange: NSRange
+            if m.range(at: 2).location != NSNotFound { valRange = m.range(at: 2) }
+            else if m.range(at: 3).location != NSNotFound { valRange = m.range(at: 3) }
+            else if m.range(at: 4).location != NSNotFound { valRange = m.range(at: 4) }
+            else { continue }
+
+            let value = nsAttrs.substring(with: valRange).trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if tagName == "a" && name == "href" {
+                guard isSafeHTTPURLString(value) else { continue }
+                kept.append("href=\"\(escapeHTML(value))\"")
+            } else if tagName == "img" && name == "src" {
+                guard isSafeHTTPURLString(value) else { continue }
+                kept.append("src=\"\(escapeHTML(value))\"")
+            } else if ["alt", "title", "colspan", "rowspan"].contains(name) {
+                kept.append("\(name)=\"\(escapeHTML(value))\"")
+            }
+        }
+        return kept.joined(separator: " ")
+    }
+
+    private static func isSafeHTTPURLString(_ raw: String) -> Bool {
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let url = URL(string: lower),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return false
+        }
+        return true
     }
 
     private static func escapeHTML(_ string: String) -> String {

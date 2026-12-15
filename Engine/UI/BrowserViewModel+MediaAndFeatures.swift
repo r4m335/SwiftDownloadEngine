@@ -467,43 +467,53 @@ extension BrowserViewModel {
         findInPageQuery = ""
         findInPageResult = BrowserFindInPageResult()
         #if canImport(WebKit)
+        findInPageGeneration &+= 1
         webView?.evaluateJavaScript(BrowserFindInPageEngine.clearHighlightsScript, completionHandler: nil)
         #endif
     }
 
     public func updateFindInPageQuery(_ query: String) {
         findInPageQuery = query
+        findInPageGeneration &+= 1
+        let capturedGen = findInPageGeneration
         #if canImport(WebKit)
         guard let webView else { return }
         let script = BrowserFindInPageEngine.searchScript(query: query)
         webView.evaluateJavaScript(script) { [weak self] result, _ in
             let res = BrowserFindInPageEngine.parseResult(from: result as? [String: Any])
             Task { @MainActor in
-                self?.findInPageResult = res
+                guard let self, self.findInPageGeneration == capturedGen else { return }
+                self.findInPageResult = res
             }
         }
         #endif
     }
 
     public func findInPageNext() {
+        findInPageGeneration &+= 1
+        let capturedGen = findInPageGeneration
         #if canImport(WebKit)
         guard let webView else { return }
         webView.evaluateJavaScript(BrowserFindInPageEngine.nextMatchScript) { [weak self] result, _ in
             let res = BrowserFindInPageEngine.parseResult(from: result as? [String: Any])
             Task { @MainActor in
-                self?.findInPageResult = res
+                guard let self, self.findInPageGeneration == capturedGen else { return }
+                self.findInPageResult = res
             }
         }
         #endif
     }
 
     public func findInPagePrevious() {
+        findInPageGeneration &+= 1
+        let capturedGen = findInPageGeneration
         #if canImport(WebKit)
         guard let webView else { return }
         webView.evaluateJavaScript(BrowserFindInPageEngine.previousMatchScript) { [weak self] result, _ in
             let res = BrowserFindInPageEngine.parseResult(from: result as? [String: Any])
             Task { @MainActor in
-                self?.findInPageResult = res
+                guard let self, self.findInPageGeneration == capturedGen else { return }
+                self.findInPageResult = res
             }
         }
         #endif

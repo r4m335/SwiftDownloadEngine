@@ -19,8 +19,9 @@ public struct BrowserFindInPageResult: Codable, Sendable, Equatable {
 /// Injected DOM search engine for finding, highlighting, and navigating text occurrences in WKWebView.
 public enum BrowserFindInPageEngine {
 
-    /// Generates JavaScript to find all occurrences of `query`, wrap them in highlight marks, and focus the first match.
-    public static func searchScript(query: String) -> String {
+    /// Generates JavaScript to find occurrences of `query` (bounded by `maxMatches` and `maxTextNodes`),
+    /// wrap them in highlight marks, and focus the first match.
+    public static func searchScript(query: String, maxMatches: Int = 1000, maxTextNodes: Int = 5000) -> String {
         let escaped = escapeForJavaScript(query)
         return """
         (function() {
@@ -82,20 +83,21 @@ public enum BrowserFindInPageEngine {
                     false
                 );
 
-                while (walker.nextNode()) {
+                while (walker.nextNode() && textNodes.length < \(max(1, maxTextNodes))) {
                     textNodes.push(walker.currentNode);
                 }
 
                 var qLower = query.toLowerCase();
                 var matches = [];
+                var maxMatches = \(max(1, maxMatches));
 
-                for (var j = 0; j < textNodes.length; j++) {
+                for (var j = 0; j < textNodes.length && matches.length < maxMatches; j++) {
                     var node = textNodes[j];
                     var text = node.nodeValue;
                     var tLower = text.toLowerCase();
                     var pos = 0;
 
-                    while ((pos = tLower.indexOf(qLower, pos)) !== -1) {
+                    while ((pos = tLower.indexOf(qLower, pos)) !== -1 && matches.length < maxMatches) {
                         var mark = document.createElement('mark');
                         mark.className = 'lid-find-match';
                         var matchText = text.substring(pos, pos + query.length);

@@ -239,6 +239,15 @@ public struct BrowserReaderWebViewRepresentable: UIViewRepresentable {
     public let article: BrowserReaderArticle
     public let settings: BrowserReaderSettings
 
+    public final class Coordinator {
+        var loadedArticleID: String?
+        var lastSettings: BrowserReaderSettings?
+    }
+
+    public func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
     public func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         // Sandboxed configuration: disable inline media auto-play and remote script injection
@@ -249,12 +258,23 @@ public struct BrowserReaderWebViewRepresentable: UIViewRepresentable {
 
         let html = BrowserReaderExtractor.generateReaderHTML(article: article, settings: settings)
         webView.loadHTMLString(html, baseURL: article.sourceURL)
+        context.coordinator.loadedArticleID = "\(article.sourceURL?.absoluteString ?? "")|\(article.title)"
+        context.coordinator.lastSettings = settings
         return webView
     }
 
     public func updateUIView(_ uiView: WKWebView, context: Context) {
-        let html = BrowserReaderExtractor.generateReaderHTML(article: article, settings: settings)
-        uiView.loadHTMLString(html, baseURL: article.sourceURL)
+        let articleKey = "\(article.sourceURL?.absoluteString ?? "")|\(article.title)"
+        if context.coordinator.loadedArticleID != articleKey {
+            let html = BrowserReaderExtractor.generateReaderHTML(article: article, settings: settings)
+            uiView.loadHTMLString(html, baseURL: article.sourceURL)
+            context.coordinator.loadedArticleID = articleKey
+            context.coordinator.lastSettings = settings
+        } else if context.coordinator.lastSettings != settings {
+            let js = BrowserReaderExtractor.appearanceUpdateScript(for: settings)
+            uiView.evaluateJavaScript(js, completionHandler: nil)
+            context.coordinator.lastSettings = settings
+        }
     }
 }
 #endif

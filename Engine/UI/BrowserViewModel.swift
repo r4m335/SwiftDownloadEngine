@@ -477,6 +477,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var isShowingFindInPage: Bool = false
     @Published public var findInPageQuery: String = ""
     @Published public var findInPageResult: BrowserFindInPageResult = BrowserFindInPageResult()
+    var findInPageGeneration: UInt64 = 0
 
     // Webpage & Link Sharing (Milestone B.3)
     @Published public var isShowingShareSheet: Bool = false

@@ -252,4 +252,36 @@ final class BrowserReaderAndExperienceTests: XCTestCase {
         XCTAssertEqual(decoded.canGoBack, original.canGoBack)
         XCTAssertEqual(decoded.canGoForward, original.canGoForward)
     }
+
+    func testReaderHTMLSanitizerStripsActiveContentAndDangerousSchemes() {
+        let dirtyHTML = """
+        <p onclick="alert(1)">Hello <strong>world</strong></p>
+        <script>alert('xss')</script>
+        <iframe src="https://evil.example/embed"></iframe>
+        <img src="javascript:alert(1)" onerror="alert(2)" alt="Bad">
+        <img src="https://cdn.example.com/pic.jpg" onload="evil()" alt="Good">
+        <a href="javascript:void(0)">Bad Link</a>
+        <a href="https://example.com/article" onclick="track()">Good Link</a>
+        """
+        let clean = BrowserReaderExtractor.sanitizeArticleHTML(dirtyHTML)
+        XCTAssertFalse(clean.contains("<script"))
+        XCTAssertFalse(clean.contains("<iframe"))
+        XCTAssertFalse(clean.contains("onclick"))
+        XCTAssertFalse(clean.contains("onerror"))
+        XCTAssertFalse(clean.contains("onload"))
+        XCTAssertFalse(clean.contains("javascript:"))
+        XCTAssertTrue(clean.contains("<p>Hello <strong>world</strong></p>"))
+        XCTAssertTrue(clean.contains("src=\"https://cdn.example.com/pic.jpg\""))
+        XCTAssertTrue(clean.contains("href=\"https://example.com/article\""))
+
+        let js = BrowserReaderExtractor.appearanceUpdateScript(for: BrowserReaderSettings(theme: .sepia, fontFamily: .serif, fontSize: 20))
+        XCTAssertTrue(js.contains("--bg-color"))
+        XCTAssertTrue(js.contains("20.0px"))
+    }
+
+    func testFindInPageScriptIncludesMatchAndNodeBounds() {
+        let js = BrowserFindInPageEngine.searchScript(query: "test", maxMatches: 250, maxTextNodes: 1500)
+        XCTAssertTrue(js.contains("maxMatches = 250"))
+        XCTAssertTrue(js.contains("textNodes.length < 1500"))
+    }
 }
