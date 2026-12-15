@@ -234,7 +234,7 @@ final class BrowserHLSInlinePlaybackTests: XCTestCase {
             contentType: "application/vnd.apple.mpegurl"
         )
         XCTAssertFalse(attachmentOutcome.shouldPlayHLSInline)
-        XCTAssertTrue(attachmentOutcome.shouldInterceptAsDownload)
+        XCTAssertFalse(attachmentOutcome.shouldInterceptAsDownload)
     }
 }
 

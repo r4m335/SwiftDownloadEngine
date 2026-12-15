@@ -9,6 +9,7 @@ public struct BrowserNavigationResponseClassifier: Sendable {
         public let manifestKind: StreamingManifestKind
         public let resource: WebpageResource?
         public let shouldInterceptAsDownload: Bool
+        public let isAttachmentDisposition: Bool
         public let suggestedFilename: String?
         public let reason: String
 
@@ -16,7 +17,7 @@ public struct BrowserNavigationResponseClassifier: Sendable {
         /// in an HTML5 video player rather than letting iOS WebKit take over
         /// with its full-screen native document presentation.
         public var shouldPlayHLSInline: Bool {
-            isStreamingManifest && manifestKind == .hls
+            isStreamingManifest && manifestKind == .hls && !isAttachmentDisposition
         }
 
         public init(
@@ -24,6 +25,7 @@ public struct BrowserNavigationResponseClassifier: Sendable {
             manifestKind: StreamingManifestKind,
             resource: WebpageResource?,
             shouldInterceptAsDownload: Bool,
+            isAttachmentDisposition: Bool = false,
             suggestedFilename: String?,
             reason: String
         ) {
@@ -31,6 +33,7 @@ public struct BrowserNavigationResponseClassifier: Sendable {
             self.manifestKind = manifestKind
             self.resource = resource
             self.shouldInterceptAsDownload = shouldInterceptAsDownload
+            self.isAttachmentDisposition = isAttachmentDisposition
             self.suggestedFilename = suggestedFilename
             self.reason = reason
         }
@@ -86,7 +89,7 @@ public struct BrowserNavigationResponseClassifier: Sendable {
             cleanMIME?.contains("mpeg.dash.mpd") == true ||
             (cleanMIME != nil && StreamingManifestClassifier.dashMIMETypes.contains(cleanMIME!))
 
-        let isStreaming = (isHLS || isDASH) && !isAttachmentDisposition
+        let isStreaming = isHLS || isDASH
 
         if isStreaming {
             let kind: StreamingManifestKind = isDASH ? .dash : .hls
@@ -109,6 +112,7 @@ public struct BrowserNavigationResponseClassifier: Sendable {
                 manifestKind: kind,
                 resource: resource,
                 shouldInterceptAsDownload: false,
+                isAttachmentDisposition: isAttachmentDisposition,
                 suggestedFilename: filename,
                 reason: isDASH
                     ? "DASH manifest identified (.mpd / dash+xml). Routed to streaming orchestrator."
