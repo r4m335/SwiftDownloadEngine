@@ -198,7 +198,7 @@ extension BrowserViewModel {
             )
 
             switch decision.action {
-            case .directDownload(let url, let filename, _):
+            case .direct(let url, let filename, _, _, let decisionContext):
                 guard let delegate = downloadDelegate else {
                     failed += 1
                     continue
@@ -206,13 +206,14 @@ extension BrowserViewModel {
                 let finalName = filename.isEmpty
                     ? (resource.suggestedFilename.isEmpty ? "download" : resource.suggestedFilename)
                     : filename
+                let effectiveContext = resource.requestContext ?? decisionContext ?? candidate.requestContext
                 do {
                     try await delegate.handleDownloadRequest(
                         url: url,
                         filename: finalName,
                         threadCount: 6,
                         speedLimitBytesPerSecond: nil,
-                        requestContext: resource.requestContext ?? candidate.requestContext
+                        headers: effectiveContext?.effectiveHeaders(for: url)
                     )
                     submitted += 1
                 } catch {
