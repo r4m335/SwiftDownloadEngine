@@ -214,5 +214,27 @@ final class BrowserHLSInlinePlaybackTests: XCTestCase {
         XCTAssertTrue(browser.mediaCandidates.contains(where: { $0.associatedManifestURL == streamURL || $0.url == streamURL }))
     }
     #endif
+
+    func testHTTPErrorStatusAndAttachmentDispositionDoNotTriggerInlineHLS() {
+        let m3u8URL = URL(string: "https://example.com/live/master.m3u8")!
+
+        let errorOutcome = BrowserNavigationResponseClassifier.evaluate(
+            url: m3u8URL,
+            statusCode: 403,
+            contentType: "application/vnd.apple.mpegurl"
+        )
+        XCTAssertFalse(errorOutcome.isStreamingManifest)
+        XCTAssertFalse(errorOutcome.shouldPlayHLSInline)
+        XCTAssertFalse(errorOutcome.shouldInterceptAsDownload)
+
+        let attachmentOutcome = BrowserNavigationResponseClassifier.evaluate(
+            url: m3u8URL,
+            statusCode: 200,
+            contentDisposition: "attachment; filename=\"playlist.m3u8\"",
+            contentType: "application/vnd.apple.mpegurl"
+        )
+        XCTAssertFalse(attachmentOutcome.shouldPlayHLSInline)
+        XCTAssertTrue(attachmentOutcome.shouldInterceptAsDownload)
+    }
 }
 

@@ -44,12 +44,29 @@ public struct BrowserNavigationResponseClassifier: Sendable {
         contentType: String? = nil,
         canShowMIMEType: Bool? = nil
     ) -> Outcome {
+        // 0. Never intercept HTTP error responses (e.g., 403, 404, 500) as inline streams or downloads
+        if statusCode >= 400 {
+            return Outcome(
+                isStreamingManifest: false,
+                manifestKind: .unknown,
+                resource: nil,
+                shouldInterceptAsDownload: false,
+                suggestedFilename: nil,
+                reason: "HTTP \(statusCode) error response; skipping streaming and download interception."
+            )
+        }
+
         // 1. Clean and normalize content type
         let cleanMIME = contentType?
             .split(separator: ";", maxSplits: 1, omittingEmptySubsequences: true)
             .first?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
+
+        let isAttachmentDisposition = contentDisposition?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .hasPrefix("attachment") == true
 
         // 2. Classify streaming manifest metadata (HLS vs DASH)
         let manifestClassification = StreamingManifestClassifier.classify(
@@ -69,7 +86,7 @@ public struct BrowserNavigationResponseClassifier: Sendable {
             cleanMIME?.contains("mpeg.dash.mpd") == true ||
             (cleanMIME != nil && StreamingManifestClassifier.dashMIMETypes.contains(cleanMIME!))
 
-        let isStreaming = isHLS || isDASH
+        let isStreaming = (isHLS || isDASH) && !isAttachmentDisposition
 
         if isStreaming {
             let kind: StreamingManifestKind = isDASH ? .dash : .hls
