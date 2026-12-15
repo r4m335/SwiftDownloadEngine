@@ -311,6 +311,20 @@ final class BrowserNavigationAndSessionLifecycleTests: XCTestCase {
         // Load must gracefully recover from backup
         let recovered = sessionStore.loadSession()
         XCTAssertNotNil(recovered, "Must recover from backup file when primary file is corrupt")
+        XCTAssertTrue(sessionStore.didRecoverFromBackup)
         XCTAssertFalse(recovered?.tabs.isEmpty ?? true)
+    }
+
+    @MainActor
+    func testNavigationValidationRejectsUnregisteredGenerationAndAboutBlankMismatch() {
+        let vm = BrowserViewModel()
+        let unknownTabID = UUID()
+        XCTAssertFalse(vm.isNavigationCurrent(tabID: unknownTabID, generation: 2, url: URL(string: "https://example.com")))
+        XCTAssertTrue(vm.isNavigationCurrent(tabID: unknownTabID, generation: 0, url: nil))
+
+        let tabID = vm.activeTabID!
+        let gen = vm.nextNavigationGeneration(for: tabID, target: URL(string: "about:blank"))
+        XCTAssertFalse(vm.isNavigationCurrent(tabID: tabID, generation: gen, url: URL(string: "https://example.com")))
+        XCTAssertTrue(vm.isNavigationCurrent(tabID: tabID, generation: gen, url: URL(string: "about:blank")))
     }
 }

@@ -21,6 +21,7 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
     public var previewUpdatedAt: Date?
     public var groupID: UUID?
     public var customTitle: String?
+    public var interactionStateData: Data?
 
     public init(
         id: UUID = UUID(),
@@ -35,7 +36,8 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         createdAt: Date = Date(),
         previewUpdatedAt: Date? = nil,
         groupID: UUID? = nil,
-        customTitle: String? = nil
+        customTitle: String? = nil,
+        interactionStateData: Data? = nil
     ) {
         self.id = id
         self.url = url
@@ -50,6 +52,7 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         self.previewUpdatedAt = previewUpdatedAt
         self.groupID = groupID
         self.customTitle = customTitle
+        self.interactionStateData = interactionStateData
     }
 
     public var displayName: String {

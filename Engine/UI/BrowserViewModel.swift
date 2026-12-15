@@ -537,10 +537,18 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     public func isNavigationCurrent(tabID: UUID, generation: UInt64, url: URL?) -> Bool {
         guard let current = tabNavigationGenerations[tabID] else {
-            // First navigation or unregistered
-            return true
+            // Only accept initial generation-0 callbacks for unregistered tabs
+            return generation == 0
         }
-        return current == generation
+        guard current == generation else { return false }
+
+        if let expected = tabNavigationTargets[tabID],
+           let actual = url {
+            if expected.scheme?.lowercased() == "about" && actual.scheme?.lowercased() != "about" {
+                return false
+            }
+        }
+        return true
     }
 
     public func recordTabAccess(_ tabID: UUID) {
@@ -552,10 +560,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         evictInactiveWebViews(maxKeepInactive: 0)
     }
 
-    public func evictInactiveWebViews(keepingActive activeID: UUID? = nil, maxKeepInactive: Int = 2) {
+    public func evictInactiveWebViews(keepingActive activeID: UUID? = nil, maxKeepInactive: Int? = nil) {
+        let effectiveMax = max(0, maxKeepInactive ?? maxInactiveWebViews)
         let keepID = activeID ?? self.activeTabID
         let candidateIDs = tabSessions.keys.filter { $0 != keepID }
-        guard candidateIDs.count > maxKeepInactive else { return }
+        guard candidateIDs.count > effectiveMax else { return }
 
         let sortedCandidates = candidateIDs.sorted { id1, id2 in
             let d1 = tabLastAccessed[id1] ?? .distantPast
@@ -563,15 +572,29 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             return d1 < d2
         }
 
-        let evictCount = candidateIDs.count - maxKeepInactive
+        let evictCount = candidateIDs.count - effectiveMax
         let toEvict = sortedCandidates.prefix(evictCount)
 
         for tabID in toEvict {
             if let session = tabSessions.removeValue(forKey: tabID) {
+                if var tab = tabManager.tab(withID: tabID), !tab.isIncognito,
+                   let stateData = captureInteractionState(from: session.webView) {
+                    tab.interactionStateData = stateData
+                    tabManager.updateTab(tab)
+                }
                 session.tearDown()
                 PipelineLogger.shared.log(stage: .browser, message: "[BrowserViewModel] Evicted inactive WebView session for tab \(tabID).")
             }
         }
+    }
+
+    private func captureInteractionState(from webView: WKWebView) -> Data? {
+        #if os(iOS) || os(macOS)
+        if #available(iOS 15.0, macOS 12.0, *) {
+            return webView.interactionState as? Data
+        }
+        #endif
+        return nil
     }
 
     public func ensureRestoredTabLoaded(for tabID: UUID) {
@@ -580,6 +603,14 @@ public final class BrowserViewModel: NSObject, ObservableObject {
               url.absoluteString != "about:blank" else { return }
         let session = webViewSession(for: tabID)
         if session.webView.url == nil {
+            if !tab.isIncognito, let stateData = tab.interactionStateData {
+                if #available(iOS 15.0, macOS 12.0, *) {
+                    session.webView.interactionState = stateData
+                    if session.webView.url != nil {
+                        return
+                    }
+                }
+            }
             session.webView.load(URLRequest(url: url))
         }
     }
@@ -821,7 +852,17 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         groups = tabManager.groups
         activeTabID = tabManager.activeTabID
         if restoreTabsOnLaunch, let sessionStore {
-            sessionStore.saveSession(tabs: tabManager.tabs, groups: tabManager.groups, activeTabID: tabManager.activeTabID)
+            let enrichedTabs: [BrowserTabState] = tabManager.tabs.map { tab in
+                guard !tab.isIncognito,
+                      let session = tabSessions[tab.id],
+                      let stateData = captureInteractionState(from: session.webView) else {
+                    return tab
+                }
+                var copy = tab
+                copy.interactionStateData = stateData
+                return copy
+            }
+            sessionStore.saveSession(tabs: enrichedTabs, groups: tabManager.groups, activeTabID: tabManager.activeTabID)
         }
     }
 

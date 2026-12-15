@@ -49,6 +49,7 @@ public struct BrowserSavedSession: Codable, Sendable, Equatable, SchemaVersioned
                 var cleanTab = tab
                 cleanTab.url = nil
                 cleanTab.title = "New Tab"
+                cleanTab.interactionStateData = nil
                 return cleanTab
             }
             return tab
@@ -61,6 +62,8 @@ public struct BrowserSavedSession: Codable, Sendable, Equatable, SchemaVersioned
 public final class BrowserSessionStore {
     public let fileURL: URL
     private var lastLoggedTabCount: Int?
+    public private(set) var lastPersistenceError: String?
+    public private(set) var didRecoverFromBackup: Bool = false
     public var backupFileURL: URL {
         fileURL.appendingPathExtension("bak")
     }
@@ -112,11 +115,13 @@ public final class BrowserSessionStore {
             }
 
             try DurableStorage.writeAtomically(data, to: fileURL)
+            lastPersistenceError = nil
             if lastLoggedTabCount != nonIncognito.count {
                 lastLoggedTabCount = nonIncognito.count
                 PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Successfully persisted session with \(nonIncognito.count) tabs (schema v\(session.schemaVersion)).")
             }
         } catch {
+            lastPersistenceError = error.localizedDescription
             PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Failed to persist browser session: \(error.localizedDescription)")
         }
     }
@@ -124,6 +129,9 @@ public final class BrowserSessionStore {
     /// Loads the previously saved session from disk, performing schema migration and automatic
     /// failover recovery from the backup file if the primary file is corrupted.
     public func loadSession() -> BrowserSavedSession? {
+        didRecoverFromBackup = false
+        lastPersistenceError = nil
+
         // 1. Attempt primary load
         if FileManager.default.fileExists(atPath: fileURL.path) {
             do {
@@ -136,6 +144,7 @@ public final class BrowserSessionStore {
                     return Self.processLoadedSession(session)
                 }
             } catch {
+                lastPersistenceError = error.localizedDescription
                 PipelineLogger.shared.log(
                     stage: .browser,
                     message: "[BrowserSessionStore] Primary session corrupted at \(fileURL.path): \(error.localizedDescription). Attempting recovery from backup..."
@@ -154,6 +163,7 @@ public final class BrowserSessionStore {
                     } else {
                         recoveredSession = try Self.decodeLegacySession(from: backupData)
                     }
+                    didRecoverFromBackup = true
                     PipelineLogger.shared.log(
                         stage: .browser,
                         message: "[BrowserSessionStore] Successfully recovered browser session from backup at \(backupFileURL.path)."
@@ -161,6 +171,7 @@ public final class BrowserSessionStore {
                     return Self.processLoadedSession(recoveredSession)
                 }
             } catch {
+                lastPersistenceError = error.localizedDescription
                 PipelineLogger.shared.log(
                     stage: .browser,
                     message: "[BrowserSessionStore] Backup session recovery failed: \(error.localizedDescription)"
