@@ -923,7 +923,7 @@ final class BrowserTests: XCTestCase {
         XCTAssertTrue(BrowserHeaderFilter.isApprovedForwardedHeader("X-Playback-Token"))
     }
 
-    func testBrowserRequestContextCustomAuthHeadersPreservedSameSite() {
+    func testBrowserRequestContextCustomAuthHeadersRequireAllowlistForSameSiteSubdomain() {
         let pageURL = URL(string: "https://portal.example.com/watch")!
         let mediaURL = URL(string: "https://portal.example.com/stream/manifest.m3u8")!
         let cdnURL = URL(string: "https://cdn.example.com/stream/segment.ts")!
@@ -937,25 +937,35 @@ final class BrowserTests: XCTestCase {
                 "Authorization": "Bearer standard-token",
                 "X-Custom-Auth": "custom-val",
                 "X-Media-Token": "media-val",
-                "X-Api-Key": "key-val"
+                "X-Api-Key": "key-val",
+                "X-Trace-ID": "trace-val"
             ]
         )
 
-        // 1. Same-site subdomain gets custom auth headers
+        // 1. Same-site subdomain without explicit allowlist must NOT receive sensitive custom headers
         let cdnHeaders = context.effectiveHeaders(for: cdnURL)
-        XCTAssertEqual(cdnHeaders["X-Custom-Auth"], "custom-val")
-        XCTAssertEqual(cdnHeaders["X-Media-Token"], "media-val")
-        XCTAssertEqual(cdnHeaders["X-Api-Key"], "key-val")
+        XCTAssertNil(cdnHeaders["Authorization"])
+        XCTAssertNil(cdnHeaders["X-Custom-Auth"])
+        XCTAssertNil(cdnHeaders["X-Media-Token"])
+        XCTAssertNil(cdnHeaders["X-Api-Key"])
+        XCTAssertEqual(cdnHeaders["X-Trace-ID"], "trace-val")
+
+        // 1b. Explicitly allowlisting the CDN origin permits forwarding sensitive custom headers
+        let allowlistedContext = context.addingAllowedCredentialOrigins(["cdn.example.com"])
+        let allowlistedHeaders = allowlistedContext.effectiveHeaders(for: cdnURL)
+        XCTAssertEqual(allowlistedHeaders["X-Custom-Auth"], "custom-val")
+        XCTAssertEqual(allowlistedHeaders["X-Media-Token"], "media-val")
+        XCTAssertEqual(allowlistedHeaders["X-Api-Key"], "key-val")
 
         // 2. Untrusted cross-site gets NO credentials
-        let untrustedHeaders = context.effectiveHeaders(for: untrustedURL)
+        let untrustedHeaders = allowlistedContext.effectiveHeaders(for: untrustedURL)
         XCTAssertNil(untrustedHeaders["X-Custom-Auth"])
         XCTAssertNil(untrustedHeaders["X-Media-Token"])
         XCTAssertNil(untrustedHeaders["X-Api-Key"])
         XCTAssertNil(untrustedHeaders["Authorization"])
 
-        // 3. Cleartext downgrade gets NO credentials
-        let downgradeHeaders = context.effectiveHeaders(for: downgradeURL)
+        // 3. Cleartext downgrade gets NO credentials even if allowlisted
+        let downgradeHeaders = allowlistedContext.effectiveHeaders(for: downgradeURL)
         XCTAssertNil(downgradeHeaders["X-Custom-Auth"])
         XCTAssertNil(downgradeHeaders["X-Media-Token"])
         XCTAssertNil(downgradeHeaders["Authorization"])
@@ -975,15 +985,16 @@ final class BrowserTests: XCTestCase {
             "X-Normal-Header": "foo"
         ]
 
-        // 1. Same-site: standard Authorization stripped (RFC 7235), custom auth preserved
+        // 1. Same-site without allowlist: sensitive headers stripped across origins (same-site alone is insufficient)
         let sameSiteResult = BrowserHeaderFilter.stripCredentialsOnRedirect(
             headers: headers,
             from: originalURL,
             to: sameSiteCDN
         )
         XCTAssertNil(sameSiteResult["Authorization"])
-        XCTAssertEqual(sameSiteResult["X-Custom-Auth"], "auth123")
-        XCTAssertEqual(sameSiteResult["X-Signature"], "sig456")
+        XCTAssertNil(sameSiteResult["X-Custom-Auth"])
+        XCTAssertNil(sameSiteResult["X-Signature"])
+        XCTAssertEqual(sameSiteResult["X-Normal-Header"], "foo")
 
         // 2. Allowlisted cross-site: both standard and custom auth preserved
         let partnerResult = BrowserHeaderFilter.stripCredentialsOnRedirect(
