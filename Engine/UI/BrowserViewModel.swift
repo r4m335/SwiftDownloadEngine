@@ -1539,7 +1539,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         _ data: Data,
         for tabID: UUID,
         isIncognito: Bool,
-        expectedGeneration: Int? = nil
+        expectedGeneration: UInt64? = nil
     ) {
         guard let liveTab = tabManager.tab(withID: tabID) else { return }
         if let expectedGeneration {
