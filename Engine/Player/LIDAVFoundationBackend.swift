@@ -97,7 +97,6 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
     private var seekableTimeRangesObserver: NSKeyValueObservation?
     private var failedToPlayObserverToken: NSObjectProtocol?
     private var torrentStreamAdapter: LIDTorrentStreamAdapter?
-    private var dashStreamAdapter: LIDDASHStreamAdapter?
     #endif
 
     public var torrentEngine: TorrentEngine?
@@ -171,13 +170,11 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
             }
             asset = AVURLAsset(url: url, options: options)
 
-        case .dashStream(let manifestURL, let repID, _, let requestContext):
-            LIDPreviewPreflight.propagateRequestContext(requestContext, targetURL: manifestURL)
-            let adapter = LIDDASHStreamAdapter(manifestURL: manifestURL, selectedRepresentationID: repID, requestContext: requestContext)
-            self.dashStreamAdapter = adapter
-            let customURL = adapter.customSchemeURL
-            asset = AVURLAsset(url: customURL)
-            asset.resourceLoader.setDelegate(adapter, queue: adapter.dispatchQueue)
+        case .dashStream:
+            let error = "MPEG-DASH playback requires the libmpv backend."
+            self.playbackState = .failed(error: error)
+            delegate?.engineDidFail(self, error: error)
+            return
 
         default:
             guard let url = source.url else {
@@ -255,7 +252,6 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
         player = nil
         playerItem = nil
         torrentStreamAdapter = nil
-        dashStreamAdapter = nil
         #endif
 
         self.currentLoadedSource = nil

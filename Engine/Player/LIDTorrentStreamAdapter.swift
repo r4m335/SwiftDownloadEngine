@@ -44,6 +44,8 @@ public final class LIDTorrentStreamAdapter: NSObject, Sendable {
 
     #if canImport(AVFoundation)
     private var pendingRequests: [AVAssetResourceLoadingRequest] = []
+    private var activeRequestTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private var isPollingPendingRequests: Bool = false
     #endif
 
     public init(
@@ -121,29 +123,40 @@ public final class LIDTorrentStreamAdapter: NSObject, Sendable {
     // MARK: - Swarm Piece Prioritization
 
     /// Activates sequential mode and prioritizes the playback window plus moov atom pieces.
+    /// Returns `false` if critical torrent-engine prioritization fails.
+    @discardableResult
     public func prioritizePlaybackWindow(
         fileOffsetInTorrent: Int64,
         fileSize: Int64,
         requestedOffset: Int64,
         requestedLength: Int
-    ) async {
-        guard let engine = torrentEngine else { return }
+    ) async -> Bool {
+        guard let engine = torrentEngine else { return false }
+        if Task.isCancelled { return false }
 
         // Enable sequential mode
         do {
             try await engine.setSequentialDownload(true, for: infoHash)
         } catch is CancellationError {
+            return false
         } catch {
             PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
+            return false
         }
+        if Task.isCancelled { return false }
+
         do {
             try await engine.setFilePriority(.high, forFileAt: fileIndex, in: infoHash)
         } catch is CancellationError {
+            return false
         } catch {
             PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
+            return false
         }
+        if Task.isCancelled { return false }
 
         let pLength = await engine.pieceLength(for: infoHash)
+        if Task.isCancelled { return false }
         let mapping = Self.calculatePieceMapping(
             fileOffsetInTorrent: fileOffsetInTorrent,
             fileSize: fileSize,
@@ -154,9 +167,11 @@ public final class LIDTorrentStreamAdapter: NSObject, Sendable {
 
         // Prioritize head moov pieces (priority 7)
         for piece in mapping.headMoovPieceIndices {
+            if Task.isCancelled { return false }
             do {
                 try await engine.setPiecePriority(7, at: piece, in: infoHash)
             } catch is CancellationError {
+                return false
             } catch {
                 PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
             }
@@ -164,9 +179,11 @@ public final class LIDTorrentStreamAdapter: NSObject, Sendable {
 
         // Prioritize tail moov pieces in case moov is at end of MP4 (priority 7)
         for piece in mapping.tailMoovPieceIndices {
+            if Task.isCancelled { return false }
             do {
                 try await engine.setPiecePriority(7, at: piece, in: infoHash)
             } catch is CancellationError {
+                return false
             } catch {
                 PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
             }
@@ -174,15 +191,19 @@ public final class LIDTorrentStreamAdapter: NSObject, Sendable {
 
         // Prioritize requested range plus 3 lookahead pieces (priority 7)
         let totalCount = await engine.pieceCount(for: infoHash)
+        if Task.isCancelled { return false }
         let upper = min(mapping.endPieceIndex + 3, totalCount > 0 ? totalCount - 1 : mapping.endPieceIndex)
         for piece in mapping.startPieceIndex...max(mapping.startPieceIndex, upper) {
+            if Task.isCancelled { return false }
             do {
                 try await engine.setPiecePriority(7, at: piece, in: infoHash)
             } catch is CancellationError {
+                return false
             } catch {
                 PipelineLogger.shared.log("[LIDTorrentStreamAdapter.swift] \(error.localizedDescription)")
             }
         }
+        return !Task.isCancelled
     }
 }
 
@@ -208,8 +229,10 @@ extension LIDTorrentStreamAdapter: AVAssetResourceLoaderDelegate {
         _ resourceLoader: AVAssetResourceLoader,
         didCancel loadingRequest: AVAssetResourceLoadingRequest
     ) {
+        let requestID = ObjectIdentifier(loadingRequest)
         dispatchQueue.async { [weak self] in
             guard let self = self else { return }
+            self.activeRequestTasks.removeValue(forKey: requestID)?.cancel()
             self.pendingRequests.removeAll { $0 == loadingRequest }
         }
     }
@@ -217,23 +240,38 @@ extension LIDTorrentStreamAdapter: AVAssetResourceLoaderDelegate {
     // MARK: - Internal Request Fulfillment
 
     private func handleResourceRequest(_ loadingRequest: AVAssetResourceLoadingRequest) {
+        if loadingRequest.isCancelled { return }
         guard let engine = torrentEngine else {
-            // If no torrent engine injected, check if file exists directly on disk
+            // If no torrent engine injected, fail explicitly
             loadingRequest.finishLoading(with: NSError(domain: "com.r4m335.LIDTorrentStreamAdapter", code: 404, userInfo: [NSLocalizedDescriptionKey: "Torrent engine unavailable."]))
             return
         }
 
-        Task {
-            guard let task = await engine.task(for: infoHash) else {
-                loadingRequest.finishLoading(with: NSError(domain: "com.r4m335.LIDTorrentStreamAdapter", code: 404, userInfo: [NSLocalizedDescriptionKey: "Torrent not found."]))
+        let requestID = ObjectIdentifier(loadingRequest)
+        let task = Task { [weak self] in
+            guard let self = self else { return }
+            defer {
+                self.dispatchQueue.async { [weak self] in
+                    self?.activeRequestTasks.removeValue(forKey: requestID)
+                }
+            }
+            if Task.isCancelled || loadingRequest.isCancelled { return }
+
+            guard let torrentTask = await engine.task(for: infoHash) else {
+                if !Task.isCancelled && !loadingRequest.isCancelled {
+                    loadingRequest.finishLoading(with: NSError(domain: "com.r4m335.LIDTorrentStreamAdapter", code: 404, userInfo: [NSLocalizedDescriptionKey: "Torrent not found."]))
+                }
                 return
             }
 
             let files = await engine.files(for: infoHash) ?? []
             guard fileIndex >= 0 && fileIndex < files.count else {
-                loadingRequest.finishLoading(with: NSError(domain: "com.r4m335.LIDTorrentStreamAdapter", code: 404, userInfo: [NSLocalizedDescriptionKey: "Torrent file index out of bounds."]))
+                if !Task.isCancelled && !loadingRequest.isCancelled {
+                    loadingRequest.finishLoading(with: NSError(domain: "com.r4m335.LIDTorrentStreamAdapter", code: 404, userInfo: [NSLocalizedDescriptionKey: "Torrent file index out of bounds."]))
+                }
                 return
             }
+            if Task.isCancelled || loadingRequest.isCancelled { return }
 
             let targetFile = files[fileIndex]
             let fileSize = targetFile.size
@@ -256,27 +294,37 @@ extension LIDTorrentStreamAdapter: AVAssetResourceLoaderDelegate {
             let reqLength = dataRequest.requestedLength
 
             // Prioritize swarm pieces for this range
-            await self.prioritizePlaybackWindow(
+            let prioritized = await self.prioritizePlaybackWindow(
                 fileOffsetInTorrent: fileOffsetInTorrent,
                 fileSize: fileSize,
                 requestedOffset: reqOffset,
                 requestedLength: reqLength
             )
+            if Task.isCancelled || loadingRequest.isCancelled { return }
+            if !prioritized {
+                loadingRequest.finishLoading(with: NSError(domain: "com.r4m335.LIDTorrentStreamAdapter", code: 503, userInfo: [NSLocalizedDescriptionKey: "Failed to prioritize torrent pieces for playback."]))
+                return
+            }
 
             // Resolve file location on disk
-            let fileURL = task.savePath.appendingPathComponent(targetFile.path)
+            let fileURL = torrentTask.savePath.appendingPathComponent(targetFile.path)
 
             // Attempt immediate fulfillment if data is already verified on disk
             if self.fulfillDataRequest(dataRequest, from: fileURL, maxBytes: fileSize) {
                 loadingRequest.finishLoading()
             } else {
-                // Hold in pending queue and schedule verification poller
+                // Hold in pending queue and ensure a single verification poller is running
                 self.dispatchQueue.async {
+                    if loadingRequest.isCancelled { return }
                     self.pendingRequests.append(loadingRequest)
-                    self.pollPendingRequests(fileURL: fileURL, fileSize: fileSize)
+                    if !self.isPollingPendingRequests {
+                        self.isPollingPendingRequests = true
+                        self.pollPendingRequests(fileURL: fileURL, fileSize: fileSize)
+                    }
                 }
             }
         }
+        activeRequestTasks[requestID] = task
     }
 
     private func fulfillDataRequest(
@@ -307,9 +355,12 @@ extension LIDTorrentStreamAdapter: AVAssetResourceLoaderDelegate {
     }
 
     private func pollPendingRequests(fileURL: URL, fileSize: Int64) {
-        guard !pendingRequests.isEmpty else { return }
+        guard !pendingRequests.isEmpty else {
+            isPollingPendingRequests = false
+            return
+        }
 
-        dispatchQueue.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+        dispatchQueue.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             guard let self = self else { return }
             var remaining: [AVAssetResourceLoadingRequest] = []
 
@@ -329,6 +380,8 @@ extension LIDTorrentStreamAdapter: AVAssetResourceLoaderDelegate {
             self.pendingRequests = remaining
             if !remaining.isEmpty {
                 self.pollPendingRequests(fileURL: fileURL, fileSize: fileSize)
+            } else {
+                self.isPollingPendingRequests = false
             }
         }
     }

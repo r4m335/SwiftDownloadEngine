@@ -218,11 +218,15 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         self.initializedWithNullVO = true
         #endif
         _ = checkMPVStatus(mpv_set_option_string(mpv, "hwdec", "videotoolbox,auto-safe"), context: "option hwdec")
-        mpv_set_option_string(mpv, "keep-open", "yes")
-        mpv_set_option_string(mpv, "hr-seek", "yes")
-        mpv_set_option_string(mpv, "cache", "yes")
-        mpv_set_option_string(mpv, "demuxer-max-bytes", "50MiB")
-        mpv_set_option_string(mpv, "demuxer-max-back-bytes", "25MiB")
+        _ = checkMPVStatus(mpv_set_option_string(mpv, "keep-open", "yes"), context: "option keep-open")
+        _ = checkMPVStatus(mpv_set_option_string(mpv, "hr-seek", "yes"), context: "option hr-seek")
+        _ = checkMPVStatus(mpv_set_option_string(mpv, "cache", "yes"), context: "option cache")
+        _ = checkMPVStatus(mpv_set_option_string(mpv, "demuxer-max-bytes", "50MiB"), context: "option demuxer-max-bytes")
+        _ = checkMPVStatus(mpv_set_option_string(mpv, "demuxer-max-back-bytes", "25MiB"), context: "option demuxer-max-back-bytes")
+        if !targetURL.isFileURL {
+            _ = checkMPVStatus(mpv_set_option_string(mpv, "network-timeout", "15"), context: "option network-timeout")
+            _ = checkMPVStatus(mpv_set_option_string(mpv, "stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"), context: "option stream-lavf-o")
+        }
         mpv_set_option_string(mpv, "audio-display", "no")
         mpv_set_option_string(mpv, "sub-auto", "fuzzy")
         mpv_set_option_string(mpv, "ytdl", "no")
