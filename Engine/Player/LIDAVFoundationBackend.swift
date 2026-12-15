@@ -299,7 +299,7 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
     }
 
     /// Calculates seconds buffered ahead of `currentPosition` across AVFoundation loaded time ranges.
-    public static func bufferedAheadSeconds(
+    public nonisolated static func bufferedAheadSeconds(
         currentPosition: Double,
         loadedRanges: [(start: Double, end: Double)]
     ) -> Double {
