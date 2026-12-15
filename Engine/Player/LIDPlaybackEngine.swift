@@ -449,7 +449,13 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     @MainActor
     public func seek(to seconds: Double) {
         self.pendingResumePositionSeconds = nil
-        let target = max(0.0, min(seconds, durationSeconds > 0 ? durationSeconds : seconds))
+        let target: Double
+        if durationSeconds > 0 {
+            let maxSeek = max(0.0, durationSeconds - 0.3)
+            target = max(0.0, min(seconds, maxSeek))
+        } else {
+            target = max(0.0, seconds)
+        }
         PipelineLogger.shared.logPlayer(
             session: currentSessionId,
             category: "PlayerEngine",
@@ -473,7 +479,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
     @MainActor
     public func setPlaybackRate(_ rate: Double) {
-        let clamped = max(0.0, min(2.0, rate))
+        let clamped = max(0.0, min(4.0, rate))
         PipelineLogger.shared.logPlayer(
             session: currentSessionId,
             category: "PlayerEngine",
@@ -783,7 +789,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         )
         let shouldAutoPlay = self.playbackState.isPlaying || (self.playbackState.isLoading && self.requestedAutoPlay)
         let resumePosition = self.currentPositionSeconds > 0 ? self.currentPositionSeconds : self.pendingResumePositionSeconds
-        let savedRate = self.playbackSpeed.rawValue
+        let savedRate = self.playbackRate > 0 ? self.playbackRate : self.lastNonZeroPlaybackRate
         let savedVolume = self.volume
         let savedMute = self.isMuted
         let savedSubtitleDelay = self.trackManager.subtitleDelay

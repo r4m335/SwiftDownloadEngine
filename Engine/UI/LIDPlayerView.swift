@@ -312,12 +312,25 @@ public struct LIDPlayerView: View {
         switch aspectRatio {
         case .original, .fit16x9, .fit4x3:
             return .resizeAspect
-        case .fill, .stretch:
+        case .fill:
             return .resizeAspectFill
+        case .stretch:
+            return .resize
         }
         #else
         return .resizeAspect
         #endif
+    }
+
+    private var forcedAspectRatio: CGFloat? {
+        switch aspectRatio {
+        case .fit16x9:
+            return 16.0 / 9.0
+        case .fit4x3:
+            return 4.0 / 3.0
+        case .original, .fill, .stretch:
+            return nil
+        }
     }
 
     public var body: some View {
@@ -329,8 +342,17 @@ public struct LIDPlayerView: View {
             // Multi-Backend Hardware-Accelerated Video Layer (VLCKit / AVFoundation)
             Group {
                 if engine.activeBackendType == .avFoundation {
-                    LIDNativePlayerLayerView(player: engine.player, videoGravity: videoGravity, sessionId: engine.currentSessionId) { layer in
-                        self.layerViewRef = layer
+                    Group {
+                        if let ratio = forcedAspectRatio {
+                            LIDNativePlayerLayerView(player: engine.player, videoGravity: .resize, sessionId: engine.currentSessionId) { layer in
+                                self.layerViewRef = layer
+                            }
+                            .aspectRatio(ratio, contentMode: .fit)
+                        } else {
+                            LIDNativePlayerLayerView(player: engine.player, videoGravity: videoGravity, sessionId: engine.currentSessionId) { layer in
+                                self.layerViewRef = layer
+                            }
+                        }
                     }
                 } else {
                     LIDMPVPlayerLayerView(backend: engine.mpvBackend)

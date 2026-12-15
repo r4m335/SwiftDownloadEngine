@@ -432,4 +432,32 @@ final class LIDPlaybackEngineTests: XCTestCase {
         XCTAssertEqual(engine.activeBackendType, .avFoundation)
         XCTAssertEqual(engine.playbackState, .failed(error: "Network error"))
     }
+
+    @MainActor
+    func testSpeed4xAndCustomRatePreservedAcrossFallback() {
+        let engine = LIDPlaybackEngine()
+        engine.isMPVAvailableOverride = true
+
+        engine.setPlaybackSpeed(.speed4_00)
+        XCTAssertEqual(engine.playbackRate, 4.0, accuracy: 0.001)
+
+        let streamURL = URL(string: "https://example.com/hls/master.m3u8")!
+        let source = LIDPlayerSource.hlsStream(url: streamURL, variantPreferences: nil, title: "Custom Rate Fallback")
+        engine.load(source: source, autoPlay: true)
+        engine.setPlaybackRate(1.37)
+
+        engine.engineDidFail(engine.avBackend, error: "403 Forbidden")
+        XCTAssertEqual(engine.activeBackendType, .mpv)
+        XCTAssertEqual(engine.mpvBackend.playbackRate, 1.37, accuracy: 0.001)
+    }
+
+    func testAVFoundationBufferedAheadCalculation() {
+        let ranges: [(start: Double, end: Double)] = [
+            (start: 0.0, end: 40.0),
+            (start: 95.0, end: 120.0)
+        ]
+        XCTAssertEqual(LIDAVFoundationBackend.bufferedAheadSeconds(currentPosition: 100.0, loadedRanges: ranges), 20.0, accuracy: 0.001)
+        XCTAssertEqual(LIDAVFoundationBackend.bufferedAheadSeconds(currentPosition: 10.0, loadedRanges: ranges), 30.0, accuracy: 0.001)
+        XCTAssertEqual(LIDAVFoundationBackend.bufferedAheadSeconds(currentPosition: 60.0, loadedRanges: ranges), 0.0, accuracy: 0.001)
+    }
 }

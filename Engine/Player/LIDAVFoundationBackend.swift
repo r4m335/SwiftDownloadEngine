@@ -213,7 +213,11 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
         guard let p = player else { return }
         p.play()
         p.rate = Float(playbackRate)
-        self.playbackState = .playing
+        if p.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+            self.playbackState = .buffering(progress: nil)
+        } else {
+            self.playbackState = .playing
+        }
         delegate?.engineDidUpdateState(self, state: self.playbackState)
         #endif
     }
@@ -275,13 +279,39 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
             return
         }
         self.pendingSeekSeconds = nil
-        let time = CMTime(seconds: seconds, preferredTimescale: 600)
-        p.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+        var targetSeconds = max(0.0, seconds)
+        if item.duration.isIndefinite,
+           let range = item.seekableTimeRanges.last?.timeRangeValue {
+            let start = range.start.seconds
+            let end = range.end.seconds
+            if !start.isNaN && !end.isNaN && end > start {
+                targetSeconds = max(start, min(targetSeconds, end))
+            }
+        }
+        let time = CMTime(seconds: targetSeconds, preferredTimescale: 600)
+        let tolerance = CMTime(seconds: 0.05, preferredTimescale: 600)
+        p.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
             guard let self = self, finished else { return }
-            self.currentPositionSeconds = seconds
-            self.delegate?.engineDidUpdateTime(self, currentSeconds: seconds, durationSeconds: self.durationSeconds)
+            self.currentPositionSeconds = targetSeconds
+            self.delegate?.engineDidUpdateTime(self, currentSeconds: targetSeconds, durationSeconds: self.durationSeconds)
         }
         #endif
+    }
+
+    /// Calculates seconds buffered ahead of `currentPosition` across AVFoundation loaded time ranges.
+    public static func bufferedAheadSeconds(
+        currentPosition: Double,
+        loadedRanges: [(start: Double, end: Double)]
+    ) -> Double {
+        let tolerance = 0.5
+        var maxAhead = 0.0
+        for range in loadedRanges {
+            guard !range.start.isNaN, !range.end.isNaN, range.end > range.start else { continue }
+            if currentPosition + tolerance >= range.start && currentPosition <= range.end {
+                maxAhead = max(maxAhead, range.end - currentPosition)
+            }
+        }
+        return max(0.0, maxAhead)
     }
 
     private var pendingSeekSeconds: Double? = nil
@@ -459,10 +489,15 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
         loadedTimeRangesObserver = item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] observedItem, _ in
             Task { @MainActor [weak self] in
                 guard let self = self, observedItem === self.playerItem else { return }
-                if let range = observedItem.loadedTimeRanges.first?.timeRangeValue {
-                    self.bufferedDurationSeconds = range.end.seconds
-                    self.delegate?.engineDidUpdateBuffering(self, bufferedSeconds: self.bufferedDurationSeconds)
+                let ranges: [(start: Double, end: Double)] = observedItem.loadedTimeRanges.map { value in
+                    let tr = value.timeRangeValue
+                    return (start: tr.start.seconds, end: tr.end.seconds)
                 }
+                self.bufferedDurationSeconds = Self.bufferedAheadSeconds(
+                    currentPosition: self.currentPositionSeconds,
+                    loadedRanges: ranges
+                )
+                self.delegate?.engineDidUpdateBuffering(self, bufferedSeconds: self.bufferedDurationSeconds)
             }
         }
 
