@@ -59,7 +59,10 @@ public struct BrowserClearDataSheet: View {
                 }
 
                 // Section 2: Data Types
-                Section(header: Text(L10n.tr("Data Types to Clear"))) {
+                Section(
+                    header: Text(L10n.tr("Data Types to Clear")),
+                    footer: Text(L10n.tr("Cookies & cached files apply to standard browsing (active Private tabs are isolated). Visual tab previews are cleared across all tabs."))
+                ) {
                     Toggle(L10n.tr("Browsing History"), isOn: $clearHistory)
                     Toggle(L10n.tr("Cookies & Cached Website Files"), isOn: $clearCookiesAndCache)
                     Toggle(L10n.tr("Saved Site Permissions"), isOn: $clearSitePermissions)
@@ -123,7 +126,7 @@ public struct BrowserClearDataSheet: View {
         }
 
         if clearSitePermissions {
-            viewModel.sitePermissionsStore.clearAll()
+            viewModel.sitePermissionsStore.clearPermissions(since: cutoff)
         }
 
         if clearTabPreviews {

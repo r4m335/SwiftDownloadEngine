@@ -137,4 +137,40 @@ final class BrowserPromptAndPermissionTests: XCTestCase {
 
         waitForExpectations(timeout: 2.0)
     }
+
+    @MainActor
+    func testPermissionCoordinatorConsultsAndPersistsSitePermissionsStore() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = BrowserSitePermissionsStore(storageURL: tempDir.appendingPathComponent("perms.json"))
+        let vm = BrowserViewModel(sitePermissionsStore: store)
+        store.setPermission(.grant, for: "camera.example.com", type: .camera)
+        store.setPermission(.deny, for: "mic.example.com", type: .microphone)
+
+        let expStoredGrant = self.expectation(description: "Stored grant consulted")
+        vm.permissionCoordinator.decidePermission(type: .camera, originHost: "camera.example.com", frameURL: nil) { decision in
+            XCTAssertEqual(decision, .grant)
+            expStoredGrant.fulfill()
+        }
+
+        let expStoredDeny = self.expectation(description: "Stored deny consulted")
+        vm.permissionCoordinator.decidePermission(type: .microphone, originHost: "mic.example.com", frameURL: nil) { decision in
+            XCTAssertEqual(decision, .deny)
+            expStoredDeny.fulfill()
+        }
+
+        waitForExpectations(timeout: 2.0)
+
+        // Verify time-scoped clearing preserves older permissions
+        let futureCutoff = Date().addingTimeInterval(60)
+        store.clearPermissions(since: futureCutoff)
+        XCTAssertEqual(store.permission(for: "camera.example.com", type: .camera), .grant)
+
+        let pastCutoff = Date().addingTimeInterval(-60)
+        store.clearPermissions(since: pastCutoff)
+        XCTAssertNil(store.permission(for: "camera.example.com", type: .camera))
+        XCTAssertNil(store.permission(for: "mic.example.com", type: .microphone))
+    }
 }

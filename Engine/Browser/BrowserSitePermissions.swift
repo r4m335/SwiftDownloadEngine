@@ -104,6 +104,16 @@ public final class BrowserSitePermissionsStore {
         saveToDisk()
     }
 
+    /// Removes site permissions updated at or after `cutoffDate`, or all entries when `cutoffDate` is `nil`.
+    public func clearPermissions(since cutoffDate: Date?) {
+        guard let cutoff = cutoffDate else {
+            clearAll()
+            return
+        }
+        entries = entries.filter { $0.value.updatedAt < cutoff }
+        saveToDisk()
+    }
+
     public var allEntries: [BrowserSitePermissionEntry] {
         return Array(entries.values).sorted { $0.domain < $1.domain }
     }
