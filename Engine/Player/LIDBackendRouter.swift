@@ -88,7 +88,7 @@ public enum LIDBackendRouter: Sendable {
         }
 
         switch source {
-        case .localFile(let url, _), .partialDownload(let url, _):
+        case .localFile(let url, _), .partialDownload(let url, _, _):
             if isNativeSupportedExtension(url.pathExtension) && !urlHasNonNativeCodecHint(url) {
                 return .avFoundation
             }
