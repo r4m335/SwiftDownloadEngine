@@ -486,18 +486,15 @@ public struct BrowserRequestContext: Sendable, Codable, Hashable {
             }
         }()
         if !matchingCookies.isEmpty {
-            // Deduplicate by name, preferring most specific path
-            var cookieMap: [String: String] = [:]
-            for c in matchingCookies.sorted(by: { $0.path.count > $1.path.count }) {
-                guard cookieMap[c.name] == nil else { continue }
-                cookieMap[c.name] = c.value
-            }
+            // Order by most specific path first per RFC 6265 §5.4, preserving cookies
+            // that share a name across distinct paths or domains while deduplicating
+            // exact (name, domain, path) entries.
             var cookieParts: [String] = []
-            var emittedNames = Set<String>()
+            var emittedKeys = Set<String>()
             for cookie in matchingCookies.sorted(by: { $0.path.count > $1.path.count }) {
-                guard !emittedNames.contains(cookie.name), let value = cookieMap[cookie.name] else { continue }
-                emittedNames.insert(cookie.name)
-                cookieParts.append("\(cookie.name)=\(value)")
+                let key = "\(cookie.name.lowercased())@\(cookie.domain.lowercased())\(cookie.path)"
+                guard emittedKeys.insert(key).inserted else { continue }
+                cookieParts.append("\(cookie.name)=\(cookie.value)")
             }
             let cookieHeader = cookieParts.joined(separator: "; ")
             headers["Cookie"] = cookieHeader
@@ -527,9 +524,9 @@ public struct BrowserRequestContext: Sendable, Codable, Hashable {
         }
 
         // 4. Approved custom headers (filtered against forbidden names)
+        // Sensitive custom headers require same-origin or explicit allowlist; same-site alone is insufficient.
         let isDestHTTP = dest.scheme?.lowercased() == "http"
-        let isSameSite = BrowserHeaderFilter.isSchemefulSameSite(url, dest) || (pageURL != nil && BrowserHeaderFilter.isSchemefulSameSite(pageURL!, dest))
-        let canForwardCredentials = includeCredentials && !isDowngrade && (isSameOrigin || isPageOrigin || isDestAllowedOrigin || isContextAllowedOrigin || isSameSite)
+        let canForwardCredentials = includeCredentials && !isDowngrade && (isSameOrigin || isPageOrigin || isDestAllowedOrigin || isContextAllowedOrigin)
         for (k, v) in customHeaders {
             let lowerName = k.trimmingCharacters(in: .whitespaces).lowercased()
             if !BrowserHeaderFilter.isForbiddenHeader(k) &&
@@ -780,9 +777,9 @@ public struct BrowserHeaderFilter {
                 }
                 continue
             }
-            // 3. Custom authorization headers & sensitive tokens: preserved across same-site subdomains (CDN contract on same site) or verified allowlisted CDN origins without downgrade
+            // 3. Custom authorization headers & sensitive tokens: preserved only for verified allowlisted origins without downgrade
             if !isSameOrigin && isSensitiveHeader(lower) {
-                if (isSameSite || isAllowedOrigin) && !isDowngrade {
+                if isAllowedOrigin && !isDowngrade {
                     stripped[k] = v
                 }
                 continue

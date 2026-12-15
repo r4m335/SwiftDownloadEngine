@@ -68,20 +68,27 @@ public final class PublicSuffixList {
     }
 
     private let lock = NSLock()
-    private var rules: [Rule] = []
+    private var rulesByTLD: [String: [Rule]] = [:]
+    private var seenRules: Set<Rule> = []
 
     public init() {
         resetToDefaults()
+    }
+
+    private func insertRuleLocked(_ rule: Rule) {
+        guard seenRules.insert(rule).inserted, let tld = rule.labels.last else { return }
+        rulesByTLD[tld, default: []].append(rule)
     }
 
     /// Resets all rules to the standard built-in PSL rule set.
     public func resetToDefaults() {
         lock.lock()
         defer { lock.unlock() }
-        rules.removeAll(keepingCapacity: true)
+        rulesByTLD.removeAll(keepingCapacity: true)
+        seenRules.removeAll(keepingCapacity: true)
         for raw in Self.defaultRuleStrings {
             if let rule = Rule(ruleString: raw) {
-                rules.append(rule)
+                insertRuleLocked(rule)
             }
         }
     }
@@ -91,7 +98,7 @@ public final class PublicSuffixList {
         guard let rule = Rule(ruleString: ruleString) else { return }
         lock.lock()
         defer { lock.unlock() }
-        rules.append(rule)
+        insertRuleLocked(rule)
     }
 
     /// Adds a collection of PSL rule strings.
@@ -99,12 +106,52 @@ public final class PublicSuffixList {
         let parsed = ruleStrings.compactMap { Rule(ruleString: $0) }
         lock.lock()
         defer { lock.unlock() }
-        rules.append(contentsOf: parsed)
+        for rule in parsed {
+            insertRuleLocked(rule)
+        }
+    }
+
+    /// Parses and loads rules from official Public Suffix List (`public_suffix_list.dat`) text.
+    /// Comments (`// ...`) and blank lines are ignored per the PSL specification.
+    public func loadRules(fromPSLData dataString: String, replaceExisting: Bool = false) {
+        let parsed: [Rule] = dataString
+            .split(whereSeparator: \.isNewline)
+            .compactMap { line -> Rule? in
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, !trimmed.hasPrefix("//") else { return nil }
+                // PSL lines take the first whitespace-delimited token if any trailing comment exists
+                let token = trimmed.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? trimmed
+                return Rule(ruleString: token)
+            }
+
+        lock.lock()
+        defer { lock.unlock() }
+        if replaceExisting {
+            rulesByTLD.removeAll(keepingCapacity: true)
+            seenRules.removeAll(keepingCapacity: true)
+        }
+        for rule in parsed {
+            insertRuleLocked(rule)
+        }
+    }
+
+    /// Loads Public Suffix List rules from a local `public_suffix_list.dat` file.
+    public func loadRules(fromFileAt url: URL, replaceExisting: Bool = false) throws {
+        let content = try String(contentsOf: url, encoding: .utf8)
+        loadRules(fromPSLData: content, replaceExisting: replaceExisting)
+    }
+
+    private static func normalizedHost(_ host: String) -> String {
+        var normalized = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while normalized.hasSuffix(".") {
+            normalized.removeLast()
+        }
+        return normalized
     }
 
     /// Extracts the public suffix (effective TLD) from a host string.
     public func publicSuffix(for host: String) -> String? {
-        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmed = Self.normalizedHost(host)
         guard !trimmed.isEmpty else { return nil }
 
         // IP addresses, localhost, or single unqualified labels do not have a public suffix
@@ -113,15 +160,15 @@ public final class PublicSuffixList {
         }
 
         let hostLabels = trimmed.split(separator: ".").map(String.init)
-        guard !hostLabels.isEmpty else { return nil }
+        guard let tld = hostLabels.last else { return nil }
 
         lock.lock()
-        let currentRules = self.rules
+        let candidateRules = rulesByTLD[tld] ?? []
         lock.unlock()
 
-        // Match against all rules
+        // Match against candidate rules in the TLD bucket
         var matchingRules: [(rule: Rule, matchedCount: Int)] = []
-        for rule in currentRules {
+        for rule in candidateRules {
             if let count = rule.match(hostLabels: hostLabels) {
                 matchingRules.append((rule, count))
             }
@@ -154,7 +201,7 @@ public final class PublicSuffixList {
 
     /// Resolves the registrable domain (eTLD+1) for a host string per RFC 6265bis.
     public func registrableDomain(for host: String) -> String? {
-        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmed = Self.normalizedHost(host)
         guard !trimmed.isEmpty else { return nil }
 
         // IP addresses and localhost are self-registrable
@@ -217,22 +264,21 @@ public final class PublicSuffixList {
     // MARK: - Built-in PSL Rules
 
     private static let defaultRuleStrings: [String] = [
-        // Multi-part cloud and platform hosting providers
-        "github.io",
-        "gitlab.io",
-        "pages.dev",
-        "workers.dev",
-        "vercel.app",
-        "netlify.app",
-        "herokuapp.com",
-        "appspot.com",
-        "firebaseapp.com",
-        "cloudfront.net",
-        "azurewebsites.net",
-        "s3.amazonaws.com",
-        "blob.core.windows.net",
-        "fastly.net",
-        "myshopify.com",
+        // Multi-part cloud, CDN, and platform hosting providers (PSL Private Domains)
+        "github.io", "githubusercontent.com", "gitlab.io",
+        "pages.dev", "workers.dev", "r2.dev", "trycloudflare.com",
+        "vercel.app", "now.sh", "netlify.app",
+        "herokuapp.com", "herokudns.com", "herokuapp.com",
+        "appspot.com", "firebaseapp.com", "web.app", "cloudfunctions.net", "run.app", "storage.googleapis.com",
+        "cloudfront.net", "amazonaws.com", "s3.amazonaws.com", "s3-website.us-east-1.amazonaws.com",
+        "azurewebsites.net", "blob.core.windows.net", "azureedge.net", "azurecontainer.io", "cloudapp.azure.com",
+        "fastly.net", "b-cdn.net", "bunny.net", "akamaized.net", "edgekey.net", "edgesuite.net", "llnwd.net", "stackpathdns.com",
+        "fly.dev", "onrender.com", "railway.app", "up.railway.app", "deno.dev",
+        "glitch.me", "replit.app", "repl.co", "surge.sh",
+        "digitaloceanspaces.com", "ondigitalocean.app",
+        "myshopify.com", "blogspot.com", "wordpress.com", "tumblr.com", "wixsite.com", "squarespace.com", "webflow.io", "notion.site", "carrd.co",
+        "substack.com", "medium.com", "bitbucket.io", "sourceforge.io", "readthedocs.io", "gitbook.io",
+        "duckdns.org", "ngrok.io", "ngrok-free.app", "loca.lt",
 
         // Common country-code second level domains (ccSLDs)
         "co.uk", "org.uk", "me.uk", "ltd.uk", "plc.uk", "net.uk", "sch.uk", "ac.uk", "gov.uk",
@@ -252,6 +298,67 @@ public final class PublicSuffixList {
         "com.mx", "net.mx", "org.mx", "gob.mx", "edu.mx",
         "com.tr", "net.tr", "org.tr", "gov.tr", "edu.tr", "bel.tr", "k12.tr",
         "com.ru", "net.ru", "org.ru", "gov.ru", "edu.ru",
+        "com.ar", "net.ar", "org.ar", "gov.ar", "gob.ar", "edu.ar", "int.ar",
+        "com.co", "net.co", "org.co", "gov.co", "edu.co", "nom.co",
+        "com.es", "org.es", "nom.es", "gob.es", "edu.es",
+        "com.pe", "net.pe", "org.pe", "gob.pe", "edu.pe",
+        "com.ph", "net.ph", "org.ph", "gov.ph", "edu.ph",
+        "com.pl", "net.pl", "org.pl", "edu.pl", "gov.pl", "waw.pl",
+        "com.pt", "net.pt", "org.pt", "gov.pt", "edu.pt",
+        "com.sa", "net.sa", "org.sa", "gov.sa", "edu.sa",
+        "com.th", "co.th", "in.th", "or.th", "ac.th", "go.th", "mi.th",
+        "com.ua", "net.ua", "org.ua", "gov.ua", "edu.ua", "co.ua", "kiev.ua",
+        "com.ve", "net.ve", "org.ve", "gob.ve", "edu.ve",
+        "com.vn", "net.vn", "org.vn", "gov.vn", "edu.vn", "biz.vn", "info.vn",
+        "co.id", "or.id", "ac.id", "go.id", "web.id", "my.id", "biz.id",
+        "co.ke", "or.ke", "ne.ke", "go.ke", "ac.ke", "sc.ke", "me.ke", "info.ke",
+        "co.tz", "or.tz", "ac.tz", "go.tz", "ne.tz",
+        "co.ug", "or.ug", "ac.ug", "go.ug", "ne.ug",
+        "com.ng", "org.ng", "gov.ng", "edu.ng", "net.ng",
+        "com.eg", "net.eg", "org.eg", "gov.eg", "edu.eg",
+        "com.pk", "net.pk", "org.pk", "gov.pk", "edu.pk",
+        "co.zw", "org.zw", "gov.zw", "ac.zw",
+        "com.uy", "net.uy", "org.uy", "gub.uy", "edu.uy",
+        "com.ec", "net.ec", "org.ec", "gob.ec", "edu.ec",
+        "com.bo", "net.bo", "org.bo", "gob.bo", "edu.bo",
+        "com.py", "net.py", "org.py", "gov.py", "edu.py",
+        "com.gt", "net.gt", "org.gt", "gob.gt", "edu.gt",
+        "com.sv", "org.sv", "gob.sv", "edu.sv",
+        "com.hn", "net.hn", "org.hn", "gob.hn", "edu.hn",
+        "com.ni", "net.ni", "org.ni", "gob.ni", "edu.ni",
+        "co.cr", "or.cr", "ac.cr", "go.cr", "ed.cr",
+        "com.pa", "net.pa", "org.pa", "gob.pa", "edu.pa",
+        "com.do", "net.do", "org.do", "gob.do", "edu.do",
+        "com.pr", "net.pr", "org.pr", "gov.pr", "edu.pr",
+        "com.cu", "net.cu", "org.cu", "gov.cu", "edu.cu",
+        "gouv.fr", "asso.fr", "nom.fr", "tm.fr", "prd.fr",
+        "co.at", "or.at", "ac.at", "gv.at",
+        "co.nl", "com.de", "co.it", "edu.it", "gov.it",
+        "com.se", "org.se", "com.no", "co.dk", "com.fi",
+        "com.ro", "org.ro", "com.gr", "edu.gr", "gov.gr",
+        "com.bg", "com.hr", "com.si", "com.sk", "com.hu", "co.hu", "com.cz",
+        "com.ee", "com.lv", "com.lt", "co.rs", "org.rs", "edu.rs", "gov.rs",
+        "com.kz", "org.kz", "edu.kz", "gov.kz",
+        "com.uz", "com.az", "com.ge", "com.am", "com.by",
+        "com.gh", "edu.gh", "gov.gh", "org.gh",
+        "com.et", "gov.et", "org.et", "edu.et",
+        "com.ma", "co.ma", "net.ma", "org.ma", "ac.ma", "gov.ma",
+        "com.tn", "net.tn", "org.tn", "gov.tn", "edu.tn",
+        "com.dz", "net.dz", "org.dz", "gov.dz", "edu.dz",
+        "com.ly", "net.ly", "org.ly", "gov.ly", "edu.ly",
+        "com.jo", "net.jo", "org.jo", "gov.jo", "edu.jo",
+        "com.lb", "net.lb", "org.lb", "gov.lb", "edu.lb",
+        "com.kw", "net.kw", "org.kw", "gov.kw", "edu.kw",
+        "com.qa", "net.qa", "org.qa", "gov.qa", "edu.qa",
+        "com.om", "co.om", "net.om", "org.om", "gov.om", "edu.om",
+        "com.bh", "net.bh", "org.bh", "gov.bh", "edu.bh",
+        "com.np", "edu.np", "gov.np", "org.np", "net.np",
+        "com.lk", "org.lk", "edu.lk", "gov.lk", "net.lk",
+        "com.mm", "net.mm", "org.mm", "gov.mm", "edu.mm",
+        "com.kh", "net.kh", "org.kh", "gov.kh", "edu.kh",
+        "com.la", "net.la", "org.la", "gov.la", "edu.la",
+        "com.bn", "net.bn", "org.bn", "gov.bn", "edu.bn",
+        "com.fj", "net.fj", "org.fj", "gov.fj", "ac.fj",
 
         // Standard PSL Wildcard Rules
         "*.ck",

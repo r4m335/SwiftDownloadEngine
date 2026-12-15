@@ -616,6 +616,106 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(psl.publicSuffix(for: "exempt.custom.test"), "custom.test")
         XCTAssertEqual(psl.registrableDomain(for: "exempt.custom.test"), "exempt.custom.test")
         XCTAssertEqual(psl.registrableDomain(for: "sub.exempt.custom.test"), "exempt.custom.test")
+
+        // 6. Expanded built-in rules, trailing-dot normalization, and official PSL data loading:
+        XCTAssertFalse(BrowserHeaderFilter.isSchemefulSameSite(
+            URL(string: "https://bucket-a.r2.dev/file.mp4")!,
+            URL(string: "https://bucket-b.r2.dev/file.mp4")!
+        ))
+        XCTAssertFalse(BrowserHeaderFilter.isSchemefulSameSite(
+            URL(string: "https://site1.com.ar/video")!,
+            URL(string: "https://site2.com.ar/video")!
+        ))
+        XCTAssertEqual(PublicSuffixList.registrableDomain(for: "sub.site.gouv.fr."), "site.gouv.fr")
+
+        let customPSL = PublicSuffixList()
+        customPSL.loadRules(fromPSLData: """
+        // ===BEGIN TEST SECTION===
+
+        // Comment line
+        custom.tld
+        *.dyn.tld
+        !safe.dyn.tld
+        """, replaceExisting: true)
+        XCTAssertEqual(customPSL.publicSuffix(for: "app.custom.tld"), "custom.tld")
+        XCTAssertEqual(customPSL.registrableDomain(for: "app.custom.tld"), "app.custom.tld")
+        XCTAssertEqual(customPSL.publicSuffix(for: "x.dyn.tld"), "x.dyn.tld")
+        XCTAssertEqual(customPSL.registrableDomain(for: "safe.dyn.tld"), "safe.dyn.tld")
+    }
+
+    func testSensitiveCustomHeadersDoNotCrossOriginsOnSameSiteAlone() {
+        let sourceURL = URL(string: "https://www.example.com/watch")!
+        let siblingSubdomainURL = URL(string: "https://cdn.example.com/segment.ts")!
+
+        let context = BrowserRequestContext(
+            url: sourceURL,
+            pageURL: sourceURL,
+            customHeaders: [
+                "Authorization": "Bearer origin-secret",
+                "X-Api-Key": "api-secret",
+                "X-Auth-Token": "token-secret",
+                "X-Trace-ID": "trace-ok"
+            ]
+        )
+
+        // Same-origin includes sensitive custom headers
+        let sameOriginHeaders = context.effectiveHeaders(for: sourceURL)
+        XCTAssertEqual(sameOriginHeaders["Authorization"], "Bearer origin-secret")
+        XCTAssertEqual(sameOriginHeaders["X-Api-Key"], "api-secret")
+        XCTAssertEqual(sameOriginHeaders["X-Auth-Token"], "token-secret")
+
+        // Same-site sibling subdomain without explicit allowlist must NOT receive sensitive custom headers
+        let siblingHeaders = context.effectiveHeaders(for: siblingSubdomainURL)
+        XCTAssertNil(siblingHeaders["Authorization"])
+        XCTAssertNil(siblingHeaders["X-Api-Key"])
+        XCTAssertNil(siblingHeaders["X-Auth-Token"])
+        XCTAssertEqual(siblingHeaders["X-Trace-ID"], "trace-ok")
+
+        // Redirect stripping also blocks sensitive custom headers across same-site origins without allowlist
+        let stripped = BrowserHeaderFilter.stripCredentialsOnRedirect(
+            headers: [
+                "Authorization": "Bearer origin-secret",
+                "X-Api-Key": "api-secret",
+                "Cookie": "session=abc",
+                "X-Trace-ID": "trace-ok"
+            ],
+            from: sourceURL,
+            to: siblingSubdomainURL
+        )
+        XCTAssertNil(stripped["Authorization"])
+        XCTAssertNil(stripped["X-Api-Key"])
+        XCTAssertEqual(stripped["Cookie"], "session=abc")
+        XCTAssertEqual(stripped["X-Trace-ID"], "trace-ok")
+
+        // Explicitly allowlisting the sibling origin permits forwarding
+        let allowlistedContext = BrowserRequestContext(
+            url: sourceURL,
+            pageURL: sourceURL,
+            customHeaders: [
+                "Authorization": "Bearer origin-secret",
+                "X-Api-Key": "api-secret"
+            ],
+            allowedCredentialOrigins: ["cdn.example.com"]
+        )
+        let allowlistedHeaders = allowlistedContext.effectiveHeaders(for: siblingSubdomainURL)
+        XCTAssertEqual(allowlistedHeaders["Authorization"], "Bearer origin-secret")
+        XCTAssertEqual(allowlistedHeaders["X-Api-Key"], "api-secret")
+    }
+
+    func testCookieHeaderPreservesSameNameCookiesAcrossDistinctPaths() {
+        let targetURL = URL(string: "https://example.com/app/stream/video.mp4")!
+        let context = BrowserRequestContext(
+            url: targetURL,
+            cookies: [
+                BrowserCookie(name: "session", value: "root_val", domain: ".example.com", path: "/", isSecure: true),
+                BrowserCookie(name: "session", value: "app_val", domain: ".example.com", path: "/app", isSecure: true),
+                BrowserCookie(name: "session", value: "app_val", domain: ".example.com", path: "/app", isSecure: true)
+            ]
+        )
+
+        let headers = context.effectiveHeaders(for: targetURL)
+        // RFC 6265 §5.4: more specific path first, both distinct-path cookies preserved, exact duplicate collapsed
+        XCTAssertEqual(headers["Cookie"], "session=app_val; session=root_val")
     }
 
     func testCookieHostOnlyVsDomainCookieSemantics() {
