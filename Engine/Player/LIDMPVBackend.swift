@@ -24,6 +24,8 @@ public final class LIDMPVMetalView: UIView {
         return self.layer as! CAMetalLayer
     }
 
+    public private(set) var isMetalDeviceAvailable: Bool = false
+
     public override init(frame: CGRect) {
         super.init(frame: frame)
         commonInit()
@@ -39,7 +41,17 @@ public final class LIDMPVMetalView: UIView {
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         let ml = metalLayer
         #if canImport(Metal)
-        ml.device = MTLCreateSystemDefaultDevice()
+        if let device = MTLCreateSystemDefaultDevice() {
+            ml.device = device
+            isMetalDeviceAvailable = true
+        } else {
+            isMetalDeviceAvailable = false
+            PipelineLogger.shared.logPlayer(
+                session: LIDPlaybackEngine.activeSessionIdForLogging,
+                category: "VideoRenderer",
+                message: "MTLCreateSystemDefaultDevice() returned nil; Metal rendering surface unavailable."
+            )
+        }
         ml.pixelFormat = .bgra8Unorm
         #endif
         ml.framebufferOnly = true
@@ -74,6 +86,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     public private(set) var currentPositionSeconds: Double = 0.0
     public private(set) var durationSeconds: Double = 0.0
     public private(set) var bufferedDurationSeconds: Double = 0.0
+    public private(set) var activeHardwareDecoder: String = "unknown"
 
     public var playbackRate: Double = 1.0 {
         didSet {
@@ -124,6 +137,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     private var pendingResumePositionSeconds: Double?
     private var subtitleDelaySeconds: Double = 0.0
     private var currentAspectRatio: LIDAspectRatio = .original
+    private var initializedWithNullVO: Bool = false
     private var isPausedByEngine: Bool = false
 
     #if canImport(UIKit)
@@ -182,18 +196,28 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         #if canImport(UIKit)
         if let container = currentRenderingView {
             let mv = ensureMetalView(in: container)
+            guard mv.isMetalDeviceAvailable else {
+                mpv_destroy(mpv)
+                let error = "Metal device is unavailable on this device for MPV rendering"
+                self.playbackState = .failed(error: error)
+                delegate?.engineDidFail(self, error: error)
+                return
+            }
             var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(mv.metalLayer).toOpaque()))
-            mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &wid)
-            mpv_set_option_string(mpv, "vo", "gpu-next")
-            mpv_set_option_string(mpv, "gpu-api", "vulkan")
-            mpv_set_option_string(mpv, "gpu-context", "moltenvk")
+            _ = checkMPVStatus(mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &wid), context: "option wid")
+            _ = checkMPVStatus(mpv_set_option_string(mpv, "vo", "gpu-next"), context: "option vo=gpu-next")
+            _ = checkMPVStatus(mpv_set_option_string(mpv, "gpu-api", "vulkan"), context: "option gpu-api=vulkan")
+            _ = checkMPVStatus(mpv_set_option_string(mpv, "gpu-context", "moltenvk"), context: "option gpu-context=moltenvk")
+            self.initializedWithNullVO = false
         } else {
-            mpv_set_option_string(mpv, "vo", "null")
+            _ = checkMPVStatus(mpv_set_option_string(mpv, "vo", "null"), context: "option vo=null")
+            self.initializedWithNullVO = true
         }
         #else
-        mpv_set_option_string(mpv, "vo", "null")
+        _ = checkMPVStatus(mpv_set_option_string(mpv, "vo", "null"), context: "option vo=null")
+        self.initializedWithNullVO = true
         #endif
-        mpv_set_option_string(mpv, "hwdec", "videotoolbox")
+        _ = checkMPVStatus(mpv_set_option_string(mpv, "hwdec", "videotoolbox,auto-safe"), context: "option hwdec")
         mpv_set_option_string(mpv, "keep-open", "yes")
         mpv_set_option_string(mpv, "hr-seek", "yes")
         mpv_set_option_string(mpv, "cache", "yes")
@@ -388,15 +412,39 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         }
         self.currentRenderingView = view
         let mv = ensureMetalView(in: view)
+        guard mv.isMetalDeviceAvailable else { return }
+
         var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(mv.metalLayer).toOpaque()))
         handleLock.lock()
         let mpv = mpvHandle
         handleLock.unlock()
         if let mpv {
-            mpv_set_property_string(mpv, "gpu-api", "vulkan")
-            mpv_set_property_string(mpv, "gpu-context", "moltenvk")
-            mpv_set_property(mpv, "wid", MPV_FORMAT_INT64, &wid)
-            mpv_set_property_string(mpv, "vo", "gpu-next")
+            if initializedWithNullVO {
+                // Re-initialize MPV cleanly with the rendering surface bound pre-init so
+                // GPU options (wid, vo, gpu-api, gpu-context) take effect reliably.
+                reinitializeWithCurrentRenderingView()
+                return
+            }
+
+            let okAPI = checkMPVStatus(mpv_set_property_string(mpv, "gpu-api", "vulkan"), context: "runtime gpu-api")
+            let okCtx = checkMPVStatus(mpv_set_property_string(mpv, "gpu-context", "moltenvk"), context: "runtime gpu-context")
+            let okWid = checkMPVStatus(mpv_set_property(mpv, "wid", MPV_FORMAT_INT64, &wid), context: "runtime wid")
+            let okVO = checkMPVStatus(mpv_set_property_string(mpv, "vo", "gpu-next"), context: "runtime vo")
+            if !(okAPI && okCtx && okWid && okVO) {
+                reinitializeWithCurrentRenderingView()
+            }
+        }
+    }
+
+    private func reinitializeWithCurrentRenderingView() {
+        guard let source = currentLoadedSource else { return }
+        let resumeAt = currentPositionSeconds
+        let shouldAutoPlay = !isPausedByEngine
+        let gen = activeSessionGeneration
+        load(source: source, autoPlay: shouldAutoPlay)
+        self.activeSessionGeneration = gen
+        if resumeAt > 0 {
+            self.pendingResumePositionSeconds = resumeAt
         }
     }
 
@@ -467,11 +515,13 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
             CATransaction.commit()
             return existing
         }
-        for subview in container.subviews {
+        // Remove only previous MPV metal views so unrelated overlay/subtitle subviews are preserved.
+        metalView?.removeFromSuperview()
+        for subview in container.subviews where subview is LIDMPVMetalView {
             subview.removeFromSuperview()
         }
         let mv = LIDMPVMetalView(frame: container.bounds)
-        container.addSubview(mv)
+        container.insertSubview(mv, at: 0)
         self.metalView = mv
         return mv
     }
@@ -542,6 +592,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
             Task { @MainActor [weak self] in
                 guard let self, self.activeSessionGeneration == generation else { return }
                 self.refreshTimeAndDurationFromHandle()
+                self.refreshHardwareDecoderStatus()
                 if self.playbackState.isLoading || self.playbackState.isBuffering {
                     let targetState: LIDPlaybackState = self.isPausedByEngine ? .paused : .playing
                     self.playbackState = targetState
@@ -684,6 +735,43 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         }
     }
 
+    @discardableResult
+    private func checkMPVStatus(_ status: Int32, context: String) -> Bool {
+        if status < 0 {
+            let errStr = String(cString: mpv_error_string(status))
+            PipelineLogger.shared.logPlayer(
+                session: activeSessionId,
+                category: "VideoRenderer",
+                message: "libmpv \(context) failed (\(status)): \(errStr)"
+            )
+            return false
+        }
+        return true
+    }
+
+    private func refreshHardwareDecoderStatus() {
+        handleLock.lock()
+        let mpv = mpvHandle
+        handleLock.unlock()
+        guard let mpv else { return }
+
+        if let ptr = mpv_get_property_string(mpv, "hwdec-current") {
+            let decoder = String(cString: ptr)
+            mpv_free(ptr)
+            let normalized = decoder.isEmpty ? "software" : decoder
+            if normalized != activeHardwareDecoder {
+                activeHardwareDecoder = normalized
+                PipelineLogger.shared.logPlayer(
+                    session: activeSessionId,
+                    category: "VideoDecoder",
+                    message: "Active decoder: \(normalized)"
+                )
+            }
+        } else if activeHardwareDecoder == "unknown" {
+            activeHardwareDecoder = "software"
+        }
+    }
+
     private func sendCommand(_ args: [String]) {
         handleLock.lock()
         let mpv = mpvHandle
@@ -799,6 +887,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     public private(set) var currentPositionSeconds: Double = 0.0
     public private(set) var durationSeconds: Double = 0.0
     public private(set) var bufferedDurationSeconds: Double = 0.0
+    public private(set) var activeHardwareDecoder: String = "unknown"
     public var playbackRate: Double = 1.0
     public var playbackSpeed: LIDPlaybackSpeed = .speed1_00
     public var volume: Float = 1.0
