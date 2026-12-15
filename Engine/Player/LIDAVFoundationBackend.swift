@@ -82,6 +82,8 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
         #endif
     }
 
+    public var supportsEmbeddedSubtitleDelay: Bool { false }
+
     public func setAspectRatio(_ ratio: LIDAspectRatio) {
         // Aspect ratio for AVFoundation is applied directly via AVLayerVideoGravity on AVPlayerLayer
     }

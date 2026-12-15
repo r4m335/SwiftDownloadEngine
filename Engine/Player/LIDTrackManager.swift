@@ -137,30 +137,67 @@ public final class LIDTrackManager: ObservableObject {
         let pref = preferredLanguage.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !pref.isEmpty, pref != "any" else { return true }
 
-        let code = languageCode?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        let rawCode = languageCode?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        let primaryCode = rawCode.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
+        let isUndeterminedCode = rawCode.isEmpty || primaryCode == "und"
         let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
+        func matchesWord(_ token: String, in text: String) -> Bool {
+            text.range(of: "\\b\(NSRegularExpression.escapedPattern(for: token))\\b", options: .regularExpression) != nil
+        }
+
+        let codeMatches: Bool
         switch pref {
         case "english":
-            return code.hasPrefix("en") || code == "eng" || name.contains("english") || name.contains("eng")
+            codeMatches = primaryCode == "en" || primaryCode == "eng"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return matchesWord("english", in: name) || matchesWord("eng", in: name)
         case "spanish":
-            return code.hasPrefix("es") || code == "spa" || name.contains("spanish") || name.contains("español") || name.contains("espanol")
+            codeMatches = primaryCode == "es" || primaryCode == "spa"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return name.contains("spanish") || name.contains("español") || name.contains("espanol")
         case "french":
-            return code.hasPrefix("fr") || code == "fra" || code == "fre" || name.contains("french") || name.contains("français") || name.contains("francais")
+            codeMatches = primaryCode == "fr" || primaryCode == "fra" || primaryCode == "fre"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return name.contains("french") || name.contains("français") || name.contains("francais")
         case "german":
-            return code.hasPrefix("de") || code == "deu" || code == "ger" || name.contains("german") || name.contains("deutsch")
+            codeMatches = primaryCode == "de" || primaryCode == "deu" || primaryCode == "ger"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return name.contains("german") || name.contains("deutsch")
         case "japanese":
-            return code.hasPrefix("ja") || code == "jpn" || name.contains("japanese") || name.contains("nihongo") || name.contains("日本語")
+            codeMatches = primaryCode == "ja" || primaryCode == "jpn"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return name.contains("japanese") || name.contains("nihongo") || name.contains("日本語")
         case "chinese":
-            return code.hasPrefix("zh") || code == "zho" || code == "chi" || name.contains("chinese") || name.contains("mandarin") || name.contains("中文")
+            codeMatches = primaryCode == "zh" || primaryCode == "zho" || primaryCode == "chi"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return name.contains("chinese") || name.contains("mandarin") || name.contains("中文")
         case "arabic":
-            return code.hasPrefix("ar") || code == "ara" || name.contains("arabic") || name.contains("العربية")
+            codeMatches = primaryCode == "ar" || primaryCode == "ara"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return name.contains("arabic") || name.contains("العربية")
         case "portuguese":
-            return code.hasPrefix("pt") || code == "por" || name.contains("portuguese") || name.contains("português") || name.contains("portugues")
+            codeMatches = primaryCode == "pt" || primaryCode == "por"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return name.contains("portuguese") || name.contains("português") || name.contains("portugues")
         case "russian":
-            return code.hasPrefix("ru") || code == "rus" || name.contains("russian") || name.contains("русский")
+            codeMatches = primaryCode == "ru" || primaryCode == "rus"
+            if codeMatches { return true }
+            guard isUndeterminedCode else { return false }
+            return name.contains("russian") || name.contains("русский")
         default:
-            return code.hasPrefix(pref) || name.contains(pref)
+            if !isUndeterminedCode {
+                return primaryCode == pref || rawCode.hasPrefix(pref)
+            }
+            return matchesWord(pref, in: name) || name.contains(pref)
         }
     }
 
@@ -210,7 +247,8 @@ public final class LIDTrackManager: ObservableObject {
             let currentSelected = item.currentMediaSelection.selectedMediaOption(in: audible)
 
             for (idx, option) in audible.options.enumerated() {
-                let id = option.locale?.identifier ?? "audio_\(idx)"
+                let localeID = option.locale?.identifier ?? "und"
+                let id = "\(idx):\(localeID)"
                 let title = option.displayName.isEmpty ? "Track \(idx + 1)" : option.displayName
                 let isDefault = (option == audible.defaultOption)
                 let track = LIDAudioTrack(
@@ -237,7 +275,8 @@ public final class LIDTrackManager: ObservableObject {
             let currentSelected = item.currentMediaSelection.selectedMediaOption(in: legible)
 
             for (idx, option) in legible.options.enumerated() {
-                let id = option.locale?.identifier ?? "sub_\(idx)"
+                let localeID = option.locale?.identifier ?? "und"
+                let id = "\(idx):\(localeID)"
                 let title = option.displayName.isEmpty ? "Subtitle \(idx + 1)" : option.displayName
                 let track = LIDSubtitleTrack(
                     id: id,
@@ -260,9 +299,10 @@ public final class LIDTrackManager: ObservableObject {
         self.selectedAudioTrack = track
         #if canImport(AVFoundation)
         guard let item = currentItem, let group = audibleGroup else { return }
-        for option in group.options {
-            let id = option.locale?.identifier ?? ""
-            if id == track.id || option.displayName == track.displayName {
+        for (idx, option) in group.options.enumerated() {
+            let localeID = option.locale?.identifier ?? "und"
+            let indexedID = "\(idx):\(localeID)"
+            if indexedID == track.id || option.locale?.identifier == track.id || option.displayName == track.displayName {
                 item.select(option, in: group)
                 break
             }
@@ -300,9 +340,10 @@ public final class LIDTrackManager: ObservableObject {
             activeCueText = nil
             #if canImport(AVFoundation)
             guard let item = currentItem, let group = legibleGroup else { return }
-            for option in group.options {
-                let id = option.locale?.identifier ?? ""
-                if id == track.id || option.displayName == track.displayName {
+            for (idx, option) in group.options.enumerated() {
+                let localeID = option.locale?.identifier ?? "und"
+                let indexedID = "\(idx):\(localeID)"
+                if indexedID == track.id || option.locale?.identifier == track.id || option.displayName == track.displayName {
                     item.select(option, in: group)
                     break
                 }
@@ -311,11 +352,23 @@ public final class LIDTrackManager: ObservableObject {
         }
     }
 
+    /// Generates a deterministic, path-unique track identifier for external subtitle files.
+    public static func externalTrackID(for url: URL) -> String {
+        let path = url.standardizedFileURL.path
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in path.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x100000001b3
+        }
+        let hex = String(hash, radix: 16, uppercase: false)
+        return "external_\(hex)_\(url.lastPathComponent)"
+    }
+
     /// Add an external subtitle track from a file URL.
     public func addExternalSubtitle(url: URL, displayName: String? = nil, autoSelect: Bool = true) {
         let name = displayName ?? url.deletingPathExtension().lastPathComponent
         let track = LIDSubtitleTrack(
-            id: "external_\(url.lastPathComponent)",
+            id: Self.externalTrackID(for: url),
             displayName: name,
             languageCode: nil,
             isExternal: true,
@@ -332,7 +385,7 @@ public final class LIDTrackManager: ObservableObject {
 
     /// Remove an external subtitle track from the available list.
     public func removeExternalSubtitle(url: URL) {
-        let trackId = "external_\(url.lastPathComponent)"
+        let trackId = Self.externalTrackID(for: url)
         availableSubtitleTracks.removeAll(where: { $0.id == trackId })
         if selectedSubtitleTrack.id == trackId {
             selectSubtitleTrack(.off)

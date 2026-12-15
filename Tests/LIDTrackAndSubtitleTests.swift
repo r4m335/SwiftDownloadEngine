@@ -163,4 +163,26 @@ final class LIDTrackAndSubtitleTests: XCTestCase {
             XCTAssertFalse(paused)
         }
     }
+
+    func testExternalSubtitleIDsDoNotCollideAcrossFolders() async {
+        await MainActor.run {
+            let manager = LIDTrackManager()
+            let urlA = URL(fileURLWithPath: "/tmp/folderA/English.srt")
+            let urlB = URL(fileURLWithPath: "/tmp/folderB/English.srt")
+
+            manager.addExternalSubtitle(url: urlA, autoSelect: false)
+            manager.addExternalSubtitle(url: urlB, autoSelect: false)
+
+            let externalIDs = manager.availableSubtitleTracks.filter { $0.isExternal }.map { $0.id }
+            XCTAssertEqual(externalIDs.count, 2)
+            XCTAssertNotEqual(externalIDs[0], externalIDs[1])
+        }
+    }
+
+    func testLanguageMatchingAvoidsSubstringFalsePositives() {
+        XCTAssertTrue(LIDTrackManager.matchesLanguage(languageCode: "en-US", displayName: "English", preferredLanguage: "english"))
+        XCTAssertFalse(LIDTrackManager.matchesLanguage(languageCode: "bn", displayName: "Bengali", preferredLanguage: "english"))
+        XCTAssertFalse(LIDTrackManager.matchesLanguage(languageCode: nil, displayName: "Bengali", preferredLanguage: "english"))
+        XCTAssertTrue(LIDTrackManager.matchesLanguage(languageCode: nil, displayName: "Track 1 (Eng)", preferredLanguage: "english"))
+    }
 }

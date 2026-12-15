@@ -50,6 +50,11 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         activeBackend.supportsPictureInPicture
     }
 
+    /// Indicates whether the active backend supports adjusting timing delay on embedded subtitles.
+    public var isEmbeddedSubtitleDelaySupported: Bool {
+        activeBackend.supportsEmbeddedSubtitleDelay
+    }
+
     #if canImport(AVFoundation)
     @Published public private(set) var player: AVPlayer? = nil
     #endif
@@ -672,7 +677,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             format: result.format
         )
         addExternalSubtitle(url: localURL, displayName: result.displayTitle)
-        let trackId = "external_\(localURL.lastPathComponent)"
+        let trackId = LIDTrackManager.externalTrackID(for: localURL)
         let appliedTrack = trackManager.availableSubtitleTracks.first(where: { $0.id == trackId })
             ?? LIDSubtitleTrack(id: trackId, displayName: result.displayTitle, languageCode: result.languageCode, isExternal: true, externalURL: localURL)
         return appliedTrack

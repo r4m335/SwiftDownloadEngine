@@ -113,6 +113,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     }
 
     public var supportsPictureInPicture: Bool { false }
+    public var supportsEmbeddedSubtitleDelay: Bool { true }
 
     public var videoTrackCount: Int {
         readTracks(matchingType: "video").count
@@ -897,6 +898,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     public var volume: Float = 1.0
     public var isMuted: Bool = false
     public var supportsPictureInPicture: Bool { false }
+    public var supportsEmbeddedSubtitleDelay: Bool { true }
     public var videoTrackCount: Int { 0 }
     public var hasAttachedDrawable: Bool { true }
 

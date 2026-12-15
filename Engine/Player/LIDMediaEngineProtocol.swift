@@ -76,6 +76,9 @@ public protocol LIDMediaEngineProtocol: AnyObject {
     /// Indicates whether the active backend natively supports Picture-in-Picture.
     var supportsPictureInPicture: Bool { get }
 
+    /// Indicates whether the active backend supports adjusting timing delay on embedded subtitle tracks.
+    var supportsEmbeddedSubtitleDelay: Bool { get }
+
     /// Sets the video aspect ratio mode (e.g. original, 16:9, 4:3, fill, stretch).
     func setAspectRatio(_ ratio: LIDAspectRatio)
 
@@ -123,4 +126,8 @@ public protocol LIDMediaEngineProtocol: AnyObject {
     /// Detaches the rendering view when tearing down or switching backends.
     func detachRenderingView()
     #endif
+}
+
+public extension LIDMediaEngineProtocol {
+    var supportsEmbeddedSubtitleDelay: Bool { false }
 }
