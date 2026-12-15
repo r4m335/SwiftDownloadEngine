@@ -1160,5 +1160,59 @@ extension BrowserToDownloadWorkflowTests {
         XCTAssertEqual(vm.variantStreamItems["resA1"]?.qualityLabel, "1080p")
         XCTAssertTrue(vm.selectedResourceIDs.contains("resA1"))
     }
+
+    @MainActor
+    func testBatchDownloadFromInspectorSubmitsMultipleEligibleResources() async {
+        let vm = BrowserViewModel()
+        let delegateSpy = BatchSpyDownloadDelegate()
+        vm.downloadDelegate = delegateSpy
+
+        let res1 = WebpageResource(
+            id: "batch-1",
+            url: URL(string: "https://cdn.example.com/file1.zip")!,
+            resourceType: .download,
+            suggestedFilename: "file1.zip",
+            isSupported: true
+        )
+        let res2 = WebpageResource(
+            id: "batch-2",
+            url: URL(string: "https://cdn.example.com/file2.mp4")!,
+            resourceType: .video,
+            suggestedFilename: "file2.mp4",
+            isSupported: true
+        )
+        let resDRM = WebpageResource(
+            id: "batch-drm",
+            url: URL(string: "https://cdn.example.com/drm.mp4")!,
+            resourceType: .video,
+            suggestedFilename: "drm.mp4",
+            isSupported: false,
+            isDRMProtected: true
+        )
+
+        let summary = await vm.enqueueBatchDownloadsFromInspector(for: [res1, res2, resDRM])
+        XCTAssertEqual(summary.submitted, 2)
+        XCTAssertEqual(summary.skipped, 1)
+        XCTAssertEqual(summary.failed, 0)
+        XCTAssertEqual(delegateSpy.submittedFilenames, ["file1.zip", "file2.mp4"])
+    }
+}
+
+private final class BatchSpyDownloadDelegate: BrowserDownloadDelegate {
+    var submittedFilenames: [String] = []
+    var unifiedTransfersList: [UnifiedTransfer] { [] }
+    var downloadRecoveryManager: DownloadRecoveryManager? { nil }
+
+    func importCompletedBrowserFile(fileURL: URL, filename: String, expectedSize: Int64?, originalURL: URL?, mimeType: String?) async throws {}
+    func handleDownloadRequest(url: URL, filename: String?, threadCount: Int, speedLimitBytesPerSecond: Int64?) async throws {
+        if let filename { submittedFilenames.append(filename) }
+    }
+    func handleDownloadRequest(url: URL, filename: String?, threadCount: Int, speedLimitBytesPerSecond: Int64?, headers: [String: String]?) async throws {
+        if let filename { submittedFilenames.append(filename) }
+    }
+    func recordFailedBrowserDownload(url: URL, filename: String, reason: String, mimeType: String?) async {}
+    func beginPreparingBrowserDownload(id: String, url: URL, filename: String, mimeType: String?) async {}
+    func completePreparingBrowserDownload(id: String) async {}
+    func failPreparingBrowserDownload(id: String, reason: String) async {}
 }
 #endif

@@ -29,6 +29,9 @@ public struct BrowserResourceInspectorSheet: View {
     @State private var groupingOption: ResourceGroupingOption = .none
     @State private var isSelectionMode: Bool = false
     @State private var selectedResourceIDs: Set<String> = []
+    @State private var isShowingBatchDownloadConfirmation: Bool = false
+    @State private var pendingBatchTargets: [WebpageResource] = []
+    @State private var batchDownloadResultMessage: String? = nil
     @State private var collapsedSections: Set<String> = []
     @State private var lastScanTimestamp: Date = .distantPast
 
@@ -1062,20 +1065,49 @@ public struct BrowserResourceInspectorSheet: View {
                 Button {
                     let targets = filteredResources.filter { selectedResourceIDs.contains($0.id) }
                     for target in targets {
-                        guard !target.isDRMProtected && !target.isSegmentChunk else { continue }
                         if let variant = variantMetadataMap[target.id] {
                             viewModel.variantStreamItems[target.id] = variant
                         }
-                        viewModel.promptDownloadFromInspector(for: target)
                     }
-                    isSelectionMode = false
-                    selectedResourceIDs.removeAll()
+                    if targets.count == 1, let single = targets.first {
+                        isSelectionMode = false
+                        selectedResourceIDs.removeAll()
+                        viewModel.promptDownloadFromInspector(for: single)
+                    } else if !targets.isEmpty {
+                        pendingBatchTargets = targets
+                        isShowingBatchDownloadConfirmation = true
+                    }
                 } label: {
                     Label("Download (\(selectedResourceIDs.count))", systemImage: "arrow.down.circle.fill")
                         .font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(selectedResourceIDs.isEmpty)
+                .alert(L10n.tr("Download Selected Resources"), isPresented: $isShowingBatchDownloadConfirmation) {
+                    Button(L10n.tr("Cancel"), role: .cancel) {
+                        pendingBatchTargets = []
+                    }
+                    Button(L10n.tr("Download All")) {
+                        let targets = pendingBatchTargets
+                        pendingBatchTargets = []
+                        isSelectionMode = false
+                        selectedResourceIDs.removeAll()
+                        Task { @MainActor in
+                            let summary = await viewModel.enqueueBatchDownloadsFromInspector(for: targets)
+                            batchDownloadResultMessage = "Submitted: \(summary.submitted), Skipped: \(summary.skipped), Failed: \(summary.failed)"
+                        }
+                    }
+                } message: {
+                    Text(L10n.tr("Queue %@ selected resource(s) for download?", String(describing: pendingBatchTargets.count)))
+                }
+                .alert(L10n.tr("Batch Download"), isPresented: Binding(
+                    get: { batchDownloadResultMessage != nil },
+                    set: { if !$0 { batchDownloadResultMessage = nil } }
+                )) {
+                    Button(L10n.tr("OK"), role: .cancel) { batchDownloadResultMessage = nil }
+                } message: {
+                    Text(batchDownloadResultMessage ?? "")
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)

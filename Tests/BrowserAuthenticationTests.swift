@@ -208,6 +208,42 @@ final class BrowserAuthenticationTests: XCTestCase {
 
         waitForExpectations(timeout: 2.0)
     }
+
+    func testDifferentRealmDoesNotReuseRootPathCredential() {
+        KeychainManager.shared.storeInternetPassword(
+            username: "rootUser",
+            password: "rootPassword",
+            server: "realm.example.com",
+            protocolType: "https",
+            path: "/"
+        )
+
+        let handler = BrowserAuthenticationHandler(keychain: .shared)
+        let space = URLProtectionSpace(
+            host: "realm.example.com",
+            port: 443,
+            protocol: "https",
+            realm: "RestrictedAdmin",
+            authenticationMethod: NSURLAuthenticationMethodHTTPBasic
+        )
+        let challenge = URLAuthenticationChallenge(
+            protectionSpace: space,
+            proposedCredential: nil,
+            previousFailureCount: 0,
+            failureResponse: nil,
+            error: nil,
+            sender: DummyChallengeSender()
+        )
+
+        let expectation = self.expectation(description: "Realm mismatch skips root fallback")
+        handler.handleChallenge(challenge, targetPageURL: URL(string: "https://realm.example.com/admin")!) { disposition, credential in
+            XCTAssertEqual(disposition, .cancelAuthenticationChallenge)
+            XCTAssertNil(credential)
+            expectation.fulfill()
+        }
+
+        waitForExpectations(timeout: 2.0)
+    }
 }
 
 private final class DummyChallengeSender: NSObject, URLAuthenticationChallengeSender {

@@ -88,8 +88,10 @@ public final class BrowserAuthenticationHandler {
 
         // Check Keychain if this is the first attempt
         if challenge.previousFailureCount == 0 {
-            if let saved = keychain.getInternetPassword(server: serverKey, path: authPath) ??
-                           keychain.getInternetPassword(server: host, path: "/") {
+            let allowRootFallback = (space.realm?.isEmpty ?? true)
+            let saved = keychain.getInternetPassword(server: serverKey, path: authPath)
+                ?? (allowRootFallback ? keychain.getInternetPassword(server: host, path: "/") : nil)
+            if let saved {
                 let credential = URLCredential(
                     user: saved.username,
                     password: saved.password,

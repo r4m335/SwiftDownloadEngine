@@ -163,6 +163,75 @@ extension BrowserViewModel {
         }
     }
 
+    public struct BatchDownloadSummary: Equatable, Sendable {
+        public let submitted: Int
+        public let skipped: Int
+        public let failed: Int
+    }
+
+    /// Validates and submits multiple selected resources from the Resource Inspector as a real batch
+    /// without overwriting a single download configuration sheet.
+    @MainActor
+    public func enqueueBatchDownloadsFromInspector(for resources: [WebpageResource]) async -> BatchDownloadSummary {
+        var submitted = 0
+        var skipped = 0
+        var failed = 0
+
+        for resource in resources {
+            guard !resource.isDRMProtected,
+                  !resource.isSegmentChunk,
+                  BrowserURLResolver.isValidDownloadURL(resource.url) else {
+                skipped += 1
+                continue
+            }
+
+            let matchedCandidate = self.mediaCandidates.first { cand in
+                cand.id == resource.id ||
+                cand.rawURL.caseInsensitiveCompare(resource.url.absoluteString) == .orderedSame ||
+                (cand.httpURL != nil && cand.url == resource.url)
+            }
+            let candidate = matchedCandidate ?? BrowserMediaCandidateClassifier.classify(resource: resource)
+            let decision = BrowserDownloadDecisionPipeline.decide(
+                candidate: candidate,
+                availableResources: discoveredResources,
+                availableCandidates: mediaCandidates
+            )
+
+            switch decision.action {
+            case .directDownload(let url, let filename, _):
+                guard let delegate = downloadDelegate else {
+                    failed += 1
+                    continue
+                }
+                let finalName = filename.isEmpty
+                    ? (resource.suggestedFilename.isEmpty ? "download" : resource.suggestedFilename)
+                    : filename
+                do {
+                    try await delegate.handleDownloadRequest(
+                        url: url,
+                        filename: finalName,
+                        threadCount: 6,
+                        speedLimitBytesPerSecond: nil,
+                        requestContext: resource.requestContext ?? candidate.requestContext
+                    )
+                    submitted += 1
+                } catch {
+                    failed += 1
+                    recordFailedResourceDownload(
+                        url: url,
+                        filename: finalName,
+                        reason: error.localizedDescription,
+                        mimeType: resource.mimeType
+                    )
+                }
+            default:
+                skipped += 1
+            }
+        }
+
+        return BatchDownloadSummary(submitted: submitted, skipped: skipped, failed: failed)
+    }
+
     public func promptDownloadFromInspector(for resource: WebpageResource) {
         activeDownloadResource = resource
         resumeTargetTransferID = nil
