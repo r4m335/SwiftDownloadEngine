@@ -89,6 +89,24 @@ final class MagnetLinkTests: XCTestCase {
         }
     }
 
+    func testTotalURILengthAndParameterCountAreBounded() {
+        let base = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+        let repeatedTrackers = (0...MagnetLinkParser.maximumParameterCount)
+            .map { "tr=https%3A%2F%2Ftracker\($0).example%2Fannounce" }
+            .joined(separator: "&")
+        let tooManyParams = "\(base)&\(repeatedTrackers)"
+
+        XCTAssertThrowsError(try MagnetLinkParser.parse(tooManyParams)) { error in
+            XCTAssertEqual(error as? MagnetLinkError, .parameterTooLong)
+        }
+
+        let oversizedPad = String(repeating: "a", count: MagnetLinkParser.maximumURILength)
+        let oversizedURI = "\(base)&dn=\(oversizedPad)"
+        XCTAssertThrowsError(try MagnetLinkParser.parse(oversizedURI)) { error in
+            XCTAssertEqual(error as? MagnetLinkError, .parameterTooLong)
+        }
+    }
+
     #if canImport(SwiftUI)
     @MainActor
     func testBrowserConfirmationHandsValidatedMagnetToTorrentDelegate() async throws {

@@ -391,13 +391,30 @@ extension BrowserViewModel {
     }
 
     @discardableResult
-    public func openMagnetExternally() -> Bool {
+    public func openMagnetExternally() async -> Bool {
         guard let url = magnetCandidate?.uri else { return false }
         #if canImport(UIKit)
-        UIApplication.shared.open(url)
-        return true
+        let opened = await withCheckedContinuation { continuation in
+            UIApplication.shared.open(url, options: [:]) { success in
+                continuation.resume(returning: success)
+            }
+        }
+        if opened {
+            magnetErrorMessage = nil
+            isShowingMagnetSheet = false
+            magnetCandidate = nil
+            magnetSourcePageURL = nil
+        }
+        return opened
         #elseif canImport(AppKit)
-        return NSWorkspace.shared.open(url)
+        let opened = NSWorkspace.shared.open(url)
+        if opened {
+            magnetErrorMessage = nil
+            isShowingMagnetSheet = false
+            magnetCandidate = nil
+            magnetSourcePageURL = nil
+        }
+        return opened
         #else
         return false
         #endif

@@ -1033,11 +1033,17 @@ public struct BrowserMagnetConfirmationSheet: View {
     }
 
     func openExternally() {
-        guard viewModel.openMagnetExternally() else {
-            viewModel.magnetErrorMessage = "No external torrent application could be opened."
-            return
+        viewModel.magnetErrorMessage = nil
+        isSubmitting = true
+        Task { @MainActor in
+            let opened = await viewModel.openMagnetExternally()
+            isSubmitting = false
+            guard opened else {
+                viewModel.magnetErrorMessage = "No external torrent application could be opened."
+                return
+            }
+            presentationMode.wrappedValue.dismiss()
         }
-        presentationMode.wrappedValue.dismiss()
     }
 
     func magnetDetailRow(label: String, value: String) -> some View {

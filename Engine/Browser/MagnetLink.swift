@@ -97,9 +97,14 @@ public struct MagnetLink: Codable, Sendable, Equatable {
 public enum MagnetLinkParser {
     public static let maximumDisplayNameLength = 512
     public static let maximumParameterLength = 4096
+    public static let maximumParameterCount = 128
+    public static let maximumURILength = 32_768
 
     public static func parse(_ value: String) throws -> MagnetLink {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= maximumURILength else {
+            throw MagnetLinkError.parameterTooLong
+        }
         guard let url = URL(string: trimmed) else {
             throw MagnetLinkError.invalidStructure
         }
@@ -110,6 +115,9 @@ public enum MagnetLinkParser {
         guard url.scheme?.lowercased() == "magnet" else {
             throw MagnetLinkError.invalidScheme
         }
+        guard url.absoluteString.count <= maximumURILength else {
+            throw MagnetLinkError.parameterTooLong
+        }
         guard url.host == nil || url.host?.isEmpty == true,
               url.user == nil,
               url.password == nil,
@@ -118,6 +126,9 @@ public enum MagnetLinkParser {
         }
 
         let items = components.queryItems ?? []
+        guard items.count <= maximumParameterCount else {
+            throw MagnetLinkError.parameterTooLong
+        }
         let exactTopics = items.compactMap { item -> String? in
             guard item.name.lowercased() == "xt", let value = item.value else { return nil }
             return value
