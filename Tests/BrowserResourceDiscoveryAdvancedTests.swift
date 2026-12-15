@@ -354,4 +354,30 @@ final class BrowserResourceDiscoveryAdvancedTests: XCTestCase {
         XCTAssertEqual(coordinator.telemetry.probeTimeoutsCount, 1)
         coordinator.cancelInFlightProbes(for: tabID)
     }
+
+    func testSnifferFilterRejectsGenericOctetStreamWithoutAllowedExtension() {
+        let filter = BrowserSnifferFilter()
+
+        let genericBinary = BrowserMediaCandidate(
+            id: "bin-1",
+            url: URL(string: "https://example.com/telemetry.bin")!,
+            rawURL: "https://example.com/telemetry.bin",
+            kind: .directFile,
+            mimeType: "application/octet-stream",
+            suggestedFilename: "telemetry.bin",
+            availability: .downloadable
+        )
+        XCTAssertFalse(filter.matches(candidate: genericBinary))
+
+        let octetStreamZip = BrowserMediaCandidate(
+            id: "zip-1",
+            url: URL(string: "https://example.com/archive.zip")!,
+            rawURL: "https://example.com/archive.zip",
+            kind: .directFile,
+            mimeType: "application/octet-stream",
+            suggestedFilename: "archive.zip",
+            availability: .downloadable
+        )
+        XCTAssertTrue(filter.matches(candidate: octetStreamZip))
+    }
 }

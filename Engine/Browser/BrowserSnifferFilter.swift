@@ -19,7 +19,7 @@ public struct BrowserSnifferFilter: Codable, Sendable, Equatable, SchemaVersione
 
     public static let defaultMIMETypes: [String] = [
         "video/", "audio/", "application/vnd.apple.mpegurl", "application/dash+xml",
-        "application/x-mpegurl", "application/octet-stream", "application/zip",
+        "application/x-mpegurl", "application/zip",
         "application/x-zip-compressed", "application/pdf"
     ]
 
@@ -69,11 +69,20 @@ public struct BrowserSnifferFilter: Codable, Sendable, Equatable, SchemaVersione
             }
         }
 
-        // Check MIME type if present
-        if let mime = candidate.mimeType?.lowercased() {
-            if allowedMIMETypes.contains(where: { prefix in
-                let p = prefix.lowercased()
-                return mime.hasPrefix(p) || mime.contains(p)
+        // Check MIME type if present (prefix match for wildcard categories like "video/", exact match otherwise)
+        if let rawMIME = candidate.mimeType?
+            .split(separator: ";", maxSplits: 1, omittingEmptySubsequences: true)
+            .first?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+           !rawMIME.isEmpty {
+            if allowedMIMETypes.contains(where: { pattern in
+                let p = pattern.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard !p.isEmpty else { return false }
+                if p.hasSuffix("/") {
+                    return rawMIME.hasPrefix(p)
+                }
+                return rawMIME == p
             }) {
                 return true
             }
