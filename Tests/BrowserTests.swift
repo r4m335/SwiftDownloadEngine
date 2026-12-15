@@ -2089,4 +2089,30 @@ final class BrowserTests: XCTestCase {
         XCTAssertEqual(mseSupport.status, .unsupported)
         XCTAssertTrue(mseSupport.reason.contains("MediaSource (MSE) stream"))
     }
+
+    func testAboutSchemeRestrictedToBlankAndSrcdoc() {
+        XCTAssertTrue(BrowserURLResolver.isValidWebNavigationURL(URL(string: "about:blank")))
+        XCTAssertTrue(BrowserURLResolver.isValidWebNavigationURL(URL(string: "about:srcdoc")))
+        XCTAssertFalse(BrowserURLResolver.isValidWebNavigationURL(URL(string: "about:config")))
+        XCTAssertFalse(BrowserURLResolver.isValidWebNavigationURL(URL(string: "about:settings")))
+    }
+
+    func testHTTPSUpgradeFallbackBlocksTLSTrustFailuresAndCancellation() {
+        XCTAssertFalse(BrowserURLResolver.shouldFallbackFromHTTPSUpgrade(
+            domain: NSURLErrorDomain,
+            code: NSURLErrorServerCertificateUntrusted
+        ))
+        XCTAssertFalse(BrowserURLResolver.shouldFallbackFromHTTPSUpgrade(
+            domain: NSURLErrorDomain,
+            code: NSURLErrorSecureConnectionFailed
+        ))
+        XCTAssertFalse(BrowserURLResolver.shouldFallbackFromHTTPSUpgrade(
+            domain: NSURLErrorDomain,
+            code: NSURLErrorCancelled
+        ))
+        XCTAssertTrue(BrowserURLResolver.shouldFallbackFromHTTPSUpgrade(
+            domain: NSURLErrorDomain,
+            code: NSURLErrorCannotConnectToHost
+        ))
+    }
 }

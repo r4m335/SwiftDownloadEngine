@@ -258,6 +258,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     var progressObserver: NSKeyValueObservation?
     var navigationObservers: [NSKeyValueObservation] = []
     let redirectLoopDetector = BrowserRedirectLoopDetector()
+    private var hasPendingServerRedirect: Bool = false
     var lastScrollOffsetY: CGFloat = 0
 
     // Navigation generation to drop late/stale callbacks from superseded navigations
@@ -376,6 +377,10 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         _ webView: WKWebView,
         didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!
     ) {
+        hasPendingServerRedirect = true
+        if let url = webView.url {
+            _ = redirectLoopDetector.recordNavigation(url: url)
+        }
         BrowserDiagnosticLogger.shared.log(
             category: .redirect,
             message: "Server redirect received",
@@ -385,6 +390,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        hasPendingServerRedirect = false
         let capturedGen = self.navigationGeneration
         BrowserDiagnosticLogger.shared.log(
             category: .navigation,
@@ -563,21 +569,31 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     }
 
     public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        hasPendingServerRedirect = false
         let nsError = error as NSError
         let failedURL = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
         if let failedURL,
            let originalHTTP = pendingHTTPSUpgrades.removeValue(forKey: failedURL.absoluteString) {
-            if let host = originalHTTP.host?.lowercased() {
-                httpsUpgradeFallbackHosts.insert(host)
+            if BrowserURLResolver.shouldFallbackFromHTTPSUpgrade(error: nsError) {
+                if let host = originalHTTP.host?.lowercased() {
+                    httpsUpgradeFallbackHosts.insert(host)
+                }
+                BrowserDiagnosticLogger.shared.log(
+                    category: .navigation,
+                    message: "HTTPS upgrade failed; falling back to HTTP for \(originalHTTP.host ?? originalHTTP.absoluteString)",
+                    url: originalHTTP,
+                    tabID: tabID
+                )
+                webView.load(URLRequest(url: originalHTTP))
+                return
+            } else {
+                BrowserDiagnosticLogger.shared.log(
+                    category: .navigation,
+                    message: "Blocked HTTPS-to-HTTP downgrade due to TLS/cancellation error (\(nsError.code)) for \(originalHTTP.host ?? originalHTTP.absoluteString)",
+                    url: failedURL,
+                    tabID: tabID
+                )
             }
-            BrowserDiagnosticLogger.shared.log(
-                category: .navigation,
-                message: "HTTPS upgrade failed; falling back to HTTP for \(originalHTTP.host ?? originalHTTP.absoluteString)",
-                url: originalHTTP,
-                tabID: tabID
-            )
-            webView.load(URLRequest(url: originalHTTP))
-            return
         }
         let capturedGen = self.navigationGeneration
         BrowserDiagnosticLogger.shared.log(
@@ -1043,10 +1059,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             }
         }
 
-        // Redirect loop detection for automatic navigations (Milestone B.2)
-        if isMainFrame && navigationAction.navigationType == .other {
+        // Redirect loop detection for actual redirect chains and automatic in-page redirects
+        if isMainFrame && (hasPendingServerRedirect || (navigationAction.navigationType == .other && webView.isLoading)) {
             let loopEvaluation = redirectLoopDetector.recordNavigation(url: url)
             if loopEvaluation.isLoopDetected {
+                hasPendingServerRedirect = false
                 decisionHandler(.cancel)
                 Task { @MainActor [weak self] in
                     self?.viewModel?.errorMessage = loopEvaluation.reason
@@ -1055,6 +1072,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 return
             }
         } else if isMainFrame && navigationAction.navigationType == .linkActivated {
+            hasPendingServerRedirect = false
             redirectLoopDetector.reset()
         }
 

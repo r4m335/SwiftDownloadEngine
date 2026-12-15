@@ -280,7 +280,6 @@ public struct BrowserURLResolver {
         let urlString = url.absoluteString.lowercased()
         if urlString == "about:blank" || urlString == "about:srcdoc" { return true }
         guard let scheme = url.scheme?.lowercased() else { return false }
-        if scheme == "about" { return true }
         guard (scheme == "http" || scheme == "https"),
               let host = url.host, !host.isEmpty else {
             return false
@@ -393,6 +392,52 @@ public struct BrowserURLResolver {
         }
 
         return false
+    }
+
+    /// Evaluates whether a failed HTTPS-upgrade provisional navigation should fall back to HTTP.
+    /// Rejects user cancellation and TLS/certificate/trust failures so invalid certificates are never silently downgraded.
+    public static func shouldFallbackFromHTTPSUpgrade(error: NSError) -> Bool {
+        let hasPeerTrust: Bool
+        #if canImport(Foundation)
+        hasPeerTrust = error.userInfo[NSURLErrorFailingURLPeerTrustErrorKey] != nil
+        #else
+        hasPeerTrust = false
+        #endif
+        return shouldFallbackFromHTTPSUpgrade(
+            domain: error.domain,
+            code: error.code,
+            hasPeerTrustError: hasPeerTrust
+        )
+    }
+
+    public static func shouldFallbackFromHTTPSUpgrade(
+        domain: String,
+        code: Int,
+        hasPeerTrustError: Bool = false
+    ) -> Bool {
+        if hasPeerTrustError {
+            return false
+        }
+        if domain == NSURLErrorDomain {
+            let blockedCodes: Set<Int> = [
+                NSURLErrorCancelled,
+                NSURLErrorSecureConnectionFailed,
+                NSURLErrorServerCertificateHasBadDate,
+                NSURLErrorServerCertificateUntrusted,
+                NSURLErrorServerCertificateHasUnknownRoot,
+                NSURLErrorServerCertificateNotYetValid,
+                NSURLErrorClientCertificateRejected,
+                NSURLErrorClientCertificateRequired
+            ]
+            if blockedCodes.contains(code) {
+                return false
+            }
+        }
+        // CoreFoundation SSL error codes (-9899...-9800)
+        if code <= -9800 && code >= -9899 {
+            return false
+        }
+        return true
     }
 
     private static func makeSearchURL(for query: String, searchEngine: BrowserSearchEngine) -> URL? {
