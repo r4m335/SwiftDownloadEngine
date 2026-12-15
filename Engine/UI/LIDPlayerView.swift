@@ -262,8 +262,13 @@ public struct LIDPlayerView: View {
     @State var showSubtitleFileImporter: Bool = false
     @State var sessionId: String = String(UUID().uuidString.prefix(8).uppercased())
     @State var isHoldingSpeedBoost: Bool = false
-    @State var voiceHeardTime: Double? = nil
-    @State var textSeenTime: Double? = nil
+
+    @AppStorage("lid_subtitle_delay_panel_offset_x") var subtitleDelayPanelOffsetX: Double = 0
+    @AppStorage("lid_subtitle_delay_panel_offset_y") var subtitleDelayPanelOffsetY: Double = 0
+    @AppStorage("lid_speed_panel_offset_x") var speedPanelOffsetX: Double = 0
+    @AppStorage("lid_speed_panel_offset_y") var speedPanelOffsetY: Double = 0
+    @State var subtitleDelayPanelDragOffset: CGSize = .zero
+    @State var speedPanelDragOffset: CGSize = .zero
 
     // Gesture state HUD overlays
     @State var brightnessLevel: Double = 0.5
@@ -465,11 +470,20 @@ public struct LIDPlayerView: View {
                         }
                     }
 
-                VStack {
-                    Spacer()
-                    floatingSubtitleDelayPanel
-                        .padding(.bottom, showControls ? 140 : 50)
-                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                GeometryReader { proxy in
+                    VStack {
+                        Spacer()
+                        floatingSubtitleDelayPanel(containerSize: proxy.size)
+                            .padding(.bottom, showControls ? 140 : 50)
+                            .offset(clampedFloatingPanelOffset(
+                                savedX: subtitleDelayPanelOffsetX,
+                                savedY: subtitleDelayPanelOffsetY,
+                                drag: subtitleDelayPanelDragOffset,
+                                containerSize: proxy.size
+                            ))
+                            .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
 
@@ -484,11 +498,20 @@ public struct LIDPlayerView: View {
                         }
                     }
 
-                VStack {
-                    Spacer()
-                    floatingSpeedPanel
-                        .padding(.bottom, showControls ? 140 : 50)
-                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                GeometryReader { proxy in
+                    VStack {
+                        Spacer()
+                        floatingSpeedPanel(containerSize: proxy.size)
+                            .padding(.bottom, showControls ? 140 : 50)
+                            .offset(clampedFloatingPanelOffset(
+                                savedX: speedPanelOffsetX,
+                                savedY: speedPanelOffsetY,
+                                drag: speedPanelDragOffset,
+                                containerSize: proxy.size
+                            ))
+                            .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
 
@@ -599,8 +622,6 @@ public struct LIDPlayerView: View {
             }
             showSubtitleDelayPanel = false
             showSpeedPanel = false
-            voiceHeardTime = nil
-            textSeenTime = nil
             #if canImport(UIKit)
             orientationManager.restorePortrait(session: sessionId)
             #endif

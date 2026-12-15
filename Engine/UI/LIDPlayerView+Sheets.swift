@@ -347,17 +347,103 @@ extension LIDPlayerView {
         }
     }
 
-    // MARK: - Compact Floating Subtitle Delay Controller (VLC-Style Sync)
+    // MARK: - Draggable Floating Panel Helpers
 
-    var floatingSubtitleDelayPanel: some View {
-        VStack(spacing: 8) {
-            // Row 1: Title pill
-            Text(L10n.tr("Subtitle delay"))
+    func clampedFloatingPanelOffset(
+        savedX: Double,
+        savedY: Double,
+        drag: CGSize,
+        containerSize: CGSize
+    ) -> CGSize {
+        let halfPanelWidth: CGFloat = 170
+        let maxX = max(0, (containerSize.width / 2) - halfPanelWidth - 12)
+        let maxUpY = max(0, containerSize.height - 240)
+        let maxDownY: CGFloat = showControls ? 90 : 20
+        let rawX = CGFloat(savedX) + drag.width
+        let rawY = CGFloat(savedY) + drag.height
+        return CGSize(
+            width: min(maxX, max(-maxX, rawX)),
+            height: min(maxDownY, max(-maxUpY, rawY))
+        )
+    }
+
+    func floatingPanelHeader(
+        title: String,
+        containerSize: CGSize,
+        dragOffset: Binding<CGSize>,
+        savedOffsetX: Binding<Double>,
+        savedOffsetY: Binding<Double>,
+        onClose: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            // Draggable dot handle
+            ZStack {
+                Circle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(width: 24, height: 24)
+                Circle()
+                    .fill(Color.orange)
+                    .frame(width: 10, height: 10)
+            }
+            .frame(width: 36, height: 36)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .onChanged { value in
+                        dragOffset.wrappedValue = value.translation
+                    }
+                    .onEnded { value in
+                        let clamped = clampedFloatingPanelOffset(
+                            savedX: savedOffsetX.wrappedValue,
+                            savedY: savedOffsetY.wrappedValue,
+                            drag: value.translation,
+                            containerSize: containerSize
+                        )
+                        savedOffsetX.wrappedValue = Double(clamped.width)
+                        savedOffsetY.wrappedValue = Double(clamped.height)
+                        dragOffset.wrappedValue = .zero
+                    }
+            )
+
+            Spacer()
+
+            Text(title)
                 .scaledFont(size: 15, weight: .bold)
                 .foregroundColor(Color.orange)
-                .frame(maxWidth: 340)
-                .frame(height: 36)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            Spacer()
+
+            // Close button
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .scaledFont(size: 13, weight: .bold)
+                    .foregroundColor(.white.opacity(0.85))
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: 340)
+        .frame(height: 36)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    // MARK: - Compact Floating Subtitle Delay Controller
+
+    func floatingSubtitleDelayPanel(containerSize: CGSize) -> some View {
+        VStack(spacing: 8) {
+            // Row 1: Draggable dot + Title + Close button
+            floatingPanelHeader(
+                title: L10n.tr("Subtitle delay"),
+                containerSize: containerSize,
+                dragOffset: $subtitleDelayPanelDragOffset,
+                savedOffsetX: $subtitleDelayPanelOffsetX,
+                savedOffsetY: $subtitleDelayPanelOffsetY
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showSubtitleDelayPanel = false
+                }
+            }
 
             // Row 2: Stepper pill: <  0 ms  >
             HStack {
@@ -393,51 +479,16 @@ extension LIDPlayerView {
             .frame(height: 44)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            // Row 3: Action Buttons [ ✓ VOICE HEARD ] [ ✓ TEXT SEEN ] [ RESET ]
-            HStack(spacing: 8) {
-                // Voice Heard Button
-                Button {
-                    handleVoiceHeardTapped()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark")
-                            .scaledFont(size: 11, weight: .black)
-                        Text(L10n.tr("VOICE HEARD"))
-                            .scaledFont(size: 11, weight: .bold)
-                    }
-                    .foregroundColor(voiceHeardTime != nil ? Color.orange : .white)
-                    .frame(maxWidth: .infinity, minHeight: 38)
+            // Row 3: Reset Button
+            Button {
+                handleResetSubtitleDelay()
+            } label: {
+                Text(L10n.tr("RESET"))
+                    .scaledFont(size: 12, weight: .bold)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: 340, minHeight: 38)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-
-                // Text Seen Button
-                Button {
-                    handleTextSeenTapped()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark")
-                            .scaledFont(size: 11, weight: .black)
-                        Text(L10n.tr("TEXT SEEN"))
-                            .scaledFont(size: 11, weight: .bold)
-                    }
-                    .foregroundColor(textSeenTime != nil ? Color.orange : .white)
-                    .frame(maxWidth: .infinity, minHeight: 38)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-
-                // Reset Button
-                Button {
-                    handleResetSubtitleDelay()
-                } label: {
-                    Text(L10n.tr("RESET"))
-                        .scaledFont(size: 11, weight: .bold)
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 38)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
             }
-            .frame(maxWidth: 340)
         }
         .padding(.horizontal, 20)
         .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 3)
@@ -465,53 +516,8 @@ extension LIDPlayerView {
         }
     }
 
-    func handleVoiceHeardTapped() {
-        let now = engine.currentPositionSeconds
-        voiceHeardTime = now
-        PipelineLogger.shared.logPlayer(
-            session: sessionId,
-            category: "SubtitleSync",
-            message: "Voice heard recorded at \(String(format: "%.3f", now))s"
-        )
-        if let textTime = textSeenTime {
-            applyCalculatedSubtitleDelay(voiceTime: now, textTime: textTime)
-        }
-    }
-
-    func handleTextSeenTapped() {
-        let now = engine.currentPositionSeconds
-        textSeenTime = now
-        PipelineLogger.shared.logPlayer(
-            session: sessionId,
-            category: "SubtitleSync",
-            message: "Text seen recorded at \(String(format: "%.3f", now))s"
-        )
-        if let voiceTime = voiceHeardTime {
-            applyCalculatedSubtitleDelay(voiceTime: voiceTime, textTime: now)
-        }
-    }
-
-    func applyCalculatedSubtitleDelay(voiceTime: Double, textTime: Double) {
-        let rawDiff = voiceTime - textTime
-        // Round to nearest 50ms for clean integer-friendly offset
-        let roundedDiff = (round(rawDiff * 20.0) / 20.0)
-        let current = engine.trackManager.subtitleDelay
-        let base = (current.isFinite && !current.isNaN) ? current : 0.0
-        let newDelay = base + roundedDiff
-        engine.setSubtitleDelay(seconds: newDelay)
-        PipelineLogger.shared.logPlayer(
-            session: sessionId,
-            category: "SubtitleSync",
-            message: "Calculated sync delay: diff=\(String(format: "%.3f", roundedDiff))s, newDelay=\(String(format: "%.3f", newDelay))s"
-        )
-        voiceHeardTime = nil
-        textSeenTime = nil
-    }
-
     func handleResetSubtitleDelay() {
         engine.setSubtitleDelay(seconds: 0.0)
-        voiceHeardTime = nil
-        textSeenTime = nil
         PipelineLogger.shared.logPlayer(
             session: sessionId,
             category: "SubtitleSync",
@@ -521,17 +527,22 @@ extension LIDPlayerView {
 
     // MARK: - Compact Floating Playback Speed Controller
 
-    var floatingSpeedPanel: some View {
+    func floatingSpeedPanel(containerSize: CGSize) -> some View {
         VStack(spacing: 8) {
-            // Row 1: Title pill
-            Text(L10n.tr("Playback speed"))
-                .scaledFont(size: 15, weight: .bold)
-                .foregroundColor(Color.orange)
-                .frame(maxWidth: 340)
-                .frame(height: 36)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            // Row 1: Draggable dot + Title + Close button
+            floatingPanelHeader(
+                title: L10n.tr("Playback speed"),
+                containerSize: containerSize,
+                dragOffset: $speedPanelDragOffset,
+                savedOffsetX: $speedPanelOffsetX,
+                savedOffsetY: $speedPanelOffsetY
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showSpeedPanel = false
+                }
+            }
 
-            // Row 2: Continuous Slider pill: 0.0× ───●─── 2.0×
+            // Row 2: Continuous Slider pill: 0.0× ───●─── 4.0×
             HStack(spacing: 12) {
                 Text("0.0×")
                     .scaledFont(size: 12, weight: .bold, design: .monospaced)
@@ -548,11 +559,11 @@ extension LIDPlayerView {
                             }
                         }
                     ),
-                    in: 0.0...2.0
+                    in: 0.0...4.0
                 )
                 .accentColor(Color.orange)
 
-                Text("2.0×")
+                Text("4.0×")
                     .scaledFont(size: 12, weight: .bold, design: .monospaced)
                     .foregroundColor(.white.opacity(0.7))
             }
@@ -619,8 +630,6 @@ extension LIDPlayerView {
         }
         showSubtitleDelayPanel = false
         showSpeedPanel = false
-        voiceHeardTime = nil
-        textSeenTime = nil
         #if canImport(UIKit)
         orientationManager.restorePortrait(session: sessionId)
         #endif
