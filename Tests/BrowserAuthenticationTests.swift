@@ -101,7 +101,7 @@ final class BrowserAuthenticationTests: XCTestCase {
         XCTAssertTrue(provider.prompted)
 
         // Verify stored in Keychain for subsequent attempts
-        let saved = KeychainManager.shared.getInternetPassword(server: self.host, path: "/")
+        let saved = KeychainManager.shared.getInternetPassword(server: self.host, path: "/Prompt Area")
         XCTAssertEqual(saved?.username, "userFromPrompt")
         XCTAssertEqual(saved?.password, "promptSecret987")
     }
