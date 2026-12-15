@@ -762,6 +762,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
 
         super.init()
+        self.tabPreviewCache.pruneOrphanedPreviews(activeTabIDs: Set(self.tabManager.tabs.map(\.id)))
         self.permissionCoordinator.provider = self
         discoveryCoordinator.onStateChanged = { [weak self] in
             guard let self = self else { return }
@@ -1512,11 +1513,16 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             self.historyStore.recordVisit(url: effectiveURL, title: tab.title, isIncognito: tab.isIncognito)
             #if canImport(UIKit)
             let tabIncognito = tab.isIncognito
+            let expectedGeneration = tabNavigationGenerations[tabID]
             webView.takeSnapshot(with: nil) { [weak self] image, _ in
                 guard let image, let data = image.jpegData(compressionQuality: 0.6) else { return }
-                self?.tabPreviewCache.setPreview(data, for: tabID, isIncognito: tabIncognito)
-                Task { @MainActor in
-                    self?.publishTabState()
+                Task { @MainActor [weak self] in
+                    self?.commitTabPreviewSnapshot(
+                        data,
+                        for: tabID,
+                        isIncognito: tabIncognito,
+                        expectedGeneration: expectedGeneration
+                    )
                 }
             }
             #endif
@@ -1525,6 +1531,26 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             self.webView = webView
             syncActiveTabState()
         }
+    }
+
+    /// Commits an asynchronously captured snapshot only if the target tab is still open
+    /// and (when provided) its navigation generation has not been superseded.
+    func commitTabPreviewSnapshot(
+        _ data: Data,
+        for tabID: UUID,
+        isIncognito: Bool,
+        expectedGeneration: Int? = nil
+    ) {
+        guard let liveTab = tabManager.tab(withID: tabID) else { return }
+        if let expectedGeneration {
+            #if canImport(WebKit)
+            if let currentGeneration = tabNavigationGenerations[tabID], currentGeneration != expectedGeneration {
+                return
+            }
+            #endif
+        }
+        tabPreviewCache.setPreview(data, for: tabID, isIncognito: liveTab.isIncognito || isIncognito)
+        publishTabState()
     }
 
     func updateWebViewProgress(for tabID: UUID, webView: WKWebView) {

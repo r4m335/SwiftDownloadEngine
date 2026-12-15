@@ -152,6 +152,67 @@ final class BrowserBookmarksAndHistoryTests: XCTestCase {
         XCTAssertNil(cache.preview(for: incognitoTabID))
     }
 
+    func testTabPreviewCacheMemoryLRUEvictionAndDiskPruning() throws {
+        let previewDir = tempDirectory.appendingPathComponent("TabPreviewsBounded")
+        let cache = BrowserTabPreviewCache(
+            customCacheDirectoryURL: previewDir,
+            maxMemoryBytes: 10,
+            maxDiskBytes: 10,
+            maxDiskAge: 60
+        )
+
+        let id1 = UUID()
+        let id2 = UUID()
+        let id3 = UUID()
+        let chunk = Data(repeating: 0xAA, count: 6)
+
+        cache.setPreview(chunk, for: id1, isIncognito: false)
+        // Ensure distinct modification timestamps for deterministic disk LRU ordering
+        Thread.sleep(forTimeInterval: 0.02)
+        cache.setPreview(chunk, for: id2, isIncognito: false)
+
+        // Memory budget is 10 bytes, so inserting id2 (6 bytes) evicts id1 from memory
+        XCTAssertLessThanOrEqual(cache.memoryUsageBytes, 10)
+        XCTAssertEqual(cache.memoryEntryCount, 1)
+        // Disk budget is 10 bytes, so oldest disk file (id1) was pruned
+        XCTAssertLessThanOrEqual(cache.diskUsageBytes(), 10)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: previewDir.appendingPathComponent("\(id1.uuidString).jpg").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: previewDir.appendingPathComponent("\(id2.uuidString).jpg").path))
+
+        // Age expiration via pruneDiskCache(now:)
+        cache.pruneDiskCache(now: Date().addingTimeInterval(120))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: previewDir.appendingPathComponent("\(id2.uuidString).jpg").path))
+        XCTAssertEqual(cache.diskUsageBytes(), 0)
+
+        // Orphaned file cleanup
+        cache.setPreview(chunk, for: id2, isIncognito: false)
+        cache.setPreview(chunk, for: id3, isIncognito: false)
+        cache.pruneOrphanedPreviews(activeTabIDs: [id3])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: previewDir.appendingPathComponent("\(id2.uuidString).jpg").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: previewDir.appendingPathComponent("\(id3.uuidString).jpg").path))
+    }
+
+    func testAsyncSnapshotAfterCloseDoesNotRecreatePreview() throws {
+        let previewDir = tempDirectory.appendingPathComponent("TabPreviewsAsyncRace")
+        let cache = BrowserTabPreviewCache(customCacheDirectoryURL: previewDir)
+        let viewModel = BrowserViewModel(tabPreviewCache: cache)
+
+        let privateTabID = viewModel.createNewTab(isIncognito: true)
+        let normalTabID = viewModel.createNewTab(isIncognito: false)
+        let snapshotData = Data([0xFF, 0xD8, 0xFF, 0xE0])
+
+        // Close both tabs before their pending async snapshots finish
+        viewModel.closeTab(privateTabID)
+        viewModel.closeTab(normalTabID)
+
+        viewModel.commitTabPreviewSnapshot(snapshotData, for: privateTabID, isIncognito: true)
+        viewModel.commitTabPreviewSnapshot(snapshotData, for: normalTabID, isIncognito: false)
+
+        XCTAssertNil(cache.preview(for: privateTabID), "Closed private tab snapshot must never be cached")
+        XCTAssertNil(cache.preview(for: normalTabID), "Closed normal tab snapshot must never be cached")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: previewDir.appendingPathComponent("\(normalTabID.uuidString).jpg").path))
+    }
+
     // MARK: - Brave Search Engine & URL Resolver Tests
 
     func testBraveSearchEngineQueryResolution() {
