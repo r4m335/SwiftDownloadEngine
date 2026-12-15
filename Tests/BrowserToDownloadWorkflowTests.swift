@@ -1170,22 +1170,25 @@ extension BrowserToDownloadWorkflowTests {
         let res1 = WebpageResource(
             id: "batch-1",
             url: URL(string: "https://cdn.example.com/file1.zip")!,
-            resourceType: .download,
+            title: "file1.zip",
             suggestedFilename: "file1.zip",
+            resourceType: .archive,
             isSupported: true
         )
         let res2 = WebpageResource(
             id: "batch-2",
             url: URL(string: "https://cdn.example.com/file2.mp4")!,
-            resourceType: .video,
+            title: "file2.mp4",
             suggestedFilename: "file2.mp4",
+            resourceType: .video,
             isSupported: true
         )
         let resDRM = WebpageResource(
             id: "batch-drm",
             url: URL(string: "https://cdn.example.com/drm.mp4")!,
-            resourceType: .video,
+            title: "drm.mp4",
             suggestedFilename: "drm.mp4",
+            resourceType: .video,
             isSupported: false,
             isDRMProtected: true
         )
