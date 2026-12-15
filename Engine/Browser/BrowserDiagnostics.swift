@@ -128,11 +128,13 @@ public final class BrowserDiagnosticLogger {
 
         function postDiag(category, message, details) {
             try {
+                var merged = details || {};
+                merged.isMainFrame = (window === window.top) ? "true" : "false";
                 handler.postMessage({
                     category: category,
                     message: message,
                     url: window.location.href,
-                    details: details || {}
+                    details: merged
                 });
             } catch (_) {}
         }
@@ -164,7 +166,9 @@ public final class BrowserDiagnosticLogger {
         }, true);
 
         // Detect Cloudflare / Turnstile challenge presence and lifecycle
+        var challengeReported = false;
         function checkChallengeState() {
+            if (challengeReported) { return; }
             try {
                 var isCF = document.getElementById("challenge-stage") !== null ||
                            document.getElementById("challenge-form") !== null ||
@@ -173,6 +177,7 @@ public final class BrowserDiagnosticLogger {
                            document.querySelector("iframe[src*='turnstile']") !== null;
 
                 if (isCF) {
+                    challengeReported = true;
                     var title = document.title || "";
                     var bodyText = document.body ? document.body.innerText || "" : "";
                     var hasTokenStatus = bodyText.indexOf("Generating access token") !== -1 ||
@@ -192,6 +197,23 @@ public final class BrowserDiagnosticLogger {
         } else {
             document.addEventListener("DOMContentLoaded", checkChallengeState);
             window.addEventListener("load", checkChallengeState);
+        }
+
+        if (typeof MutationObserver !== "undefined") {
+            var challengeScheduled = false;
+            var cfObserver = new MutationObserver(function() {
+                if (challengeReported || challengeScheduled) { return; }
+                challengeScheduled = true;
+                setTimeout(function() {
+                    challengeScheduled = false;
+                    checkChallengeState();
+                    if (challengeReported) { cfObserver.disconnect(); }
+                }, 250);
+            });
+            var root = document.documentElement || document;
+            if (root) {
+                cfObserver.observe(root, { childList: true, subtree: true });
+            }
         }
     })();
     """#
@@ -281,7 +303,7 @@ public enum BrowserNavigationDiagnosticDetails {
             .joined(separator: "\n")
     }
 
-    private static func sanitizedURLString(_ url: URL?) -> String {
+    public static func sanitizedURLString(_ url: URL?) -> String {
         guard let url else { return "unknown" }
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let queryItems = components.queryItems else {
@@ -289,12 +311,36 @@ public enum BrowserNavigationDiagnosticDetails {
         }
         components.queryItems = queryItems.map { item in
             let name = item.name.lowercased()
-            if name.contains("token") || name.contains("signature") || name.contains("credential") || name.contains("key") {
+            if name.contains("token") || name.contains("signature") || name.contains("credential") || name.contains("key") || name.contains("secret") || name.contains("auth") {
                 return URLQueryItem(name: item.name, value: "<redacted>")
             }
             return item
         }
         return components.url?.absoluteString ?? url.absoluteString
+    }
+
+    /// Redacts sensitive query parameters on embedded URLs and bearer tokens inside diagnostic text.
+    public static func sanitizedText(_ text: String) -> String {
+        guard !text.isEmpty else { return text }
+        var output = text
+        if let urlRegex = try? NSRegularExpression(pattern: #"https?://[^\s"'<>]+"#, options: [.caseInsensitive]) {
+            let matches = urlRegex.matches(in: output, range: NSRange(output.startIndex..<output.endIndex, in: output))
+            for match in matches.reversed() {
+                guard let range = Range(match.range, in: output) else { continue }
+                let raw = String(output[range])
+                if let url = URL(string: raw) {
+                    output.replaceSubrange(range, with: sanitizedURLString(url))
+                }
+            }
+        }
+        if let bearerRegex = try? NSRegularExpression(pattern: #"(?i)bearer\s+[A-Za-z0-9\-._~+/]+=*"#) {
+            output = bearerRegex.stringByReplacingMatches(
+                in: output,
+                range: NSRange(output.startIndex..<output.endIndex, in: output),
+                withTemplate: "Bearer <redacted>"
+            )
+        }
+        return output
     }
 }
 
@@ -393,15 +439,24 @@ public final class BrowserDiagnosticWebKitHandler: NSObject, WKScriptMessageHand
 
         let categoryRaw = dict["category"] as? String ?? "javaScriptError"
         let category = BrowserDiagnosticCategory(rawValue: categoryRaw) ?? .javaScriptError
-        let msg = dict["message"] as? String ?? ""
+        let rawMsg = dict["message"] as? String ?? ""
+        let msg = BrowserNavigationDiagnosticDetails.sanitizedText(rawMsg)
         let urlString = dict["url"] as? String
-        let url = urlString.flatMap { URL(string: $0) }
-        let details = dict["details"] as? [String: String] ?? [:]
+        let sanitizedURL: URL? = urlString.flatMap { URL(string: $0) }.flatMap {
+            URL(string: BrowserNavigationDiagnosticDetails.sanitizedURLString($0))
+        }
+        var details: [String: String] = [:]
+        if let rawDetails = dict["details"] as? [String: String] {
+            for (k, v) in rawDetails {
+                details[k] = BrowserNavigationDiagnosticDetails.sanitizedText(v)
+            }
+        }
+        details["isMainFrame"] = message.frameInfo.isMainFrame ? "true" : "false"
 
         logger.log(
             category: category,
             message: msg,
-            url: url,
+            url: sanitizedURL,
             tabID: tabID,
             details: details
         )

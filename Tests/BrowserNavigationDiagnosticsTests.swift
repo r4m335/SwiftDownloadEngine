@@ -56,4 +56,15 @@ final class BrowserNavigationDiagnosticsTests: XCTestCase {
             "https://example.com/video.mp4?X-Goog-Signature=%3Credacted%3E&plain=value"
         )
     }
+
+    func testSanitizedDiagnosticTextRedactsEmbeddedURLTokensAndBearerHeaders() {
+        let raw = "Fetch failed for https://cdn.example.com/seg.ts?token=secret123&id=42 with Bearer eyJhbGciOiJIUzI1NiJ9.abc"
+        let sanitized = BrowserNavigationDiagnosticDetails.sanitizedText(raw)
+        XCTAssertFalse(sanitized.contains("secret123"))
+        XCTAssertFalse(sanitized.contains("eyJhbGciOiJIUzI1NiJ9"))
+        XCTAssertTrue(sanitized.contains("id=42"))
+        XCTAssertTrue(sanitized.contains("Bearer <redacted>"))
+        XCTAssertTrue(BrowserDiagnosticLogger.diagnosticScript.contains("MutationObserver"))
+        XCTAssertTrue(BrowserDiagnosticLogger.diagnosticScript.contains("isMainFrame"))
+    }
 }
