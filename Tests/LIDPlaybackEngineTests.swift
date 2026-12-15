@@ -370,4 +370,68 @@ final class LIDPlaybackEngineTests: XCTestCase {
         engine.engineDidUpdateTime(engine.mpvBackend, currentSeconds: 99.0, durationSeconds: 200.0)
         XCTAssertEqual(engine.currentPositionSeconds, 0.0)
     }
+
+    @MainActor
+    func testQueryCodecHintRoutingForHLSAndNetworkStreams() {
+        let engine = LIDPlaybackEngine()
+
+        let hlsOpus = LIDPlayerSource.hlsStream(
+            url: URL(string: "https://example.com/stream/master.m3u8?acodec=opus")!,
+            variantPreferences: nil,
+            title: "HLS Opus"
+        )
+        XCTAssertEqual(engine.selectBackend(for: hlsOpus), .mpv)
+
+        let mp4AV1 = LIDPlayerSource.networkStream(
+            url: URL(string: "https://example.com/video.mp4?codecs=av01.0.04M.08")!,
+            headers: [:],
+            title: "MP4 AV1"
+        )
+        XCTAssertEqual(engine.selectBackend(for: mp4AV1), .mpv)
+
+        let mp4H264 = LIDPlayerSource.networkStream(
+            url: URL(string: "https://example.com/video.mp4?codecs=avc1.4d401f")!,
+            headers: [:],
+            title: "MP4 H264"
+        )
+        XCTAssertEqual(engine.selectBackend(for: mp4H264), .avFoundation)
+    }
+
+    @MainActor
+    func testResolveAvailableBackendFallsBackWhenMPVUnavailable() {
+        let engine = LIDPlaybackEngine()
+        let localMP4 = LIDPlayerSource.localFile(
+            url: URL(fileURLWithPath: "/tmp/movie.mp4"),
+            title: "Local MP4"
+        )
+        let localMKV = LIDPlayerSource.localFile(
+            url: URL(fileURLWithPath: "/tmp/movie.mkv"),
+            title: "Local MKV"
+        )
+
+        XCTAssertEqual(engine.resolveAvailableBackend(for: localMP4, mpvAvailable: true), .mpv)
+        XCTAssertEqual(engine.resolveAvailableBackend(for: localMP4, mpvAvailable: false), .avFoundation)
+        XCTAssertEqual(engine.resolveAvailableBackend(for: localMKV, mpvAvailable: false), .mpv)
+    }
+
+    @MainActor
+    func testEngineDidFailSkipsMPVFallbackWhenMPVUnavailable() {
+        let engine = LIDPlaybackEngine()
+        let source = LIDPlayerSource.hlsStream(
+            url: URL(string: "https://example.com/hls/master.m3u8")!,
+            variantPreferences: nil,
+            title: "HLS Fail"
+        )
+        engine.load(source: source, autoPlay: true)
+        XCTAssertEqual(engine.activeBackendType, .avFoundation)
+
+        engine.engineDidFail(engine.avBackend, error: "Network error")
+
+        if LIDPlaybackEngine.isMPVAvailable {
+            XCTAssertEqual(engine.activeBackendType, .mpv)
+        } else {
+            XCTAssertEqual(engine.activeBackendType, .avFoundation)
+            XCTAssertEqual(engine.playbackState, .failed(error: "Network error"))
+        }
+    }
 }

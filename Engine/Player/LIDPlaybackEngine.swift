@@ -137,39 +137,21 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     #endif
 
     public static func isNativeSupportedExtension(_ ext: String) -> Bool {
-        let lower = ext.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).lowercased()
-        return ["mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav", "flac", "caf", "aiff", "alac", "m3u8"].contains(lower)
+        LIDBackendRouter.isNativeSupportedExtension(ext)
     }
 
     /// Determines the optimal playback backend for a given media source based on container,
     /// stream protocol, and platform capabilities.
     public func selectBackend(for source: LIDPlayerSource) -> LIDMediaEngineBackendType {
-        switch source {
-        case .localFile, .partialDownload:
-            return .mpv
-        case .hlsStream(let url, let variantPreferences, _, let requestContext):
-            if let codec = variantPreferences?.preferredCodecPrefix?.lowercased() {
-                let nonNativeCodecs = ["vp9", "vp09", "av01", "av1", "opus", "vorbis"]
-                if nonNativeCodecs.contains(where: { codec.contains($0) }) {
-                    return .mpv
-                }
-            }
-            // Preserve native HLS adaptive bitrate streaming initially.
-            return .avFoundation
-        case .torrentSwarm:
-            // Preserve native BitTorrent AVAssetResourceLoader integration.
-            return .avFoundation
-        case .dashStream:
-            return .mpv
-        case .networkStream(let url, _, _):
-            let ext = url.pathExtension.lowercased()
-            // Direct MP4, M4V, MOV, M4A, MP3 network streams route through AVFoundation for hardware decoding
-            // and AVURLAssetHTTPHeaderFieldsKey support.
-            if ["mp4", "m4v", "mov", "m4a", "mp3", "aac"].contains(ext) {
-                return .avFoundation
-            }
-            return .mpv
-        }
+        LIDBackendRouter.selectBackend(for: source)
+    }
+
+    /// Resolves the runtime playback backend while validating whether `libmpv` is available.
+    public func resolveAvailableBackend(
+        for source: LIDPlayerSource,
+        mpvAvailable: Bool = LIDPlaybackEngine.isMPVAvailable
+    ) -> LIDMediaEngineBackendType {
+        LIDBackendRouter.resolveAvailableBackend(for: source, mpvAvailable: mpvAvailable)
     }
 
     // MARK: - Audio Session Control
@@ -316,7 +298,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
         }
         #endif
 
-        let selected = selectBackend(for: source)
+        let selected = resolveAvailableBackend(for: source)
         self.activeBackendType = selected
         PipelineLogger.shared.logPlayer(
             session: sid,
@@ -333,8 +315,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             mpvBackend.load(source: source, autoPlay: autoPlay)
 
         case .avFoundation:
-            avBackend.load(source: source, autoPlay: autoPlay)
             avBackend.activeSessionGeneration = currentGen
+            avBackend.load(source: source, autoPlay: autoPlay)
             #if canImport(AVFoundation)
             self.player = avBackend.player
             #endif
@@ -763,8 +745,8 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
               engine.activeSessionGeneration == self.sessionGeneration else { return }
 
         // If AVFoundation fails on a network or HLS stream (e.g. 403 Forbidden, unauthorized, or unsupported codec),
-        // automatically fall back to libmpv to handle the direct stream transport.
-        if engine.backendType == .avFoundation, let source = currentSource {
+        // automatically fall back to libmpv to handle the direct stream transport when available.
+        if engine.backendType == .avFoundation, Self.isMPVAvailable, let source = currentSource {
             fallbackToMPV(source: source, reason: "AVFoundation failed with error (\(error))")
             return
         }
@@ -833,7 +815,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             Task { @MainActor [weak self] in
                 guard let self = self else { return }
                 if self.playbackState.isLoading {
-                    if self.activeBackendType == .avFoundation, let source = self.currentSource {
+                    if self.activeBackendType == .avFoundation, Self.isMPVAvailable, let source = self.currentSource {
                         self.fallbackToMPV(
                             source: source,
                             reason: "AVFoundation preview/playback loading timed out (15s)"
