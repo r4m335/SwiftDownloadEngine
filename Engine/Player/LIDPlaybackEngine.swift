@@ -136,6 +136,14 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     public static let isMPVAvailable: Bool = false
     #endif
 
+    /// Optional per-instance override for `isMPVAvailable` (used in unit tests to simulate
+    /// builds with or without `libmpv` regardless of host platform).
+    public var isMPVAvailableOverride: Bool?
+
+    private var effectiveMPVAvailable: Bool {
+        isMPVAvailableOverride ?? Self.isMPVAvailable
+    }
+
     public static func isNativeSupportedExtension(_ ext: String) -> Bool {
         LIDBackendRouter.isNativeSupportedExtension(ext)
     }
@@ -149,9 +157,9 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     /// Resolves the runtime playback backend while validating whether `libmpv` is available.
     public func resolveAvailableBackend(
         for source: LIDPlayerSource,
-        mpvAvailable: Bool = LIDPlaybackEngine.isMPVAvailable
+        mpvAvailable: Bool? = nil
     ) -> LIDMediaEngineBackendType {
-        LIDBackendRouter.resolveAvailableBackend(for: source, mpvAvailable: mpvAvailable)
+        LIDBackendRouter.resolveAvailableBackend(for: source, mpvAvailable: mpvAvailable ?? effectiveMPVAvailable)
     }
 
     // MARK: - Audio Session Control
@@ -746,7 +754,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
         // If AVFoundation fails on a network or HLS stream (e.g. 403 Forbidden, unauthorized, or unsupported codec),
         // automatically fall back to libmpv to handle the direct stream transport when available.
-        if engine.backendType == .avFoundation, Self.isMPVAvailable, let source = currentSource {
+        if engine.backendType == .avFoundation, effectiveMPVAvailable, let source = currentSource {
             fallbackToMPV(source: source, reason: "AVFoundation failed with error (\(error))")
             return
         }
@@ -815,7 +823,7 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
             Task { @MainActor [weak self] in
                 guard let self = self else { return }
                 if self.playbackState.isLoading {
-                    if self.activeBackendType == .avFoundation, Self.isMPVAvailable, let source = self.currentSource {
+                    if self.activeBackendType == .avFoundation, self.effectiveMPVAvailable, let source = self.currentSource {
                         self.fallbackToMPV(
                             source: source,
                             reason: "AVFoundation preview/playback loading timed out (15s)"

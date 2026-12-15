@@ -317,6 +317,7 @@ final class LIDPlaybackEngineTests: XCTestCase {
     @MainActor
     func testPausedFallbackToMPVPreservesStateSpeedVolumeMuteAndPosition() {
         let engine = LIDPlaybackEngine()
+        engine.isMPVAvailableOverride = true
         let streamURL = URL(string: "https://example.com/hls/master.m3u8")!
         let source = LIDPlayerSource.hlsStream(url: streamURL, variantPreferences: nil, title: "Fallback Preservation")
 
@@ -417,6 +418,7 @@ final class LIDPlaybackEngineTests: XCTestCase {
     @MainActor
     func testEngineDidFailSkipsMPVFallbackWhenMPVUnavailable() {
         let engine = LIDPlaybackEngine()
+        engine.isMPVAvailableOverride = false
         let source = LIDPlayerSource.hlsStream(
             url: URL(string: "https://example.com/hls/master.m3u8")!,
             variantPreferences: nil,
@@ -427,11 +429,7 @@ final class LIDPlaybackEngineTests: XCTestCase {
 
         engine.engineDidFail(engine.avBackend, error: "Network error")
 
-        if LIDPlaybackEngine.isMPVAvailable {
-            XCTAssertEqual(engine.activeBackendType, .mpv)
-        } else {
-            XCTAssertEqual(engine.activeBackendType, .avFoundation)
-            XCTAssertEqual(engine.playbackState, .failed(error: "Network error"))
-        }
+        XCTAssertEqual(engine.activeBackendType, .avFoundation)
+        XCTAssertEqual(engine.playbackState, .failed(error: "Network error"))
     }
 }
