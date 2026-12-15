@@ -50,6 +50,7 @@ public final class BrowserUserScriptManager {
     }
 
     private var scripts: [BrowserUserScript] = []
+    private var injectedScriptIDsByController: [ObjectIdentifier: Set<String>] = [:]
 
     public init(loadDefaultScript: Bool = true) {
         if loadDefaultScript {
@@ -137,20 +138,34 @@ public final class BrowserUserScriptManager {
 
     #if canImport(WebKit)
     public func inject(into configuration: WKWebViewConfiguration) {
-        let current = allScripts()
-        for script in current {
-            configuration.userContentController.addUserScript(
+        let controller = configuration.userContentController
+        let controllerID = ObjectIdentifier(controller)
+        var injected = injectedScriptIDsByController[controllerID] ?? []
+
+        for script in allScripts() where !injected.contains(script.id) {
+            controller.addUserScript(
                 WKUserScript(
                     source: script.source,
                     injectionTime: script.injectionTime.wkInjectionTime,
                     forMainFrameOnly: script.forMainFrameOnly
                 )
             )
+            injected.insert(script.id)
         }
+        injectedScriptIDsByController[controllerID] = injected
     }
 
     public func install(on configuration: WKWebViewConfiguration) {
         inject(into: configuration)
+    }
+
+    /// Clears injection tracking for `controller` (e.g., when tearing down a WebView session).
+    public func clearInjectedTracking(for controller: WKUserContentController) {
+        injectedScriptIDsByController.removeValue(forKey: ObjectIdentifier(controller))
+    }
+
+    public func injectedScriptIDs(for controller: WKUserContentController) -> Set<String> {
+        injectedScriptIDsByController[ObjectIdentifier(controller)] ?? []
     }
     #endif
 }

@@ -120,6 +120,7 @@ final class BrowserWebViewSession {
 
     let tabID: UUID
     let mediaDiscoveryBridge: BrowserMediaDiscoveryBridge
+    let userScriptManager: BrowserUserScriptManager
     let blobCaptureService: BrowserBlobCaptureService
     let mseCaptureService: BrowserMSECaptureService
     let webView: WKWebView
@@ -197,15 +198,34 @@ final class BrowserWebViewSession {
         let diagHandler = BrowserDiagnosticWebKitHandler(tabID: tabID)
         diagHandler.install(on: config)
 
+        let scriptManager = BrowserUserScriptManager(loadDefaultScript: false)
         // Frame-busting & anti-hijack defense (Milestone B.2)
-        config.userContentController.addUserScript(BrowserFrameBustingDefense.makeUserScript())
+        let frameBusting = BrowserFrameBustingDefense.makeUserScript()
+        scriptManager.loadScript(
+            frameBusting.source,
+            id: "lid.frameBustingDefense",
+            injectionTime: frameBusting.injectionTime == .atDocumentStart ? .atDocumentStart : .atDocumentEnd,
+            forMainFrameOnly: frameBusting.isForMainFrameOnly
+        )
         // Media playback optimization (ManagedMediaSource & playsinline activation)
-        config.userContentController.addUserScript(BrowserMediaPlaybackOptimization.makeUserScript())
+        let mediaOpt = BrowserMediaPlaybackOptimization.makeUserScript()
+        scriptManager.loadScript(
+            mediaOpt.source,
+            id: "lid.mediaPlaybackOptimization",
+            injectionTime: mediaOpt.injectionTime == .atDocumentStart ? .atDocumentStart : .atDocumentEnd,
+            forMainFrameOnly: mediaOpt.isForMainFrameOnly
+        )
         if viewModel.isAdBlockerEnabled {
-            config.userContentController.addUserScript(
-                BrowserAdShieldScriptlets.makeUserScript(whitelistedDomains: Array(viewModel.adBlockerWhitelistedDomains))
+            let adShield = BrowserAdShieldScriptlets.makeUserScript(whitelistedDomains: Array(viewModel.adBlockerWhitelistedDomains))
+            scriptManager.loadScript(
+                adShield.source,
+                id: "lid.adShieldScriptlets",
+                injectionTime: adShield.injectionTime == .atDocumentStart ? .atDocumentStart : .atDocumentEnd,
+                forMainFrameOnly: adShield.isForMainFrameOnly
             )
         }
+        scriptManager.inject(into: config)
+        self.userScriptManager = scriptManager
         if #available(iOS 14.5, macOS 11.3, *) {
             config.upgradeKnownHostsToHTTPS = true
         }
@@ -246,6 +266,7 @@ final class BrowserWebViewSession {
         webView.scrollView.delegate = nil
         #endif
         webView.configuration.userContentController.removeAllUserScripts()
+        userScriptManager.clearInjectedTracking(for: webView.configuration.userContentController)
         mediaDiscoveryBridge.reset()
     }
 }
