@@ -481,7 +481,7 @@ final class BrowserBookmarksAndHistoryTests: XCTestCase {
         let summary = BrowserBookmarkImporter.importHTMLString(html, store: store)
         XCTAssertEqual(summary.importedFoldersCount, 1)
         XCTAssertEqual(summary.importedBookmarksCount, 1)
-        XCTAssertEqual(store.allBookmarks.first?.folderID, store.allFolders.first?.id)
+        XCTAssertEqual(store.allBookmarks.first(where: { $0.title == "Item" })?.folderID, store.allFolders.first(where: { $0.title == "SingleLine" })?.id)
 
         let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
         XCTAssertTrue(FaviconService.isLikelyValidImageData(pngBytes))
