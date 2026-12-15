@@ -82,7 +82,9 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     private var lastRecordedSecond: Int = 0
     private var loadingWatchdogTimer: Timer? = nil
     private var renderingWatchdogTimer: Timer? = nil
+    #if canImport(Combine)
     private var settingsCancellable: AnyCancellable? = nil
+    #endif
     private var wasPlayingBeforeAudioInterruption: Bool = false
     public private(set) var currentSessionId: String = "IDLE"
     @Published public private(set) var sessionGeneration: UInt64 = 0

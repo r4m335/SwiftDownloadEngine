@@ -166,7 +166,7 @@ final class PlayerAndBrowserSettingsIntegrationTests: XCTestCase {
 
         settings.validateAndClamp()
 
-        XCTAssertEqual(settings.defaultPlaybackSpeed, 2.0)
+        XCTAssertEqual(settings.defaultPlaybackSpeed, 4.0)
         XCTAssertEqual(settings.subtitleFontSize, 32.0)
         XCTAssertEqual(settings.subtitleBackgroundOpacity, 1.0)
         XCTAssertEqual(settings.seekIntervalSeconds, 10) // reset to safe default fallback (10)
