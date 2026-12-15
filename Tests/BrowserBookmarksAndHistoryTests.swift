@@ -478,7 +478,7 @@ final class BrowserBookmarksAndHistoryTests: XCTestCase {
     func testSingleLineBookmarkHTMLImportAndFaviconValidation() {
         let store = BrowserBookmarkStore(customStorageURL: tempDirectory.appendingPathComponent("singleline_import.json"))
         let html = "<DL><DT><H3>SingleLine</H3><DL><DT><A HREF=\"https://example.org/item\">Item</A></DL></DL>"
-        let summary = BrowserBookmarkImportExport.importHTMLString(html, store: store)
+        let summary = BrowserBookmarkImporter.importHTMLString(html, store: store)
         XCTAssertEqual(summary.importedFoldersCount, 1)
         XCTAssertEqual(summary.importedBookmarksCount, 1)
         XCTAssertEqual(store.allBookmarks.first?.folderID, store.allFolders.first?.id)

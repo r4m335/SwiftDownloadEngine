@@ -189,8 +189,8 @@ public enum BrowserBookmarkImporter {
 
             // 1. Detect Folder definition: <H3 ...>Title</H3>
             if lower.hasPrefix("<h3") {
-                if let h3Close = lower.range(of: ">"),
-                   let h3End = lower.range(of: "</h3", range: h3Close.upperBound..<lower.endIndex) {
+                if let h3Close = token.range(of: ">"),
+                   let h3End = token.range(of: "</h3", options: .caseInsensitive, range: h3Close.upperBound..<token.endIndex) {
                     let titleRaw = String(token[h3Close.upperBound..<h3End.lowerBound])
                     let title = unescapeHTML(titleRaw)
                     pendingFolderTitle = title.isEmpty ? "Imported Folder" : title
@@ -231,8 +231,8 @@ public enum BrowserBookmarkImporter {
                        (scheme == "http" || scheme == "https" || scheme == "ftp") {
 
                         let title: String
-                        if let aClose = lower.range(of: ">"),
-                           let aEnd = lower.range(of: "</a", range: aClose.upperBound..<lower.endIndex) {
+                        if let aClose = token.range(of: ">"),
+                           let aEnd = token.range(of: "</a", options: .caseInsensitive, range: aClose.upperBound..<token.endIndex) {
                             let rawTitle = String(token[aClose.upperBound..<aEnd.lowerBound])
                             let unescaped = unescapeHTML(rawTitle)
                             title = unescaped.isEmpty ? (url.host ?? cleanURLString) : unescaped
