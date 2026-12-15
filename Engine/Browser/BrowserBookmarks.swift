@@ -213,8 +213,8 @@ public final class BrowserBookmarkStore {
         folderID: UUID? = nil,
         dateAdded: Date = Date()
     ) throws -> BrowserBookmarkItem {
-        if findDuplicate(for: url) != nil {
-            throw BrowserBookmarkError.duplicateURL
+        if let existing = findDuplicate(for: url) {
+            throw BrowserBookmarkError.duplicateURL(existingID: existing.id)
         }
         return addBookmark(title: title, url: url, folderID: folderID, dateAdded: dateAdded)
     }
