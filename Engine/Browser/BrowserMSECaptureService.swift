@@ -271,6 +271,16 @@ public actor BrowserMSECaptureReceiver {
     public func loadRecoveryRecord(for captureID: String) async -> BrowserMSECaptureRecoveryRecord? {
         await writer.loadRecoveryRecord(for: captureID)
     }
+
+    public func finalizeInterruptedCapture(captureID: String) async throws -> BrowserMSECaptureSnapshot {
+        try await writer.finalizeInterruptedCapture(captureID: captureID)
+    }
+
+    public func discardInterruptedCapture(captureID: String) async {
+        authorizedCaptureIDs.remove(captureID)
+        expectedDocumentIDs.removeValue(forKey: captureID)
+        await writer.discardInterruptedCapture(captureID: captureID)
+    }
 }
 
 public actor BrowserMSECaptureService {
@@ -305,6 +315,14 @@ public actor BrowserMSECaptureService {
 
     public func loadRecoveryRecord(for captureID: String) async -> BrowserMSECaptureRecoveryRecord? {
         await receiver.loadRecoveryRecord(for: captureID)
+    }
+
+    public func finalizeInterruptedCapture(captureID: String) async throws -> BrowserMSECaptureSnapshot {
+        try await receiver.finalizeInterruptedCapture(captureID: captureID)
+    }
+
+    public func discardInterruptedCapture(captureID: String) async {
+        await receiver.discardInterruptedCapture(captureID: captureID)
     }
 
     public func receive(data: Data) async -> BrowserMSECaptureAck {

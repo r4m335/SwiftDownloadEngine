@@ -286,17 +286,15 @@ extension BrowserViewModel {
             guard let outputURL = snapshot.reconstructedURL else { return false }
             let finalFilename = outputURL.lastPathComponent.isEmpty ? suggestedFilename : outputURL.lastPathComponent
             let pageURL = tabManager.tab(withID: tabID)?.url ?? currentURL
-            let imported = await downloadDelegate?.importCompletedBrowserDownload(
-                from: outputURL,
-                suggestedFilename: finalFilename,
-                sourceURL: pageURL,
+            try await downloadDelegate?.importCompletedBrowserFile(
+                fileURL: outputURL,
+                filename: finalFilename,
+                expectedSize: snapshot.bytesCaptured > 0 ? snapshot.bytesCaptured : nil,
+                originalURL: pageURL,
                 mimeType: "video/mp4"
             )
-            if imported == true {
-                mseCaptureErrorMessage = nil
-                return true
-            }
-            return false
+            mseCaptureErrorMessage = nil
+            return true
         } catch {
             mseCaptureErrorMessage = error.localizedDescription
             return false

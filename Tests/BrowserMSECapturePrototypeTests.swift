@@ -684,7 +684,7 @@ final class BrowserMSECapturePrototypeTests: XCTestCase {
     }
 
     func testInterruptedMSECaptureCanBeFinalizedOrDiscarded() async throws {
-        let service = BrowserMSECaptureService(destinationDirectoryURL: tempDirectory)
+        let writer = BrowserMSECaptureWriter(destinationDirectoryURL: tempDirectory)
         let metadata = BrowserMSECaptureMetadata(
             captureID: "interrupted-1",
             sourceURL: URL(string: "https://video.example/watch")!,
@@ -694,12 +694,12 @@ final class BrowserMSECapturePrototypeTests: XCTestCase {
             ]
         )
 
-        _ = try await service.startCapture(captureID: "interrupted-1", metadata: metadata)
+        _ = try await writer.startCapture(captureID: "interrupted-1", metadata: metadata)
 
         let initData = isoBox("ftyp", payload: Data([1, 0, 0, 0])) + isoBox("moov", payload: Data([1, 0, 0, 1]))
         let mediaData = isoBox("moof", payload: Data([1, 0, 0, 2])) + isoBox("mdat", payload: Data([1, 0, 0, 3]))
 
-        _ = try await service.appendChunk(
+        _ = try await writer.appendChunk(
             captureID: "interrupted-1",
             chunkIndex: 0,
             offset: 0,
@@ -709,7 +709,7 @@ final class BrowserMSECapturePrototypeTests: XCTestCase {
             sha256: EngineSHA256.hash(data: initData),
             isSegmentEnd: true
         )
-        _ = try await service.appendChunk(
+        _ = try await writer.appendChunk(
             captureID: "interrupted-1",
             chunkIndex: 1,
             offset: Int64(initData.count),
@@ -721,11 +721,11 @@ final class BrowserMSECapturePrototypeTests: XCTestCase {
         )
 
         // Simulate WebContent process termination
-        let interrupted = await service.handleWebContentProcessTermination(captureID: "interrupted-1")
-        XCTAssertEqual(interrupted?.lifecycle, .interrupted)
+        let interrupted = await writer.handleWebContentProcessTermination(captureID: "interrupted-1")
+        XCTAssertEqual(interrupted.first?.lifecycle, .interrupted)
 
         // Finalize preserved partial capture into output file
-        let finalized = try await service.finalizeInterruptedCapture(captureID: "interrupted-1")
+        let finalized = try await writer.finalizeInterruptedCapture(captureID: "interrupted-1")
         XCTAssertEqual(finalized.lifecycle, .completed)
         XCTAssertNotNil(finalized.reconstructedURL)
         if let outputURL = finalized.reconstructedURL {
@@ -741,10 +741,10 @@ final class BrowserMSECapturePrototypeTests: XCTestCase {
                 BrowserMSECaptureTrackMetadata(trackIndex: 0, mimeType: "video/mp4; codecs=\"avc1.42E01E\"")
             ]
         )
-        _ = try await service.startCapture(captureID: "interrupted-2", metadata: metadata2)
-        _ = await service.handleWebContentProcessTermination(captureID: "interrupted-2")
-        await service.discardInterruptedCapture(captureID: "interrupted-2")
-        let recordAfterDiscard = await service.loadRecoveryRecord(for: "interrupted-2")
+        _ = try await writer.startCapture(captureID: "interrupted-2", metadata: metadata2)
+        _ = await writer.handleWebContentProcessTermination(captureID: "interrupted-2")
+        await writer.discardInterruptedCapture(captureID: "interrupted-2")
+        let recordAfterDiscard = await writer.loadRecoveryRecord(for: "interrupted-2")
         XCTAssertNil(recordAfterDiscard)
     }
 
