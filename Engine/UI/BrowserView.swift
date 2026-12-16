@@ -116,47 +116,7 @@ public struct BrowserView: View {
 
             if let formKind = viewModel.detectedFormKind,
                (!viewModel.autoFillMatchedCredentials.isEmpty || formKind == .registration) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "key.fill")
-                            .foregroundColor(.accentColor)
-                        ForEach(viewModel.autoFillMatchedCredentials) { cred in
-                            Button {
-                                Task { @MainActor in
-                                    _ = await viewModel.fillAutoFillCredential(cred)
-                                }
-                            } label: {
-                                Text("Fill \(cred.username)")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(Color.accentColor.opacity(0.15))
-                                    .cornerRadius(8)
-                            }
-                        }
-                        if formKind == .registration {
-                            Button {
-                                viewModel.isShowingPasswordGeneratorSheet = true
-                            } label: {
-                                Label("Generate Strong Password", systemImage: "wand.and.stars")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(Color.green.opacity(0.15))
-                                    .cornerRadius(8)
-                            }
-                        }
-                        Button {
-                            viewModel.detectedFormKind = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                }
-                .background(.ultraThinMaterial)
+                BrowserAutoFillBannerView(viewModel: viewModel, formKind: formKind)
             }
 
             // Main View Area: Home Screen, Error Screen, or Active Web View
@@ -254,18 +214,7 @@ public struct BrowserView: View {
         .sheet(isPresented: $viewModel.isShowingBookmarksAndHistory) {
             BrowserBookmarksAndHistoryView(viewModel: viewModel)
         }
-        .sheet(isPresented: $viewModel.isShowingPasswordVault) {
-            BrowserPasswordVaultView(passwordManager: viewModel.passwordManager) { url in
-                viewModel.loadURL(url.absoluteString)
-            }
-        }
-        .sheet(isPresented: $viewModel.isShowingPasswordGeneratorSheet) {
-            BrowserPasswordGeneratorView(passwordManager: viewModel.passwordManager) { generated in
-                Task { @MainActor in
-                    _ = await viewModel.fillGeneratedPassword(generated)
-                }
-            }
-        }
+        .modifier(BrowserPasswordSheetsModifier(viewModel: viewModel))
         .sheet(isPresented: $viewModel.isShowingClearDataSheet) {
             BrowserClearDataSheet(viewModel: viewModel)
         }
@@ -293,18 +242,6 @@ public struct BrowserView: View {
         }
         .sheet(isPresented: $isShowingDiagnosticLogs) {
             DiagnosticLogView(configuration: viewModel.activeEngineConfiguration)
-        }
-        .alert(item: $viewModel.pendingCredentialSave) { pending in
-            Alert(
-                title: Text(pending.isUpdate ? "Update Password?" : "Save Password?"),
-                message: Text("\(pending.isUpdate ? "Update" : "Save") password for \(pending.username) on \(pending.websiteName)?"),
-                primaryButton: .default(Text(pending.isUpdate ? "Update" : "Save")) {
-                    viewModel.confirmPendingCredentialSave()
-                },
-                secondaryButton: .cancel(Text("Not Now")) {
-                    viewModel.dismissPendingCredentialSave()
-                }
-            )
         }
         .background {
             ZStack {
@@ -1025,6 +962,87 @@ struct BrowserOverflowMenu: View, Equatable {
             }
         }
         .accessibilityLabel("More Options")
+    }
+}
+
+private struct BrowserAutoFillBannerView: View {
+    @ObservedObject var viewModel: BrowserViewModel
+    let formKind: BrowserDetectedFormKind
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Image(systemName: "key.fill")
+                    .foregroundColor(.accentColor)
+                ForEach(viewModel.autoFillMatchedCredentials) { cred in
+                    Button {
+                        Task { @MainActor in
+                            _ = await viewModel.fillAutoFillCredential(cred)
+                        }
+                    } label: {
+                        Text("Fill \(cred.username)")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.accentColor.opacity(0.15))
+                            .cornerRadius(8)
+                    }
+                }
+                if formKind == .registration {
+                    Button {
+                        viewModel.isShowingPasswordGeneratorSheet = true
+                    } label: {
+                        Label("Generate Strong Password", systemImage: "wand.and.stars")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.green.opacity(0.15))
+                            .cornerRadius(8)
+                    }
+                }
+                Button {
+                    viewModel.detectedFormKind = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.secondary)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+        .background(.ultraThinMaterial)
+    }
+}
+
+private struct BrowserPasswordSheetsModifier: ViewModifier {
+    @ObservedObject var viewModel: BrowserViewModel
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $viewModel.isShowingPasswordVault) {
+                BrowserPasswordVaultView(passwordManager: viewModel.passwordManager) { url in
+                    viewModel.loadURL(url.absoluteString)
+                }
+            }
+            .sheet(isPresented: $viewModel.isShowingPasswordGeneratorSheet) {
+                BrowserPasswordGeneratorView(passwordManager: viewModel.passwordManager) { generated in
+                    Task { @MainActor in
+                        _ = await viewModel.fillGeneratedPassword(generated)
+                    }
+                }
+            }
+            .alert(item: $viewModel.pendingCredentialSave) { pending in
+                Alert(
+                    title: Text(pending.isUpdate ? "Update Password?" : "Save Password?"),
+                    message: Text("\(pending.isUpdate ? "Update" : "Save") password for \(pending.username) on \(pending.websiteName)?"),
+                    primaryButton: .default(Text(pending.isUpdate ? "Update" : "Save")) {
+                        viewModel.confirmPendingCredentialSave()
+                    },
+                    secondaryButton: .cancel(Text("Not Now")) {
+                        viewModel.dismissPendingCredentialSave()
+                    }
+                )
+            }
     }
 }
 #endif
