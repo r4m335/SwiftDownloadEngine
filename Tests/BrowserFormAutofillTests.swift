@@ -146,7 +146,7 @@ final class BrowserFormAutofillTests: XCTestCase {
 
         let siteURL = URL(string: "https://admissions.university.edu/apply")!
         manager.applyDetectedFields([unusualDetected], websiteURL: siteURL)
-        XCTAssertEqual(manager.matchCandidates.first?.confidence, .none)
+        XCTAssertEqual(manager.matchCandidates.first?.confidence, BrowserFormMatchConfidence.none)
 
         // Incognito must NOT persist mapping
         manager.saveMapping(
