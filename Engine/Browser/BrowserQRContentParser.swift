@@ -124,7 +124,17 @@ public enum BrowserQRContentParser {
             )
         }
 
-        // 3. URI / URL / Scheme inspection
+        // 3. Reject dangerous schemes before URL(string:) (characters like '<' or spaces can make URL(string:) nil)
+        let lowerTrimmed = trimmed.lowercased()
+        for scheme in dangerousSchemes where lowerTrimmed.hasPrefix("\(scheme):") {
+            return BrowserQRParsedResult(
+                rawPayload: trimmed,
+                kind: .unsafeRejected,
+                rejectionReason: "Blocked unsafe URL scheme '\(scheme):'."
+            )
+        }
+
+        // 4. URI / URL / Scheme inspection
         if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), !scheme.isEmpty {
             if dangerousSchemes.contains(scheme) {
                 return BrowserQRParsedResult(
