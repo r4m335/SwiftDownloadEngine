@@ -55,7 +55,7 @@ public struct DownloadMatchResult: Equatable, Sendable {
 public struct BrowserDownloadMatcher: Sendable {
     private static let ephemeralQueryKeys: Set<String> = [
         "exp", "expires", "token", "sig", "signature", "key", "auth",
-        "Expires", "Signature", "Key-Pair-Id", "h", "t", "ttl", "v", "tid",
+        "key-pair-id", "ttl", "tid",
         "se", "sp", "sv", "sr", "st"
     ]
 
@@ -137,19 +137,27 @@ public struct BrowserDownloadMatcher: Sendable {
         return queryA == queryB
     }
 
-    private func filteredQueryItems(from url: URL) -> [String: String] {
+    private struct NormalizedQueryItem: Equatable, Comparable {
+        let name: String
+        let value: String
+
+        static func < (lhs: NormalizedQueryItem, rhs: NormalizedQueryItem) -> Bool {
+            if lhs.name != rhs.name { return lhs.name < rhs.name }
+            return lhs.value < rhs.value
+        }
+    }
+
+    private func filteredQueryItems(from url: URL) -> [NormalizedQueryItem] {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let items = components.queryItems else {
-            return [:]
+            return []
         }
-        var dict: [String: String] = [:]
-        for item in items {
+        return items.compactMap { item in
             let key = item.name.lowercased()
-            if !Self.ephemeralQueryKeys.contains(key) && !Self.ephemeralQueryKeys.contains(item.name) {
-                dict[key] = item.value ?? ""
-            }
+            guard !Self.ephemeralQueryKeys.contains(key) else { return nil }
+            return NormalizedQueryItem(name: key, value: item.value ?? "")
         }
-        return dict
+        .sorted()
     }
 
     /// Validates whether a resource's HLS variant quality matches a transfer.
@@ -215,6 +223,18 @@ public struct BrowserDownloadMatcher: Sendable {
         }
 
         if candidateHost != transferHost {
+            return false
+        }
+
+        // Avoid false positives when the filename is generic (e.g. "video.mp4", "stream.mp4")
+        if isGenericMediaStem(resource.suggestedFilename) {
+            return false
+        }
+
+        // If both sides know their byte length, mismatched sizes rule out a match
+        if let candidateSize = resource.estimatedSize, candidateSize > 0,
+           transfer.totalBytes > 0,
+           candidateSize != transfer.totalBytes {
             return false
         }
 

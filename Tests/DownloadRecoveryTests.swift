@@ -271,6 +271,68 @@ final class DownloadRecoveryTests: XCTestCase {
         XCTAssertEqual(match?.confidence, .normalizedURL)
     }
 
+    func testBrowserDownloadMatcherPreservesContentQueryParamsAndRejectsGenericFilenameFalsePositives() {
+        let matcher = BrowserDownloadMatcher()
+
+        // 1. Content-identifying query parameters (v, t, h) must NOT be stripped
+        let urlA = URL(string: "https://video.example.com/watch?v=alpha123&t=10&h=abc")!
+        let urlB = URL(string: "https://video.example.com/watch?v=beta456&t=10&h=abc")!
+        XCTAssertFalse(matcher.areNormalizedURLsEqual(urlA, urlB))
+
+        // 2. Duplicate query parameters must NOT be collapsed
+        let dupA = URL(string: "https://cdn.example.com/file.mp4?tag=a&tag=b")!
+        let dupB = URL(string: "https://cdn.example.com/file.mp4?tag=b")!
+        XCTAssertFalse(matcher.areNormalizedURLsEqual(dupA, dupB))
+
+        // 3. Case-insensitive Key-Pair-Id is stripped
+        let kpA = URL(string: "https://cdn.example.com/movie.mp4?key-pair-id=APKAI1&Signature=sig1")!
+        let kpB = URL(string: "https://cdn.example.com/movie.mp4?Key-Pair-Id=APKAI2&signature=sig2")!
+        XCTAssertTrue(matcher.areNormalizedURLsEqual(kpA, kpB))
+
+        // 4. Generic filename ("video.mp4") at a different path must NOT falsely match
+        let existingGeneric = UnifiedTransfer(
+            id: "t_generic",
+            name: "video.mp4",
+            type: .http,
+            state: .completed,
+            completedBytes: 1_000,
+            totalBytes: 1_000,
+            destinationURL: tempDirectory.appendingPathComponent("video.mp4"),
+            source: "https://cdn.example.com/a/video.mp4"
+        )
+        let otherGeneric = WebpageResource(
+            id: "res_generic_other",
+            url: URL(string: "https://cdn.example.com/b/video.mp4")!,
+            title: "Video",
+            suggestedFilename: "video.mp4",
+            resourceType: .video,
+            mimeType: "video/mp4"
+        )
+        XCTAssertNil(matcher.match(resource: otherGeneric, transfers: [existingGeneric]))
+
+        // 5. Same non-generic filename with mismatched known sizes must NOT match
+        let existingMovie = UnifiedTransfer(
+            id: "t_movie",
+            name: "documentary.mp4",
+            type: .http,
+            state: .completed,
+            completedBytes: 10_000,
+            totalBytes: 10_000,
+            destinationURL: tempDirectory.appendingPathComponent("documentary.mp4"),
+            source: "https://cdn.example.com/v1/documentary.mp4"
+        )
+        let differentSizeMovie = WebpageResource(
+            id: "res_movie_diff_size",
+            url: URL(string: "https://cdn.example.com/v2/documentary.mp4")!,
+            title: "Documentary",
+            suggestedFilename: "documentary.mp4",
+            resourceType: .video,
+            mimeType: "video/mp4",
+            estimatedSize: 25_000
+        )
+        XCTAssertNil(matcher.match(resource: differentSizeMovie, transfers: [existingMovie]))
+    }
+
     func testBrowserDownloadMatcherHLSRenditionSafety() {
         let matcher = BrowserDownloadMatcher()
 
