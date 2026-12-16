@@ -618,6 +618,32 @@ final class BrowserMediaDiscoveryTests: XCTestCase {
         XCTAssertFalse(normalAudio.isSegmentChunk)
         XCTAssertFalse(normalPodcast.isSegmentChunk)
 
+        // Numbered standalone video files must NOT be misclassified as segment chunks
+        let numberedStandaloneMovie = WebpageResource(
+            url: URL(string: "https://example.com/downloads/movie_1080p_2024.mp4")!,
+            title: "movie_1080p_2024.mp4",
+            suggestedFilename: "movie_1080p_2024.mp4",
+            resourceType: .video,
+            mimeType: "video/mp4"
+        )
+        let numberedEpisode = WebpageResource(
+            url: URL(string: "https://example.com/videos/episode_720p_1.mp4")!,
+            title: "episode_720p_1.mp4",
+            suggestedFilename: "episode_720p_1.mp4",
+            resourceType: .video,
+            mimeType: "video/mp4"
+        )
+        let numberedTrack = WebpageResource(
+            url: URL(string: "https://example.com/audio/track_1.m4a")!,
+            title: "track_1.m4a",
+            suggestedFilename: "track_1.m4a",
+            resourceType: .audio,
+            mimeType: "audio/mp4"
+        )
+        XCTAssertFalse(numberedStandaloneMovie.isSegmentChunk)
+        XCTAssertFalse(numberedEpisode.isSegmentChunk)
+        XCTAssertFalse(numberedTrack.isSegmentChunk)
+
         // Support evaluation rejects DASH segments
         let dashSupport = WebpageResource.evaluateSupport(
             for: dashAudioSegment1.url,

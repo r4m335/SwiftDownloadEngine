@@ -8,6 +8,8 @@ import Foundation
 /// or restricted embedded client.
 public struct BrowserUserAgentHelper: Sendable {
 
+    private static let fallbackSafariMajorMinor = (underscore: "18_0", dot: "18.0")
+
     /// Dynamic desktop Safari User-Agent derived from the host operating system version.
     public static var desktopSafariUserAgent: String {
         let os = ProcessInfo.processInfo.operatingSystemVersion
@@ -23,7 +25,7 @@ public struct BrowserUserAgentHelper: Sendable {
         let versionString = "\(os.majorVersion).\(os.minorVersion)"
         return "Mozilla/5.0 (iPhone; CPU iPhone OS \(osString) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(versionString) Mobile/15E148 Safari/604.1"
         #else
-        return "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+        return "Mozilla/5.0 (iPhone; CPU iPhone OS \(fallbackSafariMajorMinor.underscore) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(fallbackSafariMajorMinor.dot) Mobile/15E148 Safari/604.1"
         #endif
     }
 
@@ -34,13 +36,22 @@ public struct BrowserUserAgentHelper: Sendable {
         #elseif os(macOS)
         return desktopSafariUserAgent
         #else
-        return "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+        return mobileSafariUserAgent
         #endif
     }
 
-    /// Verifies whether a given User-Agent string contains standard Safari tokens.
+    /// Verifies whether a given User-Agent string is a standard Safari identification
+    /// (requires `Mozilla/5.0`, `AppleWebKit/`, `Version/`, `Safari/`, and excludes
+    /// non-Safari browser tokens such as Chrome, Edge, Firefox iOS, Opera, or WebView `wv`).
     public static func isStandardSafariUserAgent(_ ua: String) -> Bool {
         let lower = ua.lowercased()
-        return lower.contains("safari/") && lower.contains("applewebkit/")
+        guard lower.hasPrefix("mozilla/5.0 ("),
+              lower.contains("applewebkit/"),
+              lower.contains("version/"),
+              lower.contains("safari/") else {
+            return false
+        }
+        let nonSafariTokens = ["chrome/", "crios/", "edg/", "edgios/", "fxios/", "opr/", "opera/", "ucbrowser/", "; wv)"]
+        return !nonSafariTokens.contains(where: { lower.contains($0) })
     }
 }

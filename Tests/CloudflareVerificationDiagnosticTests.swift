@@ -115,6 +115,10 @@ final class CloudflareVerificationDiagnosticTests: XCTestCase {
         // Embedded webview UA without Safari token should be rejected
         let embeddedUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
         XCTAssertFalse(BrowserUserAgentHelper.isStandardSafariUserAgent(embeddedUA))
+
+        // Chrome UA containing Safari/ and AppleWebKit/ must be rejected as non-Safari
+        let chromeUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        XCTAssertFalse(BrowserUserAgentHelper.isStandardSafariUserAgent(chromeUA))
     }
 
     // MARK: - 3. Script Stealth & Anti-Tampering Protections

@@ -349,8 +349,9 @@ public struct WebpageResource: Identifiable, Codable, Hashable, Sendable {
                 return true
             }
             // 5. Typical adaptive streaming representation naming with segment numbers
-            // e.g. bbb_a64k_24, bbb_30fps_3840x2160_1200k_1, track_audio_64k_1
-            if stem.range(of: #"[a-z0-9]+(?:k|fps|p|\d+x\d+)[-_.]\d{1,6}$"#, options: .regularExpression) != nil {
+            // Require explicit bitrate/framerate markers (e.g. bbb_a64k_24, bbb_30fps_3840x2160_1200k_1)
+            // so standalone numbered media files (e.g. movie_1080p_2024.mp4, track_1.mp4) are not misclassified.
+            if stem.range(of: #"(?:^|[-_.])[a-z]?\d+(?:k|kbps|fps)[-_.]\d{1,6}$"#, options: .regularExpression) != nil {
                 return true
             }
         }
