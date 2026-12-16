@@ -594,9 +594,9 @@ public actor BrowserMSECaptureWriter {
     /// from its preserved staging segments.
     public func finalizeInterruptedCapture(captureID: String) async throws -> BrowserMSECaptureSnapshot {
         guard let session = sessions[captureID], session.lifecycle == .interrupted else {
-            throw BrowserMSECaptureError.unknownSession
+            throw BrowserMSECaptureError.unknownCapture
         }
-        return try await completeCapture(captureID: captureID)
+        return try await complete(captureID: captureID)
     }
 
     /// Discards an interrupted MSE capture session and removes its staging directory from disk.

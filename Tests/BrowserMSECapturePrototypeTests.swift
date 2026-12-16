@@ -687,14 +687,11 @@ final class BrowserMSECapturePrototypeTests: XCTestCase {
         let writer = BrowserMSECaptureWriter(destinationDirectoryURL: tempDirectory)
         let metadata = BrowserMSECaptureMetadata(
             captureID: "interrupted-1",
-            sourceURL: URL(string: "https://video.example/watch")!,
-            mimeType: "video/mp4",
-            tracks: [
-                BrowserMSECaptureTrackMetadata(trackIndex: 0, mimeType: "video/mp4; codecs=\"avc1.42E01E\"")
-            ]
+            mediaSourceURL: "blob:https://video.example/ms-int-1",
+            mimeTypes: ["video/mp4; codecs=\"avc1.42E01E\""]
         )
 
-        _ = try await writer.startCapture(captureID: "interrupted-1", metadata: metadata)
+        _ = try await writer.begin(metadata: metadata)
 
         let initData = isoBox("ftyp", payload: Data([1, 0, 0, 0])) + isoBox("moov", payload: Data([1, 0, 0, 1]))
         let mediaData = isoBox("moof", payload: Data([1, 0, 0, 2])) + isoBox("mdat", payload: Data([1, 0, 0, 3]))
@@ -735,13 +732,10 @@ final class BrowserMSECapturePrototypeTests: XCTestCase {
         // Start a second capture, interrupt it, and discard it cleanly
         let metadata2 = BrowserMSECaptureMetadata(
             captureID: "interrupted-2",
-            sourceURL: URL(string: "https://video.example/watch2")!,
-            mimeType: "video/mp4",
-            tracks: [
-                BrowserMSECaptureTrackMetadata(trackIndex: 0, mimeType: "video/mp4; codecs=\"avc1.42E01E\"")
-            ]
+            mediaSourceURL: "blob:https://video.example/ms-int-2",
+            mimeTypes: ["video/mp4; codecs=\"avc1.42E01E\""]
         )
-        _ = try await writer.startCapture(captureID: "interrupted-2", metadata: metadata2)
+        _ = try await writer.begin(metadata: metadata2)
         _ = await writer.handleWebContentProcessTermination(captureID: "interrupted-2")
         await writer.discardInterruptedCapture(captureID: "interrupted-2")
         let recordAfterDiscard = await writer.loadRecoveryRecord(for: "interrupted-2")
