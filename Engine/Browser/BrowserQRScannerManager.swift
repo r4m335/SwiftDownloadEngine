@@ -26,10 +26,14 @@ public final class BrowserQRScannerManager: ObservableObject {
         #if canImport(AVFoundation) && canImport(Vision) && os(iOS)
         self.permissionStatus = BrowserQRDetectionService.currentPermission()
         detectionService.onTorchAvailabilityChanged = { [weak self] supported in
-            self?.isTorchSupported = supported
+            Task { @MainActor [weak self] in
+                self?.isTorchSupported = supported
+            }
         }
         detectionService.onDetectPayloads = { [weak self] payloads in
-            self?.handleDetectedPayloads(payloads, isIncognito: false)
+            Task { @MainActor [weak self] in
+                self?.handleDetectedPayloads(payloads, isIncognito: false)
+            }
         }
         #else
         self.permissionStatus = .unavailable
@@ -40,7 +44,9 @@ public final class BrowserQRScannerManager: ObservableObject {
         errorMessage = nil
         #if canImport(AVFoundation) && canImport(Vision) && os(iOS)
         detectionService.onDetectPayloads = { [weak self] payloads in
-            self?.handleDetectedPayloads(payloads, isIncognito: isIncognito)
+            Task { @MainActor [weak self] in
+                self?.handleDetectedPayloads(payloads, isIncognito: isIncognito)
+            }
         }
         let status = await BrowserQRDetectionService.requestPermission()
         permissionStatus = status

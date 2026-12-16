@@ -84,7 +84,7 @@ final class BrowserQRScannerTests: XCTestCase {
         let result = BrowserQRContentParser.parse(upi)
         XCTAssertEqual(result.kind, .paymentPreview)
         XCTAssertNil(result.url)
-        XCTAssertEqual(result.payment?.scheme, "upi")
+        XCTAssertEqual(result.payment?.scheme, "UPI")
         XCTAssertEqual(result.payment?.payeeAddress, "merchant@bank")
         XCTAssertEqual(result.payment?.payeeName, "Coffee Shop")
         XCTAssertEqual(result.payment?.amount, "42.50")
