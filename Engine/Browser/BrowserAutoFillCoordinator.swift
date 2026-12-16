@@ -141,7 +141,7 @@ public final class BrowserAutoFillCoordinator: ObservableObject {
             password: pending.password
         )
         pendingSavePrompt = nil
-        updatePageContext(url: detectedPageURL)
+        updatePageContext(url: detectedPageURL ?? pending.url)
         return saved
     }
 
