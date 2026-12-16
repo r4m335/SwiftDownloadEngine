@@ -366,8 +366,8 @@ final class DirectMediaTransferPlannerTests: XCTestCase {
             kind: .directMedia,
             mimeType: "application/octet-stream",
             suggestedFilename: "payload.bin",
-            evidence: [],
-            availability: .downloadable
+            availability: .downloadable,
+            evidence: []
         )
 
         XCTAssertThrowsError(try DirectMediaTransferPlanner.makePlan(candidate: candidate, now: now)) { error in
