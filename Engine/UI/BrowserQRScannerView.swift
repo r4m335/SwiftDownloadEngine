@@ -369,8 +369,8 @@ public struct BrowserQRResultSheet: View {
         case .wifi:
             if let wifi = result.wifi {
                 Section("Wi-Fi Network") {
-                    LabeledContent("Network Name", value: wifi.ssid)
-                    LabeledContent("Security", value: wifi.security)
+                    labeledRow("Network Name", value: wifi.ssid)
+                    labeledRow("Security", value: wifi.security)
                     if let pw = wifi.password, !pw.isEmpty {
                         HStack {
                             Text("Password")
@@ -396,20 +396,20 @@ public struct BrowserQRResultSheet: View {
         case .contact:
             if let contact = result.contact {
                 Section("Contact Details") {
-                    if let name = contact.fullName { LabeledContent("Name", value: name) }
-                    if let phone = contact.phone { LabeledContent("Phone", value: phone) }
-                    if let email = contact.email { LabeledContent("Email", value: email) }
-                    if let org = contact.organization { LabeledContent("Organization", value: org) }
+                    if let name = contact.fullName { labeledRow("Name", value: name) }
+                    if let phone = contact.phone { labeledRow("Phone", value: phone) }
+                    if let email = contact.email { labeledRow("Email", value: email) }
+                    if let org = contact.organization { labeledRow("Organization", value: org) }
                 }
             }
 
         case .paymentPreview:
             if let payment = result.payment {
                 Section("Payment Preview (Read-Only)") {
-                    LabeledContent("Scheme", value: payment.scheme)
-                    if let payee = payment.payeeName { LabeledContent("Payee", value: payee) }
-                    if let addr = payment.payeeAddress { LabeledContent("Address", value: addr) }
-                    if let amount = payment.amount { LabeledContent("Amount", value: "\(payment.currency ?? "") \(amount)") }
+                    labeledRow("Scheme", value: payment.scheme)
+                    if let payee = payment.payeeName { labeledRow("Payee", value: payee) }
+                    if let addr = payment.payeeAddress { labeledRow("Address", value: addr) }
+                    if let amount = payment.amount { labeledRow("Amount", value: "\(payment.currency ?? "") \(amount)") }
                 }
             }
 
@@ -490,6 +490,16 @@ public struct BrowserQRResultSheet: View {
         #else
         wifiJoinFeedback = "Wi-Fi joining is only supported on iOS."
         #endif
+    }
+
+    private func labeledRow(_ title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.trailing)
+        }
     }
 }
 
