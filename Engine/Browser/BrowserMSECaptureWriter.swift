@@ -590,6 +590,27 @@ public actor BrowserMSECaptureWriter {
         return results
     }
 
+    /// Attempts to assemble an interrupted MSE capture into a playable media file
+    /// from its preserved staging segments.
+    public func finalizeInterruptedCapture(captureID: String) async throws -> BrowserMSECaptureSnapshot {
+        guard let session = sessions[captureID], session.lifecycle == .interrupted else {
+            throw BrowserMSECaptureError.unknownSession
+        }
+        return try await completeCapture(captureID: captureID)
+    }
+
+    /// Discards an interrupted MSE capture session and removes its staging directory from disk.
+    public func discardInterruptedCapture(captureID: String) {
+        if sessions[captureID] != nil {
+            abort(captureID: captureID)
+            return
+        }
+        let dir = stagingDirectoryURL(for: captureID)
+        if FileManager.default.fileExists(atPath: dir.path) {
+            tryLogged({ try FileManager.default.removeItem(at: dir) })
+        }
+    }
+
     /// Loads the recovery record for a given capture ID if present on disk.
     public func loadRecoveryRecord(for captureID: String) -> BrowserMSECaptureRecoveryRecord? {
         let captureDir = stagingDirectoryURL(for: captureID)

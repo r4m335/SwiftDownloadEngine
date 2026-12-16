@@ -273,6 +273,45 @@ extension BrowserViewModel {
         }
     }
 
+    /// Finalizes a preserved interrupted MSE capture from its on-disk staging segments
+    /// and imports the reconstructed file into the download manager.
+    public func finalizeInterruptedMSECapture(
+        captureID: String,
+        tabID: UUID,
+        suggestedFilename: String = "recovered_video.mp4"
+    ) async -> Bool {
+        guard let session = tabSessions[tabID] else { return false }
+        do {
+            let snapshot = try await session.mseCaptureService.finalizeInterruptedCapture(captureID: captureID)
+            guard let outputURL = snapshot.reconstructedURL else { return false }
+            let finalFilename = outputURL.lastPathComponent.isEmpty ? suggestedFilename : outputURL.lastPathComponent
+            let pageURL = tabManager.tab(withID: tabID)?.url ?? currentURL
+            let imported = await downloadDelegate?.importCompletedBrowserDownload(
+                from: outputURL,
+                suggestedFilename: finalFilename,
+                sourceURL: pageURL,
+                mimeType: "video/mp4"
+            )
+            if imported == true {
+                mseCaptureErrorMessage = nil
+                return true
+            }
+            return false
+        } catch {
+            mseCaptureErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Discards a preserved interrupted MSE capture and cleans up its staging files.
+    public func discardInterruptedMSECapture(captureID: String, tabID: UUID) {
+        guard let session = tabSessions[tabID] else { return }
+        Task {
+            await session.mseCaptureService.discardInterruptedCapture(captureID: captureID)
+        }
+        mseCaptureErrorMessage = nil
+    }
+
     func handleBlobCaptureAcknowledgement(
         _ acknowledgement: BlobCaptureAck,
         tabID: UUID
