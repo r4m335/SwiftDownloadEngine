@@ -593,7 +593,9 @@ public actor BrowserMSECaptureWriter {
     /// Attempts to assemble an interrupted MSE capture into a playable media file
     /// from its preserved staging segments (both in-memory and across app restarts).
     public func finalizeInterruptedCapture(captureID: String) async throws -> BrowserMSECaptureSnapshot {
-        if let existing = sessions[captureID], existing.lifecycle == .interrupted {
+        if var existing = sessions[captureID], existing.lifecycle == .interrupted {
+            existing.lifecycle = .capturing
+            sessions[captureID] = existing
             return try await complete(captureID: captureID)
         }
 
@@ -707,7 +709,7 @@ public actor BrowserMSECaptureWriter {
             nextChunkIndex: 0,
             nextChunkOffset: totalBytes,
             appendSequence: [],
-            lifecycle: .interrupted
+            lifecycle: .capturing
         )
         sessions[captureID] = restoredSession
         return try await complete(captureID: captureID)
