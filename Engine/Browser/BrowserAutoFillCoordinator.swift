@@ -24,8 +24,8 @@ public final class BrowserAutoFillCoordinator: ObservableObject {
     @Published public private(set) var detectedPageURL: URL?
     @Published public var pendingSavePrompt: BrowserPendingCredentialSave?
 
-    public init(passwordManager: BrowserPasswordManager = BrowserPasswordManager()) {
-        self.passwordManager = passwordManager
+    public init(passwordManager: BrowserPasswordManager? = nil) {
+        self.passwordManager = passwordManager ?? BrowserPasswordManager()
     }
 
     public func updatePageContext(url: URL?, formKind: BrowserDetectedFormKind? = nil) {
