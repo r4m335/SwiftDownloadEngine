@@ -135,7 +135,7 @@ public final class BrowserFormProfileStore {
     public func load() -> (profiles: [BrowserFormProfile], activeProfileID: UUID) {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let envelope = try? DurableStorage.load(from: fileURL, decoder: decoder),
+        if let envelope = try? DurableStorage.load(from: fileURL, decoder: decoder) as Envelope?,
            !envelope.profiles.isEmpty {
             let hydrated = envelope.profiles.map { profile -> BrowserFormProfile in
                 var copy = profile
@@ -181,7 +181,9 @@ public final class BrowserFormProfileStore {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        tryLogged({ try DurableStorage.save(envelope, to: fileURL, encoder: encoder) })
+        if let data = try? encoder.encode(envelope) {
+            tryLogged({ try DurableStorage.writeAtomically(data, to: fileURL) })
+        }
     }
 }
 
@@ -212,7 +214,7 @@ public final class BrowserCustomFieldStore {
     public func load() -> [BrowserFormFieldItem] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let envelope = try? DurableStorage.load(from: fileURL, decoder: decoder) else {
+        guard let envelope = try? DurableStorage.load(from: fileURL, decoder: decoder) as Envelope? else {
             return []
         }
         return envelope.fields.map { field in
@@ -238,7 +240,9 @@ public final class BrowserCustomFieldStore {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        tryLogged({ try DurableStorage.save(Envelope(fields: sanitized), to: fileURL, encoder: encoder) })
+        if let data = try? encoder.encode(Envelope(fields: sanitized)) {
+            tryLogged({ try DurableStorage.writeAtomically(data, to: fileURL) })
+        }
     }
 }
 
@@ -263,13 +267,15 @@ public final class BrowserFormMappingStore {
     public func load() -> [BrowserFormWebsiteMapping] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? DurableStorage.load(from: fileURL, decoder: decoder))?.mappings ?? []
+        return (try? DurableStorage.load(from: fileURL, decoder: decoder) as Envelope?)?.mappings ?? []
     }
 
     public func save(_ mappings: [BrowserFormWebsiteMapping]) {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        tryLogged({ try DurableStorage.save(Envelope(mappings: mappings), to: fileURL, encoder: encoder) })
+        if let data = try? encoder.encode(Envelope(mappings: mappings)) {
+            tryLogged({ try DurableStorage.writeAtomically(data, to: fileURL) })
+        }
     }
 }
