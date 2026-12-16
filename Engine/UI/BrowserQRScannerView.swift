@@ -1,5 +1,8 @@
 #if canImport(SwiftUI)
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 #if canImport(PhotosUI) && os(iOS)
 import PhotosUI
 #endif
