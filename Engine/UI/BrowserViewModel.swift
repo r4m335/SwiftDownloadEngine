@@ -61,6 +61,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public let formAutofillManager: BrowserFormAutofillManager
     public let translationManager: BrowserTranslationManager
     public let readingListManager: BrowserReadingListManager
+    public let qrScannerManager: BrowserQRScannerManager
     public let diagnosticLogger: BrowserDiagnosticLogger
     public let liveStreamRecorder: LiveStreamRecorder
     public let streamManifestExpander: StreamManifestResourceExpander
@@ -81,6 +82,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var readingListToastMessage: String? = nil
     @Published public var readingListDuplicateItem: ReadingListItem? = nil
     @Published public var readingListContinueBanner: ReadingListItem? = nil
+    @Published public var isShowingQRScanner: Bool = false
     @Published public var autoFillMatchedCredentials: [BrowserSavedCredential] = []
     @Published public var detectedFormKind: BrowserDetectedFormKind? = nil
     @Published public var pendingCredentialSave: BrowserPendingCredentialSave? = nil
@@ -703,6 +705,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         formAutofillManager: BrowserFormAutofillManager? = nil,
         translationManager: BrowserTranslationManager? = nil,
         readingListManager: BrowserReadingListManager? = nil,
+        qrScannerManager: BrowserQRScannerManager? = nil,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         liveStreamRecorder: LiveStreamRecorder = .shared,
@@ -731,6 +734,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.formAutofillManager = formAutofillManager ?? BrowserFormAutofillManager(passwordManager: resolvedPasswordManager)
         self.translationManager = translationManager ?? BrowserTranslationManager()
         self.readingListManager = readingListManager ?? BrowserReadingListManager()
+        self.qrScannerManager = qrScannerManager ?? BrowserQRScannerManager()
         self.diagnosticLogger = diagnosticLogger
         self.streamManifestExpander = streamManifestExpander
         self.liveStreamRecorder = liveStreamRecorder

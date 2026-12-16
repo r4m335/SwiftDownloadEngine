@@ -1758,5 +1758,20 @@ extension BrowserViewModel {
         readerArticle = article
         isShowingReaderMode = true
     }
+
+    // MARK: - QR Code Scanner
+
+    public func showQRScanner() {
+        isShowingQRScanner = true
+    }
+
+    public func openQRScannedURL(_ url: URL, inNewTab: Bool) {
+        isShowingQRScanner = false
+        if inNewTab {
+            createNewTab(with: url, isIncognito: isCurrentTabIncognito)
+        } else {
+            load(url: url)
+        }
+    }
 }
 #endif

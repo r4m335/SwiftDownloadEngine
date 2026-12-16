@@ -894,6 +894,7 @@ public struct BrowserView: View {
             onShowFormAutofill: { viewModel.showFormAutofill() },
             onShowReadingList: { viewModel.showReadingList() },
             onAddToReadingList: { viewModel.addCurrentPageToReadingList() },
+            onShowQRScanner: { viewModel.showQRScanner() },
             onToggleTranslate: {
                 Task { @MainActor in
                     if viewModel.isPageTranslated {
@@ -924,6 +925,7 @@ struct BrowserOverflowMenu: View, Equatable {
     let onShowFormAutofill: () -> Void
     let onShowReadingList: () -> Void
     let onAddToReadingList: () -> Void
+    let onShowQRScanner: () -> Void
     let onToggleTranslate: () -> Void
     let isPageTranslated: Bool
     let onShowShieldSheet: () -> Void
@@ -964,6 +966,10 @@ struct BrowserOverflowMenu: View, Equatable {
                 Label("Add to Reading List", systemImage: "plus.square.on.square")
             }
             .disabled(!hasURL)
+
+            Button(action: onShowQRScanner) {
+                Label("Scan QR Code", systemImage: "qrcode.viewfinder")
+            }
 
             // Passwords Vault
             Button(action: onShowPasswords) {
@@ -1149,6 +1155,18 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
                         viewModel.readingListManager.duplicatePromptItem = nil
                         viewModel.readingListDuplicateItem = nil
                         viewModel.load(url: existing.url)
+                    }
+                )
+            }
+            .sheet(isPresented: $viewModel.isShowingQRScanner) {
+                BrowserQRScannerView(
+                    manager: viewModel.qrScannerManager,
+                    isIncognito: viewModel.isCurrentTabIncognito,
+                    onOpenURLCurrentTab: { url in
+                        viewModel.openQRScannedURL(url, inNewTab: false)
+                    },
+                    onOpenURLNewTab: { url in
+                        viewModel.openQRScannedURL(url, inNewTab: true)
                     }
                 )
             }
