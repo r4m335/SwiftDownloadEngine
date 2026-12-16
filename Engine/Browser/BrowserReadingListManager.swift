@@ -234,12 +234,12 @@ public final class BrowserReadingListManager: ObservableObject {
         }
         return BrowserReaderArticle(
             title: offline.title,
-            author: offline.author,
+            byline: offline.author,
             siteName: offline.siteName,
-            publishedDate: nil,
+            publishDate: nil,
+            readingTimeMinutes: offline.estimatedReadingMinutes,
             contentHTML: offline.sanitizedHTML,
-            textContent: offline.plainText,
-            wordCount: offline.wordCount,
+            plainText: offline.plainText,
             sourceURL: offline.sourceURL
         )
     }

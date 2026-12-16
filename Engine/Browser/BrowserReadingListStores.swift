@@ -130,16 +130,17 @@ public final class BrowserReadingListOfflineStore {
             }
         }
 
+        let words = article.plainText.split(whereSeparator: \.isWhitespace).count
         let offline = ReadingListOfflineContent(
             contentID: contentID,
             title: article.title,
-            author: article.author,
+            author: article.byline,
             siteName: article.siteName,
             sourceURL: article.sourceURL ?? URL(string: "about:blank")!,
             sanitizedHTML: rewrittenHTML,
-            plainText: article.textContent,
-            wordCount: article.wordCount,
-            estimatedReadingMinutes: article.estimatedReadingMinutes,
+            plainText: article.plainText,
+            wordCount: words,
+            estimatedReadingMinutes: article.readingTimeMinutes,
             localImageFilenames: localImageFilenames,
             savedAt: Date()
         )

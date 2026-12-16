@@ -83,12 +83,12 @@ final class BrowserReadingListTests: XCTestCase {
 
         let rawArticle = BrowserReaderArticle(
             title: "Introduction to Rust",
-            author: "Jane Doe",
+            byline: "Jane Doe",
             siteName: "Example Blog",
-            publishedDate: nil,
+            publishDate: nil,
+            readingTimeMinutes: 1,
             contentHTML: "<article><h1>Introduction to Rust</h1><script>alert(1)</script><p onclick=\"evil()\">Ownership and borrowing make Rust memory safe.</p></article>",
-            textContent: "Introduction to Rust Ownership and borrowing make Rust memory safe.",
-            wordCount: 10,
+            plainText: "Introduction to Rust Ownership and borrowing make Rust memory safe.",
             sourceURL: url
         )
 
