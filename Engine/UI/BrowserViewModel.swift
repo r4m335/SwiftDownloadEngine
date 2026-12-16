@@ -62,6 +62,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public let translationManager: BrowserTranslationManager
     public let readingListManager: BrowserReadingListManager
     public let qrScannerManager: BrowserQRScannerManager
+    public let pdfExportManager: BrowserPDFExportManager
     public let diagnosticLogger: BrowserDiagnosticLogger
     public let liveStreamRecorder: LiveStreamRecorder
     public let streamManifestExpander: StreamManifestResourceExpander
@@ -83,6 +84,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var readingListDuplicateItem: ReadingListItem? = nil
     @Published public var readingListContinueBanner: ReadingListItem? = nil
     @Published public var isShowingQRScanner: Bool = false
+    @Published public var isShowingPDFExportSheet: Bool = false
     @Published public var autoFillMatchedCredentials: [BrowserSavedCredential] = []
     @Published public var detectedFormKind: BrowserDetectedFormKind? = nil
     @Published public var pendingCredentialSave: BrowserPendingCredentialSave? = nil
@@ -706,6 +708,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         translationManager: BrowserTranslationManager? = nil,
         readingListManager: BrowserReadingListManager? = nil,
         qrScannerManager: BrowserQRScannerManager? = nil,
+        pdfExportManager: BrowserPDFExportManager? = nil,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         liveStreamRecorder: LiveStreamRecorder = .shared,
@@ -735,6 +738,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.translationManager = translationManager ?? BrowserTranslationManager()
         self.readingListManager = readingListManager ?? BrowserReadingListManager()
         self.qrScannerManager = qrScannerManager ?? BrowserQRScannerManager()
+        self.pdfExportManager = pdfExportManager ?? BrowserPDFExportManager()
         self.diagnosticLogger = diagnosticLogger
         self.streamManifestExpander = streamManifestExpander
         self.liveStreamRecorder = liveStreamRecorder

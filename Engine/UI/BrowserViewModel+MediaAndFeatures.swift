@@ -1773,5 +1773,37 @@ extension BrowserViewModel {
             load(url: url)
         }
     }
+
+    // MARK: - Save Webpage as PDF
+
+    public func showPDFExport(preferReaderMode: Bool = false) {
+        pdfExportManager.prepareSession(
+            title: pageTitle,
+            url: currentURL,
+            preferReaderMode: preferReaderMode && readerArticle != nil
+        )
+        isShowingPDFExportSheet = true
+    }
+
+    #if canImport(WebKit)
+    public func activePDFWebView() -> WKWebView? {
+        self.webView ?? (activeTabID.flatMap { tabSessions[$0]?.webView })
+    }
+    #endif
+
+    public func importPDFToDownloads(fileURL: URL, filename: String) {
+        guard let delegate = downloadDelegate else { return }
+        let fileSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value
+        let sourceURL = currentURL
+        Task {
+            try? await delegate.importCompletedBrowserFile(
+                fileURL: fileURL,
+                filename: filename,
+                expectedSize: fileSize,
+                originalURL: sourceURL,
+                mimeType: "application/pdf"
+            )
+        }
+    }
 }
 #endif

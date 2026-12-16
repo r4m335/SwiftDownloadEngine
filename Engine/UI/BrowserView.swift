@@ -254,6 +254,10 @@ public struct BrowserView: View {
                     },
                     onShare: {
                         viewModel.shareCurrentPage()
+                    },
+                    onSaveAsPDF: {
+                        viewModel.closeReaderMode()
+                        viewModel.showPDFExport(preferReaderMode: true)
                     }
                 )
             }
@@ -895,6 +899,7 @@ public struct BrowserView: View {
             onShowReadingList: { viewModel.showReadingList() },
             onAddToReadingList: { viewModel.addCurrentPageToReadingList() },
             onShowQRScanner: { viewModel.showQRScanner() },
+            onSaveAsPDF: { viewModel.showPDFExport(preferReaderMode: false) },
             onToggleTranslate: {
                 Task { @MainActor in
                     if viewModel.isPageTranslated {
@@ -926,6 +931,7 @@ struct BrowserOverflowMenu: View, Equatable {
     let onShowReadingList: () -> Void
     let onAddToReadingList: () -> Void
     let onShowQRScanner: () -> Void
+    let onSaveAsPDF: () -> Void
     let onToggleTranslate: () -> Void
     let isPageTranslated: Bool
     let onShowShieldSheet: () -> Void
@@ -970,6 +976,11 @@ struct BrowserOverflowMenu: View, Equatable {
             Button(action: onShowQRScanner) {
                 Label("Scan QR Code", systemImage: "qrcode.viewfinder")
             }
+
+            Button(action: onSaveAsPDF) {
+                Label("Save as PDF", systemImage: "doc.richtext")
+            }
+            .disabled(!hasURL)
 
             // Passwords Vault
             Button(action: onShowPasswords) {
@@ -1169,6 +1180,32 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
                         viewModel.openQRScannedURL(url, inNewTab: true)
                     }
                 )
+            }
+            .sheet(isPresented: $viewModel.isShowingPDFExportSheet) {
+                #if canImport(WebKit)
+                BrowserPDFExportSheet(
+                    manager: viewModel.pdfExportManager,
+                    pageTitle: viewModel.pageTitle,
+                    sourceURL: viewModel.currentURL,
+                    readerArticle: viewModel.readerArticle,
+                    readerSettings: viewModel.readerSettings,
+                    webViewProvider: { viewModel.activePDFWebView() },
+                    onImportToDownloads: { fileURL, filename in
+                        viewModel.importPDFToDownloads(fileURL: fileURL, filename: filename)
+                    }
+                )
+                #else
+                BrowserPDFExportSheet(
+                    manager: viewModel.pdfExportManager,
+                    pageTitle: viewModel.pageTitle,
+                    sourceURL: viewModel.currentURL,
+                    readerArticle: viewModel.readerArticle,
+                    readerSettings: viewModel.readerSettings,
+                    onImportToDownloads: { fileURL, filename in
+                        viewModel.importPDFToDownloads(fileURL: fileURL, filename: filename)
+                    }
+                )
+                #endif
             }
             .alert(item: $viewModel.pendingCredentialSave) { pending in
                 Alert(

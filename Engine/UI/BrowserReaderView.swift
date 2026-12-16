@@ -11,6 +11,7 @@ public struct BrowserReaderView: View {
     @Binding public var settings: BrowserReaderSettings
     public let onDismiss: () -> Void
     public let onShare: () -> Void
+    public var onSaveAsPDF: (() -> Void)?
 
     @State private var isShowingAppearanceMenu: Bool = false
 
@@ -18,12 +19,14 @@ public struct BrowserReaderView: View {
         article: BrowserReaderArticle,
         settings: Binding<BrowserReaderSettings>,
         onDismiss: @escaping () -> Void,
-        onShare: @escaping () -> Void
+        onShare: @escaping () -> Void,
+        onSaveAsPDF: (() -> Void)? = nil
     ) {
         self.article = article
         self._settings = settings
         self.onDismiss = onDismiss
         self.onShare = onShare
+        self.onSaveAsPDF = onSaveAsPDF
     }
 
     public var body: some View {
@@ -74,6 +77,16 @@ public struct BrowserReaderView: View {
                         appearancePopoverContent
                             .frame(minWidth: 260, maxWidth: 340)
                             .padding()
+                    }
+
+                    if let onSaveAsPDF {
+                        Button {
+                            onSaveAsPDF()
+                        } label: {
+                            Image(systemName: "doc.richtext")
+                                .scaledFont(size: 16)
+                        }
+                        .accessibilityLabel("Save Reader Mode as PDF")
                     }
 
                     Button {
