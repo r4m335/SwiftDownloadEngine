@@ -224,6 +224,12 @@ final class BrowserWebViewSession {
                 forMainFrameOnly: adShield.isForMainFrameOnly
             )
         }
+        scriptManager.loadScript(
+            BrowserLoginDetector.detectionScript,
+            id: BrowserLoginDetector.scriptID,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: false
+        )
         scriptManager.inject(into: config)
         self.userScriptManager = scriptManager
         if #available(iOS 14.5, macOS 11.3, *) {
@@ -242,6 +248,7 @@ final class BrowserWebViewSession {
         self.webView = webView
         let coordinator = BrowserWebViewCoordinator(viewModel: viewModel, tabID: tabID)
         self.coordinator = coordinator
+        config.userContentController.add(coordinator, name: BrowserLoginDetector.messageHandlerName)
         webView.navigationDelegate = coordinator
         webView.uiDelegate = coordinator
         #if os(iOS)
@@ -265,6 +272,7 @@ final class BrowserWebViewSession {
         #if os(iOS)
         webView.scrollView.delegate = nil
         #endif
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
         webView.configuration.userContentController.removeAllUserScripts()
         userScriptManager.clearInjectedTracking(for: webView.configuration.userContentController)
         mediaDiscoveryBridge.reset()
@@ -1367,6 +1375,20 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     @available(iOS 14.5, macOS 11.3, *)
     public func downloadDidFinish(_ download: WKDownload) {
         // WebKit download finished
+    }
+}
+
+extension BrowserWebViewCoordinator: WKScriptMessageHandler {
+    public func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        guard message.name == BrowserLoginDetector.messageHandlerName,
+              let tabID else { return }
+        let body = message.body
+        Task { @MainActor [weak viewModel] in
+            viewModel?.handleCredentialBridgeMessage(body, tabID: tabID)
+        }
     }
 }
 

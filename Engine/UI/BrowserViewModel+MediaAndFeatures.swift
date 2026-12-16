@@ -1576,4 +1576,56 @@ extension BrowserViewModel: BrowserMediaURLResolver, BrowserPermissionProviding 
         #endif
     }
 }
+
+extension BrowserViewModel {
+    public func showPasswordVault() {
+        isShowingPasswordVault = true
+    }
+
+    public func handleCredentialBridgeMessage(_ body: Any, tabID: UUID) {
+        guard tabID == activeTabID else { return }
+        let isIncognito = tabManager.tab(withID: tabID)?.isIncognito ?? false
+        autoFillCoordinator.handleBridgeMessage(body, currentURL: currentURL)
+        detectedFormKind = autoFillCoordinator.detectedFormKind
+        autoFillMatchedCredentials = autoFillCoordinator.matchingCredentials
+        // Never offer to save credentials in incognito mode
+        pendingCredentialSave = isIncognito ? nil : autoFillCoordinator.pendingSavePrompt
+        if isIncognito {
+            autoFillCoordinator.dismissPendingSave()
+        }
+    }
+
+    public func fillAutoFillCredential(_ credential: BrowserSavedCredential) async -> Bool {
+        #if canImport(WebKit)
+        guard let webView else { return false }
+        let filled = await autoFillCoordinator.fillCredential(credential, in: webView)
+        if filled {
+            detectedFormKind = nil
+        }
+        return filled
+        #else
+        return false
+        #endif
+    }
+
+    public func fillGeneratedPassword(_ password: String) async -> Bool {
+        #if canImport(WebKit)
+        guard let webView else { return false }
+        return await autoFillCoordinator.fillGeneratedPassword(password, in: webView)
+        #else
+        return false
+        #endif
+    }
+
+    public func confirmPendingCredentialSave() {
+        _ = autoFillCoordinator.confirmPendingSave()
+        pendingCredentialSave = nil
+        autoFillMatchedCredentials = autoFillCoordinator.matchingCredentials
+    }
+
+    public func dismissPendingCredentialSave() {
+        autoFillCoordinator.dismissPendingSave()
+        pendingCredentialSave = nil
+    }
+}
 #endif

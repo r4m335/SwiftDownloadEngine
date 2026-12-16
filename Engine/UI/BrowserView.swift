@@ -114,6 +114,51 @@ public struct BrowserView: View {
                 .foregroundColor(.primary)
             }
 
+            if let formKind = viewModel.detectedFormKind,
+               (!viewModel.autoFillMatchedCredentials.isEmpty || formKind == .registration) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "key.fill")
+                            .foregroundColor(.accentColor)
+                        ForEach(viewModel.autoFillMatchedCredentials) { cred in
+                            Button {
+                                Task { @MainActor in
+                                    _ = await viewModel.fillAutoFillCredential(cred)
+                                }
+                            } label: {
+                                Text("Fill \(cred.username)")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color.accentColor.opacity(0.15))
+                                    .cornerRadius(8)
+                            }
+                        }
+                        if formKind == .registration {
+                            Button {
+                                viewModel.isShowingPasswordGeneratorSheet = true
+                            } label: {
+                                Label("Generate Strong Password", systemImage: "wand.and.stars")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color.green.opacity(0.15))
+                                    .cornerRadius(8)
+                            }
+                        }
+                        Button {
+                            viewModel.detectedFormKind = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                }
+                .background(.ultraThinMaterial)
+            }
+
             // Main View Area: Home Screen, Error Screen, or Active Web View
             ZStack {
                 if viewModel.currentURL == nil {
@@ -209,6 +254,18 @@ public struct BrowserView: View {
         .sheet(isPresented: $viewModel.isShowingBookmarksAndHistory) {
             BrowserBookmarksAndHistoryView(viewModel: viewModel)
         }
+        .sheet(isPresented: $viewModel.isShowingPasswordVault) {
+            BrowserPasswordVaultView(passwordManager: viewModel.passwordManager) { url in
+                viewModel.loadURL(url.absoluteString)
+            }
+        }
+        .sheet(isPresented: $viewModel.isShowingPasswordGeneratorSheet) {
+            BrowserPasswordGeneratorView(passwordManager: viewModel.passwordManager) { generated in
+                Task { @MainActor in
+                    _ = await viewModel.fillGeneratedPassword(generated)
+                }
+            }
+        }
         .sheet(isPresented: $viewModel.isShowingClearDataSheet) {
             BrowserClearDataSheet(viewModel: viewModel)
         }
@@ -236,6 +293,18 @@ public struct BrowserView: View {
         }
         .sheet(isPresented: $isShowingDiagnosticLogs) {
             DiagnosticLogView(configuration: viewModel.activeEngineConfiguration)
+        }
+        .alert(item: $viewModel.pendingCredentialSave) { pending in
+            Alert(
+                title: Text(pending.isUpdate ? "Update Password?" : "Save Password?"),
+                message: Text("\(pending.isUpdate ? "Update" : "Save") password for \(pending.username) on \(pending.websiteName)?"),
+                primaryButton: .default(Text(pending.isUpdate ? "Update" : "Save")) {
+                    viewModel.confirmPendingCredentialSave()
+                },
+                secondaryButton: .cancel(Text("Not Now")) {
+                    viewModel.dismissPendingCredentialSave()
+                }
+            )
         }
         .background {
             ZStack {
@@ -858,6 +927,7 @@ public struct BrowserView: View {
             activeDownloadCount: viewModel.activeDownloadCount,
             onToggleDesktopMode: { viewModel.toggleDesktopMode() },
             onShowBookmarksAndHistory: { viewModel.showBookmarksAndHistory() },
+            onShowPasswords: { viewModel.showPasswordVault() },
             onShowShieldSheet: { viewModel.isShowingShieldSheet = true },
             onToggleReaderMode: { viewModel.toggleReaderMode() },
             onOpenFindInPage: { viewModel.openFindInPage() },
@@ -874,6 +944,7 @@ struct BrowserOverflowMenu: View, Equatable {
     let activeDownloadCount: Int
     let onToggleDesktopMode: () -> Void
     let onShowBookmarksAndHistory: () -> Void
+    let onShowPasswords: () -> Void
     let onShowShieldSheet: () -> Void
     let onToggleReaderMode: () -> Void
     let onOpenFindInPage: () -> Void
@@ -900,6 +971,11 @@ struct BrowserOverflowMenu: View, Equatable {
             // Bookmarks & History
             Button(action: onShowBookmarksAndHistory) {
                 Label(L10n.tr("Bookmarks & History"), systemImage: "book")
+            }
+
+            // Passwords Vault
+            Button(action: onShowPasswords) {
+                Label("Passwords", systemImage: "key.fill")
             }
 
             // Content Shields (Milestone B.2)

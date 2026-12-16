@@ -56,6 +56,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public let permissionCoordinator: BrowserPermissionCoordinator
     public let promptHandler: BrowserPromptHandler
     public let authenticationHandler: BrowserAuthenticationHandler
+    public let passwordManager: BrowserPasswordManager
+    public let autoFillCoordinator: BrowserAutoFillCoordinator
     public let diagnosticLogger: BrowserDiagnosticLogger
     public let liveStreamRecorder: LiveStreamRecorder
     public let streamManifestExpander: StreamManifestResourceExpander
@@ -64,6 +66,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public private(set) var activeTabID: UUID?
     @Published public var isShowingTabSwitcher: Bool = false
     @Published public var isShowingBookmarksAndHistory: Bool = false
+    @Published public var isShowingPasswordVault: Bool = false
+    @Published public var isShowingPasswordGeneratorSheet: Bool = false
+    @Published public var autoFillMatchedCredentials: [BrowserSavedCredential] = []
+    @Published public var detectedFormKind: BrowserDetectedFormKind? = nil
+    @Published public var pendingCredentialSave: BrowserPendingCredentialSave? = nil
     @Published public var isToolbarCollapsed: Bool = false
     @Published public var externalAppLinkPrompt: BrowserExternalAppLink?
 
@@ -679,6 +686,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         permissionCoordinator: BrowserPermissionCoordinator? = nil,
         promptHandler: BrowserPromptHandler? = nil,
         authenticationHandler: BrowserAuthenticationHandler? = nil,
+        passwordManager: BrowserPasswordManager? = nil,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         liveStreamRecorder: LiveStreamRecorder = .shared,
@@ -701,6 +709,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.permissionCoordinator = permissionCoordinator ?? BrowserPermissionCoordinator()
         self.promptHandler = promptHandler ?? BrowserPromptHandler()
         self.authenticationHandler = authenticationHandler ?? BrowserAuthenticationHandler()
+        let resolvedPasswordManager = passwordManager ?? BrowserPasswordManager()
+        self.passwordManager = resolvedPasswordManager
+        self.autoFillCoordinator = BrowserAutoFillCoordinator(passwordManager: resolvedPasswordManager)
         self.diagnosticLogger = diagnosticLogger
         self.streamManifestExpander = streamManifestExpander
         self.liveStreamRecorder = liveStreamRecorder
