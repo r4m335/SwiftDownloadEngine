@@ -389,18 +389,30 @@ final class DirectMediaTransferPlannerTests: XCTestCase {
         XCTAssertFalse(DirectMediaTransferPlanner.isURLExpired(sasValid, now: now))
     }
 
-    func testGenericAudioMIMEInfersM4AExtensionInsteadOfMP4() throws {
-        let url = URL(string: "https://audio.example/stream?id=99")!
-        let plan = try DirectMediaTransferPlanner.makePlan(
+    func testGenericAudioMIMEInfersAudioExtensionInsteadOfMP4() throws {
+        let aacURL = URL(string: "https://audio.example/stream?id=99")!
+        let aacPlan = try DirectMediaTransferPlanner.makePlan(
             resource: resource(
-                url: url,
+                url: aacURL,
                 filename: "download.bin",
                 mimeType: "audio/aacp",
                 resourceType: .audio
             ),
             now: now
         )
-        XCTAssertTrue(plan.filename.hasSuffix(".m4a"), "Expected audio fallback extension .m4a, got \(plan.filename)")
+        XCTAssertTrue(aacPlan.filename.hasSuffix(".aac"), "Expected .aac for audio/aacp, got \(aacPlan.filename)")
+
+        let genericAudioURL = URL(string: "https://audio.example/stream?id=100")!
+        let genericPlan = try DirectMediaTransferPlanner.makePlan(
+            resource: resource(
+                url: genericAudioURL,
+                filename: "download.bin",
+                mimeType: "audio/x-custom",
+                resourceType: .audio
+            ),
+            now: now
+        )
+        XCTAssertTrue(genericPlan.filename.hasSuffix(".m4a"), "Expected generic audio fallback extension .m4a, got \(genericPlan.filename)")
     }
 }
 
