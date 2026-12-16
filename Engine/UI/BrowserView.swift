@@ -892,6 +892,8 @@ public struct BrowserView: View {
             onShowBookmarksAndHistory: { viewModel.showBookmarksAndHistory() },
             onShowPasswords: { viewModel.showPasswordVault() },
             onShowFormAutofill: { viewModel.showFormAutofill() },
+            onShowReadingList: { viewModel.showReadingList() },
+            onAddToReadingList: { viewModel.addCurrentPageToReadingList() },
             onToggleTranslate: {
                 Task { @MainActor in
                     if viewModel.isPageTranslated {
@@ -920,6 +922,8 @@ struct BrowserOverflowMenu: View, Equatable {
     let onShowBookmarksAndHistory: () -> Void
     let onShowPasswords: () -> Void
     let onShowFormAutofill: () -> Void
+    let onShowReadingList: () -> Void
+    let onAddToReadingList: () -> Void
     let onToggleTranslate: () -> Void
     let isPageTranslated: Bool
     let onShowShieldSheet: () -> Void
@@ -950,6 +954,16 @@ struct BrowserOverflowMenu: View, Equatable {
             Button(action: onShowBookmarksAndHistory) {
                 Label(L10n.tr("Bookmarks & History"), systemImage: "book")
             }
+
+            // Reading List
+            Button(action: onShowReadingList) {
+                Label("Reading List", systemImage: "eyeglasses")
+            }
+
+            Button(action: onAddToReadingList) {
+                Label("Add to Reading List", systemImage: "plus.square.on.square")
+            }
+            .disabled(!hasURL)
 
             // Passwords Vault
             Button(action: onShowPasswords) {
@@ -1102,6 +1116,40 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
                 BrowserTranslationSettingsSheet(
                     manager: viewModel.translationManager,
                     isIncognito: viewModel.isCurrentTabIncognito
+                )
+            }
+            .sheet(isPresented: $viewModel.isShowingReadingList) {
+                BrowserReadingListView(
+                    manager: viewModel.readingListManager,
+                    onOpenOnline: { item in
+                        viewModel.readingListManager.markOpened(url: item.url)
+                        viewModel.load(url: item.url)
+                    },
+                    onOpenOfflineReader: { item, article in
+                        viewModel.openReadingListOfflineArticle(item, article: article)
+                    },
+                    onShare: { item in
+                        viewModel.shareItems = [item.url]
+                        viewModel.isShowingShareSheet = true
+                    }
+                )
+            }
+            .alert(item: $viewModel.readingListDuplicateItem) { existing in
+                Alert(
+                    title: Text("Already in Reading List"),
+                    message: Text("\"\(existing.title)\" is already saved."),
+                    primaryButton: .default(Text("Update")) {
+                        viewModel.readingListManager.updateExistingArticle(
+                            id: existing.id,
+                            title: viewModel.pageTitle
+                        )
+                        viewModel.readingListDuplicateItem = nil
+                    },
+                    secondaryButton: .cancel(Text("Open")) {
+                        viewModel.readingListManager.duplicatePromptItem = nil
+                        viewModel.readingListDuplicateItem = nil
+                        viewModel.load(url: existing.url)
+                    }
                 )
             }
             .alert(item: $viewModel.pendingCredentialSave) { pending in

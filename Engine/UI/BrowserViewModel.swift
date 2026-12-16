@@ -60,6 +60,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public let autoFillCoordinator: BrowserAutoFillCoordinator
     public let formAutofillManager: BrowserFormAutofillManager
     public let translationManager: BrowserTranslationManager
+    public let readingListManager: BrowserReadingListManager
     public let diagnosticLogger: BrowserDiagnosticLogger
     public let liveStreamRecorder: LiveStreamRecorder
     public let streamManifestExpander: StreamManifestResourceExpander
@@ -76,6 +77,10 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var isTranslatingPage: Bool = false
     @Published public var translationErrorMessage: String? = nil
     @Published public var isShowingTranslationSettings: Bool = false
+    @Published public var isShowingReadingList: Bool = false
+    @Published public var readingListToastMessage: String? = nil
+    @Published public var readingListDuplicateItem: ReadingListItem? = nil
+    @Published public var readingListContinueBanner: ReadingListItem? = nil
     @Published public var autoFillMatchedCredentials: [BrowserSavedCredential] = []
     @Published public var detectedFormKind: BrowserDetectedFormKind? = nil
     @Published public var pendingCredentialSave: BrowserPendingCredentialSave? = nil
@@ -697,6 +702,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         passwordManager: BrowserPasswordManager? = nil,
         formAutofillManager: BrowserFormAutofillManager? = nil,
         translationManager: BrowserTranslationManager? = nil,
+        readingListManager: BrowserReadingListManager? = nil,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         liveStreamRecorder: LiveStreamRecorder = .shared,
@@ -724,6 +730,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.autoFillCoordinator = BrowserAutoFillCoordinator(passwordManager: resolvedPasswordManager)
         self.formAutofillManager = formAutofillManager ?? BrowserFormAutofillManager(passwordManager: resolvedPasswordManager)
         self.translationManager = translationManager ?? BrowserTranslationManager()
+        self.readingListManager = readingListManager ?? BrowserReadingListManager()
         self.diagnosticLogger = diagnosticLogger
         self.streamManifestExpander = streamManifestExpander
         self.liveStreamRecorder = liveStreamRecorder

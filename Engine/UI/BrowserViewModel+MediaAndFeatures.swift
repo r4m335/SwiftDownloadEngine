@@ -1713,5 +1713,50 @@ extension BrowserViewModel {
         isTranslatingPage = translationManager.isTranslating
         translationErrorMessage = translationManager.translationError
     }
+
+    // MARK: - Reading List
+
+    public func showReadingList() {
+        isShowingReadingList = true
+    }
+
+    public func addCurrentPageToReadingList(saveOffline: Bool = false) {
+        guard let url = currentURL else { return }
+        addURLToReadingList(url, title: pageTitle, saveOffline: saveOffline)
+    }
+
+    public func addURLToReadingList(_ url: URL, title: String? = nil, saveOffline: Bool = false) {
+        let resolvedTitle = (title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? title!
+            : (url.host ?? url.absoluteString)
+        let saved = readingListManager.addArticle(
+            url: url,
+            title: resolvedTitle,
+            isIncognito: isCurrentTabIncognito
+        )
+        readingListDuplicateItem = readingListManager.duplicatePromptItem
+        if readingListDuplicateItem == nil, let saved {
+            readingListToastMessage = "Added to Reading List"
+            if saveOffline || readingListManager.preferences.autoSaveOfflineOnAdd {
+                #if canImport(WebKit)
+                if let webView, webView.url == url {
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        if let result = try? await webView.evaluateJavaScript(BrowserReaderExtractor.extractionScript) as? [String: Any],
+                           let article = BrowserReaderExtractor.parseExtraction(jsonDict: result, sourceURL: url) {
+                            _ = await self.readingListManager.saveOfflineArticle(id: saved.id, article: article)
+                        }
+                    }
+                }
+                #endif
+            }
+        }
+    }
+
+    public func openReadingListOfflineArticle(_ item: ReadingListItem, article: BrowserReaderArticle) {
+        readingListManager.markOpened(url: item.url)
+        readerArticle = article
+        isShowingReaderMode = true
+    }
 }
 #endif
