@@ -1582,6 +1582,31 @@ extension BrowserViewModel {
         isShowingPasswordVault = true
     }
 
+    public func showFormAutofill() {
+        isShowingFormAutofillSheet = true
+    }
+
+    public func scanCurrentFormForAutofill() async {
+        #if canImport(WebKit)
+        guard let webView else {
+            formAutofillManager.applyDetectedFields([], websiteURL: currentURL)
+            return
+        }
+        await formAutofillManager.scan(webView: webView)
+        #else
+        formAutofillManager.applyDetectedFields([], websiteURL: currentURL)
+        #endif
+    }
+
+    public func fillSelectedFormFields() async -> Int {
+        #if canImport(WebKit)
+        guard let webView else { return 0 }
+        return await formAutofillManager.fillSelected(in: webView)
+        #else
+        return 0
+        #endif
+    }
+
     public func handleCredentialBridgeMessage(_ body: Any, tabID: UUID) {
         guard tabID == activeTabID else { return }
         let isIncognito = tabManager.tab(withID: tabID)?.isIncognito ?? false

@@ -58,6 +58,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public let authenticationHandler: BrowserAuthenticationHandler
     public let passwordManager: BrowserPasswordManager
     public let autoFillCoordinator: BrowserAutoFillCoordinator
+    public let formAutofillManager: BrowserFormAutofillManager
     public let diagnosticLogger: BrowserDiagnosticLogger
     public let liveStreamRecorder: LiveStreamRecorder
     public let streamManifestExpander: StreamManifestResourceExpander
@@ -68,6 +69,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var isShowingBookmarksAndHistory: Bool = false
     @Published public var isShowingPasswordVault: Bool = false
     @Published public var isShowingPasswordGeneratorSheet: Bool = false
+    @Published public var isShowingFormAutofillSheet: Bool = false
     @Published public var autoFillMatchedCredentials: [BrowserSavedCredential] = []
     @Published public var detectedFormKind: BrowserDetectedFormKind? = nil
     @Published public var pendingCredentialSave: BrowserPendingCredentialSave? = nil
@@ -687,6 +689,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         promptHandler: BrowserPromptHandler? = nil,
         authenticationHandler: BrowserAuthenticationHandler? = nil,
         passwordManager: BrowserPasswordManager? = nil,
+        formAutofillManager: BrowserFormAutofillManager? = nil,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         liveStreamRecorder: LiveStreamRecorder = .shared,
@@ -712,6 +715,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         let resolvedPasswordManager = passwordManager ?? BrowserPasswordManager()
         self.passwordManager = resolvedPasswordManager
         self.autoFillCoordinator = BrowserAutoFillCoordinator(passwordManager: resolvedPasswordManager)
+        self.formAutofillManager = formAutofillManager ?? BrowserFormAutofillManager(passwordManager: resolvedPasswordManager)
         self.diagnosticLogger = diagnosticLogger
         self.streamManifestExpander = streamManifestExpander
         self.liveStreamRecorder = liveStreamRecorder

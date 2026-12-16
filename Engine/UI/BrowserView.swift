@@ -865,6 +865,7 @@ public struct BrowserView: View {
             onToggleDesktopMode: { viewModel.toggleDesktopMode() },
             onShowBookmarksAndHistory: { viewModel.showBookmarksAndHistory() },
             onShowPasswords: { viewModel.showPasswordVault() },
+            onShowFormAutofill: { viewModel.showFormAutofill() },
             onShowShieldSheet: { viewModel.isShowingShieldSheet = true },
             onToggleReaderMode: { viewModel.toggleReaderMode() },
             onOpenFindInPage: { viewModel.openFindInPage() },
@@ -882,6 +883,7 @@ struct BrowserOverflowMenu: View, Equatable {
     let onToggleDesktopMode: () -> Void
     let onShowBookmarksAndHistory: () -> Void
     let onShowPasswords: () -> Void
+    let onShowFormAutofill: () -> Void
     let onShowShieldSheet: () -> Void
     let onToggleReaderMode: () -> Void
     let onOpenFindInPage: () -> Void
@@ -913,6 +915,11 @@ struct BrowserOverflowMenu: View, Equatable {
             // Passwords Vault
             Button(action: onShowPasswords) {
                 Label("Passwords", systemImage: "key.fill")
+            }
+
+            // Form AutoFill
+            Button(action: onShowFormAutofill) {
+                Label("Form AutoFill", systemImage: "rectangle.and.pencil.and.ellipsis")
             }
 
             // Content Shields (Milestone B.2)
@@ -1030,6 +1037,18 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
                         _ = await viewModel.fillGeneratedPassword(generated)
                     }
                 }
+            }
+            .sheet(isPresented: $viewModel.isShowingFormAutofillSheet) {
+                BrowserFormAutofillSheet(
+                    manager: viewModel.formAutofillManager,
+                    isIncognito: viewModel.isCurrentTabIncognito,
+                    onScan: {
+                        await viewModel.scanCurrentFormForAutofill()
+                    },
+                    onFillSelected: {
+                        await viewModel.fillSelectedFormFields()
+                    }
+                )
             }
             .alert(item: $viewModel.pendingCredentialSave) { pending in
                 Alert(
