@@ -233,8 +233,8 @@ public struct BrowserDownloadMatcher: Sendable {
 
         // If both sides know their byte length, mismatched sizes rule out a match
         if let candidateSize = resource.estimatedSize, candidateSize > 0,
-           transfer.totalBytes > 0,
-           candidateSize != transfer.totalBytes {
+           let transferTotal = transfer.totalBytes, transferTotal > 0,
+           candidateSize != transferTotal {
             return false
         }
 
