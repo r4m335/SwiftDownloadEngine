@@ -77,7 +77,7 @@ public struct BrowserPDFExportSheet: View {
                             .lineLimit(2)
                     }
                     TextField("Filename", text: $manager.desiredFilename)
-                        .autocorrectionDisabled()
+                        .disableAutocorrection(true)
                 }
 
                 Section("Export Format & Layout") {
