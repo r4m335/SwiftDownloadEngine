@@ -684,7 +684,11 @@ final class BrowserMSECapturePrototypeTests: XCTestCase {
     }
 
     func testInterruptedMSECaptureCanBeFinalizedOrDiscarded() async throws {
-        let writer = BrowserMSECaptureWriter(destinationDirectoryURL: tempDirectory)
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mse-capture-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let writer = BrowserMSECaptureWriter(destinationDirectoryURL: directory)
         let metadata = BrowserMSECaptureMetadata(
             captureID: "interrupted-1",
             mediaSourceURL: "blob:https://video.example/ms-int-1",
