@@ -1388,6 +1388,23 @@ final class BrowserTests: XCTestCase {
         let winTraversalHeader = "attachment; filename=\"..\\..\\Windows\\System32\\file.iso\""
         let (_, winName) = BrowserDownloadClassifier.parseContentDisposition(winTraversalHeader)
         XCTAssertEqual(winName, "file.iso")
+
+        // Inline disposition with "attachment" inside filename must NOT be classified as attachment
+        let inlineHeader = "inline; filename=\"attachment_report.pdf\""
+        let (inlineIsAttachment, inlineName) = BrowserDownloadClassifier.parseContentDisposition(inlineHeader)
+        XCTAssertFalse(inlineIsAttachment)
+        XCTAssertEqual(inlineName, "attachment_report.pdf")
+
+        // Case-insensitive disposition type, FILENAME*, and FileName parameters
+        let upperHeader = "ATTACHMENT; FILENAME*=UTF-8''my%20video.mp4; FileName=\"fallback.mp4\""
+        let (upperIsAttachment, upperName) = BrowserDownloadClassifier.parseContentDisposition(upperHeader)
+        XCTAssertTrue(upperIsAttachment)
+        XCTAssertEqual(upperName, "my video.mp4")
+
+        let mixedCaseStd = "Attachment; FileName=\"Report.pdf\""
+        let (mixedIsAttachment, mixedName) = BrowserDownloadClassifier.parseContentDisposition(mixedCaseStd)
+        XCTAssertTrue(mixedIsAttachment)
+        XCTAssertEqual(mixedName, "Report.pdf")
     }
 
     func testUnsupportedSchemesRejectedByClassifier() {

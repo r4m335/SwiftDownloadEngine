@@ -281,13 +281,20 @@ public struct BrowserDownloadClassifier {
         let trimmed = disposition.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (false, nil) }
 
-        // Determine if disposition type is attachment
-        let lower = trimmed.lowercased()
-        let isAttachment = lower.contains("attachment")
+        // Determine if disposition type is attachment (RFC 6266 §4.1: first ';' segment)
+        let dispositionType = trimmed
+            .split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)
+            .first?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let isAttachment = (dispositionType == "attachment")
 
-        // 1. Check for filename*=charset'lang'encoded_value (RFC 5987 / 6266)
+        // 1. Check for filename*=charset'lang'encoded_value (RFC 5987 / 6266, case-insensitive)
         var parsedStarFilename: String? = nil
-        if let starRange = trimmed.range(of: "filename\\*\\s*=\\s*([^;]+)", options: .regularExpression) {
+        if let starRange = trimmed.range(
+            of: "(?:^|[;\\s])filename\\*\\s*=\\s*([^;]+)",
+            options: [.regularExpression, .caseInsensitive]
+        ) {
             let match = String(trimmed[starRange])
             if let equalsIdx = match.firstIndex(of: "=") {
                 var rawValue = String(match[match.index(after: equalsIdx)...]).trimmingCharacters(in: .whitespaces)
@@ -305,9 +312,12 @@ public struct BrowserDownloadClassifier {
             }
         }
 
-        // 2. Check for standard filename="value" or filename=value
+        // 2. Check for standard filename="value" or filename=value (case-insensitive)
         var parsedStandardFilename: String? = nil
-        if let stdRange = trimmed.range(of: "filename\\s*=\\s*(\"[^\"]+\"|[^;\\s]+)", options: .regularExpression) {
+        if let stdRange = trimmed.range(
+            of: "(?:^|[;\\s])filename\\s*=\\s*(\"[^\"]+\"|[^;\\s]+)",
+            options: [.regularExpression, .caseInsensitive]
+        ) {
             let match = String(trimmed[stdRange])
             if let equalsIdx = match.firstIndex(of: "=") {
                 var rawValue = String(match[match.index(after: equalsIdx)...]).trimmingCharacters(in: .whitespaces)

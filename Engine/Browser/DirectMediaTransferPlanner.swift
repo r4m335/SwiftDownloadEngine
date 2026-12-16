@@ -232,9 +232,6 @@ public enum DirectMediaTransferPlanner {
            mimeType.hasPrefix("video/") || mimeType.hasPrefix("audio/") {
             return true
         }
-        if candidate.kind == .directMedia {
-            return true
-        }
         if candidate.evidence.contains("supported media MIME type") ||
             candidate.evidence.contains("media element observation") ||
             candidate.evidence.contains("direct media resource classification") {
@@ -289,11 +286,19 @@ public enum DirectMediaTransferPlanner {
         if ext == "bin" || ext.isEmpty {
             let mediaExt: String
             if let mime = mimeType?.lowercased() {
-                if mime.contains("mp4") { mediaExt = "mp4" }
+                if mime.contains("mp4") && !mime.hasPrefix("audio/") { mediaExt = "mp4" }
                 else if mime.contains("webm") { mediaExt = "webm" }
+                else if mime.contains("x-matroska") { mediaExt = "mkv" }
+                else if mime.contains("x-msvideo") { mediaExt = "avi" }
+                else if mime.contains("mp2t") { mediaExt = "ts" }
                 else if mime.contains("quicktime") { mediaExt = "mov" }
                 else if mime.contains("audio/mpeg") || mime.contains("mp3") { mediaExt = "mp3" }
                 else if mime.contains("audio/mp4") || mime.contains("m4a") { mediaExt = "m4a" }
+                else if mime.contains("flac") { mediaExt = "flac" }
+                else if mime.contains("aac") { mediaExt = "aac" }
+                else if mime.contains("wav") { mediaExt = "wav" }
+                else if mime.contains("ogg") || mime.contains("opus") { mediaExt = "ogg" }
+                else if mime.hasPrefix("audio/") { mediaExt = "m4a" }
                 else if isMedia { mediaExt = "mp4" }
                 else { mediaExt = "bin" }
             } else if isMedia {
@@ -318,7 +323,9 @@ public enum DirectMediaTransferPlanner {
             mime == "application/dash+xml" || mime == "video/vnd.mpeg.dash.mpd"
     }
 
-    /// Computes the expiration date from query parameters (e.g. expires, exp, x-amz-expires, end).
+    /// Computes the expiration date from signed URL query parameters
+    /// (e.g. `expires`, `exp`, `x-amz-expires` + `x-amz-date`, `x-goog-expires` + `x-goog-date`,
+    /// `se` ISO-8601 SAS expiry, `endtime`, `end`, `validto`, `expire`).
     public static func urlExpirationDate(_ url: URL) -> Date? {
         guard let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else {
             return nil
@@ -329,19 +336,24 @@ public enum DirectMediaTransferPlanner {
                 values[item.name.lowercased()] = value
             }
         }
-        for key in ["expires", "exp", "x-amz-expires", "endtime", "end"] {
-            if let raw = values[key], let seconds = Double(raw) {
-                if key == "x-amz-expires",
-                   let dateText = values["x-amz-date"],
-                   let start = amzDate(dateText) {
-                    guard seconds > 0 else { continue }
-                    return start.addingTimeInterval(seconds)
-                }
-                if key != "x-amz-expires" {
-                    guard seconds > 0 else { continue }
-                    return Date(timeIntervalSince1970: seconds)
-                }
+        if let raw = values["x-amz-expires"], let seconds = Double(raw), seconds > 0,
+           let dateText = values["x-amz-date"], let start = amzDate(dateText) {
+            return start.addingTimeInterval(seconds)
+        }
+        if let raw = values["x-goog-expires"], let seconds = Double(raw), seconds > 0,
+           let dateText = values["x-goog-date"], let start = amzDate(dateText) {
+            return start.addingTimeInterval(seconds)
+        }
+        if let sasExpiry = values["se"], let date = iso8601Date(sasExpiry) {
+            return date
+        }
+        for key in ["expires", "exp", "endtime", "end", "validto", "expire"] {
+            if let raw = values[key], let seconds = Double(raw), seconds > 0 {
+                return Date(timeIntervalSince1970: seconds)
             }
+        }
+        if let raw = values["e"], let seconds = Double(raw), seconds >= 1_000_000_000 {
+            return Date(timeIntervalSince1970: seconds)
         }
         return nil
     }
@@ -367,6 +379,16 @@ public enum DirectMediaTransferPlanner {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        return formatter.date(from: value)
+    }
+
+    private static func iso8601Date(_ value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) {
+            return date
+        }
+        formatter.formatOptions = [.withInternetDateTime]
         return formatter.date(from: value)
     }
 

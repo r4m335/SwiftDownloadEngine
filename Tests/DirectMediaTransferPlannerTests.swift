@@ -357,5 +357,50 @@ final class DirectMediaTransferPlannerTests: XCTestCase {
         XCTAssertNil(plan.requestHeaders["Authorization"], "Authorization must be stripped across origin/scheme downgrade")
         XCTAssertEqual(plan.requestHeaders["X-Trace-ID"], "trace-insecure-downgrade")
     }
+
+    func testInsufficientEvidenceRejectsDirectMediaWithoutMediaSignals() {
+        let candidate = BrowserMediaCandidate(
+            id: "no-evidence",
+            url: URL(string: "https://example.com/resource")!,
+            rawURL: "https://example.com/resource",
+            kind: .directMedia,
+            mimeType: "application/octet-stream",
+            suggestedFilename: "payload.bin",
+            evidence: [],
+            availability: .downloadable
+        )
+
+        XCTAssertThrowsError(try DirectMediaTransferPlanner.makePlan(candidate: candidate, now: now)) { error in
+            XCTAssertEqual(error as? DirectMediaTransferPlanError, .insufficientEvidence)
+        }
+    }
+
+    func testGCSSignedURLAndAzureSASExpirationDetection() {
+        let gcsExpired = URL(string: "https://storage.googleapis.com/bucket/video.mp4?X-Goog-Date=20231114T220000Z&X-Goog-Expires=60")!
+        XCTAssertTrue(DirectMediaTransferPlanner.isURLExpired(gcsExpired, now: now))
+
+        let gcsValid = URL(string: "https://storage.googleapis.com/bucket/video.mp4?X-Goog-Date=20231114T221000Z&X-Goog-Expires=3600")!
+        XCTAssertFalse(DirectMediaTransferPlanner.isURLExpired(gcsValid, now: now))
+
+        let sasExpired = URL(string: "https://account.blob.core.windows.net/c/video.mp4?se=2023-11-14T22:00:00Z")!
+        XCTAssertTrue(DirectMediaTransferPlanner.isURLExpired(sasExpired, now: now))
+
+        let sasValid = URL(string: "https://account.blob.core.windows.net/c/video.mp4?se=2023-11-15T22:00:00Z")!
+        XCTAssertFalse(DirectMediaTransferPlanner.isURLExpired(sasValid, now: now))
+    }
+
+    func testGenericAudioMIMEInfersM4AExtensionInsteadOfMP4() throws {
+        let url = URL(string: "https://audio.example/stream?id=99")!
+        let plan = try DirectMediaTransferPlanner.makePlan(
+            resource: resource(
+                url: url,
+                filename: "download.bin",
+                mimeType: "audio/aacp",
+                resourceType: .audio
+            ),
+            now: now
+        )
+        XCTAssertTrue(plan.filename.hasSuffix(".m4a"), "Expected audio fallback extension .m4a, got \(plan.filename)")
+    }
 }
 
