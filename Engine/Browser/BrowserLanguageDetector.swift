@@ -65,7 +65,8 @@ public enum BrowserLanguageDetector {
 
     public static func detect(from sample: BrowserLanguageSample) -> BrowserDetectedLanguage? {
         let cleanedText = cleanReadableText(sample.visibleText)
-        guard cleanedText.count >= minimumReadableCharacters else {
+        let minChars = containsCompactScript(cleanedText) ? 20 : minimumReadableCharacters
+        guard cleanedText.count >= minChars else {
             return nil
         }
 
@@ -149,6 +150,14 @@ public enum BrowserLanguageDetector {
         let components = withoutURLs.components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
         return components.joined(separator: " ")
+    }
+
+    private static func containsCompactScript(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            (0x4E00...0x9FFF).contains(scalar.value) ||
+            (0x3040...0x30FF).contains(scalar.value) ||
+            (0xAC00...0xD7AF).contains(scalar.value)
+        }
     }
 
     private static func detectTextLanguage(_ text: String) -> (code: String, confidence: Double)? {
