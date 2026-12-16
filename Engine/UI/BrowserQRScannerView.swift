@@ -6,38 +6,6 @@ import AppKit
 #if canImport(PhotosUI) && os(iOS)
 import PhotosUI
 #endif
-#if canImport(PhotosUI) && os(iOS)
-@available(iOS 16.0, *)
-private struct BrowserQRGalleryPickerButton: View {
-    let onImageDataPicked: (Data) async -> Void
-    @State private var selectedPhotoItem: PhotosPickerItem?
-
-    var body: some View {
-        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-            VStack(spacing: 4) {
-                Image(systemName: "photo.on.rectangle")
-                    .font(.title3)
-                Text("Gallery")
-                    .font(.caption2)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-            .cornerRadius(12)
-        }
-        .onChange(of: selectedPhotoItem) { newItem in
-            guard let newItem else { return }
-            Task { @MainActor in
-                if let data = try? await newItem.loadTransferable(type: Data.self) {
-                    await onImageDataPicked(data)
-                }
-                selectedPhotoItem = nil
-            }
-        }
-    }
-}
-#endif
-
 #if canImport(AVFoundation) && os(iOS)
 import AVFoundation
 #endif
