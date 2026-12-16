@@ -59,6 +59,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public let passwordManager: BrowserPasswordManager
     public let autoFillCoordinator: BrowserAutoFillCoordinator
     public let formAutofillManager: BrowserFormAutofillManager
+    public let translationManager: BrowserTranslationManager
     public let diagnosticLogger: BrowserDiagnosticLogger
     public let liveStreamRecorder: LiveStreamRecorder
     public let streamManifestExpander: StreamManifestResourceExpander
@@ -70,6 +71,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var isShowingPasswordVault: Bool = false
     @Published public var isShowingPasswordGeneratorSheet: Bool = false
     @Published public var isShowingFormAutofillSheet: Bool = false
+    @Published public var translationPrompt: BrowserTranslationPromptState? = nil
+    @Published public var isPageTranslated: Bool = false
+    @Published public var isTranslatingPage: Bool = false
+    @Published public var translationErrorMessage: String? = nil
+    @Published public var isShowingTranslationSettings: Bool = false
     @Published public var autoFillMatchedCredentials: [BrowserSavedCredential] = []
     @Published public var detectedFormKind: BrowserDetectedFormKind? = nil
     @Published public var pendingCredentialSave: BrowserPendingCredentialSave? = nil
@@ -690,6 +696,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         authenticationHandler: BrowserAuthenticationHandler? = nil,
         passwordManager: BrowserPasswordManager? = nil,
         formAutofillManager: BrowserFormAutofillManager? = nil,
+        translationManager: BrowserTranslationManager? = nil,
         diagnosticLogger: BrowserDiagnosticLogger = .shared,
         streamManifestExpander: StreamManifestResourceExpander = StreamManifestResourceExpander(),
         liveStreamRecorder: LiveStreamRecorder = .shared,
@@ -716,6 +723,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.passwordManager = resolvedPasswordManager
         self.autoFillCoordinator = BrowserAutoFillCoordinator(passwordManager: resolvedPasswordManager)
         self.formAutofillManager = formAutofillManager ?? BrowserFormAutofillManager(passwordManager: resolvedPasswordManager)
+        self.translationManager = translationManager ?? BrowserTranslationManager()
         self.diagnosticLogger = diagnosticLogger
         self.streamManifestExpander = streamManifestExpander
         self.liveStreamRecorder = liveStreamRecorder
@@ -1526,6 +1534,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         publishTabState()
         if !isLoading, let effectiveURL = tab.url, effectiveURL.absoluteString != "about:blank" {
             self.historyStore.recordVisit(url: effectiveURL, title: tab.title, isIncognito: tab.isIncognito)
+            if tabID == activeTabID {
+                Task { @MainActor [weak self] in
+                    await self?.detectCurrentPageLanguage(for: tabID)
+                }
+            }
             #if canImport(UIKit)
             let tabIncognito = tab.isIncognito
             let expectedGeneration = tabNavigationGenerations[tabID]

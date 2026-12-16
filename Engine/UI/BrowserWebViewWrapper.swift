@@ -249,6 +249,7 @@ final class BrowserWebViewSession {
         let coordinator = BrowserWebViewCoordinator(viewModel: viewModel, tabID: tabID)
         self.coordinator = coordinator
         config.userContentController.add(coordinator, name: BrowserLoginDetector.messageHandlerName)
+        config.userContentController.add(coordinator, name: BrowserTranslationDOMBridge.messageHandlerName)
         webView.navigationDelegate = coordinator
         webView.uiDelegate = coordinator
         #if os(iOS)
@@ -273,6 +274,7 @@ final class BrowserWebViewSession {
         webView.scrollView.delegate = nil
         #endif
         webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
         webView.configuration.userContentController.removeAllUserScripts()
         userScriptManager.clearInjectedTracking(for: webView.configuration.userContentController)
         mediaDiscoveryBridge.reset()
@@ -1383,11 +1385,16 @@ extension BrowserWebViewCoordinator: WKScriptMessageHandler {
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard message.name == BrowserLoginDetector.messageHandlerName,
-              let tabID else { return }
+        guard let tabID else { return }
         let body = message.body
-        Task { @MainActor [weak viewModel] in
-            viewModel?.handleCredentialBridgeMessage(body, tabID: tabID)
+        if message.name == BrowserLoginDetector.messageHandlerName {
+            Task { @MainActor [weak viewModel] in
+                viewModel?.handleCredentialBridgeMessage(body, tabID: tabID)
+            }
+        } else if message.name == BrowserTranslationDOMBridge.messageHandlerName {
+            Task { @MainActor [weak viewModel] in
+                viewModel?.handleTranslationBridgeMessage(body, tabID: tabID)
+            }
         }
     }
 }

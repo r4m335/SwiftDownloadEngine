@@ -119,6 +119,32 @@ public struct BrowserView: View {
                 BrowserAutoFillBannerView(viewModel: viewModel, formKind: formKind)
             }
 
+            if let prompt = viewModel.translationPrompt, !viewModel.isPageTranslated {
+                BrowserTranslationPromptBanner(
+                    prompt: prompt,
+                    onTranslate: {
+                        Task { @MainActor in await viewModel.translateCurrentPage() }
+                    },
+                    onDismiss: { viewModel.dismissTranslationPrompt() },
+                    onNeverTranslateLanguage: { viewModel.neverTranslatePromptedLanguage() }
+                )
+            } else if viewModel.isPageTranslated || viewModel.isTranslatingPage || viewModel.translationErrorMessage != nil {
+                BrowserTranslationToolbar(
+                    manager: viewModel.translationManager,
+                    currentHost: viewModel.currentURL?.host,
+                    isIncognito: viewModel.isCurrentTabIncognito,
+                    onShowOriginal: {
+                        Task { @MainActor in await viewModel.restoreOriginalPage() }
+                    },
+                    onTranslateAgain: {
+                        Task { @MainActor in await viewModel.translateCurrentPage() }
+                    },
+                    onOpenSettings: {
+                        viewModel.isShowingTranslationSettings = true
+                    }
+                )
+            }
+
             // Main View Area: Home Screen, Error Screen, or Active Web View
             ZStack {
                 if viewModel.currentURL == nil {
@@ -866,6 +892,16 @@ public struct BrowserView: View {
             onShowBookmarksAndHistory: { viewModel.showBookmarksAndHistory() },
             onShowPasswords: { viewModel.showPasswordVault() },
             onShowFormAutofill: { viewModel.showFormAutofill() },
+            onToggleTranslate: {
+                Task { @MainActor in
+                    if viewModel.isPageTranslated {
+                        await viewModel.restoreOriginalPage()
+                    } else {
+                        await viewModel.translateCurrentPage()
+                    }
+                }
+            },
+            isPageTranslated: viewModel.isPageTranslated,
             onShowShieldSheet: { viewModel.isShowingShieldSheet = true },
             onToggleReaderMode: { viewModel.toggleReaderMode() },
             onOpenFindInPage: { viewModel.openFindInPage() },
@@ -884,6 +920,8 @@ struct BrowserOverflowMenu: View, Equatable {
     let onShowBookmarksAndHistory: () -> Void
     let onShowPasswords: () -> Void
     let onShowFormAutofill: () -> Void
+    let onToggleTranslate: () -> Void
+    let isPageTranslated: Bool
     let onShowShieldSheet: () -> Void
     let onToggleReaderMode: () -> Void
     let onOpenFindInPage: () -> Void
@@ -893,7 +931,8 @@ struct BrowserOverflowMenu: View, Equatable {
         lhs.isDesktopMode == rhs.isDesktopMode &&
         lhs.isWhitelisted == rhs.isWhitelisted &&
         lhs.hasURL == rhs.hasURL &&
-        lhs.activeDownloadCount == rhs.activeDownloadCount
+        lhs.activeDownloadCount == rhs.activeDownloadCount &&
+        lhs.isPageTranslated == rhs.isPageTranslated
     }
 
     var body: some View {
@@ -921,6 +960,15 @@ struct BrowserOverflowMenu: View, Equatable {
             Button(action: onShowFormAutofill) {
                 Label("Form AutoFill", systemImage: "rectangle.and.pencil.and.ellipsis")
             }
+
+            // Website Translation
+            Button(action: onToggleTranslate) {
+                Label(
+                    isPageTranslated ? "Show Original Page" : "Translate to English",
+                    systemImage: "translate"
+                )
+            }
+            .disabled(!hasURL)
 
             // Content Shields (Milestone B.2)
             Button(action: onShowShieldSheet) {
@@ -1048,6 +1096,12 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
                     onFillSelected: {
                         await viewModel.fillSelectedFormFields()
                     }
+                )
+            }
+            .sheet(isPresented: $viewModel.isShowingTranslationSettings) {
+                BrowserTranslationSettingsSheet(
+                    manager: viewModel.translationManager,
+                    isIncognito: viewModel.isCurrentTabIncognito
                 )
             }
             .alert(item: $viewModel.pendingCredentialSave) { pending in

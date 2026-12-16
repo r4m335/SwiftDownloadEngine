@@ -1652,5 +1652,66 @@ extension BrowserViewModel {
         autoFillCoordinator.dismissPendingSave()
         pendingCredentialSave = nil
     }
+
+    // MARK: - Website Translation
+
+    public func detectCurrentPageLanguage(for tabID: UUID) async {
+        guard tabID == activeTabID else { return }
+        #if canImport(WebKit)
+        guard let webView else { return }
+        let isIncognito = tabManager.tab(withID: tabID)?.isIncognito ?? false
+        await translationManager.detectLanguage(in: webView, isIncognito: isIncognito)
+        syncTranslationState()
+        #endif
+    }
+
+    public func translateCurrentPage() async {
+        #if canImport(WebKit)
+        guard let webView else { return }
+        let isIncognito = isCurrentTabIncognito
+        translationPrompt = nil
+        isTranslatingPage = true
+        await translationManager.translatePage(in: webView, isIncognito: isIncognito)
+        syncTranslationState()
+        #endif
+    }
+
+    public func restoreOriginalPage() async {
+        #if canImport(WebKit)
+        guard let webView else { return }
+        await translationManager.restoreOriginal(in: webView)
+        syncTranslationState()
+        #endif
+    }
+
+    public func dismissTranslationPrompt() {
+        translationManager.dismissPrompt()
+        syncTranslationState()
+    }
+
+    public func neverTranslatePromptedLanguage() {
+        guard let code = translationPrompt?.languageCode else { return }
+        translationManager.neverTranslateLanguage(code, isIncognito: isCurrentTabIncognito)
+        syncTranslationState()
+    }
+
+    public func handleTranslationBridgeMessage(_ body: Any, tabID: UUID) {
+        guard tabID == activeTabID,
+              isPageTranslated,
+              let dict = body as? [String: Any],
+              (dict["type"] as? String) == "domMutated" else {
+            return
+        }
+        Task { @MainActor [weak self] in
+            await self?.translateCurrentPage()
+        }
+    }
+
+    private func syncTranslationState() {
+        translationPrompt = translationManager.promptState
+        isPageTranslated = translationManager.isTranslated
+        isTranslatingPage = translationManager.isTranslating
+        translationErrorMessage = translationManager.translationError
+    }
 }
 #endif
