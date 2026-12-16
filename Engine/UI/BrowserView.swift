@@ -1021,7 +1021,7 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
         content
             .sheet(isPresented: $viewModel.isShowingPasswordVault) {
                 BrowserPasswordVaultView(passwordManager: viewModel.passwordManager) { url in
-                    viewModel.loadURL(url.absoluteString)
+                    viewModel.load(url: url)
                 }
             }
             .sheet(isPresented: $viewModel.isShowingPasswordGeneratorSheet) {
