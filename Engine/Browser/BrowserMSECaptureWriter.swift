@@ -591,11 +591,122 @@ public actor BrowserMSECaptureWriter {
     }
 
     /// Attempts to assemble an interrupted MSE capture into a playable media file
-    /// from its preserved staging segments.
+    /// from its preserved staging segments (both in-memory and across app restarts).
     public func finalizeInterruptedCapture(captureID: String) async throws -> BrowserMSECaptureSnapshot {
-        guard let session = sessions[captureID], session.lifecycle == .interrupted else {
+        if let existing = sessions[captureID], existing.lifecycle == .interrupted {
+            return try await complete(captureID: captureID)
+        }
+
+        guard let record = loadRecoveryRecord(for: captureID),
+              record.lifecycle == .interrupted else {
             throw BrowserMSECaptureError.unknownCapture
         }
+
+        let metadata = BrowserMSECaptureMetadata(
+            captureID: record.captureID,
+            mediaSourceURL: record.mediaSourceURL,
+            documentID: record.documentID,
+            mimeTypes: record.mimeTypes
+        )
+        let support = BrowserMSECaptureValidator.evaluateSupport(metadata: metadata)
+        guard support.isCapturable else {
+            throw BrowserMSECaptureError.unsupportedSession
+        }
+
+        let dir = record.stagingDirectoryURL
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            throw BrowserMSECaptureError.incompleteCapture
+        }
+
+        var tracks: [Int: TrackState] = [:]
+        for (index, mimeType) in record.mimeTypes.enumerated() {
+            tracks[index] = TrackState(
+                mimeType: mimeType,
+                kind: BrowserMSECaptureValidator.trackKind(for: mimeType),
+                openSegmentIndex: nil,
+                openHandle: nil,
+                openURL: nil,
+                openBytes: 0,
+                nextExpectedSegmentIndex: 0,
+                initializationURL: nil,
+                initializationByteCount: nil,
+                mediaSegments: []
+            )
+        }
+
+        struct DiscoveredSegment {
+            let trackIndex: Int
+            let segmentIndex: Int
+            let url: URL
+            let ext: String
+            let bytes: Int64
+        }
+
+        var discovered: [DiscoveredSegment] = []
+        for fileURL in files {
+            let ext = fileURL.pathExtension.lowercased()
+            guard ext == "init" || ext == "m4s" || ext == "part" else { continue }
+            let stem = fileURL.deletingPathExtension().lastPathComponent
+            let parts = stem.split(separator: "-")
+            // Expected format: track-<trackIndex>-seg-<segmentIndex>
+            guard parts.count == 4,
+                  parts[0] == "track",
+                  parts[2] == "seg",
+                  let trackIdx = Int(parts[1]),
+                  let segIdx = Int(parts[3]) else { continue }
+            let bytes = Int64((try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+            guard bytes > 0 else { continue }
+            discovered.append(DiscoveredSegment(trackIndex: trackIdx, segmentIndex: segIdx, url: fileURL, ext: ext, bytes: bytes))
+        }
+
+        discovered.sort {
+            if $0.trackIndex != $1.trackIndex { return $0.trackIndex < $1.trackIndex }
+            return $0.segmentIndex < $1.segmentIndex
+        }
+
+        var totalBytes: Int64 = 0
+        var totalSegments = 0
+        for seg in discovered {
+            guard var track = tracks[seg.trackIndex] else { continue }
+            let isInit: Bool
+            if seg.ext == "init" {
+                isInit = true
+            } else if seg.ext == "m4s" {
+                isInit = false
+            } else {
+                isInit = classifySegment(url: seg.url, container: support.container, track: track) == .initialization
+            }
+            if isInit {
+                if track.initializationURL == nil {
+                    track.initializationURL = seg.url
+                    track.initializationByteCount = seg.bytes
+                }
+            } else {
+                track.mediaSegments.append((seg.url, seg.bytes))
+            }
+            track.nextExpectedSegmentIndex = max(track.nextExpectedSegmentIndex, seg.segmentIndex + 1)
+            tracks[seg.trackIndex] = track
+            totalBytes += seg.bytes
+            totalSegments += 1
+        }
+
+        let restoredSession = Session(
+            metadata: metadata,
+            support: support,
+            stagingDirectoryURL: dir,
+            tracks: tracks,
+            bytesCaptured: totalBytes,
+            segmentCount: totalSegments,
+            nextChunkIndex: 0,
+            nextChunkOffset: totalBytes,
+            appendSequence: [],
+            lifecycle: .interrupted
+        )
+        sessions[captureID] = restoredSession
         return try await complete(captureID: captureID)
     }
 
