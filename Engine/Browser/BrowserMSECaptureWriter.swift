@@ -608,7 +608,10 @@ public actor BrowserMSECaptureWriter {
             documentID: record.documentID,
             mimeTypes: record.mimeTypes
         )
-        let support = BrowserMSECaptureValidator.evaluateSupport(metadata: metadata)
+        let support = BrowserMSECaptureSupportClassifier.evaluate(
+            mimeTypes: metadata.mimeTypes,
+            isPotentiallyProtected: metadata.isPotentiallyProtected
+        )
         guard support.isCapturable else {
             throw BrowserMSECaptureError.unsupportedSession
         }
@@ -626,7 +629,7 @@ public actor BrowserMSECaptureWriter {
         for (index, mimeType) in record.mimeTypes.enumerated() {
             tracks[index] = TrackState(
                 mimeType: mimeType,
-                kind: BrowserMSECaptureValidator.trackKind(for: mimeType),
+                kind: BrowserMSECaptureSupportClassifier.trackKind(for: mimeType),
                 openSegmentIndex: nil,
                 openHandle: nil,
                 openURL: nil,
