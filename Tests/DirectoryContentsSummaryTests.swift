@@ -118,7 +118,10 @@ final class DirectoryContentsSummaryTests: XCTestCase {
             within: tempRoot
         )
 
-        XCTAssertEqual(results.map(\.url), [target])
+        XCTAssertEqual(
+            results.map { $0.url.resolvingSymlinksInPath().path },
+            [target.resolvingSymlinksInPath().path]
+        )
         XCTAssertEqual(results.first?.relativePath, "Videos/Series")
     }
 }

@@ -566,7 +566,9 @@ final class DownloadManagerViewModelTests: XCTestCase {
         )
 
         let manifestData = try await engine.exportQueueData()
-        let manifest = try JSONDecoder().decode(QueueExportManifest.self, from: manifestData)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let manifest = try decoder.decode(QueueExportManifest.self, from: manifestData)
         XCTAssertEqual(
             manifest.entries.first(where: { $0.destinationFileName == "default_threads.bin" })?.configuredThreadCount,
             9

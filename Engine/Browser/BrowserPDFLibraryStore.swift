@@ -407,8 +407,10 @@ public final class BrowserPDFLibraryStore {
     }
 
     private func loadEnvelope() -> Envelope {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
         guard let data = try? Data(contentsOf: indexURL),
-              let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
+              let envelope = try? decoder.decode(Envelope.self, from: data) else {
             return Envelope(entries: [], folders: [])
         }
         return envelope

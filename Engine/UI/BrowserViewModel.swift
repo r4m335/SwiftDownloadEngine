@@ -1096,8 +1096,12 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public func toggleDesktopMode(for tabID: UUID? = nil) {
         let targetID = tabID ?? activeTabID
         guard let id = targetID,
-              let tab = tabManager.tab(withID: id),
-              let url = displayModeURL(for: tab) else { return }
+              let tab = tabManager.tab(withID: id) else { return }
+        guard let url = displayModeURL(for: tab) else {
+            let nextMode: BrowserWebsiteDisplayMode = tab.isDesktopMode ? .mobile : .desktop
+            applyWebsiteDisplayMode(nextMode, to: id, reloadIfChanged: false)
+            return
+        }
         let currentMode = effectiveWebsiteDisplayMode(for: url, tabID: id)
         setWebsiteDisplayMode(isDesktop: currentMode != .desktop, for: id)
     }

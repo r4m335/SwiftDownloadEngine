@@ -218,10 +218,11 @@ public enum BrowserPDFDocumentOperations {
             at: destinationURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        var options: [PDFDocumentWriteOption: Any] = [.userPasswordOption: userPassword]
-        if let ownerPassword, !ownerPassword.isEmpty {
-            options[.ownerPasswordOption] = ownerPassword
-        }
+        let effectiveOwner = (ownerPassword?.isEmpty == false) ? ownerPassword! : userPassword
+        let options: [PDFDocumentWriteOption: Any] = [
+            .userPasswordOption: userPassword,
+            .ownerPasswordOption: effectiveOwner
+        ]
         guard document.write(to: destinationURL, withOptions: options) else {
             try? FileManager.default.removeItem(at: destinationURL)
             throw BrowserPDFOperationError.writeFailed
