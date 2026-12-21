@@ -1062,7 +1062,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             ? title!.trimmingCharacters(in: .whitespacesAndNewlines)
             : url.lastPathComponent
         let id = createNewTab(with: nil, isIncognito: isIncognito)
-        tabManager.updateTab(id: id) { tab in
+        if var tab = tabManager.tab(withID: id) {
             tab.url = url
             tab.title = resolvedTitle
             tab.pdfDocumentURL = url
@@ -1070,6 +1070,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             tab.pdfCurrentPage = max(1, initialPage)
             tab.pdfZoomScale = initialZoomScale
             tab.pdfLibraryEntryID = libraryEntryID
+            _ = tabManager.updateTab(tab)
         }
         publishTabState()
         syncActiveTabState()
@@ -1080,10 +1081,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public func updatePDFTabReadingPosition(tabID: UUID, page: Int, zoomScale: Double?) {
         let safePage = max(1, page)
         var linkedEntryID: UUID?
-        tabManager.updateTab(id: tabID) { tab in
+        if var tab = tabManager.tab(withID: tabID) {
             tab.pdfCurrentPage = safePage
             tab.pdfZoomScale = zoomScale
             linkedEntryID = tab.pdfLibraryEntryID
+            _ = tabManager.updateTab(tab)
         }
         publishTabState()
         if let entryID = linkedEntryID {
