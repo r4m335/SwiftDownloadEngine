@@ -88,7 +88,9 @@ public struct BrowserPDFLibraryView: View {
                         }
                     }
                 }
+                #if os(iOS)
                 .listStyle(.insetGrouped)
+                #endif
             }
             .navigationTitle("PDF Library")
             .toolbar {
@@ -194,7 +196,9 @@ public struct BrowserPDFLibraryView: View {
                 BrowserShareSheet(items: [item.url])
             }
         }
+        #if os(iOS)
         .navigationViewStyle(.stack)
+        #endif
     }
 
     @State private var renameFolderTarget: BrowserPDFLibraryFolder?

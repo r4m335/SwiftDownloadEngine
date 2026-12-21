@@ -887,21 +887,24 @@ private struct BrowserPDFOutlineView: View {
         }
     }
 
-    @ViewBuilder
-    private func outlineRow(_ node: PDFOutline, depth: Int) -> some View {
-        if let destination = node.destination {
-            Button { onSelect(destination) } label: {
-                Text(node.label ?? "Section")
-                    .padding(.leading, CGFloat(depth) * 14)
+    private func outlineRow(_ node: PDFOutline, depth: Int) -> AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: 0) {
+                if let destination = node.destination {
+                    Button { onSelect(destination) } label: {
+                        Text(node.label ?? "Section")
+                            .padding(.leading, CGFloat(depth) * 14)
+                    }
+                } else {
+                    Text(node.label ?? "Section")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.leading, CGFloat(depth) * 14)
+                }
+                ForEach(0..<node.numberOfChildren, id: \.self) { index in
+                    if let child = node.child(at: index) { outlineRow(child, depth: depth + 1) }
+                }
             }
-        } else {
-            Text(node.label ?? "Section")
-                .font(.subheadline.weight(.semibold))
-                .padding(.leading, CGFloat(depth) * 14)
-        }
-        ForEach(0..<node.numberOfChildren, id: \.self) { index in
-            if let child = node.child(at: index) { outlineRow(child, depth: depth + 1) }
-        }
+        )
     }
 }
 
@@ -958,97 +961,110 @@ private struct BrowserPDFPageToolsView: View {
     @State private var exportName = "Edited.pdf"
     @State private var exportError: String?
 
+    private var pageOperationsSection: some View {
+        Section("Page Operations") {
+            Stepper("Page \(pageNumber) of \(document.pageCount)", value: $pageNumber, in: 1...max(1, document.pageCount))
+            Button("Rotate Left") { rotate(-90) }
+            Button("Rotate Right") { rotate(90) }
+            HStack {
+                Button("Move Earlier") { move(by: -1) }
+                    .disabled(pageNumber <= 1)
+                Spacer()
+                Button("Move Later") { move(by: 1) }
+                    .disabled(pageNumber >= document.pageCount)
+            }
+            Button("Delete Page", role: .destructive) {
+                isShowingDeleteConfirmation = true
+            }
+            .disabled(document.pageCount <= 1)
+        }
+    }
+
+    private var addNoteSection: some View {
+        Section("Add Note") {
+            TextField("Note text", text: $noteText)
+            Button("Add Note to This Page") { addNote() }
+                .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+
+    private var drawingSection: some View {
+        Section("Freehand or Signature") {
+            GeometryReader { geometry in
+                Canvas { context, size in
+                    for stroke in drawingStrokes {
+                        guard let first = stroke.first else { continue }
+                        var path = Path()
+                        path.move(to: CGPoint(x: first.x * size.width, y: first.y * size.height))
+                        for point in stroke.dropFirst() {
+                            path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+                        }
+                        context.stroke(path, with: .color(.blue), lineWidth: 2)
+                    }
+                }
+                .background(Color.secondary.opacity(0.08))
+                .overlay(Rectangle().stroke(Color.secondary.opacity(0.4)))
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let point = CGPoint(
+                                x: min(max(value.location.x / max(geometry.size.width, 1), 0), 1),
+                                y: min(max(value.location.y / max(geometry.size.height, 1), 0), 1)
+                            )
+                            if let activeStrokeIndex,
+                               drawingStrokes.indices.contains(activeStrokeIndex) {
+                                drawingStrokes[activeStrokeIndex].append(point)
+                            } else {
+                                drawingStrokes.append([point])
+                                activeStrokeIndex = drawingStrokes.count - 1
+                            }
+                        }
+                        .onEnded { _ in activeStrokeIndex = nil }
+                )
+            }
+            .frame(height: 150)
+            HStack {
+                Button("Clear") { drawingStrokes = []; activeStrokeIndex = nil }
+                Spacer()
+                Button("Add Drawing to Page") { addDrawing() }
+                    .disabled(drawingStrokes.allSatisfy { $0.count < 2 })
+            }
+        }
+    }
+
+    private var exportSection: some View {
+        Section("Export") {
+            Button("Save Edited Copy to Files") {
+                exportCopy(document)
+                exportName = Self.editedFilename(suggestedName)
+            }
+            Button("Export This Page") {
+                guard let extracted = try? BrowserPDFDocumentOperations.extractPages(
+                    from: document,
+                    at: IndexSet(integer: pageNumber - 1)
+                ) else { return }
+                exportCopy(extracted)
+                exportName = "Page_\(pageNumber).pdf"
+            }
+            Button("Merge Another PDF") {
+                isSelectingMergePDF = true
+            }
+            Button("Compress PDF Copy") {
+                beginExport(transform: .compress)
+            }
+            Button("Password-Protect Copy") {
+                isShowingPasswordPrompt = true
+            }
+        }
+    }
+
     var body: some View {
         NavigationView {
             Form {
-                Section("Page Operations") {
-                    Stepper("Page \(pageNumber) of \(document.pageCount)", value: $pageNumber, in: 1...max(1, document.pageCount))
-                    Button("Rotate Left") { rotate(-90) }
-                    Button("Rotate Right") { rotate(90) }
-                    HStack {
-                        Button("Move Earlier") { move(by: -1) }
-                            .disabled(pageNumber <= 1)
-                        Spacer()
-                        Button("Move Later") { move(by: 1) }
-                            .disabled(pageNumber >= document.pageCount)
-                    }
-                    Button("Delete Page", role: .destructive) {
-                        isShowingDeleteConfirmation = true
-                    }
-                    .disabled(document.pageCount <= 1)
-                }
-
-                Section("Add Note") {
-                    TextField("Note text", text: $noteText)
-                    Button("Add Note to This Page") { addNote() }
-                        .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-
-                Section("Freehand or Signature") {
-                    GeometryReader { geometry in
-                        Canvas { context, size in
-                            for stroke in drawingStrokes {
-                                guard let first = stroke.first else { continue }
-                                var path = Path()
-                                path.move(to: CGPoint(x: first.x * size.width, y: first.y * size.height))
-                                for point in stroke.dropFirst() {
-                                    path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
-                                }
-                                context.stroke(path, with: .color(.blue), lineWidth: 2)
-                            }
-                        }
-                        .background(Color.secondary.opacity(0.08))
-                        .overlay(Rectangle().stroke(Color.secondary.opacity(0.4)))
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    let point = CGPoint(
-                                        x: min(max(value.location.x / max(geometry.size.width, 1), 0), 1),
-                                        y: min(max(value.location.y / max(geometry.size.height, 1), 0), 1)
-                                    )
-                                    if let activeStrokeIndex,
-                                       drawingStrokes.indices.contains(activeStrokeIndex) {
-                                        drawingStrokes[activeStrokeIndex].append(point)
-                                    } else {
-                                        drawingStrokes.append([point])
-                                        activeStrokeIndex = drawingStrokes.count - 1
-                                    }
-                                }
-                                .onEnded { _ in activeStrokeIndex = nil }
-                        )
-                    }
-                    .frame(height: 150)
-                    HStack {
-                        Button("Clear") { drawingStrokes = []; activeStrokeIndex = nil }
-                        Spacer()
-                        Button("Add Drawing to Page") { addDrawing() }
-                            .disabled(drawingStrokes.allSatisfy { $0.count < 2 })
-                    }
-                }
-
-                Section("Export") {
-                    Button("Save Edited Copy to Files") {
-                        exportCopy(document)
-                        exportName = Self.editedFilename(suggestedName)
-                    }
-                    Button("Export This Page") {
-                        guard let extracted = try? BrowserPDFDocumentOperations.extractPages(
-                            from: document,
-                            at: IndexSet(integer: pageNumber - 1)
-                        ) else { return }
-                        exportCopy(extracted)
-                        exportName = "Page_\(pageNumber).pdf"
-                    }
-                    Button("Merge Another PDF") {
-                        isSelectingMergePDF = true
-                    }
-                    Button("Compress PDF Copy") {
-                        beginExport(transform: .compress)
-                    }
-                    Button("Password-Protect Copy") {
-                        isShowingPasswordPrompt = true
-                    }
-                }
+                pageOperationsSection
+                addNoteSection
+                drawingSection
+                exportSection
             }
             .navigationTitle("PDF Page Tools")
             .toolbar {
