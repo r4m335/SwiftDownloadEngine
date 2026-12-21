@@ -289,83 +289,12 @@ public enum BrowserAdShieldScriptlets {
             })();
 
             var isYouTube = host === 'youtube.com' || host.slice(-12) === '.youtube.com' || host === 'youtube-nocookie.com' || host.slice(-20) === '.youtube-nocookie.com';
-            if (!isYouTube) return;
-
-            function pruneYouTubeAds(obj) {
-                if (!obj || typeof obj !== 'object') return obj;
-                try {
-                    if ('adPlacements' in obj) obj.adPlacements = [];
-                    if ('playerAds' in obj) obj.playerAds = [];
-                    if ('adSlots' in obj) obj.adSlots = [];
-                    if ('adBreakHeartbeatParams' in obj) delete obj.adBreakHeartbeatParams;
-                    if (obj.playerResponse && typeof obj.playerResponse === 'object') {
-                        pruneYouTubeAds(obj.playerResponse);
-                    }
-                } catch (e) {}
-                return obj;
+            if (isYouTube) {
+                // Intentionally leave YouTube's fetch(), ytInitialPlayerResponse, and DOM untouched.
+                // Rewriting /youtubei/v1/player Responses strips response.url and breaks playback,
+                // and a subtree MutationObserver on document.documentElement stalls the SPA on iOS.
+                return;
             }
-
-            // 1. Trap window.ytInitialPlayerResponse
-            try {
-                var _ytPlayerResp = window.ytInitialPlayerResponse;
-                if (_ytPlayerResp) pruneYouTubeAds(_ytPlayerResp);
-                Object.defineProperty(window, 'ytInitialPlayerResponse', {
-                    get: function() { return _ytPlayerResp; },
-                    set: function(val) { _ytPlayerResp = pruneYouTubeAds(val); },
-                    configurable: true
-                });
-            } catch (e) {}
-
-            // 2. Patch fetch() for /youtubei/v1/player and /youtubei/v1/next
-            if (typeof window.fetch === 'function') {
-                var origFetch = window.fetch;
-                window.fetch = function(input, init) {
-                    var url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
-                    var promise = origFetch.apply(this, arguments);
-                    if (url.indexOf('/youtubei/v1/player') !== -1 || url.indexOf('/youtubei/v1/next') !== -1) {
-                        return promise.then(function(response) {
-                            try {
-                                var clone = response.clone();
-                                return clone.json().then(function(json) {
-                                    pruneYouTubeAds(json);
-                                    return new Response(JSON.stringify(json), {
-                                        status: response.status,
-                                        statusText: response.statusText,
-                                        headers: response.headers
-                                    });
-                                }).catch(function() { return response; });
-                            } catch (e) {
-                                return response;
-                            }
-                        });
-                    }
-                    return promise;
-                };
-            }
-
-            // 3. Auto-skip & fast-forward residual YouTube player ad states
-            function skipResidualAd() {
-                try {
-                    var player = document.querySelector('.html5-video-player');
-                    if (player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))) {
-                        var video = player.querySelector('video');
-                        if (video && isFinite(video.duration) && video.duration > 0) {
-                            video.muted = true;
-                            video.currentTime = video.duration;
-                        }
-                        var skipBtn = document.querySelector('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern');
-                        if (skipBtn && typeof skipBtn.click === 'function') {
-                            skipBtn.click();
-                        }
-                    }
-                } catch (e) {}
-            }
-
-            if (document.documentElement) {
-                var observer = new MutationObserver(skipResidualAd);
-                observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-            }
-            setInterval(skipResidualAd, 500);
         })();
         """
     }

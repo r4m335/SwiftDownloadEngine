@@ -12,7 +12,11 @@ final class AdBlockerShieldTests: XCTestCase {
 
         XCTAssertTrue(filters.contains(".*youtube\\.com/api/stats/ads.*"))
         XCTAssertTrue(filters.contains(".*youtube\\.com/pagead/.*"))
-        XCTAssertTrue(filters.contains(".*youtube\\.com/youtubei/v1/player/ad_break.*"))
+        XCTAssertTrue(filters.contains(".*youtube\\.com/ptracking.*"))
+        // High-risk player API & video-delivery filters must stay excluded
+        XCTAssertFalse(filters.contains(".*youtube\\.com/youtubei/v1/player/ad_break.*"))
+        XCTAssertFalse(filters.contains(".*youtube\\.com/get_midroll_.*"))
+        XCTAssertFalse(filters.contains { $0.contains("googlevideo\\.com/videoplayback") })
         XCTAssertTrue(filters.contains(".*imasdk\\.googleapis\\.com.*"))
         XCTAssertTrue(filters.contains(".*amazon-adsystem\\.com.*"))
 
@@ -30,12 +34,12 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(filters.contains(".*app\\.appsflyer\\.com.*"))
     }
 
-    func testAdShieldScriptletContainsYouTubePrunerAndWhitelist() {
+    func testAdShieldScriptletLeavesYouTubeUntouchedAndPreservesWhitelist() {
         let script = BrowserAdShieldScriptlets.makeScriptSource(whitelistedDomains: ["https://www.Example.com/watch"])
-        XCTAssertTrue(script.contains("adPlacements"))
-        XCTAssertTrue(script.contains("playerAds"))
-        XCTAssertTrue(script.contains("/youtubei/v1/player"))
-        XCTAssertTrue(script.contains("ytp-ad-skip-button"))
+        XCTAssertTrue(script.contains("isYouTube"))
+        XCTAssertFalse(script.contains("pruneYouTubeAds"))
+        XCTAssertFalse(script.contains("adBreakHeartbeatParams"))
+        XCTAssertFalse(script.contains("skipResidualAd"))
         XCTAssertTrue(script.contains("\"example.com\""))
     }
 

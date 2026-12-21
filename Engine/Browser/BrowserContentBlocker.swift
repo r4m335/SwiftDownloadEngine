@@ -402,15 +402,12 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
-        // 1b. YouTube ad & ad-telemetry endpoints
+        // 1b. Conservative YouTube ad-telemetry endpoints (player API & googlevideo.com delivery
+        //     endpoints are intentionally excluded to avoid breaking YouTube playback).
         let youtubeAdPatterns = [
             ".*youtube\\.com/api/stats/ads.*",
             ".*youtube\\.com/pagead/.*",
-            ".*youtube\\.com/ptracking.*",
-            ".*youtube\\.com/get_midroll_.*",
-            ".*youtube\\.com/youtubei/v1/player/ad_break.*",
-            ".*googlevideo\\.com/videoplayback.*[&?]ctier=L.*",
-            ".*googlevideo\\.com/videoplayback.*[&?]oad=.*"
+            ".*youtube\\.com/ptracking.*"
         ]
 
         for pattern in youtubeAdPatterns {
