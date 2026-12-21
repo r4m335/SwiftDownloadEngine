@@ -1055,7 +1055,8 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
            !httpsUpgradeFallbackHosts.contains(host),
            let upgradedURL = BrowserURLResolver.upgradedHTTPSURL(for: url) {
             pendingHTTPSUpgrades[upgradedURL.absoluteString] = url
-            if let mode = viewModel?.prepareWebsiteDisplayMode(for: upgradedURL, tabID: tabID) {
+            if let resolvedTabID = tabID,
+               let mode = viewModel?.prepareWebsiteDisplayMode(for: upgradedURL, tabID: resolvedTabID) {
                 preferences.preferredContentMode = mode == .desktop ? .desktop : .mobile
             }
             decisionHandler(.cancel)
@@ -1129,7 +1130,8 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         switch decision {
         case .allowSameTab:
             if isMainFrame, url.host != nil,
-               let mode = viewModel?.prepareWebsiteDisplayMode(for: url, tabID: tabID) {
+               let resolvedTabID = tabID,
+               let mode = viewModel?.prepareWebsiteDisplayMode(for: url, tabID: resolvedTabID) {
                 preferences.preferredContentMode = mode == .desktop ? .desktop : .mobile
             }
             if let host = url.host {
