@@ -70,6 +70,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public private(set) var groups: [BrowserTabGroup] = []
     @Published public private(set) var activeTabID: UUID?
     @Published public var isShowingTabSwitcher: Bool = false
+    @Published public private(set) var pendingUndoTab: BrowserClosedTabSnapshot?
+    @Published public private(set) var recoverableBulkClosedTabOperations: [[BrowserClosedTabSnapshot]] = []
     @Published public var isShowingBookmarksAndHistory: Bool = false
     @Published public var isShowingPasswordVault: Bool = false
     @Published public var isShowingPasswordGeneratorSheet: Bool = false
@@ -91,6 +93,12 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var isToolbarCollapsed: Bool = false
     @Published public var externalAppLinkPrompt: BrowserExternalAppLink?
 
+    private var pendingUndoExpirationTask: Task<Void, Never>?
+
+    public var hasRecoverableBulkClosedTabs: Bool {
+        recoverableBulkClosedTabOperations.contains { !$0.isEmpty }
+    }
+
     public func setToolbarCollapsed(_ collapsed: Bool) {
         let target = collapsed && currentURL != nil && !isShowingFindInPage
         guard isToolbarCollapsed != target else { return }
@@ -103,7 +111,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var downloadCandidateFilename: String = ""
     @Published public var downloadCandidateRequestContext: BrowserRequestContext? = nil
     @Published public var useBrowserCredentials: Bool = true
-    @Published public var downloadCandidateThreads: Int = 6
+    @Published public var downloadCandidateThreads: Int = AppSettings.load().defaultDownloadThreadCount
     @Published public var downloadCandidateSpeedLimitKBps: String = ""
     @Published public var downloadSuccessNotification: String? = nil
     @Published public var activeDownloadCandidate: BrowserMediaCandidate? = nil
@@ -522,6 +530,10 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     public weak var downloadDelegate: BrowserDownloadDelegate?
+    public var defaultDownloadThreadCount: Int {
+        (downloadDelegate as? DownloadManagerViewModel)?.appSettings.defaultDownloadThreadCount
+            ?? AppSettings.load().defaultDownloadThreadCount
+    }
     public weak var magnetDelegate: (any BrowserMagnetDelegate)?
     public var onDownloadInitiated: (() -> Void)? = nil
     public var onOpenAddDownload: ((URL) -> Void)? = nil
@@ -529,6 +541,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var preferredStreamingTransportPolicy: HTTPTransportPolicy? = .background
 
     var tabManager = BrowserTabManager()
+    private var incognitoWebsiteDisplayOverrides: [String: BrowserWebsiteDisplayMode] = [:]
     public var mediaCandidateCatalogs: [UUID: BrowserMediaCandidateCatalog] {
         get { discoveryCoordinator.mediaCandidateCatalogs }
         set { discoveryCoordinator.mediaCandidateCatalogs = newValue }
@@ -951,7 +964,79 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     public var isCurrentTabDesktopMode: Bool {
-        tabManager.activeTab?.isDesktopMode ?? false
+        guard let tab = tabManager.activeTab,
+              let url = displayModeURL(for: tab) else {
+            return tabManager.activeTab?.isDesktopMode ?? false
+        }
+        return effectiveWebsiteDisplayMode(for: url, tabID: tab.id) == .desktop
+    }
+
+    public var currentWebsiteDomain: String? {
+        guard let tab = tabManager.activeTab,
+              let url = displayModeURL(for: tab) else {
+            return nil
+        }
+        return WebsiteDisplayPreferenceStore.domainKey(for: url)
+    }
+
+    public var isCurrentWebsiteDisplayPreferenceExplicit: Bool {
+        guard let tab = tabManager.activeTab,
+              let url = displayModeURL(for: tab),
+              let domain = WebsiteDisplayPreferenceStore.domainKey(for: url) else {
+            return false
+        }
+        if tab.isIncognito, incognitoWebsiteDisplayOverrides[domain] != nil {
+            return true
+        }
+        return WebsiteDisplayPreferenceStore.preference(
+            for: url,
+            in: websiteDisplaySettings.websiteDisplayPreferences
+        ) != nil
+    }
+
+    public var canClearCurrentWebsiteDisplayPreference: Bool {
+        guard let tab = tabManager.activeTab,
+              let url = displayModeURL(for: tab),
+              let domain = WebsiteDisplayPreferenceStore.domainKey(for: url) else {
+            return false
+        }
+        if tab.isIncognito {
+            return incognitoWebsiteDisplayOverrides[domain] != nil
+        }
+        return isCurrentWebsiteDisplayPreferenceExplicit
+    }
+
+    public var currentWebsiteDisplayPreferenceResetTitle: String {
+        guard let tab = tabManager.activeTab,
+              let url = displayModeURL(for: tab) else {
+            return L10n.tr("Use Global Default")
+        }
+        let hasSavedPreference = WebsiteDisplayPreferenceStore.preference(
+            for: url,
+            in: websiteDisplaySettings.websiteDisplayPreferences
+        ) != nil
+        return tab.isIncognito && hasSavedPreference
+            ? L10n.tr("Use Saved Website Preference")
+            : L10n.tr("Use Global Default")
+    }
+
+    public var currentWebsiteDisplayPreferenceDescription: String {
+        guard let tab = tabManager.activeTab,
+              let url = displayModeURL(for: tab),
+              let domain = WebsiteDisplayPreferenceStore.domainKey(for: url) else {
+            return L10n.tr("No website selected")
+        }
+        if tab.isIncognito, incognitoWebsiteDisplayOverrides[domain] != nil {
+            return L10n.tr("Temporary for this private tab")
+        }
+        if WebsiteDisplayPreferenceStore.preference(
+            for: url,
+            in: websiteDisplaySettings.websiteDisplayPreferences
+        ) != nil {
+            return L10n.tr("Saved for this website")
+        }
+        let mode = effectiveWebsiteDisplayMode(for: url, tabID: tab.id)
+        return L10n.tr("Using global default: %@", mode == .desktop ? "Desktop" : "Automatic / Mobile")
     }
 
     public var isCurrentTabIncognito: Bool {
@@ -970,6 +1055,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             isIncognito: isIncognito,
             isDesktopMode: isDesktopMode
         )
+        if let url, var tab = tabManager.tab(withID: id) {
+            tab.url = url
+            tab.isDesktopMode = effectiveWebsiteDisplayMode(for: url, tabID: id) == .desktop
+            _ = tabManager.updateTab(tab)
+        }
         publishTabState()
         syncActiveTabState()
 
@@ -1002,26 +1092,148 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         return id
     }
 
-    /// Toggles desktop/mobile user agent and viewport presentation for the specified tab (or active tab).
+    /// Toggles and persists the display preference for the current website.
     public func toggleDesktopMode(for tabID: UUID? = nil) {
         let targetID = tabID ?? activeTabID
-        guard let id = targetID, var tab = tabManager.tab(withID: id) else { return }
-        tab.isDesktopMode.toggle()
-        _ = tabManager.updateTab(tab)
-        publishTabState()
-        syncActiveTabState()
+        guard let id = targetID,
+              let tab = tabManager.tab(withID: id),
+              let url = displayModeURL(for: tab) else { return }
+        let currentMode = effectiveWebsiteDisplayMode(for: url, tabID: id)
+        setWebsiteDisplayMode(isDesktop: currentMode != .desktop, for: id)
+    }
+
+    public func setWebsiteDisplayMode(isDesktop: Bool, for tabID: UUID? = nil) {
+        let targetID = tabID ?? activeTabID
+        guard let id = targetID,
+              let tab = tabManager.tab(withID: id),
+              let url = displayModeURL(for: tab),
+              let domain = WebsiteDisplayPreferenceStore.domainKey(for: url) else { return }
+        let mode: BrowserWebsiteDisplayMode = isDesktop ? .desktop : .mobile
+
+        if tab.isIncognito {
+            incognitoWebsiteDisplayOverrides[domain] = mode
+            objectWillChange.send()
+            for incognitoTab in tabManager.tabs where incognitoTab.isIncognito {
+                guard let tabURL = incognitoTab.url,
+                      WebsiteDisplayPreferenceStore.domainKey(for: tabURL) == domain else { continue }
+                applyWebsiteDisplayMode(mode, to: incognitoTab.id, reloadIfChanged: true)
+            }
+            return
+        }
+
+        var settings = websiteDisplaySettings
+        guard WebsiteDisplayPreferenceStore.setPreference(
+            for: url,
+            mode: mode,
+            in: &settings.websiteDisplayPreferences
+        ) != nil else { return }
+        settings.save()
+        (downloadDelegate as? DownloadManagerViewModel)?.appSettings = settings
+        objectWillChange.send()
+        applyWebsiteDisplayModeToTabs(forDomain: domain, reloadIfChanged: true)
+    }
+
+    public func clearWebsiteDisplayPreference(for tabID: UUID? = nil) {
+        let targetID = tabID ?? activeTabID
+        guard let id = targetID,
+              let tab = tabManager.tab(withID: id),
+              let url = displayModeURL(for: tab),
+              let domain = WebsiteDisplayPreferenceStore.domainKey(for: url) else { return }
+        if tab.isIncognito {
+            incognitoWebsiteDisplayOverrides.removeValue(forKey: domain)
+            objectWillChange.send()
+            for incognitoTab in tabManager.tabs where incognitoTab.isIncognito {
+                guard let tabURL = incognitoTab.url,
+                      WebsiteDisplayPreferenceStore.domainKey(for: tabURL) == domain else { continue }
+                let mode = effectiveWebsiteDisplayMode(for: tabURL, tabID: incognitoTab.id)
+                applyWebsiteDisplayMode(mode, to: incognitoTab.id, reloadIfChanged: true)
+            }
+            return
+        }
+        var settings = websiteDisplaySettings
+        guard WebsiteDisplayPreferenceStore.clearPreference(
+            for: url,
+            in: &settings.websiteDisplayPreferences
+        ) != nil else { return }
+        settings.save()
+        (downloadDelegate as? DownloadManagerViewModel)?.appSettings = settings
+        objectWillChange.send()
+        applyWebsiteDisplayModeToTabs(forDomain: domain, reloadIfChanged: true)
+    }
+
+    public func applyCurrentWebsiteDisplayModesToOpenTabs() {
+        reloadSettings()
+        for tab in tabManager.tabs {
+            guard let url = tab.url else { continue }
+            let mode = effectiveWebsiteDisplayMode(for: url, tabID: tab.id)
+            applyWebsiteDisplayMode(mode, to: tab.id, reloadIfChanged: true)
+        }
+    }
+
+    @discardableResult
+    public func prepareWebsiteDisplayMode(for url: URL, tabID: UUID) -> BrowserWebsiteDisplayMode {
+        let mode = effectiveWebsiteDisplayMode(for: url, tabID: tabID)
+        applyWebsiteDisplayMode(mode, to: tabID, reloadIfChanged: false)
+        return mode
+    }
+
+    private var websiteDisplaySettings: AppSettings {
+        (downloadDelegate as? DownloadManagerViewModel)?.appSettings ?? AppSettings.load()
+    }
+
+    private func displayModeURL(for tab: BrowserTabState) -> URL? {
+        tab.id == activeTabID ? (currentURL ?? tab.url) : tab.url
+    }
+
+    private func effectiveWebsiteDisplayMode(for url: URL, tabID: UUID?) -> BrowserWebsiteDisplayMode {
+        let settings = websiteDisplaySettings
+        let temporaryOverride: BrowserWebsiteDisplayMode?
+        if let tabID,
+           tabManager.tab(withID: tabID)?.isIncognito == true,
+           let domain = WebsiteDisplayPreferenceStore.domainKey(for: url) {
+            temporaryOverride = incognitoWebsiteDisplayOverrides[domain]
+        } else {
+            temporaryOverride = nil
+        }
+        return BrowserDisplayModeManager.effectiveMode(
+            for: url,
+            settings: settings,
+            temporaryOverride: temporaryOverride
+        )
+    }
+
+    private func applyWebsiteDisplayModeToTabs(forDomain domain: String, reloadIfChanged: Bool) {
+        for tab in tabManager.tabs {
+            guard let url = tab.url,
+                  WebsiteDisplayPreferenceStore.domainKey(for: url) == domain else { continue }
+            let mode = effectiveWebsiteDisplayMode(for: url, tabID: tab.id)
+            applyWebsiteDisplayMode(mode, to: tab.id, reloadIfChanged: reloadIfChanged)
+        }
+    }
+
+    private func applyWebsiteDisplayMode(
+        _ mode: BrowserWebsiteDisplayMode,
+        to tabID: UUID,
+        reloadIfChanged: Bool
+    ) {
+        guard var tab = tabManager.tab(withID: tabID) else { return }
+        let isDesktop = mode == .desktop
+        let changed = tab.isDesktopMode != isDesktop
+        if changed {
+            tab.isDesktopMode = isDesktop
+            _ = tabManager.updateTab(tab)
+            publishTabState()
+        }
 
         #if canImport(WebKit)
-        if let session = tabSessions[id] {
-            session.webView.customUserAgent = tab.isDesktopMode
-                ? Self.defaultDesktopUserAgent
-                : Self.defaultMobileUserAgent
-            #if os(iOS)
-            if #available(iOS 13.0, *) {
-                session.webView.configuration.defaultWebpagePreferences.preferredContentMode = tab.isDesktopMode ? .desktop : .mobile
+        if let session = tabSessions[tabID] {
+            session.webView.customUserAgent = isDesktop ? Self.defaultDesktopUserAgent : Self.defaultMobileUserAgent
+            if #available(iOS 13.0, macOS 10.15, *) {
+                session.webView.configuration.defaultWebpagePreferences.preferredContentMode = isDesktop ? .desktop : .mobile
             }
-            #endif
-            session.webView.reload()
+            if changed && reloadIfChanged {
+                session.webView.reload()
+            }
         }
         #endif
     }
@@ -1126,10 +1338,64 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
     }
 
+    public func closeAllTabs() {
+        closeTabs(tabs.map(\.id))
+    }
+
+    public func closeTabs(_ ids: [UUID]) {
+        var seen = Set<UUID>()
+        let uniqueIDs = ids.filter { seen.insert($0).inserted && tabManager.tab(withID: $0) != nil }
+        guard !uniqueIDs.isEmpty else { return }
+
+        let snapshots = uniqueIDs.compactMap { closedTabSnapshot(for: $0) }
+        let preservesTabSwitcher = !snapshots.isEmpty
+        if uniqueIDs.count == 1 {
+            if let snapshot = snapshots.first {
+                showUndoNotification(for: snapshot)
+            }
+        } else if !snapshots.isEmpty {
+            recoverableBulkClosedTabOperations.append(snapshots)
+        }
+
+        for id in uniqueIDs {
+            _ = closeTab(id, captureUndo: false, preserveTabSwitcher: preservesTabSwitcher)
+        }
+    }
+
+    public func undoClosedTab() {
+        guard let snapshot = pendingUndoTab else { return }
+        pendingUndoExpirationTask?.cancel()
+        pendingUndoExpirationTask = nil
+        pendingUndoTab = nil
+        restoreClosedTabs([snapshot])
+    }
+
+    public func restoreBulkClosedTabs() {
+        let operations = recoverableBulkClosedTabOperations
+        recoverableBulkClosedTabOperations = []
+        guard !operations.isEmpty else { return }
+
+        var activeTabToRestore: UUID?
+        for operation in operations.reversed() {
+            for snapshot in operation.sorted(by: { $0.originalPosition < $1.originalPosition }) {
+                _ = tabManager.restoreTab(snapshot)
+            }
+            if activeTabToRestore == nil {
+                activeTabToRestore = operation.first(where: { $0.wasActive })?.tab.id
+            }
+        }
+        applyResolvedDisplayModes(to: operations.flatMap { $0 })
+        restoreActiveTabAfterRecovery(activeTabToRestore)
+    }
+
     @discardableResult
     public func selectTab(_ id: UUID) -> Bool {
         saveActiveTabResourceState()
         guard tabManager.selectTab(id) else { return false }
+        if let url = tabManager.tab(withID: id)?.url {
+            let mode = effectiveWebsiteDisplayMode(for: url, tabID: id)
+            applyWebsiteDisplayMode(mode, to: id, reloadIfChanged: true)
+        }
         recordTabAccess(id)
         publishTabState()
         syncActiveTabState()
@@ -1149,6 +1415,19 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     @discardableResult
     public func closeTab(_ id: UUID) -> UUID? {
+        closeTab(id, captureUndo: true, preserveTabSwitcher: false)
+    }
+
+    @discardableResult
+    private func closeTab(
+        _ id: UUID,
+        captureUndo: Bool,
+        preserveTabSwitcher: Bool
+    ) -> UUID? {
+        let snapshot = captureUndo ? closedTabSnapshot(for: id) : nil
+        if let snapshot {
+            showUndoNotification(for: snapshot)
+        }
         let isIncognito = tabManager.tab(withID: id)?.isIncognito ?? false
         tabPreviewCache.removePreview(for: id)
         cancelInFlightProbes(for: id)
@@ -1177,6 +1456,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         tabOriginChains.removeValue(forKey: id)
         mediaCandidateCatalogs.removeValue(forKey: id)
         let replacement = tabManager.closeTab(id)
+        if isIncognito, !tabManager.tabs.contains(where: \.isIncognito) {
+            incognitoWebsiteDisplayOverrides.removeAll()
+        }
         publishTabState()
         syncActiveTabState()
 
@@ -1184,10 +1466,89 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         restoreTabResourceState(for: replacement)
 
         publishMediaCandidates()
-        if replacement == nil {
+        if replacement == nil, snapshot == nil, !preserveTabSwitcher {
             isShowingTabSwitcher = false
         }
         return replacement
+    }
+
+    private func closedTabSnapshot(for id: UUID) -> BrowserClosedTabSnapshot? {
+        guard var tab = tabManager.tab(withID: id),
+              !tab.isIncognito,
+              let url = tab.url,
+              url.absoluteString != "about:blank",
+              let position = tabManager.tabs.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        let wasActive = tabManager.activeTabID == id
+        if wasActive {
+            tab.url = currentURL ?? tab.url
+            if !pageTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                tab.title = pageTitle
+            }
+        }
+        let group = tab.groupID.flatMap { groupID in
+            tabManager.groups.first(where: { $0.id == groupID })
+        }
+        #if canImport(WebKit)
+        if let session = tabSessions[id],
+           let stateData = captureInteractionState(from: session.webView) {
+            tab.interactionStateData = stateData
+        }
+        #endif
+        return BrowserClosedTabSnapshot(
+            tab: tab,
+            originalPosition: position,
+            group: group,
+            wasActive: wasActive
+        )
+    }
+
+    private func showUndoNotification(for snapshot: BrowserClosedTabSnapshot) {
+        pendingUndoExpirationTask?.cancel()
+        pendingUndoTab = snapshot
+        pendingUndoExpirationTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+            } catch {
+                return
+            }
+            guard let self, self.pendingUndoTab?.id == snapshot.id else { return }
+            self.pendingUndoTab = nil
+            self.pendingUndoExpirationTask = nil
+        }
+    }
+
+    private func restoreClosedTabs(_ snapshots: [BrowserClosedTabSnapshot]) {
+        for snapshot in snapshots.sorted(by: { $0.originalPosition < $1.originalPosition }) {
+            _ = tabManager.restoreTab(snapshot)
+        }
+        applyResolvedDisplayModes(to: snapshots)
+        restoreActiveTabAfterRecovery(snapshots.first(where: { $0.wasActive })?.tab.id)
+    }
+
+    private func applyResolvedDisplayModes(to snapshots: [BrowserClosedTabSnapshot]) {
+        for snapshot in snapshots {
+            guard var tab = tabManager.tab(withID: snapshot.tab.id),
+                  let url = tab.url else { continue }
+            tab.isDesktopMode = effectiveWebsiteDisplayMode(for: url, tabID: tab.id) == .desktop
+            _ = tabManager.updateTab(tab)
+        }
+    }
+
+    private func restoreActiveTabAfterRecovery(_ preferredTabID: UUID?) {
+        if let preferredTabID {
+            _ = tabManager.selectTab(preferredTabID)
+        }
+        publishTabState()
+        syncActiveTabState()
+        restoreTabResourceState(for: tabManager.activeTabID)
+        publishMediaCandidates()
+        #if canImport(WebKit)
+        if let activeID = tabManager.activeTabID {
+            ensureRestoredTabLoaded(for: activeID)
+        }
+        #endif
     }
 
     // MARK: - Tab Renaming & Grouping
@@ -1223,9 +1584,14 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     public func deleteGroup(_ id: UUID, closeContainedTabs: Bool = false) {
-        tabManager.deleteGroup(id, closeContainedTabs: closeContainedTabs)
-        publishTabState()
-        syncActiveTabState()
+        if closeContainedTabs {
+            let containedTabIDs = tabs.filter { $0.groupID == id }.map(\.id)
+            closeTabs(containedTabIDs)
+        } else {
+            tabManager.deleteGroup(id, closeContainedTabs: false)
+            publishTabState()
+            syncActiveTabState()
+        }
     }
 
     @discardableResult
@@ -1500,6 +1866,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     func webViewSession(for tabID: UUID) -> BrowserWebViewSession {
         recordTabAccess(tabID)
         if let existing = tabSessions[tabID] { return existing }
+        if let url = tabManager.tab(withID: tabID)?.url {
+            _ = prepareWebsiteDisplayMode(for: url, tabID: tabID)
+        }
         let session = BrowserWebViewSession(tabID: tabID, viewModel: self)
         tabSessions[tabID] = session
         return session

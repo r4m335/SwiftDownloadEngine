@@ -114,6 +114,57 @@ final class BrowserPDFExportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("Renamed_Report.pdf").path))
     }
 
+    func testPDFStorageDoesNotReportSuccessOrLeavePDFWhenIndexPersistenceFails() throws {
+        let indexURL = tempDir.appendingPathComponent("pdf_index.json")
+        let fileManager = FailingPDFIndexFileManager(indexURL: indexURL)
+        let storage = BrowserPDFStorage(directoryURL: tempDir, fileManager: fileManager)
+
+        XCTAssertThrowsError(try storage.savePDF(
+            data: Data("%PDF-1.4\n%Sample".utf8),
+            desiredFilename: "Unindexed.pdf",
+            sourceURL: nil,
+            pageTitle: "Unindexed",
+            exportMode: .originalWebpage
+        ))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("Unindexed.pdf").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: indexURL.path))
+    }
+
+    private final class FailingPDFIndexFileManager: FileManager {
+        private let indexURL: URL
+
+        init(indexURL: URL) {
+            self.indexURL = indexURL.standardizedFileURL
+            super.init()
+        }
+
+        override func moveItem(at srcURL: URL, to dstURL: URL) throws {
+            if dstURL.standardizedFileURL == indexURL {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            try super.moveItem(at: srcURL, to: dstURL)
+        }
+    }
+
+    func testEphemeralPDFStorageDoesNotCreatePersistentLibraryRecord() throws {
+        let cacheDir = tempDir.appendingPathComponent("cache", isDirectory: true)
+        let storage = BrowserPDFStorage(directoryURL: tempDir, cacheDirectoryURL: cacheDir)
+        let data = Data("private export".utf8)
+
+        let saved = try storage.saveEphemeralPDF(
+            data: data,
+            desiredFilename: "Private.pdf",
+            sourceURL: URL(string: "https://example.com"),
+            pageTitle: "Private",
+            exportMode: .originalWebpage
+        )
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: saved.fileURL.path))
+        XCTAssertEqual(try Data(contentsOf: saved.fileURL), data)
+        XCTAssertTrue(storage.loadRecords().isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("pdf_index.json").path))
+    }
+
     func testPreparationScriptReflectsConfiguration() {
         var config = BrowserPDFConfiguration()
         config.margins = .wide

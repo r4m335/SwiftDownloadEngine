@@ -48,14 +48,15 @@ extension DownloadManagerViewModel {
     public func addDownload(
         urlText: String,
         filename: String? = nil,
-        threadCount: Int = 6,
+        threadCount: Int? = nil,
         speedLimitBytesPerSecond: Int64? = nil,
         headers: [String: String] = [:],
         persistSensitiveHeaders: Bool = true,
         transportPolicy: HTTPTransportPolicy = .foreground,
         autoStart: Bool = true,
         destinationDirectory: URL? = nil,
-        category: DownloadCategory? = nil
+        category: DownloadCategory? = nil,
+        priority: DownloadPriority? = nil
     ) async throws -> DownloadSnapshot {
         let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackName: String = {
@@ -159,13 +160,17 @@ extension DownloadManagerViewModel {
             destinationURL: destURL,
             headers: headers,
             persistSensitiveHeaders: persistSensitiveHeaders,
-            configuredThreadCount: max(1, min(32, threadCount)),
+            configuredThreadCount: max(1, min(32, threadCount ?? appSettings.defaultDownloadThreadCount)),
             speedLimitBytesPerSecond: sanitizedLimit,
             transportPolicy: transportPolicy
         )
 
         do {
-            let snapshot = try await engine.addDownload(request, priority: .normal, autoStart: autoStart)
+            let snapshot = try await engine.addDownload(
+                request,
+                priority: priority ?? defaultHTTPDownloadPriority,
+                autoStart: autoStart
+            )
             upsertSnapshot(snapshot)
 #if canImport(BackgroundTasks) && os(iOS) && SDE_ENABLE_BG_CONTINUED_PROCESSING
             if autoStart {
@@ -191,10 +196,11 @@ extension DownloadManagerViewModel {
     @discardableResult
     public func addBatchDownloads(
         items: [BatchDownloadItem],
-        threadCount: Int = 6,
+        threadCount: Int? = nil,
         speedLimitBytesPerSecond: Int64? = nil,
         autoStart: Bool = true,
-        categoryOverride: DownloadCategory? = nil
+        categoryOverride: DownloadCategory? = nil,
+        priority: DownloadPriority? = nil
     ) async throws -> [DownloadSnapshot] {
         let activeItems = items.filter(\.isSelected)
         guard !activeItems.isEmpty else { return [] }
@@ -202,7 +208,7 @@ extension DownloadManagerViewModel {
         var requests: [DownloadRequest] = []
         var allocatedPaths: Set<String> = []
         let sanitizedLimit: Int64? = speedLimitBytesPerSecond.flatMap { $0 > 0 ? $0 : nil }
-        let threads = max(1, min(32, threadCount))
+        let threads = max(1, min(32, threadCount ?? appSettings.defaultDownloadThreadCount))
 
         for item in activeItems {
             let cat = categoryOverride ?? item.category
@@ -234,7 +240,11 @@ extension DownloadManagerViewModel {
         }
 
         do {
-            let snapshots = try await engine.addDownloads(requests, priority: .normal, autoStart: autoStart)
+            let snapshots = try await engine.addDownloads(
+                requests,
+                priority: priority ?? defaultHTTPDownloadPriority,
+                autoStart: autoStart
+            )
             for snap in snapshots {
                 upsertSnapshot(snap)
 #if canImport(BackgroundTasks) && os(iOS) && SDE_ENABLE_BG_CONTINUED_PROCESSING

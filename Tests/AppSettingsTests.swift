@@ -5,9 +5,14 @@ final class AppSettingsTests: XCTestCase {
 
     func testAppSettings_DefaultValues() {
         let settings = AppSettings.default
+        XCTAssertEqual(EngineConfiguration.default.maxRequestsPerHost, 8)
+        XCTAssertEqual(EngineConfiguration.default.defaultHTTPDownloadPriority, .normal)
         XCTAssertEqual(settings.version, AppSettings.currentVersion)
         XCTAssertEqual(settings.maxConcurrentDownloads, 3)
         XCTAssertEqual(settings.maxGlobalRequests, 12)
+        XCTAssertEqual(settings.maxRequestsPerHost, 8)
+        XCTAssertEqual(settings.defaultDownloadThreadCount, 6)
+        XCTAssertEqual(settings.defaultHTTPDownloadPriority, .normal)
         XCTAssertEqual(settings.timeoutSeconds, 30)
         XCTAssertNil(settings.customUserAgent)
         XCTAssertEqual(settings.maxRetryAttempts, 3)
@@ -29,12 +34,17 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.browserSearchEngine, .duckDuckGo)
         XCTAssertEqual(settings.activeSearchEngineID, BrowserSearchEngine.duckDuckGo.rawValue)
         XCTAssertEqual(settings.customSearchEngines, [])
+        XCTAssertEqual(settings.defaultWebsiteDisplayMode, .mobile)
+        XCTAssertEqual(settings.websiteDisplayPreferences, [])
     }
 
     func testAppSettings_JSONRoundTrip() throws {
         var original = AppSettings.default
         original.maxConcurrentDownloads = 5
         original.maxGlobalRequests = 20
+        original.maxRequestsPerHost = 7
+        original.defaultDownloadThreadCount = 14
+        original.defaultHTTPDownloadPriority = .high
         original.timeoutSeconds = 45
         original.customUserAgent = "MyCustomDownloader/2.0"
         original.maxRetryAttempts = 5
@@ -50,6 +60,16 @@ final class AppSettingsTests: XCTestCase {
         original.isPopupBlockerEnabled = false
         original.adBlockerWhitelistedDomains = ["example.com", "trusted-stream.org"]
         original.downloadSortOrder = .sizeDesc
+        let preferenceDate = Date(timeIntervalSince1970: 1_700_000_000)
+        original.defaultWebsiteDisplayMode = .desktop
+        original.websiteDisplayPreferences = [
+            WebsiteDisplayPreference(
+                domain: "youtube.com",
+                displayMode: .desktop,
+                createdAt: preferenceDate,
+                updatedAt: preferenceDate
+            )
+        ]
 
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
@@ -63,6 +83,11 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(decoded.isPopupBlockerEnabled)
         XCTAssertEqual(decoded.adBlockerWhitelistedDomains, ["example.com", "trusted-stream.org"])
         XCTAssertEqual(decoded.downloadSortOrder, .sizeDesc)
+        XCTAssertEqual(decoded.maxRequestsPerHost, 7)
+        XCTAssertEqual(decoded.defaultDownloadThreadCount, 14)
+        XCTAssertEqual(decoded.defaultHTTPDownloadPriority, .high)
+        XCTAssertEqual(decoded.defaultWebsiteDisplayMode, .desktop)
+        XCTAssertEqual(decoded.websiteDisplayPreferences, original.websiteDisplayPreferences)
     }
 
     func testAppSettings_BackwardCompatibilityWithV1JSON() throws {
@@ -89,6 +114,9 @@ final class AppSettingsTests: XCTestCase {
         let decoded = try JSONDecoder().decode(AppSettings.self, from: v1JSON)
         XCTAssertEqual(decoded.version, 1)
         XCTAssertEqual(decoded.maxConcurrentDownloads, 4)
+        XCTAssertEqual(decoded.maxRequestsPerHost, 8)
+        XCTAssertEqual(decoded.defaultDownloadThreadCount, 6)
+        XCTAssertEqual(decoded.defaultHTTPDownloadPriority, .normal)
         XCTAssertTrue(decoded.isAdBlockerEnabled) // Safe fallback default
         XCTAssertTrue(decoded.isPopupBlockerEnabled) // Safe fallback default
         XCTAssertEqual(decoded.adBlockerWhitelistedDomains, []) // Safe fallback default
@@ -98,12 +126,54 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(decoded.browserSearchEngine, .duckDuckGo)
         XCTAssertEqual(decoded.activeSearchEngineID, BrowserSearchEngine.duckDuckGo.rawValue)
         XCTAssertEqual(decoded.customSearchEngines, [])
+        XCTAssertEqual(decoded.defaultWebsiteDisplayMode, .mobile)
+        XCTAssertEqual(decoded.websiteDisplayPreferences, [])
+    }
+
+    func testAppSettings_ClampsDefaultDownloadThreadCount() throws {
+        XCTAssertEqual(AppSettings(defaultDownloadThreadCount: 0).defaultDownloadThreadCount, 1)
+        XCTAssertEqual(AppSettings(defaultDownloadThreadCount: 40).defaultDownloadThreadCount, 32)
+
+        let encodedOutOfRange = """
+        {"version": 8, "defaultDownloadThreadCount": 40}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: encodedOutOfRange)
+        XCTAssertEqual(decoded.defaultDownloadThreadCount, 32)
+    }
+
+    func testAppSettings_ClampsRequestsPerHost() throws {
+        XCTAssertEqual(AppSettings(maxRequestsPerHost: 0).maxRequestsPerHost, 1)
+        XCTAssertEqual(EngineConfiguration(maxRequestsPerHost: 0).maxRequestsPerHost, 1)
+
+        let encodedInvalidValue = """
+        {"version": 9, "maxRequestsPerHost": 0}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: encodedInvalidValue)
+        XCTAssertEqual(decoded.maxRequestsPerHost, 1)
+    }
+
+    func testAppSettings_PersistsDefaultDownloadThreadCount() {
+        let suiteName = "test_download_threads_\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var settings = AppSettings.default
+        settings.defaultDownloadThreadCount = 11
+        settings.maxRequestsPerHost = 5
+        settings.defaultHTTPDownloadPriority = .low
+        settings.save(to: defaults)
+
+        XCTAssertEqual(AppSettings.load(from: defaults).defaultDownloadThreadCount, 11)
+        XCTAssertEqual(AppSettings.load(from: defaults).maxRequestsPerHost, 5)
+        XCTAssertEqual(AppSettings.load(from: defaults).defaultHTTPDownloadPriority, .low)
     }
 
     func testAppSettings_MappingToEngineConfiguration() {
         var settings = AppSettings.default
         settings.maxConcurrentDownloads = 4
         settings.maxGlobalRequests = 16
+        settings.maxRequestsPerHost = 9
+        settings.defaultHTTPDownloadPriority = .high
         settings.timeoutSeconds = 25
         settings.customUserAgent = "Safari/Test"
         settings.maxRetryAttempts = 2
@@ -121,6 +191,8 @@ final class AppSettingsTests: XCTestCase {
 
         XCTAssertEqual(engineConfig.maxConcurrentDownloads, 4)
         XCTAssertEqual(engineConfig.maxGlobalRequests, 16)
+        XCTAssertEqual(engineConfig.maxRequestsPerHost, 9)
+        XCTAssertEqual(engineConfig.defaultHTTPDownloadPriority, .high)
         XCTAssertEqual(engineConfig.requestTimeoutSeconds, 25.0)
         XCTAssertEqual(engineConfig.resourceTimeoutSeconds, 250.0)
         XCTAssertEqual(engineConfig.userAgent, "Safari/Test")
@@ -193,6 +265,8 @@ final class AppSettingsTests: XCTestCase {
         let customConfig = EngineConfiguration(
             maxConcurrentDownloads: 5,
             maxGlobalRequests: 24,
+            maxRequestsPerHost: 5,
+            defaultHTTPDownloadPriority: .high,
             requestTimeoutSeconds: 40.0,
             resourceTimeoutSeconds: 400.0,
             userAgent: "TestAgent/1.0",
@@ -212,19 +286,61 @@ final class AppSettingsTests: XCTestCase {
         let activeConfig = await engine.configuration
         XCTAssertEqual(activeConfig.maxConcurrentDownloads, 5)
         XCTAssertEqual(activeConfig.maxGlobalRequests, 24)
+        XCTAssertEqual(activeConfig.maxRequestsPerHost, 5)
+        XCTAssertEqual(activeConfig.defaultHTTPDownloadPriority, .high)
+        let initialBudget = await engine.coordinator.requestBudget
+        let initialHostLimit = await initialBudget.maxRequestsPerHost
+        XCTAssertEqual(initialHostLimit, 5)
         XCTAssertEqual(activeConfig.userAgent, "TestAgent/1.0")
         XCTAssertEqual(activeConfig.maxRetryAttempts, 4)
         XCTAssertEqual(activeConfig.duplicateNamingRule, .overwrite)
+
+        let defaultPriorityRequest = DownloadRequest(
+            url: URL(string: "https://example.com/default-priority.bin")!,
+            destinationURL: tempDir.appendingPathComponent("default-priority.bin")
+        )
+        let defaultPrioritySnapshot = try await engine.addDownload(defaultPriorityRequest, autoStart: false)
+        XCTAssertEqual(defaultPrioritySnapshot.priority, .high)
+
+        let explicitPriorityRequest = DownloadRequest(
+            url: URL(string: "https://example.com/explicit-priority.bin")!,
+            destinationURL: tempDir.appendingPathComponent("explicit-priority.bin")
+        )
+        let explicitPrioritySnapshot = try await engine.addDownload(
+            explicitPriorityRequest,
+            priority: .low,
+            autoStart: false
+        )
+        XCTAssertEqual(explicitPrioritySnapshot.priority, .low)
 
         // Test runtime configuration update
         var updatedConfig = customConfig
         updatedConfig.maxConcurrentDownloads = 2
         updatedConfig.maxGlobalRequests = 8
+        updatedConfig.maxRequestsPerHost = 3
+        updatedConfig.defaultHTTPDownloadPriority = .normal
         try await engine.updateConfiguration(updatedConfig)
 
         let updatedActive = await engine.configuration
+        let updatedBudget = await engine.coordinator.requestBudget
+        let updatedHostLimit = await updatedBudget.maxRequestsPerHost
         XCTAssertEqual(updatedActive.maxConcurrentDownloads, 2)
         XCTAssertEqual(updatedActive.maxGlobalRequests, 8)
+        XCTAssertEqual(updatedHostLimit, 3)
+        let retainedPrioritySnapshot = await engine.snapshot(for: defaultPriorityRequest.id)
+        XCTAssertEqual(
+            retainedPrioritySnapshot?.priority,
+            .high,
+            "Changing the default must not alter already queued priorities."
+        )
+        let nextDefaultPrioritySnapshot = try await engine.addDownload(
+            DownloadRequest(
+                url: URL(string: "https://example.com/updated-default-priority.bin")!,
+                destinationURL: tempDir.appendingPathComponent("updated-default-priority.bin")
+            ),
+            autoStart: false
+        )
+        XCTAssertEqual(nextDefaultPrioritySnapshot.priority, .normal)
     }
 
     func testStreamingDownloadOrchestrator_DecoupledConfigurationInit() async throws {

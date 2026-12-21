@@ -40,6 +40,7 @@ public enum ArchiveExtractorError: Error, LocalizedError, Equatable, Sendable {
     case limitExceeded(String)
     case fileAlreadyExists(String)
     case sizeMismatch(entry: String, expected: UInt64, actual: UInt64)
+    case partialFailure(extractedURLs: [URL], reason: String)
 
     public var errorDescription: String? {
         switch self {
@@ -61,6 +62,8 @@ public enum ArchiveExtractorError: Error, LocalizedError, Equatable, Sendable {
             return "Destination file already exists: \(entry)"
         case .sizeMismatch(let entry, let expected, let actual):
             return "Uncompressed size mismatch for '\(entry)' (expected \(expected) bytes, got \(actual))."
+        case .partialFailure(let extractedURLs, let reason):
+            return "Extraction partially completed (\(extractedURLs.count) file(s) saved): \(reason)"
         }
     }
 }
@@ -147,6 +150,7 @@ public enum ArchiveExtractor {
         var totalUncompressed: UInt64 = 0
         var extractedURLs: [URL] = []
 
+        do {
         for entry in entries {
             let normalizedName = entry.fileName.replacingOccurrences(of: "\\", with: "/")
             let sanitizedComponents = normalizedName
@@ -231,6 +235,13 @@ public enum ArchiveExtractor {
 
             extractedURLs.append(targetURL)
         }
+        } catch {
+            guard !extractedURLs.isEmpty else { throw error }
+            throw ArchiveExtractorError.partialFailure(
+                extractedURLs: extractedURLs,
+                reason: error.localizedDescription
+            )
+        }
 
         return extractedURLs
         #else
@@ -265,6 +276,7 @@ public enum ArchiveExtractor {
         var extractedURLs: [URL] = []
         var totalUncompressedBytes: UInt64 = 0
 
+        do {
         for _ in 0..<Int(totalEntries) {
             guard cursor + 46 <= data.count,
                   readUInt32(data, at: cursor) == centralDirSignature else {
@@ -396,6 +408,13 @@ public enum ArchiveExtractor {
             try fm.moveItem(at: tempURL, to: targetURL)
             totalUncompressedBytes += actualBytes
             extractedURLs.append(targetURL)
+        }
+        } catch {
+            guard !extractedURLs.isEmpty else { throw error }
+            throw ArchiveExtractorError.partialFailure(
+                extractedURLs: extractedURLs,
+                reason: error.localizedDescription
+            )
         }
 
         return extractedURLs
@@ -696,15 +715,27 @@ public enum ArchiveExtractor {
     @discardableResult
     public static func createZIP(from sourceURL: URL, to destinationURL: URL) throws -> URL {
         let entries = try collectSourceEntries(from: sourceURL)
+        let archiveData = try makeZIPData(from: entries)
+        try archiveData.write(to: destinationURL, options: .atomic)
+        return destinationURL
+    }
+
+    static func makeZIPData(from entries: [SourceArchiveEntry]) throws -> Data {
         var archiveData = Data()
         var centralDirectory = Data()
-        var entryCount: UInt16 = 0
+        let entryCount = UInt64(entries.count)
+        var requiresZIP64 = entryCount >= UInt64(UInt16.max)
 
         for entry in entries {
             let nameData = Data(entry.relativePath.utf8)
+            guard nameData.count <= Int(UInt16.max) else {
+                throw ArchiveExtractorError.invalidArchive(
+                    "ZIP entry name exceeds the 65,535-byte limit: \(entry.relativePath)"
+                )
+            }
             let fileData = entry.isDirectory ? Data() : (try Data(contentsOf: entry.url, options: .mappedIfSafe))
             let crc = entry.isDirectory ? UInt32(0) : crc32(of: fileData)
-            let uncompressedSize = UInt32(clamping: fileData.count)
+            let uncompressedSize = UInt64(fileData.count)
 
             var method: UInt16 = 0
             var payload = fileData
@@ -712,108 +743,125 @@ public enum ArchiveExtractor {
                 method = 8
                 payload = deflated
             }
-            let compressedSize = UInt32(clamping: payload.count)
-            let localHeaderOffset = UInt32(clamping: archiveData.count)
+            let compressedSize = UInt64(payload.count)
+            let localHeaderOffset = UInt64(archiveData.count)
+            let localZIP64 = uncompressedSize >= UInt64(UInt32.max)
+                || compressedSize >= UInt64(UInt32.max)
+            let centralZIP64 = localZIP64 || localHeaderOffset >= UInt64(UInt32.max)
+            requiresZIP64 = requiresZIP64 || centralZIP64
+            let localVersionNeeded: UInt16 = localZIP64 ? 45 : 20
+            let centralVersionNeeded: UInt16 = centralZIP64 ? 45 : 20
+            var localExtraData = Data()
+            if localZIP64 {
+                appendUInt64(&localExtraData, uncompressedSize)
+                appendUInt64(&localExtraData, compressedSize)
+            }
+            var localExtra = Data()
+            if localZIP64 {
+                appendUInt16(&localExtra, zip64ExtraFieldID)
+                appendUInt16(&localExtra, UInt16(localExtraData.count))
+                localExtra.append(localExtraData)
+            }
 
             // Local file header (30 bytes + name)
             appendUInt32(&archiveData, localHeaderSignature)
-            appendUInt16(&archiveData, 20) // version needed
+            appendUInt16(&archiveData, localVersionNeeded)
             appendUInt16(&archiveData, 0x0800) // UTF-8 filename flag
             appendUInt16(&archiveData, method)
             appendUInt16(&archiveData, 0) // mod time
             appendUInt16(&archiveData, 0x5421) // mod date
             appendUInt32(&archiveData, crc)
-            appendUInt32(&archiveData, compressedSize)
-            appendUInt32(&archiveData, uncompressedSize)
-            appendUInt16(&archiveData, UInt16(clamping: nameData.count))
-            appendUInt16(&archiveData, 0) // extra len
+            appendUInt32(&archiveData, localZIP64 ? UInt32.max : UInt32(compressedSize))
+            appendUInt32(&archiveData, localZIP64 ? UInt32.max : UInt32(uncompressedSize))
+            appendUInt16(&archiveData, UInt16(nameData.count))
+            appendUInt16(&archiveData, UInt16(localExtra.count))
             archiveData.append(nameData)
+            archiveData.append(localExtra)
             archiveData.append(payload)
+
+            var centralExtraData = Data()
+            if uncompressedSize >= UInt64(UInt32.max) {
+                appendUInt64(&centralExtraData, uncompressedSize)
+            }
+            if compressedSize >= UInt64(UInt32.max) {
+                appendUInt64(&centralExtraData, compressedSize)
+            }
+            if localHeaderOffset >= UInt64(UInt32.max) {
+                appendUInt64(&centralExtraData, localHeaderOffset)
+            }
+            var centralExtra = Data()
+            if !centralExtraData.isEmpty {
+                appendUInt16(&centralExtra, zip64ExtraFieldID)
+                appendUInt16(&centralExtra, UInt16(centralExtraData.count))
+                centralExtra.append(centralExtraData)
+            }
 
             // Central directory header (46 bytes + name)
             appendUInt32(&centralDirectory, centralDirSignature)
-            appendUInt16(&centralDirectory, 20) // version made by
-            appendUInt16(&centralDirectory, 20) // version needed
+            appendUInt16(&centralDirectory, centralVersionNeeded) // version made by
+            appendUInt16(&centralDirectory, centralVersionNeeded)
             appendUInt16(&centralDirectory, 0x0800) // UTF-8 flag
             appendUInt16(&centralDirectory, method)
             appendUInt16(&centralDirectory, 0)
             appendUInt16(&centralDirectory, 0x5421)
             appendUInt32(&centralDirectory, crc)
-            appendUInt32(&centralDirectory, compressedSize)
-            appendUInt32(&centralDirectory, uncompressedSize)
-            appendUInt16(&centralDirectory, UInt16(clamping: nameData.count))
-            appendUInt16(&centralDirectory, 0) // extra
+            appendUInt32(&centralDirectory, compressedSize >= UInt64(UInt32.max) ? UInt32.max : UInt32(compressedSize))
+            appendUInt32(&centralDirectory, uncompressedSize >= UInt64(UInt32.max) ? UInt32.max : UInt32(uncompressedSize))
+            appendUInt16(&centralDirectory, UInt16(nameData.count))
+            appendUInt16(&centralDirectory, UInt16(centralExtra.count))
             appendUInt16(&centralDirectory, 0) // comment
             appendUInt16(&centralDirectory, 0) // disk start
             appendUInt16(&centralDirectory, 0) // internal attrs
             appendUInt32(&centralDirectory, entry.isDirectory ? 0x10 : 0) // external attrs
-            appendUInt32(&centralDirectory, localHeaderOffset)
+            appendUInt32(&centralDirectory, localHeaderOffset >= UInt64(UInt32.max) ? UInt32.max : UInt32(localHeaderOffset))
             centralDirectory.append(nameData)
-
-            entryCount &+= 1
+            centralDirectory.append(centralExtra)
         }
 
-        let centralDirOffset = UInt32(clamping: archiveData.count)
-        let centralDirSize = UInt32(clamping: centralDirectory.count)
+        let centralDirOffset = UInt64(archiveData.count)
+        let centralDirSize = UInt64(centralDirectory.count)
+        requiresZIP64 = requiresZIP64
+            || centralDirOffset >= UInt64(UInt32.max)
+            || centralDirSize >= UInt64(UInt32.max)
         archiveData.append(centralDirectory)
+
+        if requiresZIP64 {
+            let zip64EOCDOffset = UInt64(archiveData.count)
+            appendUInt32(&archiveData, zip64EOCDSignature)
+            appendUInt64(&archiveData, 44)
+            appendUInt16(&archiveData, 45)
+            appendUInt16(&archiveData, 45)
+            appendUInt32(&archiveData, 0)
+            appendUInt32(&archiveData, 0)
+            appendUInt64(&archiveData, entryCount)
+            appendUInt64(&archiveData, entryCount)
+            appendUInt64(&archiveData, centralDirSize)
+            appendUInt64(&archiveData, centralDirOffset)
+
+            appendUInt32(&archiveData, zip64EOCDLocatorSignature)
+            appendUInt32(&archiveData, 0)
+            appendUInt64(&archiveData, zip64EOCDOffset)
+            appendUInt32(&archiveData, 1)
+        }
 
         // End of central directory (22 bytes)
         appendUInt32(&archiveData, eocdSignature)
         appendUInt16(&archiveData, 0)
         appendUInt16(&archiveData, 0)
-        appendUInt16(&archiveData, entryCount)
-        appendUInt16(&archiveData, entryCount)
-        appendUInt32(&archiveData, centralDirSize)
-        appendUInt32(&archiveData, centralDirOffset)
+        appendUInt16(&archiveData, requiresZIP64 ? UInt16.max : UInt16(entryCount))
+        appendUInt16(&archiveData, requiresZIP64 ? UInt16.max : UInt16(entryCount))
+        appendUInt32(&archiveData, requiresZIP64 ? UInt32.max : UInt32(centralDirSize))
+        appendUInt32(&archiveData, requiresZIP64 ? UInt32.max : UInt32(centralDirOffset))
         appendUInt16(&archiveData, 0)
 
-        try archiveData.write(to: destinationURL, options: .atomic)
-        return destinationURL
+        return archiveData
     }
 
     /// Creates a gzipped TAR (`.tar.gz`) archive from a file or directory.
     @discardableResult
     public static func createTarGz(from sourceURL: URL, to destinationURL: URL) throws -> URL {
         let entries = try collectSourceEntries(from: sourceURL)
-        var tarData = Data()
-
-        for entry in entries {
-            let fileData = entry.isDirectory ? Data() : (try Data(contentsOf: entry.url, options: .mappedIfSafe))
-            var header = Data(count: 512)
-            let nameBytes = Array(entry.relativePath.utf8.prefix(100))
-            header.replaceSubrange(0..<nameBytes.count, with: nameBytes)
-
-            let modeString = entry.isDirectory ? "0000755\0" : "0000644\0"
-            header.replaceSubrange(100..<108, with: Data(modeString.utf8))
-            header.replaceSubrange(108..<116, with: Data("0000000\0".utf8))
-            header.replaceSubrange(116..<124, with: Data("0000000\0".utf8))
-
-            let sizeOctal = String(format: "%011o\0", fileData.count)
-            header.replaceSubrange(124..<136, with: Data(sizeOctal.utf8))
-            let mtimeOctal = String(format: "%011o\0", Int(Date().timeIntervalSince1970))
-            header.replaceSubrange(136..<148, with: Data(mtimeOctal.utf8))
-
-            // Checksum field filled with spaces initially
-            header.replaceSubrange(148..<156, with: Data(repeating: 0x20, count: 8))
-            header[156] = entry.isDirectory ? UInt8(ascii: "5") : UInt8(ascii: "0")
-            header.replaceSubrange(257..<263, with: Data("ustar\0".utf8))
-            header.replaceSubrange(263..<265, with: Data("00".utf8))
-
-            let checksum = header.reduce(0) { $0 + Int($1) }
-            let checksumOctal = String(format: "%06o\0 ", checksum)
-            header.replaceSubrange(148..<156, with: Data(checksumOctal.utf8))
-
-            tarData.append(header)
-            if !fileData.isEmpty {
-                tarData.append(fileData)
-                let remainder = fileData.count % 512
-                if remainder != 0 {
-                    tarData.append(Data(count: 512 - remainder))
-                }
-            }
-        }
-        // Two 512-byte zero blocks mark end of TAR archive
-        tarData.append(Data(count: 1024))
+        let tarData = try makeTarData(from: entries)
 
         guard let deflated = deflateRaw(tarData) else {
             throw ArchiveExtractorError.decompressionFailed("Failed to gzip-compress TAR stream.")
@@ -829,7 +877,122 @@ public enum ArchiveExtractor {
         return destinationURL
     }
 
-    private struct SourceArchiveEntry {
+    static func makeTarData(from entries: [SourceArchiveEntry]) throws -> Data {
+        var tarData = Data()
+
+        for (entryIndex, entry) in entries.enumerated() {
+            let fileData = entry.isDirectory ? Data() : (try Data(contentsOf: entry.url, options: .mappedIfSafe))
+            let mtime = Int(Date().timeIntervalSince1970)
+            let headerPathParts: (name: String, prefix: String?)
+            if let parts = ustarPathComponents(for: entry.relativePath) {
+                headerPathParts = parts
+            } else {
+                guard let paxPathParts = ustarPathComponents(for: "PaxHeaders/\(entryIndex)"),
+                      let fallbackPathParts = ustarPathComponents(for: "PaxFiles/\(entryIndex)") else {
+                    throw ArchiveExtractorError.invalidArchive("Unable to encode a long TAR path.")
+                }
+                let paxData = makePAXPathRecord(entry.relativePath)
+                let paxHeader = makeTarHeader(
+                    name: paxPathParts.name,
+                    prefix: paxPathParts.prefix,
+                    size: paxData.count,
+                    mtime: mtime,
+                    typeFlag: UInt8(ascii: "x")
+                )
+                tarData.append(paxHeader)
+                appendTarPayload(paxData, to: &tarData)
+                headerPathParts = fallbackPathParts
+            }
+
+            let header = makeTarHeader(
+                name: headerPathParts.name,
+                prefix: headerPathParts.prefix,
+                size: fileData.count,
+                mtime: mtime,
+                typeFlag: entry.isDirectory ? UInt8(ascii: "5") : UInt8(ascii: "0")
+            )
+            tarData.append(header)
+            appendTarPayload(fileData, to: &tarData)
+        }
+
+        tarData.append(Data(count: 1024))
+        return tarData
+    }
+
+    private static func makeTarHeader(
+        name: String,
+        prefix: String?,
+        size: Int,
+        mtime: Int,
+        typeFlag: UInt8
+    ) -> Data {
+        var header = Data(count: 512)
+        header.replaceSubrange(0..<name.utf8.count, with: Data(name.utf8))
+
+        let mode = typeFlag == UInt8(ascii: "5") ? "0000755\0" : "0000644\0"
+        header.replaceSubrange(100..<108, with: Data(mode.utf8))
+        header.replaceSubrange(108..<116, with: Data("0000000\0".utf8))
+        header.replaceSubrange(116..<124, with: Data("0000000\0".utf8))
+        header.replaceSubrange(124..<136, with: Data(String(format: "%011o\0", size).utf8))
+        header.replaceSubrange(136..<148, with: Data(String(format: "%011o\0", mtime).utf8))
+        header.replaceSubrange(148..<156, with: Data(repeating: 0x20, count: 8))
+        header[156] = typeFlag
+        header.replaceSubrange(257..<263, with: Data("ustar\0".utf8))
+        header.replaceSubrange(263..<265, with: Data("00".utf8))
+
+        if let prefix {
+            header.replaceSubrange(345..<(345 + prefix.utf8.count), with: Data(prefix.utf8))
+        }
+        let checksum = header.reduce(0) { $0 + Int($1) }
+        header.replaceSubrange(148..<156, with: Data(String(format: "%06o\0 ", checksum).utf8))
+        return header
+    }
+
+    private static func ustarPathComponents(for path: String) -> (name: String, prefix: String?)? {
+        var pathBytes = Array(path.utf8)
+        if pathBytes.last == UInt8(ascii: "/") {
+            pathBytes.removeLast()
+        }
+        guard !pathBytes.isEmpty else { return nil }
+        if pathBytes.count <= 100 {
+            return (String(decoding: pathBytes, as: UTF8.self), nil)
+        }
+
+        for separator in pathBytes.indices.reversed() where pathBytes[separator] == UInt8(ascii: "/") {
+            let prefixBytes = Array(pathBytes[..<separator])
+            let nameBytes = Array(pathBytes[(separator + 1)...])
+            if !nameBytes.isEmpty && prefixBytes.count <= 155 && nameBytes.count <= 100 {
+                return (
+                    String(decoding: nameBytes, as: UTF8.self),
+                    String(decoding: prefixBytes, as: UTF8.self)
+                )
+            }
+        }
+        return nil
+    }
+
+    private static func makePAXPathRecord(_ path: String) -> Data {
+        let payload = "path=\(path)\n"
+        var recordLength = payload.utf8.count + 2
+        while true {
+            let record = "\(recordLength) \(payload)"
+            let actualLength = record.utf8.count
+            if actualLength == recordLength {
+                return Data(record.utf8)
+            }
+            recordLength = actualLength
+        }
+    }
+
+    private static func appendTarPayload(_ payload: Data, to tarData: inout Data) {
+        tarData.append(payload)
+        let remainder = payload.count % 512
+        if remainder != 0 {
+            tarData.append(Data(count: 512 - remainder))
+        }
+    }
+
+    struct SourceArchiveEntry {
         let url: URL
         let relativePath: String
         let isDirectory: Bool
@@ -897,5 +1060,16 @@ public enum ArchiveExtractor {
         data.append(UInt8((value >> 8) & 0xFF))
         data.append(UInt8((value >> 16) & 0xFF))
         data.append(UInt8((value >> 24) & 0xFF))
+    }
+
+    private static func appendUInt64(_ data: inout Data, _ value: UInt64) {
+        data.append(UInt8(value & 0xFF))
+        data.append(UInt8((value >> 8) & 0xFF))
+        data.append(UInt8((value >> 16) & 0xFF))
+        data.append(UInt8((value >> 24) & 0xFF))
+        data.append(UInt8((value >> 32) & 0xFF))
+        data.append(UInt8((value >> 40) & 0xFF))
+        data.append(UInt8((value >> 48) & 0xFF))
+        data.append(UInt8((value >> 56) & 0xFF))
     }
 }

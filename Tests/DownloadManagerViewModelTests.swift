@@ -546,6 +546,45 @@ final class DownloadManagerViewModelTests: XCTestCase {
         XCTAssertEqual(snap.destinationURL.lastPathComponent, "clamped.bin")
     }
 
+    func testAddDownloadUsesConfiguredDefaultsUnlessExplicitOverridesAreProvided() async throws {
+        await MainActor.run {
+            viewModel.appSettings.defaultDownloadThreadCount = 9
+            viewModel.appSettings.defaultHTTPDownloadPriority = .high
+        }
+
+        _ = try await viewModel.addDownload(
+            urlText: server.baseURL.appendingPathComponent("default_threads.bin").absoluteString,
+            filename: "default_threads.bin",
+            autoStart: false
+        )
+        _ = try await viewModel.addDownload(
+            urlText: server.baseURL.appendingPathComponent("explicit_threads.bin").absoluteString,
+            filename: "explicit_threads.bin",
+            threadCount: 3,
+            autoStart: false,
+            priority: .low
+        )
+
+        let manifestData = try await engine.exportQueueData()
+        let manifest = try JSONDecoder().decode(QueueExportManifest.self, from: manifestData)
+        XCTAssertEqual(
+            manifest.entries.first(where: { $0.destinationFileName == "default_threads.bin" })?.configuredThreadCount,
+            9
+        )
+        XCTAssertEqual(
+            manifest.entries.first(where: { $0.destinationFileName == "explicit_threads.bin" })?.configuredThreadCount,
+            3
+        )
+        XCTAssertEqual(
+            manifest.entries.first(where: { $0.destinationFileName == "default_threads.bin" })?.priority,
+            .high
+        )
+        XCTAssertEqual(
+            manifest.entries.first(where: { $0.destinationFileName == "explicit_threads.bin" })?.priority,
+            .low
+        )
+    }
+
     // MARK: - 14. Settings Validation Edge Cases
 
     func testSettingsValidationAndEdgeCases() async throws {

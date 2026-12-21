@@ -71,6 +71,9 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
 
     // Codable UI Settings Model
     @Published public var appSettings: AppSettings
+    public var defaultHTTPDownloadPriority: DownloadPriority {
+        appSettings.defaultHTTPDownloadPriority
+    }
 
     /// Live active decoupled EngineConfiguration mapped from UI settings.
     public var activeEngineConfiguration: EngineConfiguration {

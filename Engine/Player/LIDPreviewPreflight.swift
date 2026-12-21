@@ -6,7 +6,9 @@ import WebKit
 /// Comprehensive preflight validation errors with actionable diagnostic descriptions.
 public enum LIDPreviewPreflightError: LocalizedError, Equatable, Sendable {
     case fileNotFound(URL)
+    case fileUnreadable(URL, reason: String)
     case fileEmpty(URL)
+    case notARegularFile(URL)
     case invalidContainerHeader(URL, reason: String)
     case blobResourceUnsupported
     case segmentChunkUnsupported
@@ -19,8 +21,12 @@ public enum LIDPreviewPreflightError: LocalizedError, Equatable, Sendable {
         switch self {
         case .fileNotFound(let url):
             return "Media file does not exist on disk: \(url.lastPathComponent)"
+        case .fileUnreadable(let url, let reason):
+            return "Media file cannot be inspected: \(url.lastPathComponent) (\(reason))"
         case .fileEmpty(let url):
             return "Media file is empty (0 bytes): \(url.lastPathComponent)"
+        case .notARegularFile(let url):
+            return "Preview requires a regular file, not a directory or special file: \(url.lastPathComponent)"
         case .invalidContainerHeader(let url, let reason):
             return "Media container corrupted in \(url.lastPathComponent): \(reason)"
         case .blobResourceUnsupported:
@@ -195,15 +201,31 @@ public enum LIDPreviewPreflight {
         localFileURL: URL,
         title: String? = nil
     ) -> Result<LIDPlayerSource, LIDPreviewPreflightError> {
+        guard localFileURL.isFileURL else {
+            return .failure(.fileNotFound(localFileURL))
+        }
         let path = localFileURL.path
         let fileManager = FileManager.default
 
-        guard fileManager.fileExists(atPath: path) else {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: path, isDirectory: &isDirectory) else {
             return .failure(.fileNotFound(localFileURL))
         }
+        if isDirectory.boolValue {
+            return .failure(.notARegularFile(localFileURL))
+        }
 
-        if let attrs = tryLogged({ try fileManager.attributesOfItem(atPath: path) }),
-           let size = attrs[.size] as? Int64, size == 0 {
+        let attrs: [FileAttributeKey: Any]
+        do {
+            attrs = try fileManager.attributesOfItem(atPath: path)
+        } catch {
+            return .failure(.fileUnreadable(localFileURL, reason: error.localizedDescription))
+        }
+        guard let fileType = attrs[.type] as? FileAttributeType,
+              fileType == .typeRegular || fileType == .typeSymbolicLink else {
+            return .failure(.notARegularFile(localFileURL))
+        }
+        if (attrs[.size] as? NSNumber)?.int64Value == 0 {
             return .failure(.fileEmpty(localFileURL))
         }
 

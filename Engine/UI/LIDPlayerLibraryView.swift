@@ -2,6 +2,7 @@ import Foundation
 
 #if canImport(SwiftUI)
 import SwiftUI
+import UniformTypeIdentifiers
 
 #if canImport(UIKit)
 import UIKit
@@ -21,6 +22,7 @@ public enum LIDLibrarySection: String, CaseIterable, Identifiable {
     case playlists = "Playlists"
     case favorites = "Favorites"
     case history = "History"
+    case trash = "Library Trash"
 
     public var id: String { rawValue }
 
@@ -34,6 +36,7 @@ public enum LIDLibrarySection: String, CaseIterable, Identifiable {
         case .playlists: return "music.note.list"
         case .favorites: return "star.fill"
         case .history: return "clock.arrow.circlepath"
+        case .trash: return "trash"
         }
     }
 }
@@ -58,20 +61,40 @@ public struct LIDPlayerLibraryView: View {
     @FocusState private var isSearchFocused: Bool
     @State private var isKeyboardVisible: Bool = false
     @AppStorage("mediaLibraryGridView") private var isGridView: Bool = false
+    @AppStorage("showHiddenFilesInFileManager") private var showHiddenFiles = false
 
     // Files browser & Storage usage state
     @State private var currentBrowseDirectory: URL? = nil
     @State private var directoryEntries: [DownloadsDirectoryManager.DirectoryEntry] = []
+    @State private var directoryListingError: String? = nil
+    @State private var isLoadingDirectoryEntries: Bool = true
+    @State private var isCalculatingFolderSizes: Bool = false
+    @State private var directoryListingRequestID = UUID()
+    @State private var directoryListingTask: Task<[DownloadsDirectoryManager.DirectoryEntry], Error>? = nil
+    @State private var folderSizeTask: Task<[String: Int64], Never>? = nil
+    @State private var storageRefreshRequestID = UUID()
+    @State private var isLoadingStorageAnalysis = true
     @State private var allAppFiles: [DownloadsDirectoryManager.DirectoryEntry] = []
     @State private var recycleBinSummary: (count: Int, bytes: Int64) = (0, 0)
     @State private var thumbnailCacheSummary: (count: Int, bytes: Int64) = (0, 0)
     @State private var showGoogleDriveConnectSheet: Bool = false
+    @State private var showPDFLibrary: Bool = false
     @State private var storageReport: StorageUsageReport? = nil
+    @State private var shareURLs: [URL]? = nil
+    @State private var exportURLs: [URL]? = nil
+    @State private var fileActionErrorMessage: String? = nil
     @State private var showCreateDiskFolderAlert: Bool = false
     @State private var newDiskFolderName: String = ""
     @State private var showClearPartialAlert: Bool = false
+    @State private var showFileImporter: Bool = false
+    @State private var isImportingFiles: Bool = false
+    @State private var importTask: Task<DownloadsDirectoryManager.FileOperationResult, Never>? = nil
+    @State private var importRequestID = UUID()
     @State private var categoryToClear: DownloadCategory? = nil
     @State private var storageFeedbackMessage: String? = nil
+    @State private var operationReport: FileOperationReport? = nil
+    @State private var operationReportMessage: String? = nil
+    @State private var showOperationReport: Bool = false
     @State private var diskEntryToRename: DownloadsDirectoryManager.DirectoryEntry? = nil
     @State private var diskRenameText: String = ""
     @State private var diskEntryToDelete: DownloadsDirectoryManager.DirectoryEntry? = nil
@@ -79,9 +102,9 @@ public struct LIDPlayerLibraryView: View {
     @State private var selectedFileIDs: Set<String> = []
     @State private var fileClipboardURLs: [URL] = []
     @State private var fileClipboardOperation: FileClipboardOperation = .copy
-    @State private var fileSortOption: FileSortOption = .name
-    @State private var fileSortAscending: Bool = true
-    @State private var fileCategoryFilter: FileCategoryFilter = .all
+    @AppStorage("fileManagerSortOption") private var fileSortOption: FileSortOption = .name
+    @AppStorage("fileManagerSortAscending") private var fileSortAscending: Bool = true
+    @AppStorage("fileManagerCategoryFilter") private var fileCategoryFilter: FileCategoryFilter = .all
     @State private var showBulkDeleteFilesAlert: Bool = false
     @State private var inspectedDiskEntry: DownloadsDirectoryManager.DirectoryEntry? = nil
 
@@ -95,6 +118,9 @@ public struct LIDPlayerLibraryView: View {
     @State private var itemToAddToFolder: LIDMediaItem? = nil
     @State private var showCreatePlaylistAlert: Bool = false
     @State private var newPlaylistName: String = ""
+    @State private var showEmptyLibraryTrashConfirmation: Bool = false
+    @State private var playlistToRename: LIDPlaylist? = nil
+    @State private var playlistRenameText: String = ""
     @State private var showCreateFolderAlert: Bool = false
     @State private var newFolderName: String = ""
     @State private var itemToRename: LIDMediaItem? = nil
@@ -165,6 +191,24 @@ public struct LIDPlayerLibraryView: View {
                 .task {
                     await refreshLibrary()
                 }
+                .onChange(of: searchText) { _ in
+                    if activeHomeSubpage == .appFolder {
+                        refreshDirectoryListing()
+                    }
+                }
+                .onChange(of: showHiddenFiles) { _ in
+                    refreshFilesAndStorage()
+                }
+                .onChange(of: activeHomeSubpage) { newValue in
+                    if newValue == .appFolder {
+                        refreshFilesAndStorage()
+                    } else {
+                        directoryListingTask?.cancel()
+                        folderSizeTask?.cancel()
+                        isLoadingDirectoryEntries = false
+                        isCalculatingFolderSizes = false
+                    }
+                }
             }
             #if os(iOS)
             .navigationViewStyle(.stack)
@@ -192,6 +236,21 @@ public struct LIDPlayerLibraryView: View {
     @ViewBuilder
     private func applyLibraryModals<Content: View>(_ content: Content) -> some View {
         content
+            .fileImporter(
+                isPresented: $showFileImporter,
+                allowedContentTypes: [.item],
+                allowsMultipleSelection: true
+            ) { result in
+                switch result {
+                case .success(let urls):
+                    importSelectedFiles(urls)
+                case .failure(let error):
+                    let nsError = error as NSError
+                    if nsError.code != NSUserCancelledError {
+                        storageFeedbackMessage = "Import failed: \(error.localizedDescription)"
+                    }
+                }
+            }
             .sheet(isPresented: $showGoogleDriveConnectSheet) {
                 GoogleDriveConnectSheet(driveService: driveService)
             }
@@ -220,6 +279,32 @@ public struct LIDPlayerLibraryView: View {
             )) { wrapper in
                 metadataEditSheet(item: wrapper.item)
             }
+            #if canImport(UIKit) && !os(watchOS)
+            .sheet(isPresented: Binding(
+                get: { shareURLs != nil },
+                set: { if !$0 { shareURLs = nil } }
+            )) {
+                if let shareURLs {
+                    ShareSheetView(items: shareURLs)
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { exportURLs != nil },
+                set: { if !$0 { exportURLs = nil } }
+            )) {
+                if let exportURLs, let exporter = DocumentExporterSheet(urls: exportURLs) {
+                    exporter
+                }
+            }
+            .alert(L10n.tr("File Action Failed"), isPresented: Binding(
+                get: { fileActionErrorMessage != nil },
+                set: { if !$0 { fileActionErrorMessage = nil } }
+            )) {
+                Button(L10n.tr("OK"), role: .cancel) { fileActionErrorMessage = nil }
+            } message: {
+                Text(fileActionErrorMessage ?? "")
+            }
+            #endif
             .alert(L10n.tr("Create Folder"), isPresented: $showCreateFolderAlert) {
                 TextField(L10n.tr("Folder Name"), text: $newFolderName)
                 Button(L10n.tr("Cancel"), role: .cancel) { newFolderName = "" }
@@ -239,6 +324,24 @@ public struct LIDPlayerLibraryView: View {
                         newPlaylistName = ""
                     }
                 }
+            }
+            .alert(L10n.tr("Rename Playlist"), isPresented: Binding(
+                get: { playlistToRename != nil },
+                set: { if !$0 { playlistToRename = nil } }
+            )) {
+                TextField(L10n.tr("Playlist Name"), text: $playlistRenameText)
+                Button(L10n.tr("Cancel"), role: .cancel) {
+                    playlistToRename = nil
+                    playlistRenameText = ""
+                }
+                Button(L10n.tr("Rename")) {
+                    if let playlist = playlistToRename {
+                        _ = libraryStore.renamePlaylist(id: playlist.id, newName: playlistRenameText)
+                    }
+                    playlistToRename = nil
+                    playlistRenameText = ""
+                }
+                .disabled(playlistRenameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .alert(L10n.tr("Rename File"), isPresented: Binding(
                 get: { itemToRename != nil },
@@ -270,6 +373,7 @@ public struct LIDPlayerLibraryView: View {
                         do {
                             try libraryStore.deleteMediaFile(url: item.url, moveToTrash: true)
                         } catch {
+                            fileActionErrorMessage = error.localizedDescription
                             PipelineLogger.shared.log(
                                 stage: .ui,
                                 message: "[LIDPlayerLibraryView] Failed to move media file to trash \(item.url.path): \(error.localizedDescription)"
@@ -283,6 +387,7 @@ public struct LIDPlayerLibraryView: View {
                         do {
                             try libraryStore.deleteMediaFile(url: item.url, moveToTrash: false)
                         } catch {
+                            fileActionErrorMessage = error.localizedDescription
                             PipelineLogger.shared.log(
                                 stage: .ui,
                                 message: "[LIDPlayerLibraryView] Failed to delete media file \(item.url.path): \(error.localizedDescription)"
@@ -325,17 +430,37 @@ public struct LIDPlayerLibraryView: View {
                 Button(L10n.tr("Cancel"), role: .cancel) { diskEntryToRename = nil }
                 Button(L10n.tr("Rename")) {
                     if let entry = diskEntryToRename {
-                        let trimmed = diskRenameText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty {
-                            let dest = entry.url.deletingLastPathComponent().appendingPathComponent(trimmed)
-                            do {
-                                try FileManager.default.moveItem(at: entry.url, to: dest)
-                            } catch {
-                                PipelineLogger.shared.log("[LIDPlayerLibraryView] Failed to rename '\(entry.name)': \(error.localizedDescription)")
-                                storageFeedbackMessage = "Failed to rename '\(entry.name)': \(error.localizedDescription)"
+                        do {
+                            let renamedURL = try DownloadsDirectoryManager.renameEntry(
+                                at: entry.url,
+                                to: diskRenameText,
+                                within: baseDirectory
+                            )
+                            libraryStore.moveMetadata(from: entry.url, to: renamedURL)
+                            if renamedURL != entry.url {
+                                storageFeedbackMessage = operationFeedback(
+                                    .init(items: [.init(
+                                        sourceURL: entry.url,
+                                        destinationURL: renamedURL,
+                                        status: .succeeded
+                                    )]),
+                                    verb: "Renamed"
+                                )
+                            } else {
+                                storageFeedbackMessage = "The name is unchanged."
                             }
                             refreshFilesAndStorage()
                             Task { await refreshLibrary() }
+                        } catch {
+                            PipelineLogger.shared.log("[LIDPlayerLibraryView] Failed to rename '\(entry.name)': \(error.localizedDescription)")
+                            storageFeedbackMessage = operationFeedback(
+                                .init(items: [.init(
+                                    sourceURL: entry.url,
+                                    status: .failed,
+                                    message: error.localizedDescription
+                                )]),
+                                verb: "Renamed"
+                            )
                         }
                         diskEntryToRename = nil
                     }
@@ -349,12 +474,26 @@ public struct LIDPlayerLibraryView: View {
                 Button(L10n.tr("Move to Recycle Bin"), role: .destructive) {
                     if let entry = diskEntryToDelete {
                         do {
-                            try RecycleBinManager.moveToRecycleBin(url: entry.url, baseDirectory: baseDirectory)
+                            let item = try RecycleBinManager.moveToRecycleBin(url: entry.url, baseDirectory: baseDirectory)
                             FileThumbnailManager.shared.removeThumbnails(for: entry.url)
-                            storageFeedbackMessage = "Moved '\(entry.name)' to Recycle bin."
+                            storageFeedbackMessage = operationFeedback(
+                                .init(items: [.init(
+                                    sourceURL: entry.url,
+                                    destinationURL: RecycleBinManager.trashedURL(for: item, in: baseDirectory),
+                                    status: .succeeded
+                                )]),
+                                verb: "Moved to Recycle Bin"
+                            )
                         } catch {
                             PipelineLogger.shared.log("[LIDPlayerLibraryView] Failed to move '\(entry.name)' to Recycle bin: \(error.localizedDescription)")
-                            storageFeedbackMessage = "Failed to delete '\(entry.name)': \(error.localizedDescription)"
+                            storageFeedbackMessage = operationFeedback(
+                                .init(items: [.init(
+                                    sourceURL: entry.url,
+                                    status: .failed,
+                                    message: error.localizedDescription
+                                )]),
+                                verb: "Moved to Recycle Bin"
+                            )
                         }
                         diskEntryToDelete = nil
                         refreshFilesAndStorage()
@@ -370,23 +509,35 @@ public struct LIDPlayerLibraryView: View {
                     deleteSelectedFiles()
                 }
             } message: {
-                Text(L10n.tr("Are you sure you want to permanently delete %@ selected item(s)?", String(describing: selectedFileIDs.count)))
+                Text(L10n.tr("Move %@ selected item(s) to the app's Recycle Bin?", String(describing: selectedFileIDs.count)))
             }
             .sheet(item: $inspectedDiskEntry) { entry in
-                FileDetailsSheet(entry: entry)
+                FileDetailsSheet(
+                    entry: entry,
+                    baseDirectory: baseDirectory,
+                    includeHidden: showHiddenFiles
+                )
+            }
+            .sheet(isPresented: $showOperationReport) {
+                if let operationReport {
+                    FileOperationReportView(report: operationReport)
+                }
             }
             .alert(L10n.tr("Clear Leftover Partial Files"), isPresented: $showClearPartialAlert) {
                 Button(L10n.tr("Cancel"), role: .cancel) {}
                 Button(L10n.tr("Clear"), role: .destructive) {
-                    let result = StorageUsageAnalyzer.clearPartialFiles(
-                        in: baseDirectory,
-                        activeDestinationPaths: activeTransferDestinationPaths()
-                    )
-                    let freed = ByteCountFormatter.string(fromByteCount: result.freedBytes, countStyle: .file)
-                    storageFeedbackMessage = result.deletedFileCount > 0
-                        ? "Cleared \(result.deletedFileCount) partial file\(result.deletedFileCount == 1 ? "" : "s") (\(freed))."
-                        : "No leftover partial files to clear."
-                    refreshFilesAndStorage()
+                    Task {
+                        let result = await StorageUsageAnalyzer.clearPartialFilesAsync(
+                            in: baseDirectory,
+                            activeDestinationPaths: activeTransferDestinationPaths()
+                        )
+                        let freed = ByteCountFormatter.string(fromByteCount: result.freedBytes, countStyle: .file)
+                        let summary = result.deletedFileCount > 0
+                            ? "Cleared \(result.deletedFileCount) partial file\(result.deletedFileCount == 1 ? "" : "s") (\(freed))."
+                            : "No leftover partial files were removed."
+                        storageFeedbackMessage = storageCleanupFeedback(summary, result: result)
+                        refreshFilesAndStorage()
+                    }
                 }
             } message: {
                 Text(L10n.tr("Remove leftover .part and .tmp files that are not part of any active download?"))
@@ -398,16 +549,19 @@ public struct LIDPlayerLibraryView: View {
                 Button(L10n.tr("Cancel"), role: .cancel) { categoryToClear = nil }
                 Button(L10n.tr("Clear"), role: .destructive) {
                     if let cat = categoryToClear {
-                        let result = StorageUsageAnalyzer.clearCategoryFiles(
-                            cat,
-                            in: baseDirectory,
-                            activeDestinationPaths: activeTransferDestinationPaths()
-                        )
-                        let freed = ByteCountFormatter.string(fromByteCount: result.freedBytes, countStyle: .file)
-                        storageFeedbackMessage = "Removed \(result.deletedFileCount) \(cat.displayName.lowercased()) file\(result.deletedFileCount == 1 ? "" : "s") (\(freed))."
                         categoryToClear = nil
-                        refreshFilesAndStorage()
-                        Task { await refreshLibrary() }
+                        Task {
+                            let result = await StorageUsageAnalyzer.clearCategoryFilesAsync(
+                                cat,
+                                in: baseDirectory,
+                                activeDestinationPaths: activeTransferDestinationPaths()
+                            )
+                            let freed = ByteCountFormatter.string(fromByteCount: result.freedBytes, countStyle: .file)
+                            let summary = "Removed \(result.deletedFileCount) \(cat.displayName.lowercased()) file\(result.deletedFileCount == 1 ? "" : "s") (\(freed))."
+                            storageFeedbackMessage = storageCleanupFeedback(summary, result: result)
+                            refreshFilesAndStorage()
+                            await refreshLibrary()
+                        }
                     }
                 }
             } message: {
@@ -521,15 +675,30 @@ public struct LIDPlayerLibraryView: View {
                     .padding(.vertical, 8)
             } else {
                 ForEach(libraryStore.playlists) { playlist in
-                    NavigationLink(destination: playlistDetailView(playlist: playlist)) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(playlist.name)
-                                .font(.headline)
-                            Text(L10n.tr("%@ item%@", String(describing: playlist.itemPaths.count), String(describing: playlist.itemPaths.count == 1 ? "" : "s")))
-                                .font(.caption)
+                    HStack {
+                        NavigationLink(destination: playlistDetailView(playlist: playlist)) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(playlist.name)
+                                    .font(.headline)
+                                Text(L10n.tr("%@ item%@", String(describing: playlist.itemPaths.count), String(describing: playlist.itemPaths.count == 1 ? "" : "s")))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 2)
+                        }
+                        Menu {
+                            Button {
+                                playlistRenameText = playlist.name
+                                playlistToRename = playlist
+                            } label: {
+                                Label(L10n.tr("Rename"), systemImage: "pencil")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
                                 .foregroundColor(.secondary)
                         }
-                        .padding(.vertical, 2)
+                        .accessibilityLabel(L10n.tr("Playlist Actions"))
                     }
                 }
                 .onDelete { indexSet in
@@ -600,7 +769,10 @@ public struct LIDPlayerLibraryView: View {
                         .contentShape(Rectangle())
                         .onTapGesture {
                             if let item = libraryStore.mediaItems.first(where: {
-                                $0.url.absoluteString == record.mediaIdentifier || $0.url.path == record.mediaIdentifier
+                                LIDMediaIdentifier.matches(
+                                    $0.url.absoluteString,
+                                    record.mediaIdentifier
+                                )
                             }) {
                                 playMedia(item)
                             }
@@ -618,6 +790,80 @@ public struct LIDPlayerLibraryView: View {
                 }
                 .libraryListStyle()
             }
+        }
+    }
+
+    private var libraryTrashView: some View {
+        Group {
+            if libraryStore.trashItems.isEmpty {
+                emptyStateView(
+                    icon: "trash",
+                    title: "Library Trash is Empty",
+                    message: "Media deleted from the library can be restored or permanently removed here."
+                )
+            } else {
+                List {
+                    Section {
+                        Button(role: .destructive) {
+                            showEmptyLibraryTrashConfirmation = true
+                        } label: {
+                            Label(L10n.tr("Empty Library Trash"), systemImage: "trash.slash")
+                        }
+                    }
+
+                    ForEach(libraryStore.trashItems) { item in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.originalURL.lastPathComponent)
+                                    .font(.headline)
+                                    .lineLimit(1)
+                                Text(item.originalURL.deletingLastPathComponent().path)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                                HStack {
+                                    Text(L10n.tr("Deleted"))
+                                    Text(item.dateDeleted, style: .relative)
+                                    Spacer()
+                                    Text(ByteCountFormatter.string(fromByteCount: item.fileSize, countStyle: .file))
+                                }
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                            Button {
+                                do {
+                                    try libraryStore.restoreFromTrash(item: item)
+                                    Task { await refreshLibrary() }
+                                } catch {
+                                    fileActionErrorMessage = error.localizedDescription
+                                }
+                            } label: {
+                                Label(L10n.tr("Restore"), systemImage: "arrow.uturn.backward")
+                                    .labelStyle(.iconOnly)
+                            }
+                            .accessibilityLabel(L10n.tr("Restore %@",
+                                                       String(describing: item.originalURL.lastPathComponent)))
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .libraryListStyle()
+            }
+        }
+        .confirmationDialog(
+            L10n.tr("Permanently delete all items in Library Trash?"),
+            isPresented: $showEmptyLibraryTrashConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.tr("Empty Library Trash"), role: .destructive) {
+                do {
+                    try libraryStore.emptyTrash()
+                } catch {
+                    fileActionErrorMessage = error.localizedDescription
+                }
+            }
+            Button(L10n.tr("Cancel"), role: .cancel) {}
         }
     }
 
@@ -861,7 +1107,7 @@ public struct LIDPlayerLibraryView: View {
                     } label: {
                         HStack {
                             Image(systemName: "play.fill")
-                            Text(L10n.tr("Play All"))
+                            Text(L10n.tr("Play First"))
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -875,7 +1121,7 @@ public struct LIDPlayerLibraryView: View {
                     } label: {
                         HStack {
                             Image(systemName: "shuffle")
-                            Text(L10n.tr("Shuffle"))
+                            Text(L10n.tr("Play Random"))
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -886,10 +1132,20 @@ public struct LIDPlayerLibraryView: View {
 
             Section(header: Text(L10n.tr("Tracks (%@)", String(describing: items.count)))) {
                 if items.isEmpty {
-                    Text(L10n.tr("No media added to this playlist yet."))
+                    Text(playlist.itemPaths.isEmpty
+                         ? L10n.tr("No media added to this playlist yet.")
+                         : L10n.tr("Playlist items are not currently available in the library."))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 } else {
+                    if items.count < playlist.itemPaths.count {
+                        Text(L10n.tr(
+                            "%@ playlist item(s) are unavailable. Reordering is disabled until all items are available.",
+                            String(describing: playlist.itemPaths.count - items.count)
+                        ))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    }
                     ForEach(items) { item in
                         mediaRow(for: item)
                     }
@@ -899,6 +1155,7 @@ public struct LIDPlayerLibraryView: View {
                         }
                     }
                     .onMove { indices, newOffset in
+                        guard items.count == playlist.itemPaths.count else { return }
                         libraryStore.reorderPlaylist(playlistID: playlist.id, fromIndices: indices, toOffset: newOffset)
                     }
                 }
@@ -1118,7 +1375,9 @@ public struct LIDPlayerLibraryView: View {
                             url: item.url,
                             tags: parsedTags,
                             notes: editNotes.trimmingCharacters(in: .whitespaces).isEmpty ? nil : editNotes,
-                            customTitle: editTitle.trimmingCharacters(in: .whitespaces).isEmpty ? nil : editTitle
+                            customTitle: editTitle.trimmingCharacters(in: .whitespaces).isEmpty ? nil : editTitle,
+                            clearNotes: editNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                            clearCustomTitle: editTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         )
                         itemForMetadataEdit = nil
                     }
@@ -1166,30 +1425,228 @@ public struct LIDPlayerLibraryView: View {
     }
 
     private func refreshFilesAndStorage() {
-        let dir = currentBrowseDirectory ?? baseDirectory
-        directoryEntries = DownloadsDirectoryManager.listDirectoryEntries(in: dir)
-        allAppFiles = Self.collectAppFiles(in: baseDirectory)
-        recycleBinSummary = RecycleBinManager.usageSummary(in: baseDirectory)
-        FileThumbnailManager.shared.enforceCacheBudget(keeping: allAppFiles.map(\.url))
-        thumbnailCacheSummary = FileThumbnailManager.shared.cacheUsage()
-        storageReport = StorageUsageAnalyzer.analyze(
-            in: baseDirectory,
-            activeDestinationPaths: activeTransferDestinationPaths()
-        )
+        refreshDirectoryListing()
+        let storageRequestID = UUID()
+        storageRefreshRequestID = storageRequestID
+        isLoadingStorageAnalysis = true
+        let activePaths = activeTransferDestinationPaths()
+        let includesHiddenFiles = showHiddenFiles
+        Task { @MainActor in
+            async let report = StorageUsageAnalyzer.analyzeAsync(
+                in: baseDirectory,
+                activeDestinationPaths: activePaths
+            )
+            async let appFiles = Task.detached(priority: .utility) {
+                Self.collectAppFiles(in: baseDirectory, includeHidden: includesHiddenFiles)
+            }.value
+            let (newReport, newAppFiles) = await (report, appFiles)
+            guard storageRefreshRequestID == storageRequestID else { return }
+            storageReport = newReport
+            allAppFiles = newAppFiles
+            recycleBinSummary = RecycleBinManager.usageSummary(in: baseDirectory)
+            FileThumbnailManager.shared.enforceCacheBudget(keeping: newAppFiles.map(\.url))
+            thumbnailCacheSummary = FileThumbnailManager.shared.cacheUsage()
+            isLoadingStorageAnalysis = false
+        }
     }
 
-    private static func collectAppFiles(in baseDirectory: URL) -> [DownloadsDirectoryManager.DirectoryEntry] {
+    private func importSelectedFiles(_ sourceURLs: [URL]) {
+        guard !sourceURLs.isEmpty else { return }
+        let destinationDirectory = currentBrowseDirectory ?? baseDirectory
+        guard DownloadsDirectoryManager.isWithinDirectory(
+            destinationDirectory,
+            baseDirectory: baseDirectory
+        ) else {
+            storageFeedbackMessage = "Import failed: the selected folder is outside app storage."
+            return
+        }
+
+        let requestID = UUID()
+        importRequestID = requestID
+        isImportingFiles = true
+        let task = Task.detached(priority: .userInitiated) {
+            DownloadsDirectoryManager.importFiles(
+                sourceURLs,
+                into: destinationDirectory,
+                within: baseDirectory
+            )
+        }
+        importTask = task
+        Task { @MainActor in
+            let result = await task.value
+            guard importRequestID == requestID else { return }
+            importTask = nil
+            isImportingFiles = false
+            storageFeedbackMessage = operationFeedback(result, verb: "Imported")
+            if !result.successfulItems.isEmpty {
+                refreshFilesAndStorage()
+                await refreshLibrary()
+            }
+        }
+    }
+
+    private func operationFeedback(
+        _ result: DownloadsDirectoryManager.FileOperationResult,
+        verb: String
+    ) -> String {
+        var pieces = ["\(verb): \(result.successfulItems.count) successful"]
+        if !result.failedItems.isEmpty {
+            let failures = result.failedItems.prefix(3).map {
+                "\($0.sourceURL.lastPathComponent): \($0.message ?? "Unknown error")"
+            }
+            pieces.append("\(result.failedItems.count) failed: \(failures.joined(separator: "; "))")
+        }
+        if !result.skippedItems.isEmpty {
+            let skipped = result.skippedItems.prefix(3).map {
+                "\($0.sourceURL.lastPathComponent): \($0.message ?? "Skipped")"
+            }
+            pieces.append("\(result.skippedItems.count) skipped: \(skipped.joined(separator: "; "))")
+        }
+        if result.wasCancelled {
+            pieces.append("Cancelled; unprocessed files were left unchanged")
+        }
+        let message = pieces.joined(separator: ". ")
+        operationReport = FileOperationReport(title: verb, result: result)
+        operationReportMessage = message
+        return message
+    }
+
+    private func refreshDirectoryListing() {
+        let dir = currentBrowseDirectory ?? baseDirectory
+        let requestID = UUID()
+        directoryListingRequestID = requestID
+        directoryListingTask?.cancel()
+        folderSizeTask?.cancel()
+        isCalculatingFolderSizes = false
+        directoryListingError = nil
+        isLoadingDirectoryEntries = true
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let includesHiddenFiles = showHiddenFiles
+        let task = Task.detached(priority: .userInitiated) {
+            if query.isEmpty {
+                return try DownloadsDirectoryManager.listDirectoryEntries(
+                    in: dir,
+                    within: baseDirectory,
+                    includeHidden: includesHiddenFiles
+                )
+            }
+            return try DownloadsDirectoryManager.searchDirectoryEntries(
+                in: dir,
+                query: query,
+                within: baseDirectory,
+                includeHidden: includesHiddenFiles
+            )
+        }
+        directoryListingTask = task
+        Task { @MainActor in
+            do {
+                let entries = try await task.value
+                guard directoryListingRequestID == requestID else { return }
+                directoryEntries = entries
+                directoryListingError = nil
+                isLoadingDirectoryEntries = false
+                guard query.isEmpty else { return }
+                let folders = entries.filter(\.isDirectory).map(\.url)
+                guard !folders.isEmpty else { return }
+                isCalculatingFolderSizes = true
+                let includesHiddenFiles = showHiddenFiles
+                let sizeTask = Task.detached(priority: .utility) {
+                    var sizes: [String: Int64] = [:]
+                    for folder in folders {
+                        if Task.isCancelled { break }
+                        do {
+                            let summary = try DownloadsDirectoryManager.directoryContentsSummary(
+                                in: folder,
+                                within: baseDirectory,
+                                includeHidden: includesHiddenFiles
+                            )
+                            if summary.isComplete {
+                                sizes[folder.standardizedFileURL.path] = summary.totalSizeBytes
+                            }
+                        } catch {
+                            PipelineLogger.shared.log(
+                                stage: .persistence,
+                                message: "[LIDPlayerLibraryView] Could not calculate folder size for \(folder.path): \(error.localizedDescription)"
+                            )
+                        }
+                    }
+                    return sizes
+                }
+                folderSizeTask = sizeTask
+                Task { @MainActor in
+                    let sizes = await sizeTask.value
+                    guard directoryListingRequestID == requestID else { return }
+                    directoryEntries = directoryEntries.map { entry in
+                        guard entry.isDirectory,
+                              let size = sizes[entry.url.standardizedFileURL.path] else { return entry }
+                        return DownloadsDirectoryManager.DirectoryEntry(
+                            url: entry.url,
+                            name: entry.name,
+                            isDirectory: true,
+                            sizeBytes: size,
+                            modificationDate: entry.modificationDate,
+                            category: entry.category,
+                            isHidden: entry.isHidden,
+                            relativePath: entry.relativePath,
+                            isDirectorySizeAvailable: true
+                        )
+                    }
+                    isCalculatingFolderSizes = false
+                }
+            } catch {
+                guard directoryListingRequestID == requestID else { return }
+                if error is CancellationError {
+                    return
+                }
+                directoryEntries = []
+                directoryListingError = error.localizedDescription
+                isLoadingDirectoryEntries = false
+            }
+        }
+    }
+
+    private func storageCleanupFeedback(
+        _ summary: String,
+        result: StorageCleanupResult
+    ) -> String {
+        guard !result.failures.isEmpty else { return summary }
+        let details = result.failures.prefix(3).map {
+            "\($0.url.lastPathComponent): \($0.message)"
+        }
+        let remainingCount = result.failures.count - details.count
+        let remaining = remainingCount > 0 ? " (\(remainingCount) more)" : ""
+        return "\(summary) \(result.failures.count) item(s) could not be processed: \(details.joined(separator: "; "))\(remaining)"
+    }
+
+    private static func collectAppFiles(
+        in baseDirectory: URL,
+        includeHidden: Bool = false
+    ) -> [DownloadsDirectoryManager.DirectoryEntry] {
         let fm = FileManager.default
-        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .creationDateKey]
+        let keys: [URLResourceKey] = [
+            .isRegularFileKey,
+            .isHiddenKey,
+            .fileSizeKey,
+            .contentModificationDateKey,
+            .creationDateKey
+        ]
+        var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
+        if !includeHidden {
+            options.insert(.skipsHiddenFiles)
+        }
         guard let enumerator = fm.enumerator(
             at: baseDirectory,
             includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: options
         ) else {
             return []
         }
         var entries: [DownloadsDirectoryManager.DirectoryEntry] = []
         for case let fileURL as URL in enumerator {
+            if fileURL.lastPathComponent == ".RecycleBin" {
+                enumerator.skipDescendants()
+                continue
+            }
             guard let values = try? fileURL.resourceValues(forKeys: Set(keys)),
                   values.isRegularFile == true else { continue }
             if StorageUsageAnalyzer.isPartialOrTemporaryFile(fileURL) { continue }
@@ -1205,11 +1662,12 @@ public struct LIDPlayerLibraryView: View {
                     isDirectory: false,
                     sizeBytes: size,
                     modificationDate: modDate,
-                    category: cat
+                    category: cat,
+                    isHidden: values.isHidden ?? fileURL.lastPathComponent.hasPrefix(".")
                 )
             )
         }
-        return entries.sorted { ($0.modificationDate ?? .distantPast) > ($1.modificationDate ?? .distantPast) }
+        return DownloadsDirectoryManager.sortDirectoryEntries(entries, mode: .date, ascending: false)
     }
 
     private func activeTransferDestinationPaths() -> Set<String> {
@@ -1232,10 +1690,16 @@ public struct LIDPlayerLibraryView: View {
         let targetURL = FileConflictResolver.uniqueDestinationURL(desiredFilename: desiredFilename, directory: parent)
         do {
             try ArchiveExtractor.createArchive(from: entry.url, to: targetURL, format: format)
-            storageFeedbackMessage = "Saved '\(targetURL.lastPathComponent)'."
+            storageFeedbackMessage = operationFeedback(
+                .init(items: [.init(sourceURL: entry.url, destinationURL: targetURL, status: .succeeded)]),
+                verb: "Compressed"
+            )
             refreshFilesAndStorage()
         } catch {
-            storageFeedbackMessage = "Compression failed: \(error.localizedDescription)"
+            storageFeedbackMessage = operationFeedback(
+                .init(items: [.init(sourceURL: entry.url, status: .failed, message: error.localizedDescription)]),
+                verb: "Compressed"
+            )
         }
     }
 
@@ -1250,11 +1714,42 @@ public struct LIDPlayerLibraryView: View {
                 to: destDir,
                 overwritePolicy: .overwrite
             )
-            storageFeedbackMessage = "Extracted \(extracted.count) file\(extracted.count == 1 ? "" : "s") to '\(destDir.lastPathComponent)/'."
+            let results = extracted.map {
+                DownloadsDirectoryManager.FileOperationItemResult(
+                    sourceURL: entry.url,
+                    destinationURL: $0,
+                    status: .succeeded
+                )
+            }
+            storageFeedbackMessage = operationFeedback(.init(items: results), verb: "Extracted")
             refreshFilesAndStorage()
             Task { await refreshLibrary() }
+        } catch let error as ArchiveExtractorError {
+            if case .partialFailure(let extractedURLs, let reason) = error {
+                let successes = extractedURLs.map {
+                    DownloadsDirectoryManager.FileOperationItemResult(
+                        sourceURL: entry.url,
+                        destinationURL: $0,
+                        status: .succeeded
+                    )
+                }
+                let results = successes + [
+                    .init(sourceURL: entry.url, status: .failed, message: reason)
+                ]
+                storageFeedbackMessage = operationFeedback(.init(items: results), verb: "Extracted")
+                refreshFilesAndStorage()
+                Task { await refreshLibrary() }
+            } else {
+                storageFeedbackMessage = operationFeedback(
+                    .init(items: [.init(sourceURL: entry.url, status: .failed, message: error.localizedDescription)]),
+                    verb: "Extracted"
+                )
+            }
         } catch {
-            storageFeedbackMessage = "Extraction failed: \(error.localizedDescription)"
+            storageFeedbackMessage = operationFeedback(
+                .init(items: [.init(sourceURL: entry.url, status: .failed, message: error.localizedDescription)]),
+                verb: "Extracted"
+            )
         }
     }
 
@@ -1263,47 +1758,90 @@ public struct LIDPlayerLibraryView: View {
         let dest = FileConflictResolver.uniqueDestinationURL(desiredFilename: entry.name, directory: parent)
         do {
             try FileManager.default.copyItem(at: entry.url, to: dest)
-            storageFeedbackMessage = "Duplicated as '\(dest.lastPathComponent)'."
+            storageFeedbackMessage = operationFeedback(
+                .init(items: [.init(sourceURL: entry.url, destinationURL: dest, status: .succeeded)]),
+                verb: "Duplicated"
+            )
             refreshFilesAndStorage()
             Task { await refreshLibrary() }
         } catch {
-            storageFeedbackMessage = "Duplicate failed: \(error.localizedDescription)"
+            storageFeedbackMessage = operationFeedback(
+                .init(items: [.init(sourceURL: entry.url, status: .failed, message: error.localizedDescription)]),
+                verb: "Duplicated"
+            )
         }
     }
 
     private func pasteClipboardItems(into destinationDir: URL) {
         guard !fileClipboardURLs.isEmpty else { return }
         let fm = FileManager.default
-        let stdDestPath = destinationDir.standardizedFileURL.path
-        var succeeded = 0
-        var lastError: String? = nil
+        guard DownloadsDirectoryManager.isWithinDirectory(destinationDir, baseDirectory: baseDirectory) else {
+            storageFeedbackMessage = "Cannot paste outside the downloads directory."
+            return
+        }
+        let operation = fileClipboardOperation
+        var results: [DownloadsDirectoryManager.FileOperationItemResult] = []
 
         for src in fileClipboardURLs {
-            let stdSrcPath = src.standardizedFileURL.path
-            if fileClipboardOperation == .move && (stdDestPath == stdSrcPath || stdDestPath.hasPrefix(stdSrcPath + "/")) {
-                lastError = "Cannot move a folder into itself."
+            guard DownloadsDirectoryManager.isWithinDirectory(src, baseDirectory: baseDirectory) else {
+                results.append(.init(
+                    sourceURL: src,
+                    status: .failed,
+                    message: "Outside the downloads directory."
+                ))
+                continue
+            }
+            if operation == .move && DownloadsDirectoryManager.isWithinDirectory(destinationDir, baseDirectory: src) {
+                results.append(.init(
+                    sourceURL: src,
+                    status: .failed,
+                    message: "Cannot move a folder into itself."
+                ))
                 continue
             }
             let target = FileConflictResolver.uniqueDestinationURL(desiredFilename: src.lastPathComponent, directory: destinationDir)
             do {
-                switch fileClipboardOperation {
+                switch operation {
                 case .copy:
                     try fm.copyItem(at: src, to: target)
                 case .move:
                     try fm.moveItem(at: src, to: target)
+                    libraryStore.moveMetadata(from: src, to: target)
                 }
-                succeeded += 1
+                results.append(.init(
+                    sourceURL: src,
+                    destinationURL: target,
+                    status: .succeeded
+                ))
             } catch {
-                lastError = error.localizedDescription
+                var failure = error.localizedDescription
+                if fm.fileExists(atPath: target.path) {
+                    do {
+                        if operation == .move && !fm.fileExists(atPath: src.path) {
+                            try fm.moveItem(at: target, to: src)
+                        } else {
+                            try fm.removeItem(at: target)
+                        }
+                    } catch {
+                        failure += " Cleanup failed: \(error.localizedDescription)"
+                    }
+                }
+                results.append(.init(
+                    sourceURL: src,
+                    status: .failed,
+                    message: failure
+                ))
             }
         }
 
-        fileClipboardURLs.removeAll()
-        if succeeded > 0 {
-            let verb = fileClipboardOperation == .copy ? "Copied" : "Moved"
-            storageFeedbackMessage = "\(verb) \(succeeded) item\(succeeded == 1 ? "" : "s")."
-        } else if let lastError {
-            storageFeedbackMessage = lastError
+        let failedURLs = results.filter { $0.status == .failed }.map(\.sourceURL)
+        fileClipboardURLs = failedURLs
+        let verb = operation == .copy ? "Copied" : "Moved"
+        storageFeedbackMessage = operationFeedback(.init(items: results), verb: verb)
+        if !failedURLs.isEmpty {
+            storageFeedbackMessage = (storageFeedbackMessage ?? "")
+                + ". Unresolved items remain in the clipboard."
+            operationReportMessage = storageFeedbackMessage
         }
         refreshFilesAndStorage()
         Task { await refreshLibrary() }
@@ -1351,33 +1889,58 @@ public struct LIDPlayerLibraryView: View {
             }
             let targetURL = FileConflictResolver.uniqueDestinationURL(desiredFilename: "Archive.zip", directory: parent)
             try ArchiveExtractor.createArchive(from: tempDir, to: targetURL, format: .zip)
-            storageFeedbackMessage = "Saved '\(targetURL.lastPathComponent)'."
+            let results = selected.map {
+                DownloadsDirectoryManager.FileOperationItemResult(
+                    sourceURL: $0.url,
+                    destinationURL: targetURL,
+                    status: .succeeded
+                )
+            }
+            storageFeedbackMessage = operationFeedback(.init(items: results), verb: "Compressed")
             isFilesSelectionMode = false
             selectedFileIDs.removeAll()
             refreshFilesAndStorage()
         } catch {
-            storageFeedbackMessage = "Compression failed: \(error.localizedDescription)"
+            let results = selected.map {
+                DownloadsDirectoryManager.FileOperationItemResult(
+                    sourceURL: $0.url,
+                    status: .failed,
+                    message: error.localizedDescription
+                )
+            }
+            storageFeedbackMessage = operationFeedback(.init(items: results), verb: "Compressed")
         }
     }
 
     private func deleteSelectedFiles() {
         let selected = selectedDiskEntries()
         guard !selected.isEmpty else { return }
-        var deleted = 0
+        var results: [DownloadsDirectoryManager.FileOperationItemResult] = []
         for entry in selected {
             do {
-                try RecycleBinManager.moveToRecycleBin(url: entry.url, baseDirectory: baseDirectory)
+                let item = try RecycleBinManager.moveToRecycleBin(url: entry.url, baseDirectory: baseDirectory)
                 FileThumbnailManager.shared.removeThumbnails(for: entry.url)
-                deleted += 1
+                results.append(.init(
+                    sourceURL: entry.url,
+                    destinationURL: RecycleBinManager.trashedURL(for: item, in: baseDirectory),
+                    status: .succeeded
+                ))
             } catch {
-                storageFeedbackMessage = "Failed to delete '\(entry.name)': \(error.localizedDescription)"
+                results.append(.init(
+                    sourceURL: entry.url,
+                    status: .failed,
+                    message: error.localizedDescription
+                ))
             }
         }
-        isFilesSelectionMode = false
-        selectedFileIDs.removeAll()
-        if deleted > 0 {
-            storageFeedbackMessage = "Moved \(deleted) item\(deleted == 1 ? "" : "s") to Recycle bin."
+        let failedIDs = Set(results.filter { $0.status == .failed }.map { $0.sourceURL.standardizedFileURL.path })
+        let failedEntries = selected.filter { failedIDs.contains($0.id) }
+        isFilesSelectionMode = !failedEntries.isEmpty
+        selectedFileIDs = Set(failedEntries.map(\.id))
+        if failedEntries.isEmpty {
+            selectedFileIDs.removeAll()
         }
+        storageFeedbackMessage = operationFeedback(.init(items: results), verb: "Moved to Recycle Bin")
         refreshFilesAndStorage()
         Task { await refreshLibrary() }
     }
@@ -1403,35 +1966,33 @@ public struct LIDPlayerLibraryView: View {
             }()
             return matchesSearch && matchesCategory
         }
-        return filtered.sorted { lhs, rhs in
-            if lhs.isDirectory != rhs.isDirectory {
-                return lhs.isDirectory
-            }
-            let ordered: Bool
-            switch fileSortOption {
-            case .name:
-                ordered = lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-            case .date:
-                ordered = (lhs.modificationDate ?? .distantPast) < (rhs.modificationDate ?? .distantPast)
-            case .size:
-                ordered = lhs.sizeBytes < rhs.sizeBytes
-            case .type:
-                if lhs.category != rhs.category {
-                    ordered = lhs.category.displayName.localizedCaseInsensitiveCompare(rhs.category.displayName) == .orderedAscending
-                } else {
-                    ordered = lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-                }
-            }
-            return fileSortAscending ? ordered : !ordered
+        let sortMode: DownloadsDirectoryManager.DirectoryEntrySortMode
+        switch fileSortOption {
+        case .name: sortMode = .name
+        case .date: sortMode = .date
+        case .size: sortMode = .size
+        case .type: sortMode = .type
         }
+        return DownloadsDirectoryManager.sortDirectoryEntries(
+            filtered,
+            mode: sortMode,
+            ascending: fileSortAscending
+        )
     }
 
     private func navigateUpDirectory() {
         let activeDir = currentBrowseDirectory ?? baseDirectory
-        guard activeDir.standardizedFileURL != baseDirectory.standardizedFileURL else { return }
+        let activeResolved = activeDir.resolvingSymlinksInPath().standardizedFileURL
+        let baseResolved = baseDirectory.resolvingSymlinksInPath().standardizedFileURL
+        guard activeResolved != baseResolved else { return }
         let parent = activeDir.deletingLastPathComponent()
+        guard DownloadsDirectoryManager.isWithinDirectory(parent, baseDirectory: baseDirectory) else {
+            currentBrowseDirectory = nil
+            refreshFilesAndStorage()
+            return
+        }
         withAnimation(.easeInOut(duration: 0.2)) {
-            currentBrowseDirectory = parent.standardizedFileURL == baseDirectory.standardizedFileURL ? nil : parent
+            currentBrowseDirectory = parent.resolvingSymlinksInPath().standardizedFileURL == baseResolved ? nil : parent
             refreshFilesAndStorage()
         }
     }
@@ -1439,7 +2000,8 @@ public struct LIDPlayerLibraryView: View {
     @ViewBuilder
     private var filesBrowserView: some View {
         let activeDir = currentBrowseDirectory ?? baseDirectory
-        let isAtRoot = activeDir.standardizedFileURL == baseDirectory.standardizedFileURL
+        let isAtRoot = activeDir.resolvingSymlinksInPath().standardizedFileURL
+            == baseDirectory.resolvingSymlinksInPath().standardizedFileURL
         let filteredEntries = filteredAndSortedFiles()
 
         ZStack {
@@ -1540,6 +2102,15 @@ public struct LIDPlayerLibraryView: View {
                                     }
                                 }
                             }
+                            Divider()
+                            Button {
+                                showHiddenFiles.toggle()
+                            } label: {
+                                Label(
+                                    showHiddenFiles ? L10n.tr("Hide Hidden Files") : L10n.tr("Show Hidden Files"),
+                                    systemImage: showHiddenFiles ? "eye.slash" : "eye"
+                                )
+                            }
                         } label: {
                             Image(systemName: "arrow.up.arrow.down")
                                 .scaledFont(size: 13, weight: .semibold)
@@ -1563,6 +2134,18 @@ public struct LIDPlayerLibraryView: View {
                             }
                             .buttonStyle(.plain)
                         }
+
+                        Button {
+                            showFileImporter = true
+                        } label: {
+                            Image(systemName: "square.and.arrow.down")
+                                .scaledFont(size: 14, weight: .semibold)
+                                .foregroundColor(.primary)
+                                .frame(width: 34, height: 34)
+                                .liquidGlassCapsule()
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isImportingFiles)
 
                         Button {
                             newDiskFolderName = ""
@@ -1656,6 +2239,24 @@ public struct LIDPlayerLibraryView: View {
                     .padding(.vertical, 4)
                 }
 
+                if isImportingFiles {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(L10n.tr("Importing selected files…"))
+                            .font(.caption.weight(.semibold))
+                        Spacer()
+                        Button(L10n.tr("Cancel")) {
+                            importTask?.cancel()
+                        }
+                        .font(.caption)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .liquidGlassCard(cornerRadius: 16)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
+                }
+
                 // Operation Feedback Banner
                 if let feedback = storageFeedbackMessage {
                     HStack(spacing: 8) {
@@ -1664,6 +2265,13 @@ public struct LIDPlayerLibraryView: View {
                         Text(feedback)
                             .font(.caption)
                             .lineLimit(2)
+                        if operationReport != nil,
+                           operationReportMessage == storageFeedbackMessage {
+                            Button(L10n.tr("Details")) {
+                                showOperationReport = true
+                            }
+                            .font(.caption.weight(.semibold))
+                        }
                         Spacer()
                         Button {
                             storageFeedbackMessage = nil
@@ -1680,7 +2288,16 @@ public struct LIDPlayerLibraryView: View {
                     .padding(.vertical, 4)
                 }
 
-                if filteredEntries.isEmpty {
+                if let directoryListingError {
+                    emptyStateView(
+                        icon: "exclamationmark.triangle",
+                        title: "Unable to Load Folder",
+                        message: directoryListingError
+                    )
+                } else if isLoadingDirectoryEntries {
+                    ProgressView(L10n.tr("Loading folder…"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if filteredEntries.isEmpty {
                     emptyStateView(
                         icon: "folder",
                         title: searchText.isEmpty ? "Folder is Empty" : "No Matching Files",
@@ -1697,10 +2314,11 @@ public struct LIDPlayerLibraryView: View {
     }
 
     private func breadcrumbTrail(for directory: URL) -> [URL] {
-        let baseStd = baseDirectory.standardizedFileURL
-        var current = directory.standardizedFileURL
+        guard DownloadsDirectoryManager.isWithinDirectory(directory, baseDirectory: baseDirectory) else { return [] }
+        let baseStd = baseDirectory.resolvingSymlinksInPath().standardizedFileURL
+        var current = directory.resolvingSymlinksInPath().standardizedFileURL
         var trail: [URL] = []
-        while current.path != baseStd.path && current.path.hasPrefix(baseStd.path) {
+        while current.path != baseStd.path {
             trail.append(current)
             let parent = current.deletingLastPathComponent().standardizedFileURL
             if parent.path == current.path { break }
@@ -1730,18 +2348,39 @@ public struct LIDPlayerLibraryView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(entry.name)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundColor(.primary)
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            Text(entry.name)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+                            if entry.isHidden {
+                                Image(systemName: "eye.slash")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .accessibilityLabel(L10n.tr("Hidden"))
+                            }
+                        }
 
                         HStack(spacing: 6) {
                             if entry.isDirectory {
+                                if entry.isDirectorySizeAvailable {
+                                    Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
+                                } else if isCalculatingFolderSizes {
+                                    Text(L10n.tr("Calculating size…"))
+                                } else {
+                                    Text(L10n.tr("Size unavailable"))
+                                }
+                                Text("•")
                                 Text(L10n.tr("Folder"))
                             } else {
                                 Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
                                 Text("•")
                                 Text(entry.category.displayName)
+                            }
+                            if let relativePath = entry.relativePath {
+                                Text("•")
+                                Text(relativePath)
+                                    .lineLimit(1)
                             }
                             if let modDate = entry.modificationDate {
                                 Text("•")
@@ -1780,7 +2419,18 @@ public struct LIDPlayerLibraryView: View {
                             selectedFileIDs.insert(entry.id)
                         }
                     } else if entry.isDirectory {
+                        guard DownloadsDirectoryManager.isWithinDirectory(entry.url, baseDirectory: baseDirectory) else {
+                            directoryListingRequestID = UUID()
+                            directoryEntries = []
+                            isLoadingDirectoryEntries = false
+                            directoryListingError = DownloadsDirectoryManager.Error.directoryOutsideRoot(
+                                path: entry.url.path,
+                                root: baseDirectory.path
+                            ).localizedDescription
+                            return
+                        }
                         currentBrowseDirectory = entry.url
+                        searchText = ""
                         refreshFilesAndStorage()
                     } else if entry.url.isPlayableMedia {
                         activePlaybackTitle = entry.name
@@ -1799,6 +2449,20 @@ public struct LIDPlayerLibraryView: View {
                         diskEntryToDelete = entry
                     } label: {
                         Label(L10n.tr("Delete"), systemImage: "trash")
+                    }
+                }
+                .contextMenu {
+                    Button {
+                        let containingDirectory = entry.url.deletingLastPathComponent()
+                        guard DownloadsDirectoryManager.isWithinDirectory(
+                            containingDirectory,
+                            baseDirectory: baseDirectory
+                        ) else { return }
+                        currentBrowseDirectory = containingDirectory
+                        searchText = ""
+                        refreshFilesAndStorage()
+                    } label: {
+                        Label(L10n.tr("Open Containing Folder"), systemImage: "folder")
                     }
                 }
             }
@@ -1913,6 +2577,20 @@ public struct LIDPlayerLibraryView: View {
                     Label(L10n.tr("Copy to clipboard"), systemImage: "doc.on.clipboard")
                 }
 
+                #if canImport(UIKit) && !os(watchOS)
+                Button {
+                    let urls = selected.filter { !$0.isDirectory }.map(\.url)
+                    if let missingURL = urls.first(where: { !FileManager.default.fileExists(atPath: $0.path) }) {
+                        fileActionErrorMessage = "Could not export '\(missingURL.lastPathComponent)' because it no longer exists."
+                    } else if !urls.isEmpty {
+                        exportURLs = urls
+                    }
+                } label: {
+                    Label(L10n.tr("Save to Files"), systemImage: "folder.badge.plus")
+                }
+                .disabled(selected.filter { !$0.isDirectory }.isEmpty)
+                #endif
+
                 if let entry = singleEntry {
                     Button {
                         inspectedDiskEntry = entry
@@ -1997,12 +2675,19 @@ public struct LIDPlayerLibraryView: View {
         return allAppFiles.filter { ($0.modificationDate ?? .distantPast) >= cutoff }.count
     }
 
-    private var filesHomeRootView: some View {
-        let report = storageReport ?? StorageUsageAnalyzer.analyze(
-            in: baseDirectory,
-            activeDestinationPaths: activeTransferDestinationPaths()
+    private var recentAppFiles: [DownloadsDirectoryManager.DirectoryEntry] {
+        DownloadsDirectoryManager.recentDirectoryEntries(
+            allAppFiles,
+            since: Date().addingTimeInterval(-30 * 86_400)
         )
-        let appTotalBytes = report.totalDownloadsBytes + report.partialFilesBytes + recycleBinSummary.bytes
+    }
+
+    private var filesHomeRootView: some View {
+        let report = storageReport ?? .empty
+        let appTotalBytes = report.totalDownloadsBytes
+            + report.partialFilesBytes
+            + recycleBinSummary.bytes
+            + thumbnailCacheSummary.bytes
         let recentSlice = Array(allAppFiles.prefix(10))
 
         return ScrollView(.vertical, showsIndicators: true) {
@@ -2030,6 +2715,11 @@ public struct LIDPlayerLibraryView: View {
                             Label(L10n.tr("Browse App Folder"), systemImage: "folder")
                         }
                         Button {
+                            showPDFLibrary = true
+                        } label: {
+                            Label(L10n.tr("PDF Library"), systemImage: "doc.richtext")
+                        }
+                        Button {
                             activeHomeSubpage = .manageStorage
                         } label: {
                             Label(L10n.tr("Manage Storage"), systemImage: "chart.pie")
@@ -2040,7 +2730,7 @@ public struct LIDPlayerLibraryView: View {
                             Label(L10n.tr("Recycle Bin"), systemImage: "trash")
                         }
                         Divider()
-                        ForEach([LIDLibrarySection.all, .continueWatching, .playlists, .favorites, .history], id: \.self) { sec in
+                        ForEach([LIDLibrarySection.all, .continueWatching, .playlists, .favorites, .history, .trash], id: \.self) { sec in
                             Button {
                                 activeHomeSubpage = .mediaLibrary(sec)
                             } label: {
@@ -2188,7 +2878,7 @@ public struct LIDPlayerLibraryView: View {
                         .padding(.horizontal, 22)
 
                     VStack(spacing: 0) {
-                        // App Storage (strictly app folder root — never Apple root storage)
+                        // Managed app storage, including downloads, recycle bin, and thumbnail cache.
                         Button {
                             currentBrowseDirectory = baseDirectory
                             refreshFilesAndStorage()
@@ -2206,7 +2896,9 @@ public struct LIDPlayerLibraryView: View {
                                     Text(L10n.tr("App Storage"))
                                         .font(.body.weight(.medium))
                                         .foregroundColor(.primary)
-                                    Text("\(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file)) used • \(report.totalDownloadsCount) files")
+                                    Text(storageReport == nil && isLoadingStorageAnalysis
+                                         ? L10n.tr("Analyzing storage...")
+                                         : "\(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file)) used • \(report.totalDownloadsCount) files")
                                         .font(.caption)
                                         .foregroundColor(.blue)
                                 }
@@ -2214,10 +2906,14 @@ public struct LIDPlayerLibraryView: View {
                                 Spacer()
 
                                 VStack(alignment: .trailing, spacing: 5) {
-                                    Text(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundColor(.secondary)
-                                    appStorageMiniBar(report: report, totalAppBytes: appTotalBytes)
+                                    if storageReport == nil && isLoadingStorageAnalysis {
+                                        ProgressView()
+                                    } else {
+                                        Text(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file))
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundColor(.secondary)
+                                        appStorageMiniBar(report: report, totalAppBytes: appTotalBytes)
+                                    }
                                 }
                             }
                             .padding(.horizontal, 16)
@@ -2303,7 +2999,9 @@ public struct LIDPlayerLibraryView: View {
                                     .font(.body.weight(.medium))
                                     .foregroundColor(.primary)
                                 Spacer()
-                                if report.partialFilesBytes > 0 || appTotalBytes > 0 {
+                                if storageReport == nil && isLoadingStorageAnalysis {
+                                    ProgressView()
+                                } else if report.partialFilesBytes > 0 || appTotalBytes > 0 {
                                     Text(ByteCountFormatter.string(fromByteCount: appTotalBytes, countStyle: .file))
                                         .font(.caption.monospacedDigit())
                                         .foregroundColor(.secondary)
@@ -2359,6 +3057,9 @@ public struct LIDPlayerLibraryView: View {
             .padding(.bottom, 16)
         }
         .background(FilesGlassBackdrop())
+        .sheet(isPresented: $showPDFLibrary) {
+            BrowserPDFLibraryView(appFilesDirectory: baseDirectory)
+        }
     }
 
     @ViewBuilder
@@ -2497,8 +3198,8 @@ public struct LIDPlayerLibraryView: View {
             )
         case .recentFiles:
             filteredEntriesListView(
-                entries: allAppFiles,
-                emptyTitle: "No recent files yet"
+                entries: recentAppFiles,
+                emptyTitle: "No files modified in the last 30 days"
             )
         case .googleDrive:
             GoogleDriveBrowserView(
@@ -2514,7 +3215,8 @@ public struct LIDPlayerLibraryView: View {
         case .recycleBin:
             RecycleBinView(
                 baseDirectory: baseDirectory,
-                searchText: searchText
+                searchText: searchText,
+                libraryStore: libraryStore
             ) {
                 refreshFilesAndStorage()
                 Task { await refreshLibrary() }
@@ -2536,6 +3238,8 @@ public struct LIDPlayerLibraryView: View {
                 favoritesListView
             case .history:
                 historyListView
+            case .trash:
+                libraryTrashView
             default:
                 filesBrowserView
             }
@@ -2624,10 +3328,18 @@ public struct LIDPlayerLibraryView: View {
                                 cornerRadius: 10
                             )
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.name)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundColor(.primary)
-                                    .lineLimit(1)
+                                HStack(spacing: 5) {
+                                    Text(entry.name)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundColor(.primary)
+                                        .lineLimit(1)
+                                    if entry.isHidden {
+                                        Image(systemName: "eye.slash")
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                            .accessibilityLabel(L10n.tr("Hidden"))
+                                    }
+                                }
                                 HStack(spacing: 6) {
                                     Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
                                     if let date = entry.modificationDate {
@@ -2686,17 +3398,45 @@ public struct LIDPlayerLibraryView: View {
     }
 
     private var storageUsageView: some View {
-        let report = storageReport ?? StorageUsageAnalyzer.analyze(
-            in: baseDirectory,
-            activeDestinationPaths: activeTransferDestinationPaths()
-        )
-        let totalAppUsed = report.totalDownloadsBytes + report.partialFilesBytes + recycleBinSummary.bytes
+        let report = storageReport ?? .empty
+        let totalAppUsed = report.totalDownloadsBytes
+            + report.partialFilesBytes
+            + recycleBinSummary.bytes
+            + thumbnailCacheSummary.bytes
         let largestFiles = Array(allAppFiles.sorted { $0.sizeBytes > $1.sizeBytes }.prefix(10))
 
         return List {
+            if isLoadingStorageAnalysis && storageReport == nil {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(L10n.tr("Analyzing storage..."))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+
+            if !report.warnings.isEmpty {
+                Section(header: Text(L10n.tr("Incomplete Storage Analysis"))) {
+                    Text(L10n.tr("Some locations could not be inspected. Reported totals may be lower than actual usage."))
+                        .font(.subheadline)
+                        .foregroundColor(.orange)
+                    ForEach(Array(report.warnings.prefix(3).enumerated()), id: \.offset) { _, warning in
+                        Text(warning)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    if report.warnings.count > 3 {
+                        Text(L10n.tr("%d additional scan warning(s)", report.warnings.count - 3))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+
             Section(
                 header: Text(L10n.tr("App Storage Overview")),
-                footer: Text(L10n.tr("Tracks storage strictly inside this app's folder."))
+                footer: Text(L10n.tr("Includes downloads, the Recycle Bin, and thumbnail cache; other app-container data may be excluded."))
             ) {
                 HStack {
                     Label(L10n.tr("Total App Storage Used"), systemImage: "internaldrive.fill")
@@ -2814,8 +3554,12 @@ public struct LIDPlayerLibraryView: View {
                 .disabled(report.partialFiles.isEmpty)
 
                 Button(role: .destructive) {
-                    let res = RecycleBinManager.emptyRecycleBin(in: baseDirectory)
-                    storageFeedbackMessage = "Emptied Recycle bin (\(res.deletedFileCount) items, \(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
+                    do {
+                        let res = try RecycleBinManager.emptyRecycleBin(in: baseDirectory)
+                        storageFeedbackMessage = "Emptied Recycle bin (\(res.deletedFileCount) items, \(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
+                    } catch {
+                        storageFeedbackMessage = "Could not empty Recycle bin: \(error.localizedDescription)"
+                    }
                     refreshFilesAndStorage()
                     Task { await refreshLibrary() }
                 } label: {
@@ -2875,11 +3619,15 @@ public struct LIDPlayerLibraryView: View {
     #if canImport(UIKit) && !os(watchOS)
     @MainActor
     private func shareMediaFiles(urls: [URL]) {
-        guard !urls.isEmpty,
-              let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let rootVC = windowScene.windows.first?.rootViewController else { return }
-        let activityVC = UIActivityViewController(activityItems: urls, applicationActivities: nil)
-        rootVC.present(activityVC, animated: true)
+        guard !urls.isEmpty else {
+            fileActionErrorMessage = "Select at least one file to share."
+            return
+        }
+        if let missingURL = urls.first(where: { !FileManager.default.fileExists(atPath: $0.path) }) {
+            fileActionErrorMessage = "Could not share '\(missingURL.lastPathComponent)' because it no longer exists."
+            return
+        }
+        shareURLs = urls
     }
     #endif
 }
@@ -2889,7 +3637,7 @@ private enum FileClipboardOperation {
     case move
 }
 
-private enum FileSortOption: CaseIterable {
+private enum FileSortOption: String, CaseIterable {
     case name
     case date
     case size
@@ -2905,7 +3653,7 @@ private enum FileSortOption: CaseIterable {
     }
 }
 
-private enum FileCategoryFilter: CaseIterable {
+private enum FileCategoryFilter: String, CaseIterable {
     case all
     case folders
     case videos
@@ -2927,9 +3675,115 @@ private enum FileCategoryFilter: CaseIterable {
     }
 }
 
+private struct FileOperationReport: Identifiable {
+    let id = UUID()
+    let title: String
+    let result: DownloadsDirectoryManager.FileOperationResult
+}
+
+private struct FileOperationReportView: View {
+    let report: FileOperationReport
+    @Environment(\.presentationMode) private var presentationMode
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section {
+                    HStack {
+                        Label(L10n.tr("Successful"), systemImage: "checkmark.circle.fill")
+                            .foregroundColor(.green)
+                        Spacer()
+                        Text(String(report.result.successfulItems.count))
+                    }
+                    HStack {
+                        Label(L10n.tr("Failed"), systemImage: "xmark.circle.fill")
+                            .foregroundColor(.red)
+                        Spacer()
+                        Text(String(report.result.failedItems.count))
+                    }
+                    HStack {
+                        Label(L10n.tr("Skipped"), systemImage: "minus.circle.fill")
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(String(report.result.skippedItems.count))
+                    }
+                    if report.result.wasCancelled {
+                        Label(L10n.tr("Cancelled; unprocessed files were left unchanged."), systemImage: "xmark")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Section(header: Text(L10n.tr("Items"))) {
+                    if report.result.items.isEmpty {
+                        Text(L10n.tr("No files were processed."))
+                            .foregroundColor(.secondary)
+                    } else {
+                        ForEach(Array(report.result.items.enumerated()), id: \.offset) { _, item in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(item.sourceURL.lastPathComponent)
+                                        .font(.subheadline.weight(.medium))
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text(statusTitle(item.status))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(statusColor(item.status))
+                                }
+                                if let destinationURL = item.destinationURL {
+                                    Text(destinationURL.path)
+                                        .font(.caption.monospaced())
+                                        .foregroundColor(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                                if let message = item.message {
+                                    Text(message)
+                                        .font(.caption)
+                                        .foregroundColor(item.status == .failed ? .red : .secondary)
+                                }
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(L10n.tr("%@ Results", report.title))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr("Done")) {
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                }
+            }
+        }
+        .modernStackNavigation()
+    }
+
+    private func statusTitle(_ status: DownloadsDirectoryManager.FileOperationStatus) -> String {
+        switch status {
+        case .succeeded: return L10n.tr("Successful")
+        case .failed: return L10n.tr("Failed")
+        case .skipped: return L10n.tr("Skipped")
+        }
+    }
+
+    private func statusColor(_ status: DownloadsDirectoryManager.FileOperationStatus) -> Color {
+        switch status {
+        case .succeeded: return .green
+        case .failed: return .red
+        case .skipped: return .secondary
+        }
+    }
+}
+
 private struct FileDetailsSheet: View {
     let entry: DownloadsDirectoryManager.DirectoryEntry
+    let baseDirectory: URL
+    let includeHidden: Bool
     @Environment(\.presentationMode) private var presentationMode
+    @State private var directorySummary: DownloadsDirectoryManager.DirectoryContentsSummary? = nil
+    @State private var directorySummaryError: String? = nil
+    @State private var isLoadingDirectorySummary: Bool = true
 
     var body: some View {
         NavigationView {
@@ -2937,6 +3791,9 @@ private struct FileDetailsSheet: View {
                 Section(header: Text(L10n.tr("General"))) {
                     detailRow(label: L10n.tr("Name"), value: entry.name)
                     detailRow(label: L10n.tr("Type"), value: entry.isDirectory ? L10n.tr("Folder") : entry.category.displayName)
+                    if entry.isHidden {
+                        detailRow(label: L10n.tr("Visibility"), value: L10n.tr("Hidden"))
+                    }
                     if !entry.isDirectory {
                         detailRow(
                             label: L10n.tr("Size"),
@@ -2953,6 +3810,42 @@ private struct FileDetailsSheet: View {
                         .foregroundColor(.secondary)
                     }
                 }
+                if entry.isDirectory {
+                    Section(header: Text(L10n.tr("Folder Contents"))) {
+                        if isLoadingDirectorySummary {
+                            ProgressView(L10n.tr("Calculating folder contents…"))
+                        } else if let directorySummary {
+                            detailRow(
+                                label: L10n.tr(directorySummary.isComplete ? "Total Size" : "Partial Total Size"),
+                                value: "\(ByteCountFormatter.string(fromByteCount: directorySummary.totalSizeBytes, countStyle: .file)) (\(directorySummary.totalSizeBytes) B)"
+                            )
+                            detailRow(
+                                label: L10n.tr("Direct Items"),
+                                value: String(directorySummary.directItemCount)
+                            )
+                            detailRow(
+                                label: L10n.tr("Files (including nested)"),
+                                value: String(directorySummary.recursiveFileCount)
+                            )
+                            detailRow(
+                                label: L10n.tr("Folders (nested)"),
+                                value: String(directorySummary.recursiveFolderCount)
+                            )
+                            if !directorySummary.isComplete {
+                                Text(L10n.tr(
+                                    "Some contents could not be read (%@ path(s)).",
+                                    String(directorySummary.inaccessiblePaths.count)
+                                ))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            }
+                        } else if let directorySummaryError {
+                            Text(L10n.tr("Unable to calculate folder contents: %@", directorySummaryError))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
                 Section(header: Text(L10n.tr("Location"))) {
                     Text(entry.url.path)
                         .font(.caption.monospaced())
@@ -2967,6 +3860,25 @@ private struct FileDetailsSheet: View {
                     }
                 }
             }
+        }
+        .task(id: entry.id) {
+            guard entry.isDirectory else { return }
+            isLoadingDirectorySummary = true
+            directorySummary = nil
+            directorySummaryError = nil
+            do {
+                let summary = try await DownloadsDirectoryManager.directoryContentsSummaryAsync(
+                    in: entry.url,
+                    within: baseDirectory,
+                    includeHidden: includeHidden
+                )
+                guard !Task.isCancelled else { return }
+                directorySummary = summary
+            } catch {
+                guard !Task.isCancelled else { return }
+                directorySummaryError = error.localizedDescription
+            }
+            isLoadingDirectorySummary = false
         }
         .modernStackNavigation()
     }

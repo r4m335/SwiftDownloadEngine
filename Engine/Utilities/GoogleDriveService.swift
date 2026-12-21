@@ -5,6 +5,9 @@ import Combine
 #if canImport(CryptoKit)
 import CryptoKit
 #endif
+#if canImport(Security)
+import Security
+#endif
 #if canImport(AuthenticationServices) && canImport(UIKit)
 import AuthenticationServices
 import UIKit
@@ -42,6 +45,102 @@ public struct GoogleDriveFile: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+private enum GoogleDriveCredentialStore {
+    enum Key: String {
+        case accessToken
+        case refreshToken
+    }
+
+    private enum CredentialError: LocalizedError {
+        case unavailable
+        case keychainStatus(Int32)
+        case invalidData
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailable:
+                return "Secure credential storage is unavailable."
+            case .keychainStatus(let status):
+                return "Keychain operation failed (\(status))."
+            case .invalidData:
+                return "The stored credential is not valid UTF-8 data."
+            }
+        }
+    }
+
+    private static var service: String {
+        Bundle.main.bundleIdentifier ?? "GoogleDriveService"
+    }
+
+    static func read(_ key: Key) throws -> String? {
+        #if canImport(Security)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key.rawValue,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else {
+            throw CredentialError.keychainStatus(status)
+        }
+        guard let data = result as? Data,
+              let value = String(data: data, encoding: .utf8) else {
+            throw CredentialError.invalidData
+        }
+        return value
+        #else
+        throw CredentialError.unavailable
+        #endif
+    }
+
+    static func write(_ value: String, for key: Key) throws {
+        #if canImport(Security)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key.rawValue
+        ]
+        let data = Data(value.utf8)
+        let attributes: [String: Any] = [kSecValueData as String: data]
+        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if updateStatus == errSecSuccess { return }
+        guard updateStatus == errSecItemNotFound else {
+            throw CredentialError.keychainStatus(updateStatus)
+        }
+
+        var newItem = query
+        newItem[kSecValueData as String] = data
+        newItem[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let addStatus = SecItemAdd(newItem as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            throw CredentialError.keychainStatus(addStatus)
+        }
+        #else
+        throw CredentialError.unavailable
+        #endif
+    }
+
+    static func delete(_ key: Key) throws {
+        #if canImport(Security)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key.rawValue
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw CredentialError.keychainStatus(status)
+        }
+        #else
+        throw CredentialError.unavailable
+        #endif
+    }
+}
+
 /// Google Drive OAuth 2.0 (PKCE) & Drive REST API v3 client.
 @MainActor
 public final class GoogleDriveService: NSObject, ObservableObject {
@@ -61,23 +160,11 @@ public final class GoogleDriveService: NSObject, ObservableObject {
     private let defaults = UserDefaults.standard
     private enum Keys {
         static let clientID = "GoogleDriveService.clientID"
-        static let accessToken = "GoogleDriveService.accessToken"
-        static let refreshToken = "GoogleDriveService.refreshToken"
         static let tokenExpiry = "GoogleDriveService.tokenExpiry"
         static let userEmail = "GoogleDriveService.userEmail"
         static let userDisplayName = "GoogleDriveService.userDisplayName"
         static let storageUsed = "GoogleDriveService.storageUsed"
         static let storageLimit = "GoogleDriveService.storageLimit"
-    }
-
-    private var accessToken: String? {
-        get { defaults.string(forKey: Keys.accessToken) }
-        set { defaults.set(newValue, forKey: Keys.accessToken) }
-    }
-
-    private var refreshToken: String? {
-        get { defaults.string(forKey: Keys.refreshToken) }
-        set { defaults.set(newValue, forKey: Keys.refreshToken) }
     }
 
     private var tokenExpiry: Date? {
@@ -88,6 +175,7 @@ public final class GoogleDriveService: NSObject, ObservableObject {
     #if canImport(AuthenticationServices) && canImport(UIKit)
     private var authSession: ASWebAuthenticationSession?
     #endif
+    private var activeFolderLoadID: UUID?
 
     override private init() {
         super.init()
@@ -104,7 +192,30 @@ public final class GoogleDriveService: NSObject, ObservableObject {
         if let limit = defaults.object(forKey: Keys.storageLimit) as? Int64 {
             self.storageLimitBytes = limit
         }
-        self.isSignedIn = !(accessToken?.isEmpty ?? true)
+        let legacyAccessToken = defaults.string(forKey: "GoogleDriveService.accessToken")
+        let legacyRefreshToken = defaults.string(forKey: "GoogleDriveService.refreshToken")
+        do {
+            if let legacyAccessToken, !legacyAccessToken.isEmpty {
+                if try GoogleDriveCredentialStore.read(.accessToken) == nil {
+                    try GoogleDriveCredentialStore.write(legacyAccessToken, for: .accessToken)
+                }
+                defaults.removeObject(forKey: "GoogleDriveService.accessToken")
+            }
+            if let legacyRefreshToken, !legacyRefreshToken.isEmpty {
+                if try GoogleDriveCredentialStore.read(.refreshToken) == nil {
+                    try GoogleDriveCredentialStore.write(legacyRefreshToken, for: .refreshToken)
+                }
+                defaults.removeObject(forKey: "GoogleDriveService.refreshToken")
+            }
+            let storedAccessToken = try GoogleDriveCredentialStore.read(.accessToken)
+            let storedRefreshToken = try GoogleDriveCredentialStore.read(.refreshToken)
+            let accessTokenIsCurrent = tokenExpiry.map { $0.timeIntervalSinceNow > 60 } ?? true
+            self.isSignedIn = !(storedRefreshToken?.isEmpty ?? true)
+                || (!(storedAccessToken?.isEmpty ?? true) && accessTokenIsCurrent)
+        } catch {
+            self.isSignedIn = false
+            self.errorMessage = "Could not access secure Google Drive credential storage: \(error.localizedDescription)"
+        }
     }
 
     public func updateClientID(_ newClientID: String) {
@@ -121,10 +232,15 @@ public final class GoogleDriveService: NSObject, ObservableObject {
             return
         }
         errorMessage = nil
-        accessToken = trimmed
-        refreshToken = nil
-        tokenExpiry = Date().addingTimeInterval(3600)
-        isSignedIn = true
+        do {
+            try GoogleDriveCredentialStore.write(trimmed, for: .accessToken)
+            try GoogleDriveCredentialStore.delete(.refreshToken)
+            tokenExpiry = Date().addingTimeInterval(3600)
+            isSignedIn = true
+        } catch {
+            errorMessage = "Could not securely store the Google Drive access token: \(error.localizedDescription)"
+            return
+        }
         await refreshAccountAndFiles()
     }
 
@@ -139,8 +255,10 @@ public final class GoogleDriveService: NSObject, ObservableObject {
         errorMessage = nil
 
         #if canImport(AuthenticationServices) && canImport(UIKit)
+        #if canImport(CryptoKit)
         let verifier = Self.generateCodeVerifier()
         let challenge = Self.codeChallenge(for: verifier)
+        let state = Self.generateCodeVerifier(length: 43)
         let redirectScheme = Self.reversedClientIDScheme(from: trimmedClientID)
         let redirectURI = "\(redirectScheme):/oauth2redirect"
 
@@ -152,6 +270,7 @@ public final class GoogleDriveService: NSObject, ObservableObject {
             URLQueryItem(name: "scope", value: "https://www.googleapis.com/auth/drive.readonly email profile"),
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "state", value: state),
             URLQueryItem(name: "access_type", value: "offline"),
             URLQueryItem(name: "prompt", value: "consent")
         ]
@@ -195,6 +314,13 @@ public final class GoogleDriveService: NSObject, ObservableObject {
                 errorMessage = "Authorization code missing from Google callback."
                 return
             }
+            guard URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?
+                .queryItems?
+                .first(where: { $0.name == "state" })?
+                .value == state else {
+                errorMessage = "Google sign-in state did not match."
+                return
+            }
 
             try await exchangeAuthorizationCode(
                 code,
@@ -210,13 +336,25 @@ public final class GoogleDriveService: NSObject, ObservableObject {
             }
         }
         #else
+        errorMessage = "Secure PKCE authentication is unavailable on this device."
+        #endif
+        #else
         errorMessage = "Google sign-in is only supported on iOS."
         #endif
     }
 
     public func signOut() {
-        accessToken = nil
-        refreshToken = nil
+        var credentialErrors: [String] = []
+        do {
+            try GoogleDriveCredentialStore.delete(.accessToken)
+        } catch {
+            credentialErrors.append(error.localizedDescription)
+        }
+        do {
+            try GoogleDriveCredentialStore.delete(.refreshToken)
+        } catch {
+            credentialErrors.append(error.localizedDescription)
+        }
         tokenExpiry = nil
         userEmail = nil
         userDisplayName = nil
@@ -225,7 +363,9 @@ public final class GoogleDriveService: NSObject, ObservableObject {
         files = []
         folderStack = [("root", "My Drive")]
         isSignedIn = false
-        errorMessage = nil
+        errorMessage = credentialErrors.isEmpty
+            ? nil
+            : "Could not remove Google Drive credentials from secure storage: \(credentialErrors.joined(separator: "; "))"
         defaults.removeObject(forKey: Keys.userEmail)
         defaults.removeObject(forKey: Keys.userDisplayName)
         defaults.removeObject(forKey: Keys.storageUsed)
@@ -254,38 +394,59 @@ public final class GoogleDriveService: NSObject, ObservableObject {
 
     public func loadFolder(id folderId: String, searchQuery: String? = nil) async {
         guard isSignedIn else { return }
+        let loadID = UUID()
+        activeFolderLoadID = loadID
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            if activeFolderLoadID == loadID {
+                isBusy = false
+                activeFolderLoadID = nil
+            }
+        }
         errorMessage = nil
 
         do {
             let token = try await validAccessToken()
             var q = "'\(folderId)' in parents and trashed = false"
             if let searchQuery = searchQuery?.trimmingCharacters(in: .whitespacesAndNewlines), !searchQuery.isEmpty {
-                let escaped = searchQuery.replacingOccurrences(of: "'", with: "\\'")
+                let escaped = searchQuery
+                    .replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "'", with: "\\'")
                 q = "name contains '\(escaped)' and trashed = false"
             }
 
-            var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
-            components.queryItems = [
-                URLQueryItem(name: "q", value: q),
-                URLQueryItem(name: "pageSize", value: "100"),
-                URLQueryItem(name: "orderBy", value: "folder,modifiedTime desc"),
-                URLQueryItem(name: "fields", value: "files(id,name,mimeType,size,modifiedTime)")
-            ]
+            var rawFiles: [DriveFileListResponse.RawFile] = []
+            var pageToken: String?
+            repeat {
+                var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files")!
+                var queryItems = [
+                    URLQueryItem(name: "q", value: q),
+                    URLQueryItem(name: "pageSize", value: "1000"),
+                    URLQueryItem(name: "orderBy", value: "folder,modifiedTime desc"),
+                    URLQueryItem(name: "fields", value: "nextPageToken,files(id,name,mimeType,size,modifiedTime)")
+                ]
+                if let pageToken {
+                    queryItems.append(URLQueryItem(name: "pageToken", value: pageToken))
+                }
+                components.queryItems = queryItems
 
-            var request = URLRequest(url: components.url!)
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                var request = URLRequest(url: components.url!)
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-            let (data, response) = try await URLSession.shared.data(for: request)
-            try validateHTTPResponse(response, data: data)
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard activeFolderLoadID == loadID, !Task.isCancelled else { return }
+                try validateHTTPResponse(response, data: data)
+                let decoded = try JSONDecoder().decode(DriveFileListResponse.self, from: data)
+                rawFiles.append(contentsOf: decoded.files)
+                pageToken = decoded.nextPageToken
+            } while pageToken != nil
 
-            let decoded = try JSONDecoder().decode(DriveFileListResponse.self, from: data)
             let isoFormatter = ISO8601DateFormatter()
             isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             let fallbackFormatter = ISO8601DateFormatter()
 
-            files = decoded.files.map { item in
+            guard activeFolderLoadID == loadID, !Task.isCancelled else { return }
+            files = rawFiles.map { item in
                 let parsedDate = item.modifiedTime.flatMap {
                     isoFormatter.date(from: $0) ?? fallbackFormatter.date(from: $0)
                 }
@@ -298,14 +459,30 @@ public final class GoogleDriveService: NSObject, ObservableObject {
                 )
             }
         } catch {
-            errorMessage = error.localizedDescription
+            if activeFolderLoadID == loadID, !Task.isCancelled {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     /// Downloads a Google Drive file directly into the app's `destinationDirectory`.
     public func downloadFile(_ file: GoogleDriveFile, to destinationDirectory: URL) async throws -> URL {
+        guard !file.isFolder else {
+            throw NSError(
+                domain: "GoogleDriveService",
+                code: 400,
+                userInfo: [NSLocalizedDescriptionKey: "Google Drive folders cannot be downloaded as files."]
+            )
+        }
         let token = try await validAccessToken()
-        let url = URL(string: "https://www.googleapis.com/drive/v3/files/\(file.id)?alt=media")!
+        let export = try exportConfiguration(for: file)
+        let localFilename = try localFilename(for: file, export: export)
+        let endpointSuffix = export.map { _ in "/export" } ?? "?alt=media"
+        var components = URLComponents(string: "https://www.googleapis.com/drive/v3/files/\(file.id)\(endpointSuffix)")!
+        if let export {
+            components.queryItems = [URLQueryItem(name: "mimeType", value: export.mimeType)]
+        }
+        let url = components.url!
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
@@ -318,14 +495,26 @@ public final class GoogleDriveService: NSObject, ObservableObject {
             )
         }
 
-        if !FileManager.default.fileExists(atPath: destinationDirectory.path) {
+        var isDirectory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: destinationDirectory.path, isDirectory: &isDirectory) {
+            guard isDirectory.boolValue else {
+                throw NSError(
+                    domain: "GoogleDriveService",
+                    code: 400,
+                    userInfo: [NSLocalizedDescriptionKey: "The download destination is not a directory."]
+                )
+            }
+        } else {
             try FileManager.default.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
         }
-        var targetURL = destinationDirectory.appendingPathComponent(file.name, isDirectory: false)
+
+        var targetURL = destinationDirectory.appendingPathComponent(localFilename, isDirectory: false)
         if FileManager.default.fileExists(atPath: targetURL.path) {
-            let stem = (file.name as NSString).deletingPathExtension
-            let ext = (file.name as NSString).pathExtension
-            let unique = ext.isEmpty ? "\(stem)-\(UUID().uuidString.prefix(4))" : "\(stem)-\(UUID().uuidString.prefix(4)).\(ext)"
+            let stem = (localFilename as NSString).deletingPathExtension
+            let ext = (localFilename as NSString).pathExtension
+            let unique = ext.isEmpty
+                ? "\(stem)-\(UUID().uuidString.prefix(8))"
+                : "\(stem)-\(UUID().uuidString.prefix(8)).\(ext)"
             targetURL = destinationDirectory.appendingPathComponent(unique, isDirectory: false)
         }
         try FileManager.default.moveItem(at: tempURL, to: targetURL)
@@ -397,22 +586,34 @@ public final class GoogleDriveService: NSObject, ObservableObject {
         try validateHTTPResponse(response, data: data)
 
         let tokenResponse = try JSONDecoder().decode(OAuthTokenResponse.self, from: data)
-        accessToken = tokenResponse.access_token
+        try GoogleDriveCredentialStore.write(tokenResponse.access_token, for: .accessToken)
         if let rt = tokenResponse.refresh_token {
-            refreshToken = rt
+            try GoogleDriveCredentialStore.write(rt, for: .refreshToken)
         }
         tokenExpiry = Date().addingTimeInterval(TimeInterval(tokenResponse.expires_in ?? 3600))
     }
 
     private func validAccessToken() async throws -> String {
-        if let token = accessToken, !token.isEmpty {
-            if let expiry = tokenExpiry, expiry.timeIntervalSinceNow > 60 {
+        let token = try GoogleDriveCredentialStore.read(.accessToken)
+        if let token, !token.isEmpty {
+            if let expiry = tokenExpiry {
+                if expiry.timeIntervalSinceNow > 60 {
+                    return token
+                }
+            } else if try GoogleDriveCredentialStore.read(.refreshToken) == nil {
                 return token
             }
-            if let rt = refreshToken, !rt.isEmpty, !clientID.isEmpty {
-                return try await refreshAccessToken(refreshToken: rt, clientID: clientID)
-            }
-            return token
+        }
+        if let rt = try GoogleDriveCredentialStore.read(.refreshToken), !rt.isEmpty, !clientID.isEmpty {
+            return try await refreshAccessToken(refreshToken: rt, clientID: clientID)
+        }
+        if let token, !token.isEmpty {
+            isSignedIn = false
+            throw NSError(
+                domain: "GoogleDriveService",
+                code: 401,
+                userInfo: [NSLocalizedDescriptionKey: "The Google Drive access token has expired. Sign in again."]
+            )
         }
         throw NSError(
             domain: "GoogleDriveService",
@@ -438,7 +639,7 @@ public final class GoogleDriveService: NSObject, ObservableObject {
         try validateHTTPResponse(response, data: data)
 
         let tokenResponse = try JSONDecoder().decode(OAuthTokenResponse.self, from: data)
-        accessToken = tokenResponse.access_token
+        try GoogleDriveCredentialStore.write(tokenResponse.access_token, for: .accessToken)
         tokenExpiry = Date().addingTimeInterval(TimeInterval(tokenResponse.expires_in ?? 3600))
         return tokenResponse.access_token
     }
@@ -448,7 +649,11 @@ public final class GoogleDriveService: NSObject, ObservableObject {
         if (200...299).contains(http.statusCode) { return }
         if http.statusCode == 401 {
             isSignedIn = false
-            accessToken = nil
+            do {
+                try GoogleDriveCredentialStore.delete(.accessToken)
+            } catch {
+                errorMessage = "Could not clear the rejected Google Drive access token: \(error.localizedDescription)"
+            }
         }
         let bodyText = String(data: data, encoding: .utf8) ?? ""
         throw NSError(
@@ -467,22 +672,78 @@ public final class GoogleDriveService: NSObject, ObservableObject {
         return clientID
     }
 
-    private static func generateCodeVerifier() -> String {
+    private static func generateCodeVerifier(length: Int = 64) -> String {
         let chars = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
-        return String((0..<64).compactMap { _ in chars.randomElement() })
+        var generator = SystemRandomNumberGenerator()
+        return String((0..<length).compactMap { _ in chars.randomElement(using: &generator) })
     }
 
+    #if canImport(CryptoKit)
     private static func codeChallenge(for verifier: String) -> String {
-        #if canImport(CryptoKit)
         let digest = SHA256.hash(data: Data(verifier.utf8))
         return Data(digest)
             .base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
-        #else
-        return verifier
-        #endif
+    }
+    #endif
+
+    private struct DriveExportConfiguration {
+        let mimeType: String
+        let fileExtension: String
+    }
+
+    private func exportConfiguration(for file: GoogleDriveFile) throws -> DriveExportConfiguration? {
+        switch file.mimeType {
+        case "application/vnd.google-apps.document":
+            return DriveExportConfiguration(mimeType: "application/pdf", fileExtension: "pdf")
+        case "application/vnd.google-apps.spreadsheet":
+            return DriveExportConfiguration(
+                mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                fileExtension: "xlsx"
+            )
+        case "application/vnd.google-apps.presentation":
+            return DriveExportConfiguration(
+                mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                fileExtension: "pptx"
+            )
+        case "application/vnd.google-apps.drawing":
+            return DriveExportConfiguration(mimeType: "application/pdf", fileExtension: "pdf")
+        default:
+            if file.mimeType.hasPrefix("application/vnd.google-apps.") {
+                throw NSError(
+                    domain: "GoogleDriveService",
+                    code: 415,
+                    userInfo: [NSLocalizedDescriptionKey: "This Google Workspace file type cannot be exported by the app."]
+                )
+            }
+            return nil
+        }
+    }
+
+    private func localFilename(for file: GoogleDriveFile, export: DriveExportConfiguration?) throws -> String {
+        let fileNameExtension = (file.name as NSString).pathExtension.lowercased()
+        let rawName: String
+        if let export, fileNameExtension != export.fileExtension {
+            rawName = "\(file.name).\(export.fileExtension)"
+        } else {
+            rawName = file.name
+        }
+        let safeName = rawName.unicodeScalars.map { scalar -> String in
+            if scalar == "/" || scalar == "\\" || CharacterSet.controlCharacters.contains(scalar) {
+                return "_"
+            }
+            return String(scalar)
+        }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !safeName.isEmpty, safeName != ".", safeName != ".." else {
+            throw NSError(
+                domain: "GoogleDriveService",
+                code: 400,
+                userInfo: [NSLocalizedDescriptionKey: "Google Drive returned an invalid filename."]
+            )
+        }
+        return safeName
     }
 
     private struct OAuthTokenResponse: Decodable {
@@ -513,6 +774,7 @@ public final class GoogleDriveService: NSObject, ObservableObject {
             let modifiedTime: String?
         }
         let files: [RawFile]
+        let nextPageToken: String?
     }
 }
 

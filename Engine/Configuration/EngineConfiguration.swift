@@ -37,6 +37,8 @@ public enum TorrentEncryptionPolicy: String, CaseIterable, Identifiable, Codable
 public struct EngineConfiguration: Sendable, Equatable {
     public var maxConcurrentDownloads: Int
     public var maxGlobalRequests: Int
+    public var maxRequestsPerHost: Int
+    public var defaultHTTPDownloadPriority: DownloadPriority
     public var requestTimeoutSeconds: TimeInterval
     public var resourceTimeoutSeconds: TimeInterval
     public var userAgent: String
@@ -87,6 +89,8 @@ public struct EngineConfiguration: Sendable, Equatable {
     public static let `default` = EngineConfiguration(
         maxConcurrentDownloads: 3,
         maxGlobalRequests: 12,
+        maxRequestsPerHost: 8,
+        defaultHTTPDownloadPriority: .normal,
         requestTimeoutSeconds: 30.0,
         resourceTimeoutSeconds: 300.0,
         userAgent: "SwiftDownloadEngine/1.0 (iOS; iPadOS)",
@@ -106,6 +110,8 @@ public struct EngineConfiguration: Sendable, Equatable {
     public init(
         maxConcurrentDownloads: Int = 3,
         maxGlobalRequests: Int = 12,
+        maxRequestsPerHost: Int = 8,
+        defaultHTTPDownloadPriority: DownloadPriority = .normal,
         requestTimeoutSeconds: TimeInterval = 30.0,
         resourceTimeoutSeconds: TimeInterval = 300.0,
         userAgent: String = "SwiftDownloadEngine/1.0 (iOS; iPadOS)",
@@ -128,6 +134,8 @@ public struct EngineConfiguration: Sendable, Equatable {
     ) {
         self.maxConcurrentDownloads = max(1, maxConcurrentDownloads)
         self.maxGlobalRequests = max(1, maxGlobalRequests)
+        self.maxRequestsPerHost = max(1, maxRequestsPerHost)
+        self.defaultHTTPDownloadPriority = defaultHTTPDownloadPriority
         self.requestTimeoutSeconds = max(5.0, requestTimeoutSeconds)
         self.resourceTimeoutSeconds = max(15.0, resourceTimeoutSeconds)
         self.userAgent = userAgent

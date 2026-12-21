@@ -8,6 +8,7 @@ import UIKit
 public struct BrowserShareSheet: UIViewControllerRepresentable {
     public let items: [Any]
     public let excludedActivityTypes: [UIActivity.ActivityType]?
+    @Environment(\.presentationMode) private var presentationMode
 
     public init(items: [Any], excludedActivityTypes: [UIActivity.ActivityType]? = nil) {
         self.items = items
@@ -20,6 +21,10 @@ public struct BrowserShareSheet: UIViewControllerRepresentable {
             applicationActivities: nil
         )
         controller.excludedActivityTypes = excludedActivityTypes
+        let mode = presentationMode
+        controller.completionWithItemsHandler = { _, _, _, _ in
+            mode.wrappedValue.dismiss()
+        }
         return controller
     }
 

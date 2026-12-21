@@ -38,9 +38,15 @@ public final class BrowserPDFStorage {
     public let directoryURL: URL
     private let indexURL: URL
     private let fileManager: FileManager
+    private let cacheDirectoryURL: URL?
 
-    public init(directoryURL: URL? = nil, fileManager: FileManager = .default) {
+    public init(
+        directoryURL: URL? = nil,
+        cacheDirectoryURL: URL? = nil,
+        fileManager: FileManager = .default
+    ) {
         self.fileManager = fileManager
+        self.cacheDirectoryURL = cacheDirectoryURL
         let baseDir = directoryURL ?? fileManager
             .urls(for: .documentDirectory, in: .userDomainMask)
             .first?
@@ -77,6 +83,9 @@ public final class BrowserPDFStorage {
 
         let existing = loadRecords()
         let existingNames = Set(existing.map { $0.filename.lowercased() })
+            .union((try? fileManager.contentsOfDirectory(atPath: directoryURL.path))?
+                .filter { $0.lowercased().hasSuffix(".pdf") }
+                .map { $0.lowercased() } ?? [])
         let safeName = deduplicatedFilename(desiredFilename, existingLowercased: existingNames)
         let targetURL = directoryURL.appendingPathComponent(safeName)
 
@@ -92,8 +101,49 @@ public final class BrowserPDFStorage {
 
         var updated = existing
         updated.insert(record, at: 0)
-        persistIndex(updated)
+        do {
+            try persistIndex(updated)
+        } catch {
+            do {
+                try fileManager.removeItem(at: targetURL)
+            } catch {
+                PipelineLogger.shared.log(
+                    stage: .persistence,
+                    message: "Failed to remove unindexed PDF \(targetURL.path) after index persistence failed: \(error)"
+                )
+            }
+            throw error
+        }
         return record
+    }
+
+    /// Keeps private browsing exports in the purgeable cache without adding an index/library entry.
+    @discardableResult
+    public func saveEphemeralPDF(
+        data: Data,
+        desiredFilename: String,
+        sourceURL: URL?,
+        pageTitle: String,
+        exportMode: BrowserPDFExportMode
+    ) throws -> (record: BrowserSavedPDFRecord, fileURL: URL) {
+        guard let cacheRoot = cacheDirectoryURL ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let privateDirectory = cacheRoot.appendingPathComponent("IncognitoPDFs", isDirectory: true)
+        try fileManager.createDirectory(at: privateDirectory, withIntermediateDirectories: true)
+        let safeFilename = BrowserPDFFilenameBuilder.makeFilename(fromTitle: desiredFilename)
+        let uniqueName = "\(UUID().uuidString.prefix(8))_\(safeFilename)"
+        let fileURL = privateDirectory.appendingPathComponent(uniqueName)
+        try data.write(to: fileURL, options: .atomic)
+
+        let record = BrowserSavedPDFRecord(
+            filename: safeFilename,
+            sourceURL: sourceURL,
+            pageTitle: pageTitle,
+            fileSizeBytes: Int64(data.count),
+            exportMode: exportMode
+        )
+        return (record, fileURL)
     }
 
     @discardableResult
@@ -115,14 +165,29 @@ public final class BrowserPDFStorage {
         )
         let newURL = directoryURL.appendingPathComponent(normalizedBase)
 
-        if oldURL != newURL, fileManager.fileExists(atPath: oldURL.path) {
+        let movedFile = oldURL != newURL && fileManager.fileExists(atPath: oldURL.path)
+        if movedFile {
             try fileManager.moveItem(at: oldURL, to: newURL)
         }
 
         var renamed = oldRecord
         renamed.filename = normalizedBase
         records[idx] = renamed
-        persistIndex(records)
+        do {
+            try persistIndex(records)
+        } catch {
+            if movedFile {
+                do {
+                    try fileManager.moveItem(at: newURL, to: oldURL)
+                } catch {
+                    PipelineLogger.shared.log(
+                        stage: .persistence,
+                        message: "Failed to restore renamed PDF \(newURL.path) after index persistence failed: \(error)"
+                    )
+                }
+            }
+            throw error
+        }
         return renamed
     }
 
@@ -132,7 +197,14 @@ public final class BrowserPDFStorage {
         let target = fileURL(for: records[idx])
         try? fileManager.removeItem(at: target)
         records.remove(at: idx)
-        persistIndex(records)
+        do {
+            try persistIndex(records)
+        } catch {
+            PipelineLogger.shared.log(
+                stage: .persistence,
+                message: "Failed to persist PDF index after deleting \(target.path): \(error)"
+            )
+        }
     }
 
     private func deduplicatedFilename(_ desired: String, existingLowercased: Set<String>) -> String {
@@ -146,12 +218,11 @@ public final class BrowserPDFStorage {
         )
     }
 
-    private func persistIndex(_ records: [BrowserSavedPDFRecord]) {
+    private func persistIndex(_ records: [BrowserSavedPDFRecord]) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(IndexEnvelope(records: records)) {
-            tryLogged({ try DurableStorage.writeAtomically(data, to: indexURL) })
-        }
+        let data = try encoder.encode(IndexEnvelope(records: records))
+        try DurableStorage.writeAtomically(data, to: indexURL, fileManager: fileManager)
     }
 }

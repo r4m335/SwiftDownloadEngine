@@ -24,6 +24,7 @@ public struct StorageUsageReport: Equatable, Sendable {
     public let partialFilesBytes: Int64
     public let freeSpaceBytes: Int64?
     public let totalVolumeBytes: Int64?
+    public let warnings: [String]
 
     public init(
         categoryUsages: [StorageCategoryUsage],
@@ -32,7 +33,8 @@ public struct StorageUsageReport: Equatable, Sendable {
         partialFiles: [URL],
         partialFilesBytes: Int64,
         freeSpaceBytes: Int64?,
-        totalVolumeBytes: Int64?
+        totalVolumeBytes: Int64?,
+        warnings: [String] = []
     ) {
         self.categoryUsages = categoryUsages
         self.totalDownloadsBytes = totalDownloadsBytes
@@ -41,6 +43,31 @@ public struct StorageUsageReport: Equatable, Sendable {
         self.partialFilesBytes = partialFilesBytes
         self.freeSpaceBytes = freeSpaceBytes
         self.totalVolumeBytes = totalVolumeBytes
+        self.warnings = warnings
+    }
+
+    public static var empty: StorageUsageReport {
+        StorageUsageReport(
+            categoryUsages: DownloadCategory.allCases.map {
+                StorageCategoryUsage(category: $0, bytes: 0, fileCount: 0)
+            },
+            totalDownloadsBytes: 0,
+            totalDownloadsCount: 0,
+            partialFiles: [],
+            partialFilesBytes: 0,
+            freeSpaceBytes: nil,
+            totalVolumeBytes: nil
+        )
+    }
+}
+
+public struct StorageCleanupFailure: Equatable, Sendable {
+    public let url: URL
+    public let message: String
+
+    public init(url: URL, message: String) {
+        self.url = url
+        self.message = message
     }
 }
 
@@ -48,10 +75,16 @@ public struct StorageUsageReport: Equatable, Sendable {
 public struct StorageCleanupResult: Equatable, Sendable {
     public let deletedFileCount: Int
     public let freedBytes: Int64
+    public let failures: [StorageCleanupFailure]
 
-    public init(deletedFileCount: Int, freedBytes: Int64) {
+    public init(
+        deletedFileCount: Int,
+        freedBytes: Int64,
+        failures: [StorageCleanupFailure] = []
+    ) {
         self.deletedFileCount = deletedFileCount
         self.freedBytes = freedBytes
+        self.failures = failures
     }
 }
 
@@ -88,6 +121,7 @@ public enum StorageUsageAnalyzer: Sendable {
         var partialBytes: Int64 = 0
         var totalDownloadsBytes: Int64 = 0
         var totalDownloadsCount: Int = 0
+        var warnings: [String] = []
         let normalizedActivePaths = Set(activeDestinationPaths.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
 
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .totalFileAllocatedSizeKey]
@@ -95,11 +129,21 @@ public enum StorageUsageAnalyzer: Sendable {
         if let enumerator = fileManager.enumerator(
             at: baseDirectory,
             includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { url, error in
+                warnings.append("Could not scan '\(url.lastPathComponent)': \(error.localizedDescription)")
+                return true
+            }
         ) {
             for case let fileURL as URL in enumerator {
-                guard let values = tryLogged({ try fileURL.resourceValues(forKeys: Set(keys)) }),
-                      values.isRegularFile == true else {
+                let values: URLResourceValues
+                do {
+                    values = try fileURL.resourceValues(forKeys: Set(keys))
+                } catch {
+                    warnings.append("Could not inspect '\(fileURL.lastPathComponent)': \(error.localizedDescription)")
+                    continue
+                }
+                guard values.isRegularFile == true else {
                     continue
                 }
                 let size = Int64(values.fileSize ?? values.totalFileAllocatedSize ?? 0)
@@ -124,20 +168,33 @@ public enum StorageUsageAnalyzer: Sendable {
                 totalDownloadsBytes += size
                 totalDownloadsCount += 1
             }
+        } else {
+            warnings.append("Could not scan '\(baseDirectory.lastPathComponent)'.")
         }
 
         for tempDir in additionalTempDirectories {
-            guard fileManager.fileExists(atPath: tempDir.path),
-                  let enumerator = fileManager.enumerator(
+            guard fileManager.fileExists(atPath: tempDir.path) else { continue }
+            guard let enumerator = fileManager.enumerator(
                     at: tempDir,
                     includingPropertiesForKeys: keys,
-                    options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                    options: [.skipsHiddenFiles, .skipsPackageDescendants],
+                    errorHandler: { url, error in
+                        warnings.append("Could not scan '\(url.lastPathComponent)': \(error.localizedDescription)")
+                        return true
+                    }
                   ) else {
+                warnings.append("Could not scan '\(tempDir.lastPathComponent)'.")
                 continue
             }
             for case let fileURL as URL in enumerator {
-                guard let values = tryLogged({ try fileURL.resourceValues(forKeys: Set(keys)) }),
-                      values.isRegularFile == true else {
+                let values: URLResourceValues
+                do {
+                    values = try fileURL.resourceValues(forKeys: Set(keys))
+                } catch {
+                    warnings.append("Could not inspect '\(fileURL.lastPathComponent)': \(error.localizedDescription)")
+                    continue
+                }
+                guard values.isRegularFile == true else {
                     continue
                 }
                 let stdPath = fileURL.standardizedFileURL.path
@@ -166,8 +223,24 @@ public enum StorageUsageAnalyzer: Sendable {
             partialFiles: partialFiles,
             partialFilesBytes: partialBytes,
             freeSpaceBytes: volumeInfo.freeBytes,
-            totalVolumeBytes: volumeInfo.totalBytes
+            totalVolumeBytes: volumeInfo.totalBytes,
+            warnings: warnings
         )
+    }
+
+    /// Performs storage analysis on a utility executor.
+    public static func analyzeAsync(
+        in baseDirectory: URL,
+        additionalTempDirectories: [URL] = [],
+        activeDestinationPaths: Set<String> = []
+    ) async -> StorageUsageReport {
+        await Task.detached(priority: .utility) {
+            analyze(
+                in: baseDirectory,
+                additionalTempDirectories: additionalTempDirectories,
+                activeDestinationPaths: activeDestinationPaths
+            )
+        }.value
     }
 
     /// Removes leftover partial and temporary files, returning the count and freed bytes.
@@ -186,9 +259,12 @@ public enum StorageUsageAnalyzer: Sendable {
         )
         var deletedCount = 0
         var freedBytes: Int64 = 0
+        var failures = report.warnings.map {
+            StorageCleanupFailure(url: baseDirectory, message: $0)
+        }
 
         for fileURL in report.partialFiles {
-            let attrs = tryLogged({ try fileManager.attributesOfItem(atPath: fileURL.path) })
+            let attrs = try? fileManager.attributesOfItem(atPath: fileURL.path)
             let size = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
             do {
                 try fileManager.removeItem(at: fileURL)
@@ -196,10 +272,15 @@ public enum StorageUsageAnalyzer: Sendable {
                 freedBytes += size
             } catch {
                 PipelineLogger.shared.log("[StorageUsage] Failed to remove partial file '\(fileURL.lastPathComponent)': \(error.localizedDescription)")
+                failures.append(StorageCleanupFailure(url: fileURL, message: error.localizedDescription))
             }
         }
 
-        return StorageCleanupResult(deletedFileCount: deletedCount, freedBytes: freedBytes)
+        return StorageCleanupResult(
+            deletedFileCount: deletedCount,
+            freedBytes: freedBytes,
+            failures: failures
+        )
     }
 
     /// Removes all completed files in `baseDirectory` belonging to `category` (excluding any active transfer paths).
@@ -214,20 +295,43 @@ public enum StorageUsageAnalyzer: Sendable {
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
         var deletedCount = 0
         var freedBytes: Int64 = 0
+        var failures: [StorageCleanupFailure] = []
 
         guard let enumerator = fileManager.enumerator(
             at: baseDirectory,
             includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { url, error in
+                failures.append(StorageCleanupFailure(
+                    url: url,
+                    message: "Could not scan this location: \(error.localizedDescription)"
+                ))
+                return true
+            }
         ) else {
-            return StorageCleanupResult(deletedFileCount: 0, freedBytes: 0)
+            return StorageCleanupResult(
+                deletedFileCount: 0,
+                freedBytes: 0,
+                failures: [StorageCleanupFailure(
+                    url: baseDirectory,
+                    message: "Could not scan this directory."
+                )]
+            )
         }
 
         var targets: [(URL, Int64)] = []
         for case let fileURL as URL in enumerator {
-            guard let values = tryLogged({ try fileURL.resourceValues(forKeys: Set(keys)) }),
-                  values.isRegularFile == true,
-                  !isPartialOrTemporaryFile(fileURL) else {
+            let values: URLResourceValues
+            do {
+                values = try fileURL.resourceValues(forKeys: Set(keys))
+            } catch {
+                failures.append(StorageCleanupFailure(
+                    url: fileURL,
+                    message: "Could not inspect this file: \(error.localizedDescription)"
+                ))
+                continue
+            }
+            guard values.isRegularFile == true, !isPartialOrTemporaryFile(fileURL) else {
                 continue
             }
             let ext = fileURL.pathExtension.lowercased()
@@ -245,10 +349,45 @@ public enum StorageUsageAnalyzer: Sendable {
                 freedBytes += size
             } catch {
                 PipelineLogger.shared.log("[StorageUsage] Failed to remove file '\(fileURL.lastPathComponent)': \(error.localizedDescription)")
+                failures.append(StorageCleanupFailure(url: fileURL, message: error.localizedDescription))
             }
         }
 
-        return StorageCleanupResult(deletedFileCount: deletedCount, freedBytes: freedBytes)
+        return StorageCleanupResult(
+            deletedFileCount: deletedCount,
+            freedBytes: freedBytes,
+            failures: failures
+        )
+    }
+
+    /// Removes leftover partial files on a utility executor.
+    public static func clearPartialFilesAsync(
+        in baseDirectory: URL,
+        additionalTempDirectories: [URL] = [],
+        activeDestinationPaths: Set<String> = []
+    ) async -> StorageCleanupResult {
+        await Task.detached(priority: .utility) {
+            clearPartialFiles(
+                in: baseDirectory,
+                additionalTempDirectories: additionalTempDirectories,
+                activeDestinationPaths: activeDestinationPaths
+            )
+        }.value
+    }
+
+    /// Removes a category's completed files on a utility executor.
+    public static func clearCategoryFilesAsync(
+        _ category: DownloadCategory,
+        in baseDirectory: URL,
+        activeDestinationPaths: Set<String> = []
+    ) async -> StorageCleanupResult {
+        await Task.detached(priority: .utility) {
+            clearCategoryFiles(
+                category,
+                in: baseDirectory,
+                activeDestinationPaths: activeDestinationPaths
+            )
+        }.value
     }
 
     private static func queryVolumeSpace(for url: URL, fileManager: FileManager) -> (freeBytes: Int64?, totalBytes: Int64?) {

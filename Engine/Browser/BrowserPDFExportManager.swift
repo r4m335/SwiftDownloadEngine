@@ -39,14 +39,31 @@ public final class BrowserPDFExportManager: ObservableObject {
     @Published public private(set) var savedRecords: [BrowserSavedPDFRecord] = []
 
     public let storage: BrowserPDFStorage
+    public let libraryStore: BrowserPDFLibraryStore
     private let generator = BrowserPDFGenerator()
+    private var excludesCurrentDocumentFromLibrary = false
+    private var ephemeralPDFURL: URL?
 
-    public init(storage: BrowserPDFStorage = BrowserPDFStorage()) {
+    public init(
+        storage: BrowserPDFStorage = BrowserPDFStorage(),
+        libraryStore: BrowserPDFLibraryStore = BrowserPDFLibraryStore()
+    ) {
         self.storage = storage
+        self.libraryStore = libraryStore
         self.savedRecords = storage.loadRecords()
     }
 
-    public func prepareSession(title: String?, url: URL?, preferReaderMode: Bool = false) {
+    public func prepareSession(
+        title: String?,
+        url: URL?,
+        preferReaderMode: Bool = false,
+        isIncognito: Bool = false
+    ) {
+        if let ephemeralPDFURL {
+            try? FileManager.default.removeItem(at: ephemeralPDFURL)
+            self.ephemeralPDFURL = nil
+        }
+        excludesCurrentDocumentFromLibrary = isIncognito
         let existing = Set(savedRecords.map { $0.filename.lowercased() })
         desiredFilename = BrowserPDFFilenameBuilder.makeFilename(
             fromTitle: title,
@@ -84,6 +101,7 @@ public final class BrowserPDFExportManager: ObservableObject {
         readerSettings: BrowserReaderSettings = BrowserReaderSettings()
     ) async {
         guard !state.isBusy else { return }
+        let excludesFromLibrary = excludesCurrentDocumentFromLibrary
 
         state = .preparing
         do {
@@ -125,15 +143,36 @@ public final class BrowserPDFExportManager: ObservableObject {
             }
 
             state = .saving
-            let record = try storage.savePDF(
-                data: pdfData,
-                desiredFilename: desiredFilename,
-                sourceURL: sourceURL,
-                pageTitle: pageTitle.isEmpty ? (sourceURL?.host ?? "Webpage") : pageTitle,
-                exportMode: configuration.exportMode
-            )
-            reloadSavedRecords()
-            let fileURL = storage.fileURL(for: record)
+            let resolvedTitle = pageTitle.isEmpty ? (sourceURL?.host ?? "Webpage") : pageTitle
+            let record: BrowserSavedPDFRecord
+            let fileURL: URL
+            if excludesFromLibrary {
+                let ephemeral = try storage.saveEphemeralPDF(
+                    data: pdfData,
+                    desiredFilename: desiredFilename,
+                    sourceURL: sourceURL,
+                    pageTitle: resolvedTitle,
+                    exportMode: configuration.exportMode
+                )
+                record = ephemeral.record
+                fileURL = ephemeral.fileURL
+                ephemeralPDFURL = fileURL
+            } else {
+                record = try storage.savePDF(
+                    data: pdfData,
+                    desiredFilename: desiredFilename,
+                    sourceURL: sourceURL,
+                    pageTitle: resolvedTitle,
+                    exportMode: configuration.exportMode
+                )
+                reloadSavedRecords()
+                fileURL = storage.fileURL(for: record)
+                _ = try? libraryStore.addReference(
+                    to: fileURL,
+                    source: .created,
+                    title: record.pageTitle
+                )
+            }
             state = .ready(record, fileURL)
         } catch {
             state = .failed(error.localizedDescription)

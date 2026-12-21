@@ -81,6 +81,21 @@ final class LIDPlayerPreviewIntegrationTests: XCTestCase {
         XCTAssertTrue(validTSResult.isSuccess)
     }
 
+    func testLocalFilePreflightRejectsDirectories() throws {
+        let directoryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PreviewDirectory_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+        temporaryFileURLs.append(directoryURL)
+
+        let result = LIDPreviewPreflight.preflight(localFileURL: directoryURL)
+
+        if case .failure(let error) = result {
+            XCTAssertEqual(error, LIDPreviewPreflightError.notARegularFile(directoryURL))
+        } else {
+            XCTFail("Expected directories to be rejected by local file preflight")
+        }
+    }
+
     // MARK: - 2. DRM, Blob & Segment-Chunk Blocking
 
     func testWebpageResourceDRMBlobAndSegmentBlocking() {
@@ -365,4 +380,5 @@ private extension Result {
         if case .success = self { return true }
         return false
     }
+
 }

@@ -3,6 +3,32 @@ import Foundation
 import CoreGraphics
 #endif
 
+/// Normalizes local media paths while leaving remote identifiers unchanged.
+public enum LIDMediaIdentifier {
+    public static func canonicalFilePath(for identifier: String) -> String? {
+        let url: URL
+        if let parsedURL = URL(string: identifier), parsedURL.isFileURL {
+            url = parsedURL
+        } else if identifier.hasPrefix("/") {
+            url = URL(fileURLWithPath: identifier)
+        } else {
+            return nil
+        }
+        return url.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    public static func normalized(_ identifier: String) -> String {
+        canonicalFilePath(for: identifier) ?? identifier
+    }
+
+    public static func matches(_ first: String, _ second: String) -> Bool {
+        if first == second { return true }
+        guard let firstPath = canonicalFilePath(for: first),
+              let secondPath = canonicalFilePath(for: second) else { return false }
+        return firstPath == secondPath
+    }
+}
+
 /// Source types supported by the LID Native Playback Engine.
 public enum LIDPlayerSource: Equatable, Sendable {
     /// Fully downloaded local media file on disk.
@@ -49,7 +75,7 @@ public enum LIDPlayerSource: Equatable, Sendable {
     public var mediaIdentifier: String {
         switch self {
         case .localFile(let url, _):
-            return url.standardizedFileURL.path
+            return LIDMediaIdentifier.normalized(url.absoluteString)
         case .networkStream(let url, _, _):
             return url.absoluteString
         case .hlsStream(let url, let variantPreferences, _, _):
@@ -63,7 +89,7 @@ public enum LIDPlayerSource: Equatable, Sendable {
             }
             return manifestURL.absoluteString
         case .partialDownload(let fileURL, _, _):
-            return fileURL.standardizedFileURL.path
+            return LIDMediaIdentifier.normalized(fileURL.absoluteString)
         case .torrentSwarm(let infoHash, let fileIndex, _):
             return "torrent://\(infoHash.lowercased())/\(fileIndex)"
         }
@@ -541,19 +567,56 @@ public struct LIDTrashItem: Identifiable, Codable, Equatable, Sendable {
     public let trashURL: URL
     public let dateDeleted: Date
     public let fileSize: Int64
+    public let wasFavorite: Bool
+    public let playlistIDs: [UUID]
+    public let folderIDs: [UUID]
 
     public init(
         id: UUID = UUID(),
         originalURL: URL,
         trashURL: URL,
         dateDeleted: Date = Date(),
-        fileSize: Int64 = 0
+        fileSize: Int64 = 0,
+        wasFavorite: Bool = false,
+        playlistIDs: [UUID] = [],
+        folderIDs: [UUID] = []
     ) {
         self.id = id
         self.originalURL = originalURL
         self.trashURL = trashURL
         self.dateDeleted = dateDeleted
         self.fileSize = fileSize
+        self.wasFavorite = wasFavorite
+        self.playlistIDs = playlistIDs
+        self.folderIDs = folderIDs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, originalURL, trashURL, dateDeleted, fileSize
+        case wasFavorite, playlistIDs, folderIDs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        originalURL = try container.decode(URL.self, forKey: .originalURL)
+        trashURL = try container.decode(URL.self, forKey: .trashURL)
+        dateDeleted = try container.decode(Date.self, forKey: .dateDeleted)
+        fileSize = try container.decode(Int64.self, forKey: .fileSize)
+        wasFavorite = try container.decodeIfPresent(Bool.self, forKey: .wasFavorite) ?? false
+        playlistIDs = try container.decodeIfPresent([UUID].self, forKey: .playlistIDs) ?? []
+        folderIDs = try container.decodeIfPresent([UUID].self, forKey: .folderIDs) ?? []
+    }
+}
+
+public enum LIDTrashOperationError: LocalizedError, Sendable {
+    case failedToDelete(count: Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .failedToDelete(count):
+            return "Could not permanently delete \(count) trash item(s). Those items remain in Library Trash so you can retry."
+        }
     }
 }
 

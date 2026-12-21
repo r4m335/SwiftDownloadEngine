@@ -14,7 +14,7 @@ public struct BrowserPDFExportSheet: View {
     #if canImport(WebKit)
     public let webViewProvider: () -> WKWebView?
     #endif
-    public var onImportToDownloads: ((URL, String) -> Void)?
+    public var onImportToDownloads: ((URL, String) async throws -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var isShowingPreview: Bool = false
@@ -25,7 +25,10 @@ public struct BrowserPDFExportSheet: View {
     @State private var exportDocument: BrowserPDFFileDocument?
     @State private var exportDefaultFilename: String = "Webpage.pdf"
     @State private var isShowingSavedLibrary: Bool = false
+    @State private var isShowingPDFLibrary: Bool = false
     @State private var importedMessage: String?
+    @State private var importError: String?
+    @State private var isImportingToDownloads = false
 
     #if canImport(WebKit)
     public init(
@@ -35,7 +38,7 @@ public struct BrowserPDFExportSheet: View {
         readerArticle: BrowserReaderArticle?,
         readerSettings: BrowserReaderSettings,
         webViewProvider: @escaping () -> WKWebView?,
-        onImportToDownloads: ((URL, String) -> Void)? = nil
+        onImportToDownloads: ((URL, String) async throws -> Void)? = nil
     ) {
         self.manager = manager
         self.pageTitle = pageTitle
@@ -52,7 +55,7 @@ public struct BrowserPDFExportSheet: View {
         sourceURL: URL?,
         readerArticle: BrowserReaderArticle?,
         readerSettings: BrowserReaderSettings,
-        onImportToDownloads: ((URL, String) -> Void)? = nil
+        onImportToDownloads: ((URL, String) async throws -> Void)? = nil
     ) {
         self.manager = manager
         self.pageTitle = pageTitle
@@ -132,6 +135,14 @@ public struct BrowserPDFExportSheet: View {
                         }
                     }
                 }
+
+                Section("Your Documents") {
+                    Button {
+                        isShowingPDFLibrary = true
+                    } label: {
+                        Label("Open PDF Library", systemImage: "books.vertical")
+                    }
+                }
             }
             .navigationTitle("Save Webpage as PDF")
             .toolbar {
@@ -158,12 +169,26 @@ public struct BrowserPDFExportSheet: View {
                 }
             )
         }
+        .sheet(isPresented: $isShowingPDFLibrary) {
+            BrowserPDFLibraryView(
+                store: manager.libraryStore,
+                createdPDFDirectory: manager.storage.directoryURL
+            )
+        }
         .fileExporter(
             isPresented: $isShowingFileExporter,
             document: exportDocument,
             contentType: .pdf,
             defaultFilename: exportDefaultFilename
         ) { _ in }
+        .alert("Import Failed", isPresented: Binding(
+            get: { importError != nil },
+            set: { if !$0 { importError = nil } }
+        )) {
+            Button("OK", role: .cancel) { importError = nil }
+        } message: {
+            Text(importError ?? "The PDF could not be added to Downloads.")
+        }
     }
 
     @ViewBuilder
@@ -234,11 +259,24 @@ public struct BrowserPDFExportSheet: View {
 
                 if let onImportToDownloads {
                     Button {
-                        onImportToDownloads(fileURL, record.filename)
-                        importedMessage = "Added to Downloads"
+                        isImportingToDownloads = true
+                        Task { @MainActor in
+                            defer { isImportingToDownloads = false }
+                            do {
+                                try await onImportToDownloads(fileURL, record.filename)
+                                importedMessage = "Added to Downloads"
+                            } catch {
+                                importError = error.localizedDescription
+                            }
+                        }
                     } label: {
-                        Label("Import to Downloads", systemImage: "arrow.down.circle")
+                        if isImportingToDownloads {
+                            Label("Importing to Downloads…", systemImage: "arrow.down.circle")
+                        } else {
+                            Label("Import to Downloads", systemImage: "arrow.down.circle")
+                        }
                     }
+                    .disabled(isImportingToDownloads)
                 }
 
                 Button("Generate Again") {

@@ -22,6 +22,9 @@ import UIKit
 #elseif canImport(AppKit)
 import AppKit
 #endif
+#if canImport(PDFKit)
+import PDFKit
+#endif
 
 #if canImport(QuickLook) && canImport(UIKit)
 /// Custom UIViewControllerRepresentable wrapping Apple's QLPreviewController for universal file previewing.
@@ -72,6 +75,9 @@ public struct FilePreviewContainerView: View {
     public let url: URL
     public let onDismiss: () -> Void
     @Environment(\.dismiss) private var dismissAction
+    @State private var hasValidatedLocalFile = false
+    @State private var localPreflightError: String?
+    @State private var isPDFDocument = false
 
     public init(url: URL, onDismiss: @escaping () -> Void) {
         self.url = url
@@ -79,64 +85,100 @@ public struct FilePreviewContainerView: View {
     }
 
     public var body: some View {
-        if LIDPreviewPreflight.isMediaURL(url) {
-            LIDPlayerView(url: url, title: url.lastPathComponent, onDismiss: dismiss)
-        } else {
-            #if os(iOS)
-            NavigationView {
-                ZStack(alignment: .topLeading) {
-                    #if canImport(QuickLook) && canImport(UIKit)
-                    FilePreviewController(url: url)
-                        .ignoresSafeArea(edges: .bottom)
-                    #else
-                    fallbackView
-                    #endif
+        Group {
+            if url.isFileURL && !hasValidatedLocalFile {
+                ProgressView(L10n.tr("Checking file..."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let localPreflightError = localPreflightError {
+                localPreflightErrorView(localPreflightError)
+            } else if isPDFDocument {
+                BrowserPDFPreviewView(pdfURL: url, title: url.deletingPathExtension().lastPathComponent)
+            } else if LIDPreviewPreflight.isMediaURL(url) {
+                LIDPlayerView(url: url, title: url.lastPathComponent, onDismiss: dismiss)
+            } else {
+                #if os(iOS)
+                NavigationView {
+                    ZStack(alignment: .topLeading) {
+                        #if canImport(QuickLook) && canImport(UIKit)
+                        if QLPreviewController.canPreview(url as NSURL) {
+                            FilePreviewController(url: url)
+                                .ignoresSafeArea(edges: .bottom)
+                        } else {
+                            fallbackView
+                        }
+                        #else
+                        fallbackView
+                        #endif
 
-                    // Floating "Done" overlay button in top-left corner
-                    // Guarantees dismissibility even when the video player or QuickLook hides the navigation bar
-                    Button(action: dismiss) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "xmark.circle.fill")
-                                .scaledFont(size: 18, weight: .bold)
-                            Text(L10n.tr("Done"))
-                                .scaledFont(size: 15, weight: .semibold)
+                        Button(action: dismiss) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .scaledFont(size: 18, weight: .bold)
+                                Text(L10n.tr("Done"))
+                                    .scaledFont(size: 15, weight: .semibold)
+                            }
+                            .foregroundColor(.primary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Capsule())
+                            .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 2)
                         }
-                        .foregroundColor(.primary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.ultraThinMaterial)
-                        .clipShape(Capsule())
-                        .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 2)
+                        .padding(.top, 12)
+                        .padding(.leading, 16)
                     }
-                    .padding(.top, 12)
-                    .padding(.leading, 16)
-                }
-                .navigationTitle(url.lastPathComponent)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button(L10n.tr("Done")) {
-                            dismiss()
+                    .navigationTitle(url.lastPathComponent)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) {
+                            Button(L10n.tr("Done")) {
+                                dismiss()
+                            }
+                            .font(.body.weight(.semibold))
                         }
-                        .font(.body.weight(.semibold))
                     }
                 }
-            }
-            .navigationViewStyle(.stack)
-            #else
-            VStack(spacing: 0) {
-                HStack {
-                    Button(L10n.tr("Done")) { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Text(url.lastPathComponent).font(.headline)
-                    Spacer()
+                .navigationViewStyle(.stack)
+                #else
+                VStack(spacing: 0) {
+                    HStack {
+                        Button(L10n.tr("Done")) { dismiss() }
+                            .keyboardShortcut(.cancelAction)
+                        Spacer()
+                        Text(url.lastPathComponent).font(.headline)
+                        Spacer()
+                    }
+                    .padding()
+                    Divider()
+                    fallbackView
                 }
-                .padding()
-                Divider()
-                fallbackView
+                #endif
             }
-            #endif
+        }
+        .task(id: url.absoluteString) {
+            guard url.isFileURL else {
+                localPreflightError = nil
+                hasValidatedLocalFile = true
+                return
+            }
+            hasValidatedLocalFile = false
+            localPreflightError = nil
+            isPDFDocument = false
+            let preflight = await Task.detached(priority: .utility) { () -> (String?, Bool) in
+                if case .failure(let error) = LIDPreviewPreflight.preflight(localFileURL: url) {
+                    return (error.localizedDescription, false)
+                }
+                #if canImport(PDFKit)
+                guard let document = PDFDocument(url: url) else { return (nil, false) }
+                return (nil, document.pageCount > 0 || document.isLocked)
+                #else
+                return (nil, false)
+                #endif
+            }.value
+            guard !Task.isCancelled else { return }
+            localPreflightError = preflight.0
+            isPDFDocument = preflight.1
+            hasValidatedLocalFile = true
         }
     }
 
@@ -150,6 +192,9 @@ public struct FilePreviewContainerView: View {
             Image(systemName: "doc.fill")
                 .scaledFont(size: 64)
                 .foregroundColor(.accentColor)
+            Text(L10n.tr("Preview is not available for this file type."))
+                .font(.subheadline)
+                .foregroundColor(.secondary)
             Text(url.lastPathComponent)
                 .font(.headline)
             Text(url.path)
@@ -161,6 +206,24 @@ public struct FilePreviewContainerView: View {
             }
             .buttonStyle(.borderedProminent)
             #endif
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func localPreflightErrorView(_ message: String) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: "exclamationmark.triangle")
+                .scaledFont(size: 48)
+                .foregroundColor(.orange)
+            Text(L10n.tr("Unable to Preview File"))
+                .font(.headline)
+            Text(message)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            Button(L10n.tr("Done"), action: dismiss)
+                .buttonStyle(.borderedProminent)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

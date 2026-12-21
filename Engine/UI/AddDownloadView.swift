@@ -155,7 +155,10 @@ public struct AddDownloadView: View {
                     }
                 }
             }
-            .onAppear { applyPrefilledURL() }
+            .onAppear {
+                workerCount = viewModel.appSettings.defaultDownloadThreadCount
+                applyPrefilledURL()
+            }
             .onChange(of: prefilledURL) { _ in applyPrefilledURL() }
             .sheet(isPresented: Binding(
                 get: { previewPlayURL != nil },

@@ -2,6 +2,22 @@ import XCTest
 @testable import DownloadEngineKit
 
 final class SharedRequestBudgetHostTests: XCTestCase {
+    func testInvalidPerHostLimitIsRejectedAndInitializerClamps() async throws {
+        let budget = SharedRequestBudget(maxGlobalRequests: 4, maxRequestsPerHost: 0)
+        let initialLimit = await budget.maxRequestsPerHost
+        XCTAssertEqual(initialLimit, 1)
+
+        do {
+            try await budget.setMaxRequestsPerHost(0)
+            XCTFail("Expected invalid per-host limit to be rejected")
+        } catch {
+            XCTAssertEqual(error as? RequestBudgetError, .invalidLimit(0))
+        }
+
+        let unchangedLimit = await budget.maxRequestsPerHost
+        XCTAssertEqual(unchangedLimit, 1)
+    }
+
     func testPerHostCapDoesNotBlockAnotherHost() async throws {
         let budget = SharedRequestBudget(maxGlobalRequests: 2, maxRequestsPerHost: 1)
         try await budget.acquire(downloadID: "first", host: "CDN.Example")

@@ -224,6 +224,17 @@ public struct BrowserTabSwitcherView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 20) {
+                    if viewModel.hasRecoverableBulkClosedTabs {
+                        Button {
+                            viewModel.restoreBulkClosedTabs()
+                        } label: {
+                            Label(L10n.tr("Restore Closed Tabs"), systemImage: "arrow.uturn.backward")
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+
                     if viewModel.tabs.isEmpty {
                         VStack(spacing: 12) {
                             Spacer(minLength: 40)
@@ -269,6 +280,20 @@ public struct BrowserTabSwitcherView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
+                    if viewModel.pendingUndoTab != nil {
+                        HStack(spacing: 12) {
+                            Text(L10n.tr("Tab closed"))
+                                .font(.subheadline)
+                            Spacer()
+                            Button(L10n.tr("Undo")) {
+                                viewModel.undoClosedTab()
+                            }
+                            .font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(.regularMaterial)
+                    }
                     Divider()
                     actionButtons
                         .padding(.horizontal, 16)
@@ -526,6 +551,18 @@ public struct BrowserTabSwitcherView: View {
                     Label(L10n.tr("Close All Private Tabs"), systemImage: "trash")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.purple)
+                }
+                .padding(.top, 4)
+            }
+
+            if viewModel.tabs.count > 1 {
+                Button(role: .destructive) {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        viewModel.closeAllTabs()
+                    }
+                } label: {
+                    Label(L10n.tr("Close All Tabs"), systemImage: "xmark.circle")
+                        .font(.caption.weight(.semibold))
                 }
                 .padding(.top, 4)
             }

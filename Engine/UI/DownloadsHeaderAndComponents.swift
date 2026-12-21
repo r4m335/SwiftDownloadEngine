@@ -393,10 +393,18 @@ public struct EmptyDownloadsState: View {
 #if canImport(UIKit)
 public struct DocumentExporterSheet: UIViewControllerRepresentable {
     public let url: URL
+    public let urls: [URL]
     @Environment(\.presentationMode) private var presentationMode
 
     public init(url: URL) {
         self.url = url
+        self.urls = [url]
+    }
+
+    public init?(urls: [URL]) {
+        guard let firstURL = urls.first else { return nil }
+        self.url = firstURL
+        self.urls = urls
     }
 
     public func makeCoordinator() -> Coordinator {
@@ -406,7 +414,7 @@ public struct DocumentExporterSheet: UIViewControllerRepresentable {
     }
 
     public func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        let picker = UIDocumentPickerViewController(forExporting: urls, asCopy: true)
         picker.delegate = context.coordinator
         return picker
     }
@@ -445,7 +453,13 @@ public struct ShareSheetView: UIViewControllerRepresentable {
             mode.wrappedValue.dismiss()
         }
         if let popover = controller.popoverPresentationController {
-            popover.sourceRect = CGRect(x: UIScreen.main.bounds.midX, y: UIScreen.main.bounds.midY, width: 0, height: 0)
+            popover.sourceView = controller.view
+            popover.sourceRect = CGRect(
+                x: controller.view.bounds.midX,
+                y: controller.view.bounds.midY,
+                width: 0,
+                height: 0
+            )
             popover.permittedArrowDirections = []
         }
         return controller

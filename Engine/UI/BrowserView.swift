@@ -358,6 +358,9 @@ public struct BrowserView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .sdeBrowserWebsiteDisplaySettingsChanged)) { _ in
+            viewModel.applyCurrentWebsiteDisplayModesToOpenTabs()
+        }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
                 if viewModel.isCapturingMSE {
@@ -889,10 +892,15 @@ public struct BrowserView: View {
     var overflowMenu: some View {
         BrowserOverflowMenu(
             isDesktopMode: viewModel.isCurrentTabDesktopMode,
+            isWebsiteDisplayPreferenceExplicit: viewModel.isCurrentWebsiteDisplayPreferenceExplicit,
+            canClearWebsiteDisplayPreference: viewModel.canClearCurrentWebsiteDisplayPreference,
+            websiteDisplayPreferenceDescription: viewModel.currentWebsiteDisplayPreferenceDescription,
+            websiteDisplayPreferenceResetTitle: viewModel.currentWebsiteDisplayPreferenceResetTitle,
             isWhitelisted: viewModel.isCurrentSiteWhitelisted,
-            hasURL: viewModel.currentURL != nil,
+            hasURL: viewModel.currentWebsiteDomain != nil,
             activeDownloadCount: viewModel.activeDownloadCount,
-            onToggleDesktopMode: { viewModel.toggleDesktopMode() },
+            onSetWebsiteDesktopMode: { viewModel.setWebsiteDisplayMode(isDesktop: $0) },
+            onClearWebsiteDisplayPreference: { viewModel.clearWebsiteDisplayPreference() },
             onShowBookmarksAndHistory: { viewModel.showBookmarksAndHistory() },
             onShowPasswords: { viewModel.showPasswordVault() },
             onShowFormAutofill: { viewModel.showFormAutofill() },
@@ -921,10 +929,15 @@ public struct BrowserView: View {
 
 struct BrowserOverflowMenu: View, Equatable {
     let isDesktopMode: Bool
+    let isWebsiteDisplayPreferenceExplicit: Bool
+    let canClearWebsiteDisplayPreference: Bool
+    let websiteDisplayPreferenceDescription: String
+    let websiteDisplayPreferenceResetTitle: String
     let isWhitelisted: Bool
     let hasURL: Bool
     let activeDownloadCount: Int
-    let onToggleDesktopMode: () -> Void
+    let onSetWebsiteDesktopMode: (Bool) -> Void
+    let onClearWebsiteDisplayPreference: () -> Void
     let onShowBookmarksAndHistory: () -> Void
     let onShowPasswords: () -> Void
     let onShowFormAutofill: () -> Void
@@ -941,6 +954,10 @@ struct BrowserOverflowMenu: View, Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.isDesktopMode == rhs.isDesktopMode &&
+        lhs.isWebsiteDisplayPreferenceExplicit == rhs.isWebsiteDisplayPreferenceExplicit &&
+        lhs.canClearWebsiteDisplayPreference == rhs.canClearWebsiteDisplayPreference &&
+        lhs.websiteDisplayPreferenceDescription == rhs.websiteDisplayPreferenceDescription &&
+        lhs.websiteDisplayPreferenceResetTitle == rhs.websiteDisplayPreferenceResetTitle &&
         lhs.isWhitelisted == rhs.isWhitelisted &&
         lhs.hasURL == rhs.hasURL &&
         lhs.activeDownloadCount == rhs.activeDownloadCount &&
@@ -949,14 +966,25 @@ struct BrowserOverflowMenu: View, Equatable {
 
     var body: some View {
         Menu {
-            // Desktop / Mobile Mode Toggle
-            Button(action: onToggleDesktopMode) {
-                Label(
-                    isDesktopMode ? "Request Mobile Site" : "Request Desktop Site",
-                    systemImage: isDesktopMode ? "iphone" : "desktopcomputer"
+            Toggle(
+                isOn: Binding(
+                    get: { isDesktopMode },
+                    set: onSetWebsiteDesktopMode
                 )
+            ) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(L10n.tr("Desktop Website"), systemImage: "desktopcomputer")
+                    Text(websiteDisplayPreferenceDescription)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
             .disabled(!hasURL)
+            if canClearWebsiteDisplayPreference {
+                Button(action: onClearWebsiteDisplayPreference) {
+                    Label(websiteDisplayPreferenceResetTitle, systemImage: "arrow.uturn.backward")
+                }
+            }
 
             // Bookmarks & History
             Button(action: onShowBookmarksAndHistory) {
@@ -1191,7 +1219,7 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
                     readerSettings: viewModel.readerSettings,
                     webViewProvider: { viewModel.activePDFWebView() },
                     onImportToDownloads: { fileURL, filename in
-                        viewModel.importPDFToDownloads(fileURL: fileURL, filename: filename)
+                        try await viewModel.importPDFToDownloads(fileURL: fileURL, filename: filename)
                     }
                 )
                 #else
@@ -1202,7 +1230,7 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
                     readerArticle: viewModel.readerArticle,
                     readerSettings: viewModel.readerSettings,
                     onImportToDownloads: { fileURL, filename in
-                        viewModel.importPDFToDownloads(fileURL: fileURL, filename: filename)
+                        try await viewModel.importPDFToDownloads(fileURL: fileURL, filename: filename)
                     }
                 )
                 #endif

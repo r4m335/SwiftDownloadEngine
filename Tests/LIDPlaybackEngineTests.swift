@@ -11,6 +11,9 @@ final class LIDPlaybackEngineTests: XCTestCase {
         let localSource = LIDPlayerSource.localFile(url: localURL, title: "Sample Video")
         XCTAssertEqual(localSource.title, "Sample Video")
         XCTAssertEqual(localSource.url, localURL)
+        let canonicalLocalPath = LIDMediaIdentifier.canonicalFilePath(for: localURL.path)
+            ?? localURL.standardizedFileURL.path
+        XCTAssertEqual(localSource.mediaIdentifier, canonicalLocalPath)
         XCTAssertFalse(localSource.isStreaming)
 
         let streamURL = URL(string: "https://example.com/live/index.m3u8")!
@@ -112,6 +115,50 @@ final class LIDPlaybackEngineTests: XCTestCase {
         XCTAssertTrue(clearedRecords.isEmpty)
 
         try? FileManager.default.removeItem(at: tempDir)
+    }
+
+    func testLegacyFileURLHistoryMatchesCanonicalPath() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("LIDLegacyHistory_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let historyURL = directory.appendingPathComponent("history.json")
+        let mediaURL = directory.appendingPathComponent("legacy_video.mp4")
+        let legacyIdentifier = mediaURL.absoluteString
+        let record = LIDPlaybackRecord(
+            mediaIdentifier: legacyIdentifier,
+            title: "Legacy Video",
+            lastPositionSeconds: 42,
+            durationSeconds: 100
+        )
+        let payload = LIDPlaybackHistoryStore.LIDPlaybackHistoryPayload(
+            records: [legacyIdentifier: record]
+        )
+        try DurableStorage.writeAtomically(
+            JSONEncoder().encode(payload),
+            to: historyURL
+        )
+
+        let store = LIDPlaybackHistoryStore(storageURL: historyURL)
+        let resumePosition = await store.resumePosition(mediaIdentifier: mediaURL.path)
+        XCTAssertEqual(resumePosition, 42)
+
+        let records = await store.historyRecords()
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(
+            records.first?.mediaIdentifier,
+            LIDMediaIdentifier.canonicalFilePath(for: mediaURL.path)
+        )
+
+        await store.recordPosition(
+            mediaIdentifier: mediaURL.path,
+            title: "Legacy Video",
+            positionSeconds: 50,
+            durationSeconds: 100
+        )
+        let updatedRecords = await store.historyRecords()
+        XCTAssertEqual(updatedRecords.count, 1)
     }
 
     // MARK: - 4. Playback Speed & Aspect Ratio Models

@@ -119,7 +119,7 @@ public enum BrowserReaderFontFamily: String, CaseIterable, Identifiable, Codable
 /// Codable user-facing preferences stored in UserDefaults (@AppStorage).
 /// Features a `version` field for seamless migrations across app updates.
 public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
-    public static let currentVersion: Int = 8
+    public static let currentVersion: Int = 12
     public static var currentSchemaVersion: Int { currentVersion }
     public static let userDefaultsKey = "com.r4m335.DownloadEngineKit.AppSettings"
 
@@ -127,6 +127,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var schemaVersion: Int { version }
     public var maxConcurrentDownloads: Int
     public var maxGlobalRequests: Int
+    public var maxRequestsPerHost: Int
+    public var defaultDownloadThreadCount: Int
+    public var defaultHTTPDownloadPriority: DownloadPriority
     public var timeoutSeconds: Int
     public var customUserAgent: String?
     public var maxRetryAttempts: Int
@@ -183,6 +186,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     // Browser Navigation & Reader Experience (Workstream B Milestone B.3)
     public var browserHomepage: String
     public var restoreTabsOnLaunch: Bool
+    public var defaultWebsiteDisplayMode: BrowserWebsiteDisplayMode
+    public var websiteDisplayPreferences: [WebsiteDisplayPreference]
     public var readerTheme: BrowserReaderTheme
     public var readerFontFamily: BrowserReaderFontFamily
     public var readerFontSize: Double
@@ -201,6 +206,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         version: currentVersion,
         maxConcurrentDownloads: 3,
         maxGlobalRequests: 12,
+        maxRequestsPerHost: 8,
+        defaultDownloadThreadCount: 6,
+        defaultHTTPDownloadPriority: .normal,
         timeoutSeconds: 30,
         customUserAgent: nil,
         maxRetryAttempts: 3,
@@ -247,6 +255,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         activeSearchEngineID: BrowserSearchEngine.duckDuckGo.rawValue,
         browserHomepage: "https://duckduckgo.com",
         restoreTabsOnLaunch: true,
+        defaultWebsiteDisplayMode: .mobile,
+        websiteDisplayPreferences: [],
         readerTheme: .light,
         readerFontFamily: .serif,
         readerFontSize: 18.0,
@@ -264,6 +274,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         version: Int = currentVersion,
         maxConcurrentDownloads: Int = 3,
         maxGlobalRequests: Int = 12,
+        maxRequestsPerHost: Int = 8,
+        defaultDownloadThreadCount: Int = 6,
+        defaultHTTPDownloadPriority: DownloadPriority = .normal,
         timeoutSeconds: Int = 30,
         customUserAgent: String? = nil,
         maxRetryAttempts: Int = 3,
@@ -310,6 +323,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         activeSearchEngineID: String? = nil,
         browserHomepage: String = "https://duckduckgo.com",
         restoreTabsOnLaunch: Bool = true,
+        defaultWebsiteDisplayMode: BrowserWebsiteDisplayMode = .mobile,
+        websiteDisplayPreferences: [WebsiteDisplayPreference] = [],
         readerTheme: BrowserReaderTheme = .light,
         readerFontFamily: BrowserReaderFontFamily = .serif,
         readerFontSize: Double = 18.0,
@@ -325,6 +340,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.version = version
         self.maxConcurrentDownloads = max(1, maxConcurrentDownloads)
         self.maxGlobalRequests = max(1, maxGlobalRequests)
+        self.maxRequestsPerHost = max(1, maxRequestsPerHost)
+        self.defaultDownloadThreadCount = max(1, min(32, defaultDownloadThreadCount))
+        self.defaultHTTPDownloadPriority = defaultHTTPDownloadPriority
         self.timeoutSeconds = max(5, timeoutSeconds)
         self.customUserAgent = customUserAgent
         self.maxRetryAttempts = max(0, maxRetryAttempts)
@@ -373,6 +391,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.activeSearchEngineID = activeSearchEngineID ?? browserSearchEngine.rawValue
         self.browserHomepage = browserHomepage
         self.restoreTabsOnLaunch = restoreTabsOnLaunch
+        self.defaultWebsiteDisplayMode = defaultWebsiteDisplayMode
+        self.websiteDisplayPreferences = WebsiteDisplayPreferenceStore.normalized(websiteDisplayPreferences)
         self.readerTheme = readerTheme
         self.readerFontFamily = readerFontFamily
         self.readerFontSize = readerFontSize
@@ -393,6 +413,15 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.version = try container.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
         self.maxConcurrentDownloads = try container.decodeIfPresent(Int.self, forKey: .maxConcurrentDownloads) ?? 3
         self.maxGlobalRequests = try container.decodeIfPresent(Int.self, forKey: .maxGlobalRequests) ?? 12
+        self.maxRequestsPerHost = max(1, try container.decodeIfPresent(Int.self, forKey: .maxRequestsPerHost) ?? 8)
+        self.defaultDownloadThreadCount = max(
+            1,
+            min(32, try container.decodeIfPresent(Int.self, forKey: .defaultDownloadThreadCount) ?? 6)
+        )
+        self.defaultHTTPDownloadPriority = try container.decodeIfPresent(
+            DownloadPriority.self,
+            forKey: .defaultHTTPDownloadPriority
+        ) ?? .normal
         self.timeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .timeoutSeconds) ?? 30
         self.customUserAgent = try container.decodeIfPresent(String.self, forKey: .customUserAgent)
         self.maxRetryAttempts = try container.decodeIfPresent(Int.self, forKey: .maxRetryAttempts) ?? 3
@@ -443,6 +472,13 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.activeSearchEngineID = try container.decodeIfPresent(String.self, forKey: .activeSearchEngineID) ?? legacySearchEngine.rawValue
         self.browserHomepage = try container.decodeIfPresent(String.self, forKey: .browserHomepage) ?? "https://duckduckgo.com"
         self.restoreTabsOnLaunch = try container.decodeIfPresent(Bool.self, forKey: .restoreTabsOnLaunch) ?? true
+        self.defaultWebsiteDisplayMode = try container.decodeIfPresent(
+            BrowserWebsiteDisplayMode.self,
+            forKey: .defaultWebsiteDisplayMode
+        ) ?? .mobile
+        self.websiteDisplayPreferences = WebsiteDisplayPreferenceStore.normalized(
+            try container.decodeIfPresent([WebsiteDisplayPreference].self, forKey: .websiteDisplayPreferences) ?? []
+        )
         self.readerTheme = try container.decodeIfPresent(BrowserReaderTheme.self, forKey: .readerTheme) ?? .light
         self.readerFontFamily = try container.decodeIfPresent(BrowserReaderFontFamily.self, forKey: .readerFontFamily) ?? .serif
         self.readerFontSize = try container.decodeIfPresent(Double.self, forKey: .readerFontSize) ?? 18.0
@@ -535,6 +571,8 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         return EngineConfiguration(
             maxConcurrentDownloads: maxConcurrentDownloads,
             maxGlobalRequests: maxGlobalRequests,
+            maxRequestsPerHost: maxRequestsPerHost,
+            defaultHTTPDownloadPriority: defaultHTTPDownloadPriority,
             requestTimeoutSeconds: TimeInterval(timeoutSeconds),
             resourceTimeoutSeconds: TimeInterval(timeoutSeconds * 10),
             userAgent: ua,

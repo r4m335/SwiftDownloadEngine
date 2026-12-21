@@ -1587,4 +1587,9 @@ public actor DownloadQueueManager {
     public func setMaxGlobalRequests(_ limit: Int) async throws {
         try await coordinator.requestBudget.setMaxGlobalRequests(limit)
     }
+
+    /// Updates the maximum number of in-flight HTTP requests allowed per host.
+    public func setMaxRequestsPerHost(_ limit: Int) async throws {
+        try await coordinator.requestBudget.setMaxRequestsPerHost(limit)
+    }
 }

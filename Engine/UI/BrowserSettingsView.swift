@@ -30,6 +30,7 @@ public struct BrowserSettingsView: View {
     // Browser Navigation & Reader Experience
     @State private var browserHomepage: String = "https://duckduckgo.com"
     @State private var restoreTabsOnLaunch: Bool = true
+    @State private var defaultWebsiteDisplayMode: BrowserWebsiteDisplayMode = .mobile
     @State private var readerTheme: BrowserReaderTheme = .light
     @State private var readerFontFamily: BrowserReaderFontFamily = .serif
     @State private var readerFontSize: Double = 18.0
@@ -46,7 +47,7 @@ public struct BrowserSettingsView: View {
             // Section 1: Browser Navigation Experience
             Section(
                 header: Text(L10n.tr("Browser & Navigation Experience")),
-                footer: Text(L10n.tr("Configure search, custom search engines, homepage, tab restoration, and Safari-style Reader Mode appearance."))
+                footer: Text(L10n.tr("Configure search, homepage, tab restoration, website display defaults, and Safari-style Reader Mode appearance. Website-specific choices override this default."))
             ) {
                 Picker(L10n.tr("Default Search Engine"), selection: $activeSearchEngineID) {
                     Section(L10n.tr("Built-in")) {
@@ -88,6 +89,11 @@ public struct BrowserSettingsView: View {
                 }
 
                 Toggle(L10n.tr("Restore Tabs on App Startup"), isOn: $restoreTabsOnLaunch)
+
+                Picker(L10n.tr("Default Website Display Mode"), selection: $defaultWebsiteDisplayMode) {
+                    Text(L10n.tr("Automatic / Mobile")).tag(BrowserWebsiteDisplayMode.mobile)
+                    Text(L10n.tr("Desktop")).tag(BrowserWebsiteDisplayMode.desktop)
+                }
             }
 
             // Section 2: Content Shields & Privacy
@@ -214,7 +220,7 @@ public struct BrowserSettingsView: View {
         .alert(L10n.tr("Browser Settings Applied"), isPresented: $showingSavedAlert) {
             Button(L10n.tr("OK"), role: .cancel) {}
         } message: {
-            Text(L10n.tr("Search engine, content shields, reader mode styling, and media filters have been updated."))
+            Text(L10n.tr("Browser settings, including the default website display mode, have been updated."))
         }
     }
 
@@ -236,6 +242,7 @@ public struct BrowserSettingsView: View {
         self.customSearchEngines = settings.customSearchEngines
         self.browserHomepage = settings.browserHomepage
         self.restoreTabsOnLaunch = settings.restoreTabsOnLaunch
+        self.defaultWebsiteDisplayMode = settings.defaultWebsiteDisplayMode
         self.readerTheme = settings.readerTheme
         self.readerFontFamily = settings.readerFontFamily
         self.readerFontSize = settings.readerFontSize
@@ -259,6 +266,7 @@ public struct BrowserSettingsView: View {
         let cleanHomepage = browserHomepage.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.browserHomepage = cleanHomepage.isEmpty ? "https://duckduckgo.com" : cleanHomepage
         updated.restoreTabsOnLaunch = restoreTabsOnLaunch
+        updated.defaultWebsiteDisplayMode = defaultWebsiteDisplayMode
         updated.readerTheme = readerTheme
         updated.readerFontFamily = readerFontFamily
         updated.readerFontSize = readerFontSize
@@ -281,8 +289,10 @@ public struct BrowserSettingsView: View {
 
             do {
                 try await viewModel.applySettings(updated)
+                NotificationCenter.default.post(name: .sdeBrowserWebsiteDisplaySettingsChanged, object: nil)
                 showingSavedAlert = true
             } catch {
+                NotificationCenter.default.post(name: .sdeBrowserWebsiteDisplaySettingsChanged, object: nil)
                 PipelineLogger.shared.log("[BrowserSettingsView] Failed to apply settings: \(error.localizedDescription)")
             }
         }

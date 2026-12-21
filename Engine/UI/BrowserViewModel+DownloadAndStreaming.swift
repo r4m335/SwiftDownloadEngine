@@ -72,7 +72,7 @@ extension BrowserViewModel {
         downloadCandidateFilename = handoff.suggestedFilename
         downloadCandidateRequestContext = handoff.requestContext
         useBrowserCredentials = handoff.requestContext != nil
-        downloadCandidateThreads = 6
+        downloadCandidateThreads = defaultDownloadThreadCount
         downloadCandidateSpeedLimitKBps = ""
         isShowingDownloadSheet = true
     }
@@ -103,7 +103,7 @@ extension BrowserViewModel {
         downloadCandidateFilename = resolvedFilename
         downloadCandidateRequestContext = candidate.requestContext
         useBrowserCredentials = candidate.requestContext != nil
-        downloadCandidateThreads = 6
+        downloadCandidateThreads = defaultDownloadThreadCount
         downloadCandidateSpeedLimitKBps = ""
         isShowingDownloadSheet = true
     }
@@ -211,7 +211,7 @@ extension BrowserViewModel {
                     try await delegate.handleDownloadRequest(
                         url: url,
                         filename: finalName,
-                        threadCount: 6,
+                        threadCount: defaultDownloadThreadCount,
                         speedLimitBytesPerSecond: nil,
                         headers: effectiveContext?.effectiveHeaders(for: url)
                     )
@@ -281,7 +281,7 @@ extension BrowserViewModel {
                 : preferredFilename
             self.downloadCandidateRequestContext = resource.requestContext ?? candidate.requestContext
             self.useBrowserCredentials = (resource.requestContext != nil || candidate.requestContext != nil)
-            self.downloadCandidateThreads = 6
+            self.downloadCandidateThreads = defaultDownloadThreadCount
             self.downloadCandidateSpeedLimitKBps = ""
             self.isShowingQualityPicker = false
             self.selectedQualityOption = nil

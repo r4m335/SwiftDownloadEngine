@@ -141,10 +141,10 @@ final class BrowserWebViewSession {
 #if os(iOS)
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        if #available(iOS 13.0, *) {
+#endif
+        if #available(iOS 13.0, macOS 10.15, *) {
             config.defaultWebpagePreferences.preferredContentMode = isDesktop ? .desktop : .mobile
         }
-#endif
 
         // Native Content Blocking & Privacy Shields (Granular Multi-List Configuration)
         viewModel.contentBlocker.apply(
@@ -976,7 +976,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                         try await vm.downloadDelegate?.handleDownloadRequest(
                         url: linkURL,
                         filename: nil,
-                        threadCount: 4,
+                        threadCount: vm.defaultDownloadThreadCount,
                         speedLimitBytesPerSecond: nil,
                         headers: [:]
                     )
@@ -1009,6 +1009,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     public func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
+        preferences: WKWebpagePreferences,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
         guard let url = navigationAction.request.url else {
@@ -1054,6 +1055,9 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
            !httpsUpgradeFallbackHosts.contains(host),
            let upgradedURL = BrowserURLResolver.upgradedHTTPSURL(for: url) {
             pendingHTTPSUpgrades[upgradedURL.absoluteString] = url
+            if let mode = viewModel?.prepareWebsiteDisplayMode(for: upgradedURL, tabID: tabID) {
+                preferences.preferredContentMode = mode == .desktop ? .desktop : .mobile
+            }
             decisionHandler(.cancel)
             webView.load(URLRequest(url: upgradedURL))
             return
@@ -1124,6 +1128,10 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         switch decision {
         case .allowSameTab:
+            if isMainFrame, url.host != nil,
+               let mode = viewModel?.prepareWebsiteDisplayMode(for: url, tabID: tabID) {
+                preferences.preferredContentMode = mode == .desktop ? .desktop : .mobile
+            }
             if let host = url.host {
                 viewModel?.recordTabOrigin(host, for: tabID)
             }

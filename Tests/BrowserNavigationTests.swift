@@ -25,6 +25,31 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertNil(manager.activeTabID)
     }
 
+    func testTabManagerRestoresClosedTabAtOriginalPositionAndGroup() {
+        let first = BrowserTabState(url: URL(string: "https://example.com/first"))
+        var manager = BrowserTabManager(initialTab: first)
+        let group = manager.createGroup(title: "Work")
+        let secondID = manager.createTab(select: false)
+        _ = manager.addTabToGroup(tabID: secondID, groupID: group.id)
+        var second = manager.tab(withID: secondID)!
+        second.url = URL(string: "https://example.com/second")
+        _ = manager.updateTab(second)
+
+        let snapshot = BrowserClosedTabSnapshot(
+            tab: second,
+            originalPosition: 1,
+            group: group,
+            wasActive: true
+        )
+        _ = manager.closeTab(secondID)
+
+        XCTAssertTrue(manager.restoreTab(snapshot, select: snapshot.wasActive))
+        XCTAssertEqual(manager.tabs.map(\.id), [first.id, secondID])
+        XCTAssertEqual(manager.activeTabID, secondID)
+        XCTAssertEqual(manager.tab(withID: secondID)?.groupID, group.id)
+        XCTAssertEqual(manager.groups.first?.id, group.id)
+    }
+
     func testEdgePolicyOnlyAcceptsDirectionalEdgeGestures() {
         let policy = BrowserEdgeGesturePolicy(activationWidth: 32, minimumTranslation: 60)
 

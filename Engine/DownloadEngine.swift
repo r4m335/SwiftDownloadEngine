@@ -242,7 +242,10 @@ public actor DownloadEngine {
         self.readabilityVerifier = readabilityVerifier
         let effectiveSession = session ?? ForegroundURLSession.make()
         let persistence = try DownloadPersistenceStore(storageDirectoryURL: storageDirectoryURL)
-        let budget = SharedRequestBudget(maxGlobalRequests: configuration.maxGlobalRequests)
+        let budget = SharedRequestBudget(
+            maxGlobalRequests: configuration.maxGlobalRequests,
+            maxRequestsPerHost: configuration.maxRequestsPerHost
+        )
         let limiter = BandwidthLimiter(bytesPerSecond: configuration.globalBandwidthLimitBytesPerSecond)
         let bgManager: BackgroundDownloadSessionManager?
         if let backgroundSessionManager {
@@ -284,6 +287,8 @@ public actor DownloadEngine {
         storageDirectoryURL: URL? = nil,
         maxConcurrentDownloads: Int = 3,
         maxGlobalRequests: Int = 12,
+        maxRequestsPerHost: Int = 8,
+        defaultHTTPDownloadPriority: DownloadPriority = .normal,
         globalBandwidthLimit: Int64? = nil,
         session: URLSession? = nil,
         backgroundSessionManager: BackgroundDownloadSessionManager? = nil,
@@ -292,6 +297,8 @@ public actor DownloadEngine {
         let config = EngineConfiguration(
             maxConcurrentDownloads: maxConcurrentDownloads,
             maxGlobalRequests: maxGlobalRequests,
+            maxRequestsPerHost: maxRequestsPerHost,
+            defaultHTTPDownloadPriority: defaultHTTPDownloadPriority,
             globalBandwidthLimitBytesPerSecond: globalBandwidthLimit
         )
         let effectiveSession = session ?? ForegroundURLSession.make()
@@ -345,6 +352,7 @@ public actor DownloadEngine {
         self.configuration = newConfig
         try await queueManager.setMaxConcurrentDownloads(newConfig.maxConcurrentDownloads)
         try await queueManager.setMaxGlobalRequests(newConfig.maxGlobalRequests)
+        try await queueManager.setMaxRequestsPerHost(newConfig.maxRequestsPerHost)
         await coordinator.globalBandwidthLimiter.setRateLimit(newConfig.globalBandwidthLimitBytesPerSecond)
         if previous.proxyEnabled != newConfig.proxyEnabled ||
             previous.proxyHost != newConfig.proxyHost ||
@@ -425,13 +433,13 @@ public actor DownloadEngine {
     ///
     /// - Parameters:
     ///   - request: Target download request configuration.
-    ///   - priority: Scheduling priority (.high, .normal, .low).
+    ///   - priority: Explicit scheduling priority; nil uses the configured HTTP default.
     ///   - autoStart: If true, immediately triggers the queue scheduler.
     /// - Returns: Initial immutable snapshot of the added download.
     @discardableResult
     public func addDownload(
         _ request: DownloadRequest,
-        priority: DownloadPriority = .normal,
+        priority: DownloadPriority? = nil,
         autoStart: Bool = true
     ) async throws -> DownloadSnapshot {
         switch DownloadURLPolicy.classify(request.url) {
@@ -448,7 +456,11 @@ public actor DownloadEngine {
             }
         }
         await attachListeners()
-        let item = try await queueManager.add(request, priority: priority, autoStart: autoStart)
+        let item = try await queueManager.add(
+            request,
+            priority: priority ?? configuration.defaultHTTPDownloadPriority,
+            autoStart: autoStart
+        )
         let snap = await makeSnapshot(from: item)
         previousStates[request.id] = item.state
         terminalEventsEmitted.remove(request.id)
@@ -774,13 +786,14 @@ public actor DownloadEngine {
     @discardableResult
     public func addDownloads(
         _ requests: [DownloadRequest],
-        priority: DownloadPriority = .normal,
+        priority: DownloadPriority? = nil,
         autoStart: Bool = true
     ) async throws -> [DownloadSnapshot] {
         await attachListeners()
         var added: [DownloadSnapshot] = []
+        let resolvedPriority = priority ?? configuration.defaultHTTPDownloadPriority
         for req in requests {
-            let snap = try await addDownload(req, priority: priority, autoStart: false)
+            let snap = try await addDownload(req, priority: resolvedPriority, autoStart: false)
             added.append(snap)
         }
         if autoStart {
@@ -991,6 +1004,11 @@ public actor DownloadEngine {
     /// Updates the global in-flight HTTP request limit across all downloads.
     public func setMaxGlobalRequests(_ limit: Int) async throws {
         try await queueManager.setMaxGlobalRequests(limit)
+    }
+
+    /// Updates the maximum number of in-flight HTTP requests allowed per host.
+    public func setMaxRequestsPerHost(_ limit: Int) async throws {
+        try await queueManager.setMaxRequestsPerHost(limit)
     }
 
     /// Updates or removes the global bandwidth rate limit.

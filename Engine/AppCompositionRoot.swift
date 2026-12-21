@@ -269,7 +269,10 @@ public final class AppCompositionRoot {
             maximumConnectionsPerHost: SegmentAllocator.maxThreadCount,
             proxyDictionary: config.connectionProxyDictionary
         )
-        let budget = SharedRequestBudget(maxGlobalRequests: config.maxGlobalRequests)
+        let budget = SharedRequestBudget(
+            maxGlobalRequests: config.maxGlobalRequests,
+            maxRequestsPerHost: config.maxRequestsPerHost
+        )
         let limiter = BandwidthLimiter(bytesPerSecond: config.globalBandwidthLimitBytesPerSecond)
 
         let hostCapabilitiesStore = HostCapabilitiesStore(userDefaults: userDefaults)
@@ -443,7 +446,10 @@ public final class AppCompositionRoot {
         let urlInspector = URLInspector()
 
         let session = ForegroundURLSession.make(maximumConnectionsPerHost: SegmentAllocator.maxThreadCount)
-        let budget = SharedRequestBudget(maxGlobalRequests: configuration.maxGlobalRequests)
+        let budget = SharedRequestBudget(
+            maxGlobalRequests: configuration.maxGlobalRequests,
+            maxRequestsPerHost: configuration.maxRequestsPerHost
+        )
         let limiter = BandwidthLimiter(bytesPerSecond: configuration.globalBandwidthLimitBytesPerSecond)
 
         let hostCapabilitiesStore = HostCapabilitiesStore(userDefaults: defaults)

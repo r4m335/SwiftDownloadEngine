@@ -18,6 +18,62 @@ import PDFKit
 import QuickLookThumbnailing
 #endif
 
+final class InFlightRequestStore<Value: Sendable>: @unchecked Sendable {
+    struct Request: Sendable {
+        let id: UUID
+        fileprivate let waiterID: UUID
+        let task: Task<Value?, Never>
+    }
+
+    private struct Entry {
+        let id: UUID
+        let task: Task<Value?, Never>
+        var waiterIDs: Set<UUID>
+    }
+
+    private let lock = NSLock()
+    private var entries: [String: Entry] = [:]
+
+    func begin(
+        for key: String,
+        operation: @escaping @Sendable () async -> Value?
+    ) -> Request {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let waiterID = UUID()
+        if var entry = entries[key] {
+            entry.waiterIDs.insert(waiterID)
+            entries[key] = entry
+            return Request(id: entry.id, waiterID: waiterID, task: entry.task)
+        }
+
+        let id = UUID()
+        let task = Task.detached(priority: .utility, operation: operation)
+        entries[key] = Entry(id: id, task: task, waiterIDs: [waiterID])
+        return Request(id: id, waiterID: waiterID, task: task)
+    }
+
+    func finish(_ request: Request, for key: String, cancelIfUnused: Bool = false) {
+        var taskToCancel: Task<Value?, Never>?
+        lock.lock()
+        if var entry = entries[key],
+           entry.id == request.id,
+           entry.waiterIDs.remove(request.waiterID) != nil {
+            if entry.waiterIDs.isEmpty {
+                entries.removeValue(forKey: key)
+                if cancelIfUnused {
+                    taskToCancel = entry.task
+                }
+            } else {
+                entries[key] = entry
+            }
+        }
+        lock.unlock()
+        taskToCancel?.cancel()
+    }
+}
+
 /// Generates, caches, and automatically prunes thumbnails for videos, images, PDFs,
 /// audio artwork, and QuickLook-supported documents inside the app.
 public final class FileThumbnailManager: @unchecked Sendable {
@@ -33,6 +89,8 @@ public final class FileThumbnailManager: @unchecked Sendable {
     private let ioQueue = DispatchQueue(label: "com.swiftdownloadengine.thumbnail.io", qos: .utility)
 
     #if canImport(UIKit)
+    private let inFlightRequests = InFlightRequestStore<UIImage>()
+
     private let memoryCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 180
@@ -181,13 +239,25 @@ public final class FileThumbnailManager: @unchecked Sendable {
             return diskImage
         }
 
-        let generated = await generateThumbnail(for: url, targetSize: targetSize)
-        if let generated {
+        guard !Task.isCancelled else { return nil }
+        let request = inFlightRequests.begin(for: key) { [weak self] in
+            guard let self, !Task.isCancelled,
+                  let generated = await self.generateThumbnail(for: url, targetSize: targetSize),
+                  !Task.isCancelled else {
+                return nil
+            }
             let cost = Int(generated.size.width * generated.size.height * 4)
-            memoryCache.setObject(generated, forKey: nsKey, cost: cost)
-            saveToDisk(generated, at: diskURL)
+            self.memoryCache.setObject(generated, forKey: key as NSString, cost: cost)
+            self.saveToDisk(generated, at: diskURL)
+            return generated
         }
-        return generated
+        let generated = await withTaskCancellationHandler {
+            await request.task.value
+        } onCancel: {
+            self.inFlightRequests.finish(request, for: key, cancelIfUnused: true)
+        }
+        inFlightRequests.finish(request, for: key)
+        return Task.isCancelled ? nil : generated
     }
 
     private func loadFromDisk(at url: URL) -> UIImage? {
@@ -215,43 +285,48 @@ public final class FileThumbnailManager: @unchecked Sendable {
     }
 
     private func generateThumbnail(for url: URL, targetSize: CGSize) async -> UIImage? {
+        guard !Task.isCancelled else { return nil }
         let ext = url.pathExtension.lowercased()
 
         // 1. Images (downsampled via ImageIO)
         let imageExts: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff", "ico"]
         if imageExts.contains(ext) {
             if let img = await downsampleImage(at: url, maxPixelSize: max(targetSize.width, targetSize.height) * 2) {
-                return img
+                return Task.isCancelled ? nil : img
             }
+            guard !Task.isCancelled else { return nil }
         }
 
         // 2. Videos (AVAssetImageGenerator)
         let videoExts: Set<String> = ["mp4", "m4v", "mov", "mkv", "webm", "avi", "ts", "m2ts", "mts", "flv", "wmv", "3gp", "vob"]
         if videoExts.contains(ext) {
             if let img = await generateVideoThumbnail(at: url, maxSize: CGSize(width: targetSize.width * 2, height: targetSize.height * 2)) {
-                return img
+                return Task.isCancelled ? nil : img
             }
+            guard !Task.isCancelled else { return nil }
         }
 
         // 3. PDFs (PDFKit first page)
         if ext == "pdf" {
             if let img = await generatePDFThumbnail(at: url, maxSize: CGSize(width: targetSize.width * 2, height: targetSize.height * 2)) {
-                return img
+                return Task.isCancelled ? nil : img
             }
+            guard !Task.isCancelled else { return nil }
         }
 
         // 4. Audio artwork (ID3 / iTunes metadata)
         let audioExts: Set<String> = ["mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "alac", "aiff"]
         if audioExts.contains(ext) {
             if let img = await generateAudioArtworkThumbnail(at: url) {
-                return img
+                return Task.isCancelled ? nil : img
             }
+            guard !Task.isCancelled else { return nil }
         }
 
         // 5. Fallback: Apple QuickLookThumbnailing (covers Office docs, RTF, Keynote/Pages/Numbers, additional media)
         #if canImport(QuickLookThumbnailing) && !os(watchOS)
         if let img = await generateQuickLookThumbnail(at: url, size: targetSize) {
-            return img
+            return Task.isCancelled ? nil : img
         }
         #endif
 
@@ -259,7 +334,8 @@ public final class FileThumbnailManager: @unchecked Sendable {
     }
 
     private func downsampleImage(at url: URL, maxPixelSize: CGFloat) async -> UIImage? {
-        await Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) {
+            guard !Task.isCancelled else { return nil }
             #if canImport(ImageIO)
             let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
             guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
@@ -274,16 +350,23 @@ public final class FileThumbnailManager: @unchecked Sendable {
             guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary) else {
                 return nil
             }
+            guard !Task.isCancelled else { return nil }
             return UIImage(cgImage: cgImage)
             #else
             guard let data = try? Data(contentsOf: url) else { return nil }
             return UIImage(data: data)
             #endif
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     private func generateVideoThumbnail(at url: URL, maxSize: CGSize) async -> UIImage? {
-        await Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) {
+            guard !Task.isCancelled else { return nil }
             #if canImport(AVFoundation)
             let asset = AVURLAsset(url: url)
             let generator = AVAssetImageGenerator(asset: asset)
@@ -291,57 +374,88 @@ public final class FileThumbnailManager: @unchecked Sendable {
             generator.maximumSize = maxSize
             let time = CMTime(seconds: 1.0, preferredTimescale: 600)
             if let cgImage = try? generator.copyCGImage(at: time, actualTime: nil) {
-                return UIImage(cgImage: cgImage)
+                return Task.isCancelled ? nil : UIImage(cgImage: cgImage)
             }
             if let cgZero = try? generator.copyCGImage(at: .zero, actualTime: nil) {
-                return UIImage(cgImage: cgZero)
+                return Task.isCancelled ? nil : UIImage(cgImage: cgZero)
             }
             #endif
             return nil
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     private func generatePDFThumbnail(at url: URL, maxSize: CGSize) async -> UIImage? {
-        await Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) {
+            guard !Task.isCancelled else { return nil }
             #if canImport(PDFKit)
             guard let document = PDFDocument(url: url),
                   let page = document.page(at: 0) else {
                 return nil
             }
+            guard !Task.isCancelled else { return nil }
             return page.thumbnail(of: maxSize, for: .mediaBox)
             #else
             return nil
             #endif
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     private func generateAudioArtworkThumbnail(at url: URL) async -> UIImage? {
-        await Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) {
+            guard !Task.isCancelled else { return nil }
             #if canImport(AVFoundation)
             let asset = AVURLAsset(url: url)
             for item in asset.commonMetadata where item.commonKey == .commonKeyArtwork {
                 if let data = item.dataValue, let img = UIImage(data: data) {
-                    return img
+                    return Task.isCancelled ? nil : img
                 }
             }
             #endif
             return nil
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     #if canImport(QuickLookThumbnailing) && !os(watchOS)
     private func generateQuickLookThumbnail(at url: URL, size: CGSize) async -> UIImage? {
-        await withCheckedContinuation { continuation in
-            let scale = UIScreen.main.scale
-            let request = QLThumbnailGenerator.Request(
-                fileAt: url,
-                size: size,
-                scale: scale,
-                representationTypes: .thumbnail
-            )
-            QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
-                continuation.resume(returning: representation?.uiImage)
+        guard !Task.isCancelled else { return nil }
+        let request = QLThumbnailGenerator.Request(
+            fileAt: url,
+            size: size,
+            scale: UIScreen.main.scale,
+            representationTypes: .thumbnail
+        )
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard !Task.isCancelled else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, error in
+                    if let error {
+                        PipelineLogger.shared.log(
+                            "[FileThumbnailManager] QuickLook failed for '\(url.lastPathComponent)': \(error.localizedDescription)"
+                        )
+                    }
+                    continuation.resume(returning: representation?.uiImage)
+                }
             }
+        } onCancel: {
+            QLThumbnailGenerator.shared.cancel(request)
         }
     }
     #endif

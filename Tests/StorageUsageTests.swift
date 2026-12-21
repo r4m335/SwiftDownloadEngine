@@ -73,18 +73,79 @@ final class StorageUsageTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: videoFile.path))
     }
 
-    func testListDirectoryEntriesFoldersFirst() throws {
+    func testAnalyzeAsyncMatchesSynchronousReport() async throws {
+        let file = tempRoot.appendingPathComponent("async.pdf")
+        try Data(repeating: 0x07, count: 128).write(to: file)
+
+        let synchronous = StorageUsageAnalyzer.analyze(in: tempRoot)
+        let asynchronous = await StorageUsageAnalyzer.analyzeAsync(in: tempRoot)
+
+        XCTAssertEqual(asynchronous.categoryUsages, synchronous.categoryUsages)
+        XCTAssertEqual(asynchronous.totalDownloadsBytes, synchronous.totalDownloadsBytes)
+        XCTAssertEqual(asynchronous.totalDownloadsCount, synchronous.totalDownloadsCount)
+        XCTAssertEqual(asynchronous.partialFiles, synchronous.partialFiles)
+        XCTAssertEqual(asynchronous.partialFilesBytes, synchronous.partialFilesBytes)
+        XCTAssertEqual(asynchronous.warnings, synchronous.warnings)
+    }
+
+    func testAnalyzeReportsWhenBaseDirectoryCannotBeScanned() {
+        let missingDirectory = tempRoot.appendingPathComponent("missing", isDirectory: true)
+        let report = StorageUsageAnalyzer.analyze(in: missingDirectory)
+
+        XCTAssertFalse(report.warnings.isEmpty)
+    }
+
+    func testClearPartialFilesAsyncDeletesOrphans() async throws {
+        let orphan = tempRoot.appendingPathComponent("orphan.tmp")
+        try Data(repeating: 0x08, count: 64).write(to: orphan)
+
+        let result = await StorageUsageAnalyzer.clearPartialFilesAsync(in: tempRoot)
+
+        XCTAssertEqual(result.deletedFileCount, 1)
+        XCTAssertEqual(result.freedBytes, 64)
+        XCTAssertTrue(result.failures.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path))
+    }
+
+    func testListDirectoryEntriesFoldersFirst() async throws {
         let subDir = tempRoot.appendingPathComponent("ZetaFolder", isDirectory: true)
         try FileManager.default.createDirectory(at: subDir, withIntermediateDirectories: true)
         let fileA = tempRoot.appendingPathComponent("alpha.pdf")
         try Data("pdf".utf8).write(to: fileA)
 
-        let entries = DownloadsDirectoryManager.listDirectoryEntries(in: tempRoot)
+        let entries = try await DownloadsDirectoryManager.listDirectoryEntriesAsync(in: tempRoot)
         XCTAssertEqual(entries.count, 2)
         XCTAssertTrue(entries[0].isDirectory)
         XCTAssertEqual(entries[0].name, "ZetaFolder")
         XCTAssertFalse(entries[1].isDirectory)
         XCTAssertEqual(entries[1].name, "alpha.pdf")
         XCTAssertEqual(entries[1].category, .documents)
+    }
+
+    func testListDirectoryEntriesThrowsWhenDirectoryCannotBeRead() {
+        let missingDirectory = tempRoot.appendingPathComponent("missing", isDirectory: true)
+        XCTAssertThrowsError(
+            try DownloadsDirectoryManager.listDirectoryEntries(in: missingDirectory, within: tempRoot)
+        )
+    }
+
+    func testListDirectoryEntriesRejectsSymlinkOutsideRoot() throws {
+        let outsideDirectory = tempRoot.deletingLastPathComponent()
+            .appendingPathComponent("StorageUsageTests_Outside_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outsideDirectory) }
+
+        let link = tempRoot.appendingPathComponent("OutsideLink", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outsideDirectory)
+
+        XCTAssertFalse(DownloadsDirectoryManager.isWithinDirectory(link, baseDirectory: tempRoot))
+        XCTAssertThrowsError(
+            try DownloadsDirectoryManager.listDirectoryEntries(in: link, within: tempRoot)
+        )
+    }
+
+    func testIsWithinDirectoryRejectsSiblingWithSharedPathPrefix() {
+        let sibling = URL(fileURLWithPath: tempRoot.path + "-sibling", isDirectory: true)
+        XCTAssertFalse(DownloadsDirectoryManager.isWithinDirectory(sibling, baseDirectory: tempRoot))
     }
 }

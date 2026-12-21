@@ -31,16 +31,17 @@ public actor LIDPlaybackHistoryStore {
         selectedSubtitleTrackId: String? = nil
     ) {
         ensureLoaded()
+        let identifier = LIDMediaIdentifier.normalized(mediaIdentifier)
 
         let isCompleted = durationSeconds > 0 && (positionSeconds >= (durationSeconds - 5.0) || positionSeconds >= (durationSeconds * 0.97))
         let effectivePosition = isCompleted ? 0.0 : positionSeconds
 
-        let existing = records[mediaIdentifier]
+        let existing = records[identifier]
         let audioId = selectedAudioTrackId ?? existing?.selectedAudioTrackId
         let subId = selectedSubtitleTrackId ?? existing?.selectedSubtitleTrackId
 
         let record = LIDPlaybackRecord(
-            mediaIdentifier: mediaIdentifier,
+            mediaIdentifier: identifier,
             title: title,
             lastPositionSeconds: effectivePosition,
             durationSeconds: durationSeconds,
@@ -50,7 +51,7 @@ public actor LIDPlaybackHistoryStore {
             selectedSubtitleTrackId: subId
         )
 
-        records[mediaIdentifier] = record
+        records[identifier] = record
         persistToDisk()
     }
 
@@ -61,27 +62,29 @@ public actor LIDPlaybackHistoryStore {
         subtitleTrackId: String?
     ) {
         ensureLoaded()
-        guard var existing = records[mediaIdentifier] else { return }
+        let identifier = LIDMediaIdentifier.normalized(mediaIdentifier)
+        guard var existing = records[identifier] else { return }
         if let audioId = audioTrackId {
             existing.selectedAudioTrackId = audioId
         }
         if let subId = subtitleTrackId {
             existing.selectedSubtitleTrackId = subId
         }
-        records[mediaIdentifier] = existing
+        records[identifier] = existing
         persistToDisk()
     }
 
     /// Retrieves the full playback record for an asset, if available.
     public func playbackRecord(mediaIdentifier: String) -> LIDPlaybackRecord? {
         ensureLoaded()
-        return records[mediaIdentifier]
+        return records[LIDMediaIdentifier.normalized(mediaIdentifier)]
     }
 
     /// Retrieves the resume position in seconds for an asset, or nil if none or completed.
     public func resumePosition(mediaIdentifier: String) -> Double? {
         ensureLoaded()
-        guard let record = records[mediaIdentifier], !record.isCompleted else {
+        let identifier = LIDMediaIdentifier.normalized(mediaIdentifier)
+        guard let record = records[identifier], !record.isCompleted else {
             return nil
         }
         // Only resume if user had watched more than 3 seconds
@@ -100,7 +103,7 @@ public actor LIDPlaybackHistoryStore {
     /// Clears a specific record or all history.
     public func deleteRecord(mediaIdentifier: String) {
         ensureLoaded()
-        records.removeValue(forKey: mediaIdentifier)
+        records.removeValue(forKey: LIDMediaIdentifier.normalized(mediaIdentifier))
         persistToDisk()
     }
 
@@ -146,11 +149,50 @@ public actor LIDPlaybackHistoryStore {
                 }
             ) as LIDPlaybackHistoryPayload? {
                 self.records = payload.records
+                normalizeRecordIdentifiers()
             }
         } catch {
             PipelineLogger.shared.log(stage: .persistence, message: "[LIDPlaybackHistoryStore] Corrupt playback history at \(storageURL.path) was quarantined: \(error)")
             self.records = [:]
         }
+    }
+
+    private func normalizeRecordIdentifiers() {
+        var normalizedRecords: [String: LIDPlaybackRecord] = [:]
+        let recordsByRecency = records.values.sorted {
+            if $0.lastPlayedAt != $1.lastPlayedAt {
+                return $0.lastPlayedAt > $1.lastPlayedAt
+            }
+            let firstIsCanonical = LIDMediaIdentifier.canonicalFilePath(
+                for: $0.mediaIdentifier
+            ) == $0.mediaIdentifier
+            let secondIsCanonical = LIDMediaIdentifier.canonicalFilePath(
+                for: $1.mediaIdentifier
+            ) == $1.mediaIdentifier
+            if firstIsCanonical != secondIsCanonical {
+                return firstIsCanonical
+            }
+            return $0.mediaIdentifier < $1.mediaIdentifier
+        }
+        for record in recordsByRecency {
+            let identifier = LIDMediaIdentifier.normalized(record.mediaIdentifier)
+            let normalizedRecord = LIDPlaybackRecord(
+                mediaIdentifier: identifier,
+                title: record.title,
+                lastPositionSeconds: record.lastPositionSeconds,
+                durationSeconds: record.durationSeconds,
+                lastPlayedAt: record.lastPlayedAt,
+                isCompleted: record.isCompleted,
+                selectedAudioTrackId: record.selectedAudioTrackId,
+                selectedSubtitleTrackId: record.selectedSubtitleTrackId
+            )
+            if let current = normalizedRecords[identifier],
+               current.lastPlayedAt >= normalizedRecord.lastPlayedAt {
+                continue
+            }
+            normalizedRecords[identifier] = normalizedRecord
+        }
+        records = normalizedRecords
     }
 
     private func persistToDisk() {

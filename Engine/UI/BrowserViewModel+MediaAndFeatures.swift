@@ -881,7 +881,7 @@ extension BrowserViewModel {
                         try await downloadDelegate?.handleDownloadRequest(
                             url: plan.transferURL,
                             filename: plan.filename.isEmpty ? nil : plan.filename,
-                            threadCount: 6,
+                            threadCount: defaultDownloadThreadCount,
                             speedLimitBytesPerSecond: nil,
                             headers: headers
                         )
@@ -890,7 +890,7 @@ extension BrowserViewModel {
                     try await downloadDelegate?.handleDownloadRequest(
                         url: url,
                         filename: suggestedFilename.isEmpty ? nil : suggestedFilename,
-                        threadCount: 6,
+                        threadCount: defaultDownloadThreadCount,
                         speedLimitBytesPerSecond: nil,
                         headers: (requestContext ?? resContext)?.effectiveHeaders(
                             for: url,
@@ -1161,7 +1161,7 @@ extension BrowserViewModel {
         downloadCandidateFilename = BrowserURLResolver.suggestedFilename(from: url)
         downloadCandidateRequestContext = nil
         useBrowserCredentials = false
-        downloadCandidateThreads = 6
+        downloadCandidateThreads = defaultDownloadThreadCount
         downloadCandidateSpeedLimitKBps = ""
         isShowingDownloadSheet = true
     }
@@ -1780,7 +1780,8 @@ extension BrowserViewModel {
         pdfExportManager.prepareSession(
             title: pageTitle,
             url: currentURL,
-            preferReaderMode: preferReaderMode && readerArticle != nil
+            preferReaderMode: preferReaderMode && readerArticle != nil,
+            isIncognito: isCurrentTabIncognito
         )
         isShowingPDFExportSheet = true
     }
@@ -1791,19 +1792,19 @@ extension BrowserViewModel {
     }
     #endif
 
-    public func importPDFToDownloads(fileURL: URL, filename: String) {
-        guard let delegate = downloadDelegate else { return }
+    public func importPDFToDownloads(fileURL: URL, filename: String) async throws {
+        guard let delegate = downloadDelegate else {
+            throw BrowserDownloadDelegateError.completedFileImportUnavailable
+        }
         let fileSize = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value
         let sourceURL = currentURL
-        Task {
-            try? await delegate.importCompletedBrowserFile(
-                fileURL: fileURL,
-                filename: filename,
-                expectedSize: fileSize,
-                originalURL: sourceURL,
-                mimeType: "application/pdf"
-            )
-        }
+        try await delegate.importCompletedBrowserFile(
+            fileURL: fileURL,
+            filename: filename,
+            expectedSize: fileSize,
+            originalURL: sourceURL,
+            mimeType: "application/pdf"
+        )
     }
 }
 #endif

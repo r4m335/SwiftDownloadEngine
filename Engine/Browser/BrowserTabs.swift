@@ -93,6 +93,26 @@ public struct BrowserTabGroup: Identifiable, Equatable, Sendable, Codable {
     }
 }
 
+public struct BrowserClosedTabSnapshot: Equatable, Sendable, Identifiable {
+    public var id: UUID { tab.id }
+    public let tab: BrowserTabState
+    public let originalPosition: Int
+    public let group: BrowserTabGroup?
+    public let wasActive: Bool
+
+    public init(
+        tab: BrowserTabState,
+        originalPosition: Int,
+        group: BrowserTabGroup?,
+        wasActive: Bool
+    ) {
+        self.tab = tab
+        self.originalPosition = originalPosition
+        self.group = group
+        self.wasActive = wasActive
+    }
+}
+
 /// Retains tab-scoped resource discovery, variant stream items, and selections
 /// so that switching tabs preserves each tab's individual resource inspector state.
 public struct BrowserTabResourceState: Sendable, Equatable {
@@ -176,6 +196,21 @@ public struct BrowserTabManager: Sendable, Equatable {
 
     public func tab(withID id: UUID) -> BrowserTabState? {
         tabs.first(where: { $0.id == id })
+    }
+
+    @discardableResult
+    public mutating func restoreTab(_ snapshot: BrowserClosedTabSnapshot, select: Bool = false) -> Bool {
+        guard !tabs.contains(where: { $0.id == snapshot.tab.id }) else { return false }
+        if let group = snapshot.group, !groups.contains(where: { $0.id == group.id }) {
+            groups.append(group)
+        }
+
+        let insertionIndex = min(max(snapshot.originalPosition, 0), tabs.count)
+        tabs.insert(snapshot.tab, at: insertionIndex)
+        if select || activeTabID == nil {
+            activeTabID = snapshot.tab.id
+        }
+        return true
     }
 
     @discardableResult

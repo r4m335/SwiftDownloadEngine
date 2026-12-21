@@ -256,6 +256,85 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
         }
     }
 
+    func testFolderHierarchyValidationAndNestedDeletion() async throws {
+        let history = LIDPlaybackHistoryStore(storageURL: storageDir.appendingPathComponent("hierarchy-history.json"))
+        let store = await MainActor.run {
+            LIDLibraryStore(storageDirectory: storageDir, historyStore: history)
+        }
+
+        await MainActor.run {
+            let parent = store.createFolder(name: "Movies")
+            let duplicate = store.createFolder(name: "movies")
+            XCTAssertEqual(duplicate.name, "movies (2)")
+            let child = store.createFolder(name: "Sci-Fi", parentID: parent.id)
+            let grandchild = store.createFolder(name: "Space Opera", parentID: child.id)
+            let invalidParent = store.createFolder(name: "Orphan", parentID: UUID())
+
+            XCTAssertNil(invalidParent.parentID)
+            XCTAssertFalse(store.moveFolder(id: parent.id, toParentID: grandchild.id))
+            XCTAssertEqual(store.folders.first { $0.id == parent.id }?.parentID, nil)
+            XCTAssertFalse(store.renameFolder(id: parent.id, newName: "   "))
+            XCTAssertFalse(store.renameFolder(id: parent.id, newName: duplicate.name))
+
+            XCTAssertTrue(store.deleteFolder(id: child.id))
+            XCTAssertEqual(store.folders.first { $0.id == grandchild.id }?.parentID, parent.id)
+        }
+    }
+
+    func testLoadRepairsPersistedFolderCycles() async throws {
+        let parentID = UUID()
+        let childID = UUID()
+        let foldersURL = storageDir.appendingPathComponent("library_folders.json")
+        let encoded = try await MainActor.run {
+            let payload = LIDLibraryStore.LIDFoldersPayload(folders: [
+                LIDFolder(id: parentID, name: "Parent", parentID: childID),
+                LIDFolder(id: childID, name: "Child", parentID: parentID)
+            ])
+            return try JSONEncoder().encode(payload)
+        }
+        try DurableStorage.writeAtomically(encoded, to: foldersURL)
+
+        let history = LIDPlaybackHistoryStore(storageURL: storageDir.appendingPathComponent("cycle-history.json"))
+        let store = await MainActor.run {
+            LIDLibraryStore(storageDirectory: storageDir, historyStore: history)
+        }
+
+        await MainActor.run {
+            XCTAssertNil(store.folders.first { $0.id == parentID }?.parentID)
+            XCTAssertEqual(store.folders.first { $0.id == childID }?.parentID, parentID)
+        }
+    }
+
+    func testMoveItemDoesNotPartiallyRemoveSourceWhenDestinationIsInvalid() async throws {
+        let history = LIDPlaybackHistoryStore(storageURL: storageDir.appendingPathComponent("move-history.json"))
+        let store = await MainActor.run {
+            LIDLibraryStore(storageDirectory: storageDir, historyStore: history)
+        }
+
+        await MainActor.run {
+            let source = store.createFolder(name: "Source")
+            let destination = store.createFolder(name: "Destination")
+            let itemPath = "/media/movie.mp4"
+            store.addItemToFolder(folderID: source.id, itemPath: itemPath)
+
+            XCTAssertFalse(store.moveItem(
+                itemPath: itemPath,
+                fromFolderID: source.id,
+                toFolderID: UUID()
+            ))
+            XCTAssertTrue(store.folders.first { $0.id == source.id }?.itemPaths.contains(itemPath) ?? false)
+            XCTAssertFalse(store.folders.first { $0.id == destination.id }?.itemPaths.contains(itemPath) ?? true)
+
+            XCTAssertTrue(store.moveItem(
+                itemPath: itemPath,
+                fromFolderID: source.id,
+                toFolderID: destination.id
+            ))
+            XCTAssertFalse(store.folders.first { $0.id == source.id }?.itemPaths.contains(itemPath) ?? true)
+            XCTAssertTrue(store.folders.first { $0.id == destination.id }?.itemPaths.contains(itemPath) ?? false)
+        }
+    }
+
     // MARK: - 4. Metadata Enrichment & Editing Tests
 
     func testMetadataEditing() async throws {
@@ -323,7 +402,16 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
 
         let file = tempDir.appendingPathComponent("delete_me.mp4")
         try "video_content".write(to: file, atomically: true, encoding: .utf8)
-        _ = await store.scanLibrary(in: tempDir)
+        let items = await store.scanLibrary(in: tempDir)
+        let mediaItem = try XCTUnwrap(items.first)
+        let associationIDs = await MainActor.run {
+            let playlist = store.createPlaylist(name: "Trash Recovery")
+            store.addItemToPlaylist(playlistID: playlist.id, item: mediaItem)
+            let folder = store.createFolder(name: "Trash Recovery")
+            store.addItemToFolder(folderID: folder.id, itemPath: mediaItem.url.path)
+            store.toggleFavorite(for: mediaItem)
+            return (playlist.id, folder.id)
+        }
 
         try await MainActor.run {
             // Delete with moveToTrash = true
@@ -336,17 +424,45 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
                 return
             }
             XCTAssertTrue(FileManager.default.fileExists(atPath: trashItem.trashURL.path))
+            XCTAssertTrue(trashItem.wasFavorite)
+            XCTAssertEqual(trashItem.playlistIDs, [associationIDs.0])
+            XCTAssertEqual(trashItem.folderIDs, [associationIDs.1])
+        }
+
+        let reloadedStore = await MainActor.run {
+            LIDLibraryStore(storageDirectory: storageDir, historyStore: history)
+        }
+        try await MainActor.run {
+            guard let persistedTrashItem = reloadedStore.trashItems.first else {
+                XCTFail("Persisted trash item not found")
+                return
+            }
 
             // Restore from trash
-            try store.restoreFromTrash(item: trashItem)
+            try reloadedStore.restoreFromTrash(item: persistedTrashItem)
             XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
-            XCTAssertEqual(store.trashItems.count, 0)
+            XCTAssertEqual(reloadedStore.trashItems.count, 0)
+            XCTAssertTrue(reloadedStore.isFavorite(mediaIdentifier: file.path))
+            XCTAssertEqual(reloadedStore.playlists.first?.itemPaths, [file.path])
+            XCTAssertEqual(
+                reloadedStore.folders.first(where: { $0.id == associationIDs.1 })?.itemPaths,
+                [file.path]
+            )
+            XCTAssertTrue(reloadedStore.mediaItems.contains(where: { $0.url.path == file.path }))
 
             // Delete again and empty trash
-            try store.deleteMediaFile(url: file, moveToTrash: true)
-            XCTAssertEqual(store.trashItems.count, 1)
-            try store.emptyTrash()
-            XCTAssertEqual(store.trashItems.count, 0)
+            try reloadedStore.deleteMediaFile(url: file, moveToTrash: true)
+            XCTAssertEqual(reloadedStore.trashItems.count, 1)
+            try reloadedStore.emptyTrash()
+            XCTAssertEqual(reloadedStore.trashItems.count, 0)
+
+            try reloadedStore.deleteMediaFile(url: file, moveToTrash: true)
+            let staleTrashItem = try XCTUnwrap(reloadedStore.trashItems.first)
+            try FileManager.default.removeItem(at: staleTrashItem.trashURL)
+            XCTAssertThrowsError(try reloadedStore.emptyTrash())
+            XCTAssertEqual(reloadedStore.trashItems.count, 1)
+            try reloadedStore.restoreFromTrash(item: staleTrashItem)
+            XCTAssertEqual(reloadedStore.trashItems.count, 0)
         }
     }
 

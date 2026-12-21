@@ -40,6 +40,9 @@ public struct DownloaderSettingsView: View {
     // HTTP Queue & Speed Limit
     @State private var maxConcurrent: Int = 3
     @State private var maxGlobalRequests: Int = 12
+    @State private var maxRequestsPerHost: Int = 8
+    @State private var defaultDownloadThreadCount: Int = 6
+    @State private var defaultHTTPDownloadPriority: DownloadPriority = .normal
     @State private var enableGlobalSpeedLimit: Bool = false
     @State private var globalSpeedLimitKBps: String = "2048"
 
@@ -81,9 +84,35 @@ public struct DownloaderSettingsView: View {
             // Section 1: HTTP Queue & Concurrency
             Section(
                 header: Text(L10n.tr("HTTP Queue Concurrency")),
-                footer: Text(L10n.tr("Controls how many HTTP downloads are transferred concurrently. Excess items wait in priority order."))
+                footer: Text(L10n.tr("Global requests limit simultaneous HTTP requests across active downloads. Per-host requests limit how many target a single server, preventing it from consuming the global budget. Higher values may improve throughput but increase network and server load. These limits are separate from concurrent downloads and worker threads per download."))
             ) {
                 Stepper("Max Concurrent HTTP Downloads: \(maxConcurrent)", value: $maxConcurrent, in: 1...10)
+                Stepper(
+                    L10n.tr("Maximum Global HTTP Requests: %@", String(maxGlobalRequests)),
+                    value: $maxGlobalRequests,
+                    in: 1...128
+                )
+                Stepper(
+                    L10n.tr("Maximum Requests Per Host: %@", String(maxRequestsPerHost)),
+                    value: $maxRequestsPerHost,
+                    in: 1...32
+                )
+                Picker(L10n.tr("Default HTTP Download Priority"), selection: $defaultHTTPDownloadPriority) {
+                    Text(L10n.tr("Low")).tag(DownloadPriority.low)
+                    Text(L10n.tr("Normal")).tag(DownloadPriority.normal)
+                    Text(L10n.tr("High")).tag(DownloadPriority.high)
+                }
+            }
+
+            Section(
+                header: Text(L10n.tr("Download Acceleration")),
+                footer: Text(L10n.tr("Controls the parallel HTTP range workers used by each download. Higher values may improve speeds when supported by the server. This is separate from concurrent downloads and global request limits."))
+            ) {
+                Stepper(
+                    L10n.tr("Default Worker Threads: %@", String(defaultDownloadThreadCount)),
+                    value: $defaultDownloadThreadCount,
+                    in: 1...32
+                )
             }
 
             // Section 2: Network Rules & Engine Execution
@@ -605,7 +634,7 @@ public struct DownloaderSettingsView: View {
         .alert(L10n.tr("Downloader Settings Applied"), isPresented: $showingSavedAlert) {
             Button(L10n.tr("OK"), role: .cancel) {}
         } message: {
-            Text(L10n.tr("Download concurrency, network limits, scheduler rules, and storage preferences have been updated."))
+            Text(L10n.tr("Default worker threads, HTTP download priority, concurrency, network limits, scheduler rules, and storage preferences have been updated."))
         }
     }
 
@@ -613,6 +642,9 @@ public struct DownloaderSettingsView: View {
         let settings = viewModel.appSettings
         self.maxConcurrent = settings.maxConcurrentDownloads
         self.maxGlobalRequests = settings.maxGlobalRequests
+        self.maxRequestsPerHost = settings.maxRequestsPerHost
+        self.defaultDownloadThreadCount = settings.defaultDownloadThreadCount
+        self.defaultHTTPDownloadPriority = settings.defaultHTTPDownloadPriority
         self.timeoutSeconds = settings.timeoutSeconds
         self.customUserAgent = settings.customUserAgent ?? ""
         self.maxRetryAttempts = settings.maxRetryAttempts
@@ -660,6 +692,9 @@ public struct DownloaderSettingsView: View {
         var updated = viewModel.appSettings
         updated.maxConcurrentDownloads = maxConcurrent
         updated.maxGlobalRequests = maxGlobalRequests
+        updated.maxRequestsPerHost = maxRequestsPerHost
+        updated.defaultDownloadThreadCount = defaultDownloadThreadCount
+        updated.defaultHTTPDownloadPriority = defaultHTTPDownloadPriority
         updated.timeoutSeconds = timeoutSeconds
         updated.customUserAgent = customUserAgent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : customUserAgent
         updated.maxRetryAttempts = maxRetryAttempts

@@ -54,6 +54,62 @@ final class BrowserTabGroupingAndRenameTests: XCTestCase {
         XCTAssertNil(viewModel.activeTab?.customTitle)
     }
 
+    func testSingleCloseUndoExcludesHomeAndIncognitoTabs() {
+        let viewModel = BrowserViewModel()
+        let homeTabID = viewModel.createNewTab()
+        viewModel.closeTab(homeTabID)
+        XCTAssertNil(viewModel.pendingUndoTab)
+
+        let regularTabID = viewModel.createNewTab(with: URL(string: "https://example.com/regular"))
+        viewModel.isShowingTabSwitcher = true
+        viewModel.closeTab(regularTabID)
+        XCTAssertEqual(viewModel.pendingUndoTab?.tab.id, regularTabID)
+        XCTAssertTrue(viewModel.isShowingTabSwitcher)
+
+        viewModel.undoClosedTab()
+        XCTAssertTrue(viewModel.tabs.contains(where: { $0.id == regularTabID }))
+        XCTAssertNil(viewModel.pendingUndoTab)
+
+        let privateTabID = viewModel.createNewTab(with: URL(string: "https://example.com/private"), isIncognito: true)
+        viewModel.closeTab(privateTabID)
+        XCTAssertNil(viewModel.pendingUndoTab)
+    }
+
+    func testBulkCloseRecoveryAccumulatesAndRestoresWithoutReplacingSingleUndo() {
+        let viewModel = BrowserViewModel()
+        let initialTabIDs = viewModel.tabs.map(\.id)
+        let singleTabID = viewModel.createNewTab(with: URL(string: "https://example.com/single"))
+        viewModel.closeTab(singleTabID)
+
+        let firstBulkTabID = viewModel.createNewTab(with: URL(string: "https://example.com/first"))
+        let secondBulkTabID = viewModel.createNewTab(with: URL(string: "https://example.com/second"))
+        viewModel.isShowingTabSwitcher = true
+        viewModel.closeTabs([firstBulkTabID, secondBulkTabID])
+
+        XCTAssertTrue(viewModel.hasRecoverableBulkClosedTabs)
+        XCTAssertTrue(viewModel.isShowingTabSwitcher)
+        XCTAssertEqual(viewModel.pendingUndoTab?.tab.id, singleTabID)
+        XCTAssertEqual(viewModel.recoverableBulkClosedTabOperations.count, 1)
+
+        let laterBulkTabID = viewModel.createNewTab(with: URL(string: "https://example.com/later"))
+        let anotherBulkTabID = viewModel.createNewTab(with: URL(string: "https://example.com/another"))
+        viewModel.closeTabs([laterBulkTabID, anotherBulkTabID])
+        XCTAssertEqual(viewModel.recoverableBulkClosedTabOperations.count, 2)
+
+        viewModel.restoreBulkClosedTabs()
+        XCTAssertTrue(viewModel.tabs.contains(where: { $0.id == firstBulkTabID }))
+        XCTAssertTrue(viewModel.tabs.contains(where: { $0.id == secondBulkTabID }))
+        XCTAssertTrue(viewModel.tabs.contains(where: { $0.id == laterBulkTabID }))
+        XCTAssertTrue(viewModel.tabs.contains(where: { $0.id == anotherBulkTabID }))
+        XCTAssertEqual(
+            viewModel.tabs.map(\.id),
+            initialTabIDs + [firstBulkTabID, secondBulkTabID, laterBulkTabID, anotherBulkTabID]
+        )
+        XCTAssertEqual(viewModel.activeTabID, anotherBulkTabID)
+        XCTAssertFalse(viewModel.hasRecoverableBulkClosedTabs)
+        XCTAssertEqual(viewModel.pendingUndoTab?.tab.id, singleTabID)
+    }
+
     // MARK: - 2. Tab Grouping (Drag and Drop Emulation & APIs)
 
     func testGroupTwoUngroupedTabsViaDragAndDrop() {

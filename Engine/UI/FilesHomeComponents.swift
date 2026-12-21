@@ -162,12 +162,15 @@ struct FileThumbnailView: View {
                 .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
         )
         .task(id: url.standardizedFileURL.path) {
+            thumbnailImage = nil
             guard !isDirectory, thumbnailImage == nil else { return }
             #if canImport(UIKit)
-            thumbnailImage = await FileThumbnailManager.shared.thumbnail(
+            let image = await FileThumbnailManager.shared.thumbnail(
                 for: url,
                 targetSize: CGSize(width: size * 2.5, height: size * 2.5)
             )
+            guard !Task.isCancelled else { return }
+            thumbnailImage = image
             #endif
         }
     }
@@ -237,6 +240,24 @@ struct FilesRecentThumbnailTile: View {
                     .truncationMode(.middle)
                     .padding(.horizontal, 7)
                     .padding(.bottom, 6)
+
+                if entry.isHidden {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Image(systemName: "eye.slash.fill")
+                                .scaledFont(size: 10, weight: .semibold)
+                                .foregroundColor(.white)
+                                .padding(5)
+                                .background(Color.black.opacity(0.55))
+                                .clipShape(Circle())
+                                .padding(5)
+                        }
+                        Spacer()
+                    }
+                    .frame(width: 92, height: 92)
+                    .accessibilityLabel(L10n.tr("Hidden"))
+                }
             }
             .frame(width: 92, height: 92)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -247,12 +268,14 @@ struct FilesRecentThumbnailTile: View {
         }
         .buttonStyle(.plain)
         .task(id: entry.id) {
-            guard thumbnailImage == nil else { return }
+            thumbnailImage = nil
             #if canImport(UIKit)
-            thumbnailImage = await FileThumbnailManager.shared.thumbnail(
+            let image = await FileThumbnailManager.shared.thumbnail(
                 for: entry.url,
                 targetSize: CGSize(width: 220, height: 220)
             )
+            guard !Task.isCancelled else { return }
+            thumbnailImage = image
             #endif
         }
     }
@@ -505,10 +528,17 @@ struct GoogleDriveBrowserView: View {
         .sheet(isPresented: $showConnectSheet) {
             GoogleDriveConnectSheet(driveService: driveService)
         }
-        .task {
-            if driveService.isSignedIn && driveService.files.isEmpty {
-                await driveService.refreshAccountAndFiles()
+        .task(id: searchText) {
+            do {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            } catch {
+                return
             }
+            guard driveService.isSignedIn else { return }
+            await driveService.loadFolder(
+                id: driveService.folderStack.last?.id ?? "root",
+                searchQuery: searchText
+            )
         }
     }
 
@@ -536,6 +566,7 @@ struct RecycleBinView: View {
     let baseDirectory: URL
     let searchText: String
     let onChanged: () -> Void
+    var libraryStore: LIDLibraryStore? = nil
 
     @State private var items: [RecycleBinItem] = []
     @State private var showEmptyAlert: Bool = false
@@ -653,8 +684,14 @@ struct RecycleBinView: View {
         .alert(L10n.tr("Empty Recycle Bin?"), isPresented: $showEmptyAlert) {
             Button(L10n.tr("Cancel"), role: .cancel) {}
             Button(L10n.tr("Empty"), role: .destructive) {
-                let res = RecycleBinManager.emptyRecycleBin(in: baseDirectory)
-                feedbackMessage = "Permanently deleted \(res.deletedFileCount) items (\(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
+                let previousItems = items
+                do {
+                    let res = try RecycleBinManager.emptyRecycleBin(in: baseDirectory)
+                    feedbackMessage = "Permanently deleted \(res.deletedFileCount) items (\(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
+                } catch {
+                    feedbackMessage = "Could not empty Recycle Bin: \(error.localizedDescription)"
+                }
+                removeMetadataForPurgedItems(previousItems)
                 reload()
                 onChanged()
             }
@@ -670,6 +707,11 @@ struct RecycleBinView: View {
     private func restore(_ item: RecycleBinItem) {
         do {
             let restored = try RecycleBinManager.restore(item, in: baseDirectory)
+            let original = baseDirectory.appendingPathComponent(
+                item.originalRelativePath,
+                isDirectory: item.isDirectory
+            )
+            libraryStore?.moveMetadata(from: original, to: restored)
             feedbackMessage = "Restored '\(restored.lastPathComponent)'."
             reload()
             onChanged()
@@ -681,11 +723,33 @@ struct RecycleBinView: View {
     private func permanentlyDelete(_ item: RecycleBinItem) {
         do {
             try RecycleBinManager.permanentlyDelete(item, in: baseDirectory)
+            let original = baseDirectory.appendingPathComponent(
+                item.originalRelativePath,
+                isDirectory: item.isDirectory
+            )
+            libraryStore?.removeMetadata(for: original)
             feedbackMessage = "Permanently deleted '\(item.originalName)'."
             reload()
             onChanged()
         } catch {
             feedbackMessage = "Delete failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func removeMetadataForPurgedItems(_ previousItems: [RecycleBinItem]) {
+        guard let libraryStore else { return }
+        for item in previousItems {
+            let trashedURL = RecycleBinManager.trashedURL(for: item, in: baseDirectory)
+            guard !FileManager.default.fileExists(atPath: trashedURL.path) else { continue }
+            let original = baseDirectory.appendingPathComponent(
+                item.originalRelativePath,
+                isDirectory: item.isDirectory
+            )
+            guard DownloadsDirectoryManager.isWithinDirectory(
+                original,
+                baseDirectory: baseDirectory
+            ) else { continue }
+            libraryStore.removeMetadata(for: original)
         }
     }
 }
