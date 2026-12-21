@@ -217,7 +217,7 @@ final class RARAndArchiveTests: XCTestCase {
     }
 
     func testCreateAndExtractTarGzRoundTrip() throws {
-        let sourceDir = tempDir.appendingPathComponent("tar_src", isDirectory: true)
+        let sourceDir = tempRoot.appendingPathComponent("tar_src", isDirectory: true)
         try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
         let nestedDir = sourceDir.appendingPathComponent("nested", isDirectory: true)
         try FileManager.default.createDirectory(at: nestedDir, withIntermediateDirectories: true)
@@ -225,11 +225,11 @@ final class RARAndArchiveTests: XCTestCase {
         let payload = Data("Hello TAR.GZ extraction!".utf8)
         try payload.write(to: nestedDir.appendingPathComponent("hello.txt"))
 
-        let tarGzURL = tempDir.appendingPathComponent("bundle.tar.gz")
+        let tarGzURL = tempRoot.appendingPathComponent("bundle.tar.gz")
         try ArchiveExtractor.createTarGz(from: sourceDir, to: tarGzURL)
         XCTAssertTrue(ArchiveExtractor.canExtract(url: tarGzURL))
 
-        let extractDir = tempDir.appendingPathComponent("tar_out", isDirectory: true)
+        let extractDir = tempRoot.appendingPathComponent("tar_out", isDirectory: true)
         let extracted = try ArchiveExtractor.extract(archiveURL: tarGzURL, to: extractDir)
         XCTAssertFalse(extracted.isEmpty)
 
