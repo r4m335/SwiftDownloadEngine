@@ -255,25 +255,27 @@ public enum ProxyCredentialStore {
     public static func save(username: String, password: String) {
         let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedUser.isEmpty {
-            try? KeychainManager.shared.deleteGenericSecret(key: usernameKey, account: account)
+            _ = KeychainManager.shared.deleteGenericSecret(key: usernameKey, account: account)
         } else {
-            try? KeychainManager.shared.saveGenericSecret(trimmedUser, key: usernameKey, account: account)
+            _ = KeychainManager.shared.storeGenericSecret(key: usernameKey, account: account, data: Data(trimmedUser.utf8))
         }
         if password.isEmpty {
-            try? KeychainManager.shared.deleteGenericSecret(key: passwordKey, account: account)
+            _ = KeychainManager.shared.deleteGenericSecret(key: passwordKey, account: account)
         } else {
-            try? KeychainManager.shared.saveGenericSecret(password, key: passwordKey, account: account)
+            _ = KeychainManager.shared.storeGenericSecret(key: passwordKey, account: account, data: Data(password.utf8))
         }
     }
 
     public static func load() -> (username: String?, password: String?) {
         let user = KeychainManager.shared.getGenericSecret(key: usernameKey, account: account)
+            .flatMap { String(data: $0, encoding: .utf8) }
         let pass = KeychainManager.shared.getGenericSecret(key: passwordKey, account: account)
+            .flatMap { String(data: $0, encoding: .utf8) }
         return (user, pass)
     }
 
     public static func clear() {
-        try? KeychainManager.shared.deleteGenericSecret(key: usernameKey, account: account)
-        try? KeychainManager.shared.deleteGenericSecret(key: passwordKey, account: account)
+        _ = KeychainManager.shared.deleteGenericSecret(key: usernameKey, account: account)
+        _ = KeychainManager.shared.deleteGenericSecret(key: passwordKey, account: account)
     }
 }

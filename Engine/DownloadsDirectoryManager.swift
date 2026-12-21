@@ -963,7 +963,7 @@ public enum DownloadsDirectoryManager: Sendable {
                 )
 
                 var coordinationError: NSError?
-                var copyError: Error?
+                var copyError: Swift.Error?
                 var copiedURL: URL?
                 let coordinator = NSFileCoordinator(filePresenter: nil)
                 coordinator.coordinate(
