@@ -1176,8 +1176,8 @@ public enum ArchiveExtractor {
                     let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
                     let produced = dstCapacity - stream.dst_size
                     if produced > 0 {
-                        if UInt64(output.count) + UInt64(produced) > limits.maxTotalExtractedBytes {
-                            throw ArchiveExtractorError.limitExceeded("GZIP decompressed output exceeds maxTotalExtractedBytes.")
+                        if UInt64(output.count) + UInt64(produced) > limits.maxTotalUncompressedBytes {
+                            throw ArchiveExtractorError.limitExceeded("GZIP decompressed output exceeds maxTotalUncompressedBytes.")
                         }
                         output.append(dstBuffer, count: produced)
                     }
@@ -1306,8 +1306,8 @@ public enum ArchiveExtractor {
                 throw ArchiveExtractorError.unsafePath(rawName)
             }
 
-            if extractedURLs.count >= limits.maxEntryCount {
-                throw ArchiveExtractorError.limitExceeded("TAR exceeds maxEntryCount (\(limits.maxEntryCount)).")
+            if extractedURLs.count >= limits.maxEntries {
+                throw ArchiveExtractorError.limitExceeded("TAR exceeds maxEntries (\(limits.maxEntries)).")
             }
 
             if isDir {
@@ -1315,12 +1315,12 @@ public enum ArchiveExtractor {
                 continue
             }
 
-            if fileSize > limits.maxSingleFileBytes {
-                throw ArchiveExtractorError.limitExceeded("TAR entry '\(rawName)' exceeds maxSingleFileBytes.")
+            if fileSize > limits.maxEntryUncompressedBytes {
+                throw ArchiveExtractorError.limitExceeded("TAR entry '\(rawName)' exceeds maxEntryUncompressedBytes.")
             }
             totalExtractedBytes += fileSize
-            if totalExtractedBytes > limits.maxTotalExtractedBytes {
-                throw ArchiveExtractorError.limitExceeded("TAR exceeds maxTotalExtractedBytes.")
+            if totalExtractedBytes > limits.maxTotalUncompressedBytes {
+                throw ArchiveExtractorError.limitExceeded("TAR exceeds maxTotalUncompressedBytes.")
             }
 
             if fm.fileExists(atPath: targetURL.path) {
