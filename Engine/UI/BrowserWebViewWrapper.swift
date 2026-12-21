@@ -736,7 +736,8 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         case .openInNewTab:
             if let destURL = destURL {
                 Task { @MainActor [weak self] in
-                    self?.viewModel?.createNewTab(with: destURL)
+                    guard let self else { return }
+                    self.viewModel?.createNewTab(with: destURL, parentTabID: self.tabID)
                 }
             }
             return nil
@@ -1156,7 +1157,8 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         case .openInNewTab:
             decisionHandler(.cancel)
             Task { @MainActor [weak self] in
-                self?.viewModel?.createNewTab(with: url)
+                guard let self else { return }
+                self.viewModel?.createNewTab(with: url, parentTabID: self.tabID)
             }
 
         case .blockPopunder:

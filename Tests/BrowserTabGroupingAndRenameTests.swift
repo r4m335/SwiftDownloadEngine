@@ -415,4 +415,56 @@ final class BrowserTabGroupingAndRenameTests: XCTestCase {
         XCTAssertEqual(manager.groups.count, 1)
         XCTAssertEqual(Set(manager.tabsInGroup(groupB.id).map(\.id)), [tab1, tab2, tab3])
     }
+
+    @MainActor
+    func testParentTabFallbackOnBackSwipe() {
+        let vm = BrowserViewModel()
+        let parentA = vm.createNewTab(with: URL(string: "https://parent-a.example.com")!)
+        let childB = vm.createNewTab(with: URL(string: "https://child-b.example.com")!, parentTabID: parentA)
+
+        XCTAssertEqual(vm.tabManager.tab(withID: childB)?.parentTabID, parentA)
+        XCTAssertEqual(vm.activeTabID, childB)
+
+        // Cancelled/short left-edge swipe must not close childB
+        vm.handleEdgeGesture(startX: 10, translationX: 12, containerWidth: 390, modalPresented: false)
+        XCTAssertEqual(vm.activeTabID, childB)
+        XCTAssertNotNil(vm.tabManager.tab(withID: childB))
+
+        // Completed left-edge swipe with no back history returns to parentA and closes childB
+        let handled = vm.handleBackNavigationOrCloseToParent()
+        XCTAssertTrue(handled)
+        XCTAssertEqual(vm.activeTabID, parentA)
+        XCTAssertNil(vm.tabManager.tab(withID: childB))
+
+        // Independent tab without history must NOT close automatically
+        let standalone = vm.createNewTab(with: URL(string: "https://solo.example.com")!)
+        XCTAssertNil(vm.tabManager.tab(withID: standalone)?.parentTabID)
+        XCTAssertFalse(vm.returnToParentAndCloseChild(tabID: standalone))
+        XCTAssertEqual(vm.activeTabID, standalone)
+
+        // Child whose parent was already closed must NOT switch to an unrelated tab
+        let parentC = vm.createNewTab(with: URL(string: "https://parent-c.example.com")!)
+        let childC = vm.createNewTab(with: URL(string: "https://child-c.example.com")!, parentTabID: parentC)
+        _ = vm.closeTab(parentC)
+        XCTAssertFalse(vm.returnToParentAndCloseChild(tabID: childC))
+        XCTAssertEqual(vm.activeTabID, childC)
+        XCTAssertNotNil(vm.tabManager.tab(withID: childC))
+    }
+
+    @MainActor
+    func testMultipleChildTabsReturnToTheirOwnParent() {
+        let vm = BrowserViewModel()
+        let parent1 = vm.createNewTab(with: URL(string: "https://p1.example.com")!)
+        let parent2 = vm.createNewTab(with: URL(string: "https://p2.example.com")!)
+        let child1 = vm.createNewTab(with: URL(string: "https://c1.example.com")!, parentTabID: parent1)
+        let child2 = vm.createNewTab(with: URL(string: "https://c2.example.com")!, parentTabID: parent2)
+
+        XCTAssertTrue(vm.returnToParentAndCloseChild(tabID: child2))
+        XCTAssertEqual(vm.activeTabID, parent2)
+        XCTAssertNil(vm.tabManager.tab(withID: child2))
+
+        XCTAssertTrue(vm.returnToParentAndCloseChild(tabID: child1))
+        XCTAssertEqual(vm.activeTabID, parent1)
+        XCTAssertNil(vm.tabManager.tab(withID: child1))
+    }
 }

@@ -27,6 +27,7 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
     public var pdfCurrentPage: Int?
     public var pdfZoomScale: Double?
     public var pdfLibraryEntryID: UUID?
+    public var parentTabID: UUID?
 
     public var isPDFTab: Bool { pdfDocumentURL != nil }
     public var resolvedPDFPage: Int { max(1, pdfCurrentPage ?? 1) }
@@ -50,7 +51,8 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         pdfTitle: String? = nil,
         pdfCurrentPage: Int? = nil,
         pdfZoomScale: Double? = nil,
-        pdfLibraryEntryID: UUID? = nil
+        pdfLibraryEntryID: UUID? = nil,
+        parentTabID: UUID? = nil
     ) {
         self.id = id
         self.url = url
@@ -71,6 +73,7 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         self.pdfCurrentPage = pdfCurrentPage.map { max(1, $0) }
         self.pdfZoomScale = pdfZoomScale
         self.pdfLibraryEntryID = pdfLibraryEntryID
+        self.parentTabID = parentTabID
     }
 
     public var displayName: String {

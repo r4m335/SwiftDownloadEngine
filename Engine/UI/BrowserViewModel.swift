@@ -1101,7 +1101,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public func createNewTab(
         with url: URL? = nil,
         isIncognito: Bool = false,
-        isDesktopMode: Bool = false
+        isDesktopMode: Bool = false,
+        parentTabID: UUID? = nil
     ) -> UUID {
         saveActiveTabResourceState()
         let id = tabManager.createTab(
@@ -1109,9 +1110,14 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             isIncognito: isIncognito,
             isDesktopMode: isDesktopMode
         )
-        if let url, var tab = tabManager.tab(withID: id) {
-            tab.url = url
-            tab.isDesktopMode = effectiveWebsiteDisplayMode(for: url, tabID: id) == .desktop
+        if var tab = tabManager.tab(withID: id) {
+            if let url {
+                tab.url = url
+                tab.isDesktopMode = effectiveWebsiteDisplayMode(for: url, tabID: id) == .desktop
+            }
+            if let parentTabID, parentTabID != id {
+                tab.parentTabID = parentTabID
+            }
             _ = tabManager.updateTab(tab)
         }
         publishTabState()
@@ -1821,24 +1827,87 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         isShowingTabSwitcher = true
     }
 
+    /// Selects the child tab's valid parent (without reloading it) and closes the child tab.
+    @discardableResult
+    public func returnToParentAndCloseChild(tabID: UUID? = nil) -> Bool {
+        guard let childID = tabID ?? activeTabID,
+              let childTab = tabManager.tab(withID: childID),
+              let parentID = childTab.parentTabID,
+              parentID != childID,
+              tabManager.tab(withID: parentID) != nil else {
+            return false
+        }
+
+        // Activate the parent first so closing the child never selects an unrelated tab
+        _ = selectTab(parentID)
+        _ = closeTab(childID)
+        publishTabState()
+        syncActiveTabState()
+        return true
+    }
+
+    /// Uses live `WKWebView.canGoBack` when available; if no back history remains and
+    /// the tab has a valid parent, switches back to the parent and closes the child.
+    @discardableResult
+    public func handleBackNavigationOrCloseToParent(tabID: UUID? = nil) -> Bool {
+        let targetID = tabID ?? activeTabID
+        let liveCanGoBack: Bool = {
+            #if canImport(WebKit)
+            if let id = targetID, let session = tabSessions[id] {
+                return session.webView.canGoBack
+            }
+            if let webView {
+                return webView.canGoBack
+            }
+            #endif
+            return canGoBack
+        }()
+
+        if liveCanGoBack {
+            goBack()
+            return true
+        }
+        return returnToParentAndCloseChild(tabID: targetID)
+    }
+
     public func handleEdgeGesture(
         startX: Double,
         translationX: Double,
         containerWidth: Double,
         modalPresented: Bool
     ) {
+        let liveCanGoBack: Bool = {
+            #if canImport(WebKit)
+            if let id = activeTabID, let session = tabSessions[id] {
+                return session.webView.canGoBack
+            }
+            if let webView {
+                return webView.canGoBack
+            }
+            #endif
+            return canGoBack
+        }()
+        let hasValidParent: Bool = {
+            guard let active = tabManager.activeTab,
+                  let parentID = active.parentTabID,
+                  parentID != active.id else {
+                return false
+            }
+            return tabManager.tab(withID: parentID) != nil
+        }()
+
         let policy = BrowserEdgeGesturePolicy()
         guard let action = policy.action(
             startX: startX,
             translationX: translationX,
             containerWidth: containerWidth,
-            canGoBack: canGoBack,
+            canGoBack: liveCanGoBack || hasValidParent,
             modalPresented: modalPresented
         ) else { return }
 
         switch action {
         case .goBack:
-            goBack()
+            _ = handleBackNavigationOrCloseToParent()
         case .showTabSwitcher:
             showTabSwitcher()
         }
