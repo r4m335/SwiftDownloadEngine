@@ -456,6 +456,7 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
             try reloadedStore.emptyTrash()
             XCTAssertEqual(reloadedStore.trashItems.count, 0)
 
+            try Data("stale trash payload".utf8).write(to: file)
             try reloadedStore.deleteMediaFile(url: file, moveToTrash: true)
             let staleTrashItem = try XCTUnwrap(reloadedStore.trashItems.first)
             try FileManager.default.removeItem(at: staleTrashItem.trashURL)

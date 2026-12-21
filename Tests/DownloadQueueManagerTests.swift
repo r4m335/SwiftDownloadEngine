@@ -1375,6 +1375,9 @@ final class DownloadQueueManagerTests: XCTestCase {
         )
         try await mgr1.add(req, autoStart: false)
 
+        // Create physical 600-byte partial file matching initial record
+        try Data(repeating: 0xAA, count: 600).write(to: destURL)
+
         // Persist a higher completedBytes in the queue manifest via initial record
         var record = DownloadRecord(
             id: req.id,
@@ -1396,7 +1399,8 @@ final class DownloadQueueManagerTests: XCTestCase {
         let firstRestored = await mgr2.item(for: req.id)
         XCTAssertEqual(firstRestored?.completedBytes, 600)
 
-        // Now simulate physical-file reconciliation lowering completedBytes in persistenceStore
+        // Shrink physical file on disk and update persistenceStore to simulate reconciliation lowering progress
+        try Data(repeating: 0xAA, count: 250).write(to: destURL)
         record.segments = [SegmentRecord(id: 0, startOffset: 0, endOffset: 999, length: 1000, completedBytes: 250)]
         try await persistenceStore.save(record)
 
