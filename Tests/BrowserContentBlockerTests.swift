@@ -594,11 +594,11 @@ final class BrowserContentBlockerTests: XCTestCase {
 
     func testCloudflareChallengeExemptionsAcrossPrivacyLayers() {
         let lists: [ContentBlockerList] = [
-            BrowserContentBlockerRuleBuilder.makeStandardAdBlockList(),
-            BrowserContentBlockerRuleBuilder.makeTrackerBlockList(),
-            BrowserContentBlockerRuleBuilder.makeAnnoyanceBlockList(),
-            BrowserContentBlockerRuleBuilder.makeThirdPartyCookieBlockList(),
-            BrowserContentBlockerRuleBuilder.makeAllCookieBlockList()
+            ContentBlockerDefaultRules.makeAdBlockList(),
+            ContentBlockerDefaultRules.makeTrackerBlockList(),
+            ContentBlockerDefaultRules.makeAnnoyanceBlockList(),
+            ContentBlockerDefaultRules.makeThirdPartyCookieBlockList(),
+            ContentBlockerDefaultRules.makeAllCookieBlockList()
         ]
         for list in lists {
             let hasException = list.rules.contains {
