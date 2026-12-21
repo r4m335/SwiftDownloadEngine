@@ -145,9 +145,24 @@ public struct BrowserView: View {
                 )
             }
 
-            // Main View Area: Home Screen, Error Screen, or Active Web View
+            // Main View Area: PDF Tab, Home Screen, Error Screen, or Active Web View
             ZStack {
-                if viewModel.currentURL == nil {
+                if let pdfTab = viewModel.activePDFTab, let pdfURL = pdfTab.pdfDocumentURL {
+                    BrowserPDFPreviewView(
+                        pdfURL: pdfURL,
+                        title: pdfTab.displayName,
+                        initialPage: pdfTab.pdfCurrentPage,
+                        initialZoomScale: pdfTab.pdfZoomScale,
+                        onReadingPositionChanged: { page, zoom in
+                            viewModel.updatePDFTabReadingPosition(
+                                tabID: pdfTab.id,
+                                page: page,
+                                zoomScale: zoom
+                            )
+                        }
+                    )
+                    .id(pdfTab.id)
+                } else if viewModel.currentURL == nil {
                     BrowserHomeView(viewModel: viewModel)
                 } else if let error = viewModel.errorMessage {
                     BrowserErrorView(error: error, onRetry: {
@@ -264,6 +279,20 @@ public struct BrowserView: View {
         }
         .sheet(isPresented: $viewModel.isShowingShareSheet) {
             BrowserShareSheet(items: viewModel.shareItems)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sdeOpenPDFInBrowserTab)) { notification in
+            guard let pdfURL = notification.userInfo?["url"] as? URL else { return }
+            let title = notification.userInfo?["title"] as? String
+            let entryID = notification.userInfo?["libraryEntryID"] as? UUID
+            let page = notification.userInfo?["initialPage"] as? Int ?? 1
+            let zoom = notification.userInfo?["initialZoomScale"] as? Double
+            viewModel.openPDFTab(
+                url: pdfURL,
+                title: title,
+                libraryEntryID: entryID,
+                initialPage: page,
+                initialZoomScale: zoom
+            )
         }
         .sheet(isPresented: $viewModel.isShowingSearchEngineManager) {
             SearchEngineManagementView {

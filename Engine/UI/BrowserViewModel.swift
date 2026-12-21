@@ -1043,6 +1043,58 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         tabManager.activeTab?.isIncognito ?? false
     }
 
+    public var activePDFTab: BrowserTabState? {
+        guard let tab = tabManager.activeTab, tab.isPDFTab else { return nil }
+        return tab
+    }
+
+    /// Opens a PDF document as a first-class browser tab rendered by PDFKit (`BrowserPDFPreviewView`).
+    @discardableResult
+    public func openPDFTab(
+        url: URL,
+        title: String? = nil,
+        libraryEntryID: UUID? = nil,
+        initialPage: Int = 1,
+        initialZoomScale: Double? = nil,
+        isIncognito: Bool = false
+    ) -> UUID {
+        let resolvedTitle = (title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? title!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : url.lastPathComponent
+        let id = createNewTab(with: nil, isIncognito: isIncognito)
+        tabManager.updateTab(id: id) { tab in
+            tab.url = url
+            tab.title = resolvedTitle
+            tab.pdfDocumentURL = url
+            tab.pdfTitle = resolvedTitle
+            tab.pdfCurrentPage = max(1, initialPage)
+            tab.pdfZoomScale = initialZoomScale
+            tab.pdfLibraryEntryID = libraryEntryID
+        }
+        publishTabState()
+        syncActiveTabState()
+        return id
+    }
+
+    /// Preserves reading position per PDF tab and syncs back to the PDF Library when linked.
+    public func updatePDFTabReadingPosition(tabID: UUID, page: Int, zoomScale: Double?) {
+        let safePage = max(1, page)
+        var linkedEntryID: UUID?
+        tabManager.updateTab(id: tabID) { tab in
+            tab.pdfCurrentPage = safePage
+            tab.pdfZoomScale = zoomScale
+            linkedEntryID = tab.pdfLibraryEntryID
+        }
+        publishTabState()
+        if let entryID = linkedEntryID {
+            try? BrowserPDFLibraryStore().updateReadingPosition(
+                entryID: entryID,
+                page: safePage,
+                zoomScale: zoomScale
+            )
+        }
+    }
+
     @discardableResult
     public func createNewTab(
         with url: URL? = nil,

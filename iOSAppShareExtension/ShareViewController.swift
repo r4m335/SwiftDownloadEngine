@@ -28,12 +28,15 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        extractFirstSupportedURL(from: items) { [weak self] url, title in
+        extractFirstSupportedAttachment(from: items) { [weak self] url, title, isPDF in
             DispatchQueue.main.async {
                 guard let self else { return }
                 if let url {
                     self.persistPendingPayload(url: url, title: title)
-                    if let handoffURL = self.makeHandoffURL(for: url) {
+                    let handoffURL = isPDF
+                        ? self.makePDFHandoffURL(for: url, title: title)
+                        : self.makeHandoffURL(for: url)
+                    if let handoffURL {
                         self.openHostApp(url: handoffURL)
                     }
                 }
@@ -42,28 +45,39 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private func extractFirstSupportedURL(
+    private func extractFirstSupportedAttachment(
         from items: [NSExtensionItem],
-        completion: @escaping (URL?, String?) -> Void
+        completion: @escaping (URL?, String?, Bool) -> Void
     ) {
         for item in items {
             let pageTitle = item.attributedTitle?.string ?? item.attributedContentText?.string
             guard let providers = item.attachments else { continue }
 
             for provider in providers {
+                if provider.hasItemConformingToTypeIdentifier(UTType.pdf.identifier) {
+                    provider.loadFileRepresentation(forTypeIdentifier: UTType.pdf.identifier) { tempURL, _ in
+                        guard let tempURL, let copiedURL = self.copyPDFToSharedInbox(from: tempURL) else {
+                            completion(nil, nil, false)
+                            return
+                        }
+                        completion(copiedURL, pageTitle ?? tempURL.lastPathComponent, true)
+                    }
+                    return
+                }
+
                 if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                     provider.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { result, _ in
                         if let url = result as? URL, self.isSupportedURL(url) {
-                            completion(url, pageTitle)
+                            completion(url, pageTitle, false)
                             return
                         }
                         if let data = result as? Data,
                            let raw = String(data: data, encoding: .utf8),
                            let url = self.firstSupportedURL(in: raw) {
-                            completion(url, pageTitle)
+                            completion(url, pageTitle, false)
                             return
                         }
-                        completion(nil, nil)
+                        completion(nil, nil, false)
                     }
                     return
                 }
@@ -72,16 +86,47 @@ final class ShareViewController: UIViewController {
                     provider.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { result, _ in
                         if let text = result as? String,
                            let url = self.firstSupportedURL(in: text) {
-                            completion(url, pageTitle)
+                            completion(url, pageTitle, false)
                             return
                         }
-                        completion(nil, nil)
+                        completion(nil, nil, false)
                     }
                     return
                 }
             }
         }
-        completion(nil, nil)
+        completion(nil, nil, false)
+    }
+
+    private func copyPDFToSharedInbox(from sourceURL: URL) -> URL? {
+        let fm = FileManager.default
+        let base = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupIdentifier)
+            ?? fm.temporaryDirectory
+        let inbox = base.appendingPathComponent("SharedPDFInbox", isDirectory: true)
+        do {
+            try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+            let safeName = sourceURL.lastPathComponent.isEmpty ? "SharedDocument.pdf" : sourceURL.lastPathComponent
+            let target = inbox.appendingPathComponent("\(UUID().uuidString)-\(safeName)")
+            if fm.fileExists(atPath: target.path) {
+                try fm.removeItem(at: target)
+            }
+            try fm.copyItem(at: sourceURL, to: target)
+            return target
+        } catch {
+            return nil
+        }
+    }
+
+    private func makePDFHandoffURL(for fileURL: URL, title: String?) -> URL? {
+        var components = URLComponents()
+        components.scheme = Self.customURLScheme
+        components.host = "open-pdf"
+        var items = [URLQueryItem(name: "path", value: fileURL.path)]
+        if let title, !title.isEmpty {
+            items.append(URLQueryItem(name: "title", value: title))
+        }
+        components.queryItems = items
+        return components.url
     }
 
     private func isSupportedURL(_ url: URL) -> Bool {

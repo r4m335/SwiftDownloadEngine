@@ -128,5 +128,32 @@ final class BrowserPDFLibraryTests: XCTestCase {
         data.append(Data("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n\(crossReferenceOffset)\n%%EOF\n".utf8))
         return data
     }
+
+    func testPDFBrowserTabStateAndShareExtensionHandoff() throws {
+        let pdfURL = try writePDF(named: "EdgeStyle.pdf")
+        let tab = BrowserTabState(
+            pdfDocumentURL: pdfURL,
+            pdfTitle: "Edge Style Guide",
+            pdfCurrentPage: 3,
+            pdfZoomScale: 1.5
+        )
+        XCTAssertTrue(tab.isPDFTab)
+        XCTAssertEqual(tab.displayName, "Edge Style Guide")
+        XCTAssertEqual(tab.pdfCurrentPage, 3)
+        XCTAssertEqual(tab.pdfZoomScale, 1.5)
+
+        let encoded = try JSONEncoder().encode(tab)
+        let decoded = try JSONDecoder().decode(BrowserTabState.self, from: encoded)
+        XCTAssertTrue(decoded.isPDFTab)
+        XCTAssertEqual(decoded.pdfDocumentURL, pdfURL)
+        XCTAssertEqual(decoded.pdfCurrentPage, 3)
+
+        let handoffURL = try XCTUnwrap(ShareExtensionHandoff.makePDFHandoffURL(for: pdfURL, title: "Edge Style Guide"))
+        let parsed = ShareExtensionHandoff.parseIncomingURL(handoffURL)
+        XCTAssertEqual(parsed, .pdfFile(pdfURL, title: "Edge Style Guide"))
+
+        let directParsed = ShareExtensionHandoff.parseIncomingURL(pdfURL)
+        XCTAssertEqual(directParsed, .pdfFile(pdfURL, title: "EdgeStyle.pdf"))
+    }
 }
 #endif

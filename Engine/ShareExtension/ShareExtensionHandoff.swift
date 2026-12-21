@@ -5,6 +5,7 @@ public enum ShareExtensionIncomingAction: Equatable, Sendable {
     case httpDownload(URL)
     case magnet(String)
     case torrentFile(URL)
+    case pdfFile(URL, title: String?)
 }
 
 /// Codable payload written by the iOS Share Extension into the shared App Group container.
@@ -52,10 +53,44 @@ public enum ShareExtensionHandoff {
         return components.url
     }
 
-    /// Parses an incoming URL from `.onOpenURL` (`swiftdownloadengine://...`, `magnet:?...`, `http(s)://...`, or `.torrent` file URL).
+    /// Shared App Group directory used by the Share Extension to persist copied PDF attachments
+    /// so ownership survives after the extension terminates.
+    public static func sharedPDFInboxDirectory(
+        appGroupIdentifier: String = defaultAppGroupIdentifier,
+        fileManager: FileManager = .default
+    ) -> URL {
+        let base = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
+            ?? fileManager.temporaryDirectory
+        let inbox = base.appendingPathComponent("SharedPDFInbox", isDirectory: true)
+        if !fileManager.fileExists(atPath: inbox.path) {
+            try? fileManager.createDirectory(at: inbox, withIntermediateDirectories: true)
+        }
+        return inbox
+    }
+
+    /// Builds a deep-link URL (`swiftdownloadengine://open-pdf?path=...&title=...`) for a shared PDF file.
+    public static func makePDFHandoffURL(for fileURL: URL, title: String? = nil) -> URL? {
+        var components = URLComponents()
+        components.scheme = customURLScheme
+        components.host = "open-pdf"
+        var items = [URLQueryItem(name: "path", value: fileURL.path)]
+        if let title, !title.isEmpty {
+            items.append(URLQueryItem(name: "title", value: title))
+        }
+        components.queryItems = items
+        return components.url
+    }
+
+    /// Parses an incoming URL from `.onOpenURL` (`swiftdownloadengine://...`, `magnet:?...`, `http(s)://...`, `.torrent`, or `.pdf` file URL).
     public static func parseIncomingURL(_ incomingURL: URL) -> ShareExtensionIncomingAction? {
-        if incomingURL.isFileURL, incomingURL.pathExtension.lowercased() == "torrent" {
-            return .torrentFile(incomingURL)
+        if incomingURL.isFileURL {
+            let ext = incomingURL.pathExtension.lowercased()
+            if ext == "torrent" {
+                return .torrentFile(incomingURL)
+            }
+            if ext == "pdf" {
+                return .pdfFile(incomingURL, title: incomingURL.lastPathComponent)
+            }
         }
         let scheme = incomingURL.scheme?.lowercased() ?? ""
         if scheme == "magnet" {
@@ -70,6 +105,12 @@ public enum ShareExtensionHandoff {
         }
 
         let host = components.host?.lowercased() ?? ""
+        if host == "open-pdf",
+           let path = components.queryItems?.first(where: { $0.name == "path" })?.value,
+           !path.isEmpty {
+            let title = components.queryItems?.first(where: { $0.name == "title" })?.value
+            return .pdfFile(URL(fileURLWithPath: path), title: title)
+        }
         if host == "magnet",
            let rawMagnet = components.queryItems?.first(where: { $0.name == "uri" })?.value,
            rawMagnet.lowercased().hasPrefix("magnet:?") {
@@ -120,4 +161,8 @@ public enum ShareExtensionHandoff {
         }
         return decoded
     }
+}
+
+public extension Notification.Name {
+    static let sdeOpenPDFInBrowserTab = Notification.Name("SDEOpenPDFInBrowserTab")
 }

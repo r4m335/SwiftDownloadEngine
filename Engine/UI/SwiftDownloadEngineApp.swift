@@ -480,13 +480,57 @@ public struct SwiftDownloadEngineApp: App {
                 viewModel.addDownloadPrefilledURL = fileURL.absoluteString
             }
             viewModel.showAddDownloadSheet = true
+        case .pdfFile(let fileURL, let title):
+            openIncomingPDF(fileURL, title: title)
         }
+    }
+
+    @MainActor
+    private func openIncomingPDF(_ fileURL: URL, title: String?) {
+        let didAccess = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess { fileURL.stopAccessingSecurityScopedResource() }
+        }
+        let inboxDir = ShareExtensionHandoff.sharedPDFInboxDirectory()
+        let destinationURL: URL
+        if fileURL.standardizedFileURL.path.hasPrefix(inboxDir.standardizedFileURL.path) {
+            destinationURL = fileURL
+        } else {
+            let safeCopy = inboxDir.appendingPathComponent("\(UUID().uuidString)-\(fileURL.lastPathComponent)")
+            if (try? FileManager.default.copyItem(at: fileURL, to: safeCopy)) != nil {
+                destinationURL = safeCopy
+            } else {
+                destinationURL = fileURL
+            }
+        }
+        let libraryEntry = try? BrowserPDFLibraryStore().addReference(to: destinationURL, source: .imported)
+        var userInfo: [String: Any] = [
+            "url": destinationURL,
+            "title": title ?? destinationURL.lastPathComponent,
+            "initialPage": libraryEntry?.lastPage ?? 1
+        ]
+        if let entryID = libraryEntry?.id {
+            userInfo["libraryEntryID"] = entryID
+        }
+        if let zoom = libraryEntry?.lastZoomScale {
+            userInfo["initialZoomScale"] = zoom
+        }
+        NotificationCenter.default.post(
+            name: .sdeOpenPDFInBrowserTab,
+            object: nil,
+            userInfo: userInfo
+        )
     }
 
     @MainActor
     private func consumeSharedPayloads() {
         let payloads = ShareExtensionHandoff.consumePendingPayloads()
         guard let latest = payloads.last else { return }
+        if latest.urlString.lowercased().hasSuffix(".pdf"),
+           let pdfURL = URL(string: latest.urlString) {
+            openIncomingPDF(pdfURL, title: latest.title)
+            return
+        }
         viewModel.addDownloadPrefilledURL = latest.urlString
         viewModel.showAddDownloadSheet = true
     }

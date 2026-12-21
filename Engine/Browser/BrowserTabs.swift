@@ -22,6 +22,13 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
     public var groupID: UUID?
     public var customTitle: String?
     public var interactionStateData: Data?
+    public var pdfDocumentURL: URL?
+    public var pdfTitle: String?
+    public var pdfCurrentPage: Int
+    public var pdfZoomScale: Double?
+    public var pdfLibraryEntryID: UUID?
+
+    public var isPDFTab: Bool { pdfDocumentURL != nil }
 
     public init(
         id: UUID = UUID(),
@@ -37,7 +44,12 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         previewUpdatedAt: Date? = nil,
         groupID: UUID? = nil,
         customTitle: String? = nil,
-        interactionStateData: Data? = nil
+        interactionStateData: Data? = nil,
+        pdfDocumentURL: URL? = nil,
+        pdfTitle: String? = nil,
+        pdfCurrentPage: Int = 1,
+        pdfZoomScale: Double? = nil,
+        pdfLibraryEntryID: UUID? = nil
     ) {
         self.id = id
         self.url = url
@@ -53,11 +65,22 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         self.groupID = groupID
         self.customTitle = customTitle
         self.interactionStateData = interactionStateData
+        self.pdfDocumentURL = pdfDocumentURL
+        self.pdfTitle = pdfTitle
+        self.pdfCurrentPage = max(1, pdfCurrentPage)
+        self.pdfZoomScale = pdfZoomScale
+        self.pdfLibraryEntryID = pdfLibraryEntryID
     }
 
     public var displayName: String {
         if let custom = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
             return custom
+        }
+        if let pdfTitle = pdfTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !pdfTitle.isEmpty {
+            return pdfTitle
+        }
+        if let pdfURL = pdfDocumentURL {
+            return pdfURL.lastPathComponent
         }
         if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            title != "New Tab", title != "Private Tab" {

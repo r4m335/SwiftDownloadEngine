@@ -334,7 +334,7 @@ public final class FileThumbnailManager: @unchecked Sendable {
     }
 
     private func downsampleImage(at url: URL, maxPixelSize: CGFloat) async -> UIImage? {
-        let task = Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) { () -> UIImage? in
             guard !Task.isCancelled else { return nil }
             #if canImport(ImageIO)
             let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
@@ -365,7 +365,7 @@ public final class FileThumbnailManager: @unchecked Sendable {
     }
 
     private func generateVideoThumbnail(at url: URL, maxSize: CGSize) async -> UIImage? {
-        let task = Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) { () -> UIImage? in
             guard !Task.isCancelled else { return nil }
             #if canImport(AVFoundation)
             let asset = AVURLAsset(url: url)
@@ -390,7 +390,7 @@ public final class FileThumbnailManager: @unchecked Sendable {
     }
 
     private func generatePDFThumbnail(at url: URL, maxSize: CGSize) async -> UIImage? {
-        let task = Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) { () -> UIImage? in
             guard !Task.isCancelled else { return nil }
             #if canImport(PDFKit)
             guard let document = PDFDocument(url: url),
@@ -411,7 +411,7 @@ public final class FileThumbnailManager: @unchecked Sendable {
     }
 
     private func generateAudioArtworkThumbnail(at url: URL) async -> UIImage? {
-        let task = Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) { () -> UIImage? in
             guard !Task.isCancelled else { return nil }
             #if canImport(AVFoundation)
             let asset = AVURLAsset(url: url)
