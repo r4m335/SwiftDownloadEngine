@@ -15,6 +15,31 @@ public enum DuplicateNamingRule: String, Codable, Sendable, CaseIterable {
 
 public typealias DuplicateConflictPolicy = DuplicateNamingRule
 
+/// Scheduling priority for queued downloads.
+///
+/// Deterministic ordering: Higher priority downloads are scheduled ahead of lower priority downloads.
+/// Within identical priority levels, deterministic FIFO (First-In, First-Out) scheduling applies.
+public enum DownloadPriority: Int, Codable, Comparable, CaseIterable, Sendable {
+    case low = 1
+    case normal = 2
+    case high = 3
+
+    public static func < (lhs: DownloadPriority, rhs: DownloadPriority) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
+
+/// Explicit transport execution policy for HTTP transfers.
+public enum HTTPTransportPolicy: String, Codable, Sendable, CaseIterable {
+    /// Foreground / in-process streaming transport via concurrent SegmentDownloader.
+    /// Default for interactive, direct-seek, or unsegmented downloads.
+    case foreground
+
+    /// System-managed out-of-process background URLSession transport.
+    /// Uses BackgroundDownloadSessionManager with partFiles mode.
+    case background
+}
+
 /// Plain immutable configuration model used strictly within the core engine layer.
 /// In accordance with clean iOS architecture, the engine NEVER reads directly from UI preferences (UserDefaults / AppSettings).
 /// Protocol encryption policy for BitTorrent peer connections (libtorrent MSE/PE).

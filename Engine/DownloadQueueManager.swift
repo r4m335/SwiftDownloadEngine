@@ -4,20 +4,6 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Scheduling priority for queued downloads.
-///
-/// Deterministic ordering: Higher priority downloads are scheduled ahead of lower priority downloads.
-/// Within identical priority levels, deterministic FIFO (First-In, First-Out) scheduling applies.
-public enum DownloadPriority: Int, Codable, Comparable, CaseIterable, Sendable {
-    case low = 1
-    case normal = 2
-    case high = 3
-
-    public static func < (lhs: DownloadPriority, rhs: DownloadPriority) -> Bool {
-        lhs.rawValue < rhs.rawValue
-    }
-}
-
 /// Durable metadata and state representation of an item in the download queue.
 public struct QueueItem: Identifiable, Codable, Sendable, Equatable {
     public let id: String

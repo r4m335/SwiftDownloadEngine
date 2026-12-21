@@ -70,17 +70,6 @@ public enum ResumeValidationResult: Equatable, Sendable {
     case unsupportedNonResumable
 }
 
-/// Explicit transport execution policy for HTTP transfers.
-public enum HTTPTransportPolicy: String, Codable, Sendable, CaseIterable {
-    /// Foreground / in-process streaming transport via concurrent SegmentDownloader.
-    /// Default for interactive, direct-seek, or unsegmented downloads.
-    case foreground
-
-    /// System-managed out-of-process background URLSession transport.
-    /// Uses BackgroundDownloadSessionManager with partFiles mode.
-    case background
-}
-
 /// Durable segment progress record tracking byte ranges and offsets.
 public struct SegmentRecord: Codable, Equatable, Identifiable, Sendable {
     public let id: Int

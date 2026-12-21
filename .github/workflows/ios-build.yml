@@ -544,8 +544,10 @@ jobs:
             -Xlinker -lc++ \
             -Xlinker -liconv \
             -Xlinker -framework -Xlinker Security \
+            -Xlinker -framework -Xlinker CFNetwork \
             -Xlinker -framework -Xlinker SystemConfiguration \
             -Xlinker -framework -Xlinker UserNotifications \
+            Engine/Security/KeychainManager.swift \
             Engine/Configuration/EngineConfiguration.swift \
             Engine/Streaming/PipelineLogger.swift \
             Engine/DurableStorage.swift \
