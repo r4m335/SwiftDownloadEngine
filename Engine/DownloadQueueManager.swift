@@ -1163,8 +1163,8 @@ public actor DownloadQueueManager {
                 }
 
                 if var existing = self.items[record.id] {
-                    // Update progress from disk record
-                    existing.completedBytes = max(existing.completedBytes, record.completedBytes)
+                    // Use the authoritative reconciled progress from disk record (allows decreases after file reconciliation)
+                    existing.completedBytes = record.completedBytes
                     if record.totalSize > 0 {
                         existing.totalBytes = record.totalSize
                     }

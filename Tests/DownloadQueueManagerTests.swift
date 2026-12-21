@@ -1356,4 +1356,62 @@ final class DownloadQueueManagerTests: XCTestCase {
         // Verify secret purged
         XCTAssertNil(KeychainManager.shared.getGenericSecret(key: "authorization", account: "download:\(tag)"), "deleteAll() must purge Keychain credentials")
     }
+
+    // MARK: - 36. Restore Queue Adopts Reconciled Lower Progress
+
+    func test36_RestoreQueueAdoptsReconciledLowerProgress() async throws {
+        let storeURL = tempDirectory.appendingPathComponent("queue_reconcile.json")
+        let destURL = tempDirectory.appendingPathComponent("reconcile_partial.bin")
+        let req = DownloadRequest(
+            id: "reconcile-lower-progress",
+            url: server.url(for: "/reconcile_partial.bin"),
+            destinationURL: destURL
+        )
+
+        let mgr1 = DownloadQueueManager(
+            engine: engine,
+            persistenceStore: persistenceStore,
+            queueStoreURL: storeURL
+        )
+        try await mgr1.add(req, autoStart: false)
+
+        // Persist a higher completedBytes in the queue manifest via initial record
+        var record = DownloadRecord(
+            id: req.id,
+            originalURL: req.url,
+            destinationURL: destURL,
+            totalSize: 1000,
+            completedBytes: 600,
+            state: .paused
+        )
+        try await persistenceStore.save(record)
+
+        // Restore once so queue manifest records 600 bytes
+        let mgr2 = DownloadQueueManager(
+            engine: engine,
+            persistenceStore: persistenceStore,
+            queueStoreURL: storeURL
+        )
+        try await mgr2.restoreQueue(autoStart: false)
+        let firstRestored = await mgr2.item(for: req.id)
+        XCTAssertEqual(firstRestored?.completedBytes, 600)
+
+        // Now simulate physical-file reconciliation lowering completedBytes in persistenceStore
+        record.completedBytes = 250
+        try await persistenceStore.save(record, allowProgressDecrease: true)
+
+        let mgr3 = DownloadQueueManager(
+            engine: engine,
+            persistenceStore: persistenceStore,
+            queueStoreURL: storeURL
+        )
+        try await mgr3.restoreQueue(autoStart: false)
+
+        let reconciledItem = await mgr3.item(for: req.id)
+        XCTAssertEqual(
+            reconciledItem?.completedBytes,
+            250,
+            "restoreQueue() must adopt reconciled lower completedBytes from DownloadPersistenceStore instead of keeping stale manifest max"
+        )
+    }
 }
