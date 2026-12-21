@@ -24,11 +24,12 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
     public var interactionStateData: Data?
     public var pdfDocumentURL: URL?
     public var pdfTitle: String?
-    public var pdfCurrentPage: Int
+    public var pdfCurrentPage: Int?
     public var pdfZoomScale: Double?
     public var pdfLibraryEntryID: UUID?
 
     public var isPDFTab: Bool { pdfDocumentURL != nil }
+    public var resolvedPDFPage: Int { max(1, pdfCurrentPage ?? 1) }
 
     public init(
         id: UUID = UUID(),
@@ -47,7 +48,7 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         interactionStateData: Data? = nil,
         pdfDocumentURL: URL? = nil,
         pdfTitle: String? = nil,
-        pdfCurrentPage: Int = 1,
+        pdfCurrentPage: Int? = nil,
         pdfZoomScale: Double? = nil,
         pdfLibraryEntryID: UUID? = nil
     ) {
@@ -67,7 +68,7 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         self.interactionStateData = interactionStateData
         self.pdfDocumentURL = pdfDocumentURL
         self.pdfTitle = pdfTitle
-        self.pdfCurrentPage = max(1, pdfCurrentPage)
+        self.pdfCurrentPage = pdfCurrentPage.map { max(1, $0) }
         self.pdfZoomScale = pdfZoomScale
         self.pdfLibraryEntryID = pdfLibraryEntryID
     }

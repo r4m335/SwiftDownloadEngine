@@ -151,7 +151,7 @@ public struct BrowserView: View {
                     BrowserPDFPreviewView(
                         pdfURL: pdfURL,
                         title: pdfTab.displayName,
-                        initialPage: pdfTab.pdfCurrentPage,
+                        initialPage: pdfTab.resolvedPDFPage,
                         initialZoomScale: pdfTab.pdfZoomScale,
                         onReadingPositionChanged: { page, zoom in
                             viewModel.updatePDFTabReadingPosition(
