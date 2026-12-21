@@ -49,7 +49,7 @@ public final class DownloadSpeedTracker {
     }
 
     private let lock = NSLock()
-    private let startTime: TimeInterval
+    private var startTime: TimeInterval
     private var samples: [ByteSample] = []
     private var totalBytes: Int64 = 0
     private let windowDuration: TimeInterval
@@ -129,6 +129,7 @@ public final class DownloadSpeedTracker {
         defer { lock.unlock() }
         samples.removeAll()
         totalBytes = 0
+        startTime = ProcessInfo.processInfo.systemUptime
     }
 }
 

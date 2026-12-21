@@ -639,4 +639,18 @@ final class ResourceThrottlingTests: XCTestCase {
             }
         }
     }
+
+    func testDownloadSpeedTracker_ResetResetsStartTime() async throws {
+        let tracker = DownloadSpeedTracker(windowDuration: 1.0)
+        tracker.record(bytes: 1000)
+        try await Task.sleep(nanoseconds: 250_000_000) // 250ms
+
+        let beforeReset = tracker.metrics(expectedTotalBytes: 2000)
+        XCTAssertGreaterThanOrEqual(beforeReset.elapsedTime, 0.2)
+
+        tracker.reset()
+        let afterReset = tracker.metrics(expectedTotalBytes: 2000)
+        XCTAssertEqual(afterReset.totalBytesReceived, 0)
+        XCTAssertLessThan(afterReset.elapsedTime, 0.15, "reset() must reset startTime so elapsedTime restarts")
+    }
 }
