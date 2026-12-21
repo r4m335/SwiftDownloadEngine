@@ -1369,7 +1369,7 @@ final class DownloadQueueManagerTests: XCTestCase {
         )
 
         let mgr1 = DownloadQueueManager(
-            engine: engine,
+            coordinator: coordinator,
             persistenceStore: persistenceStore,
             queueStoreURL: storeURL
         )
@@ -1381,14 +1381,14 @@ final class DownloadQueueManagerTests: XCTestCase {
             originalURL: req.url,
             destinationURL: destURL,
             totalSize: 1000,
-            completedBytes: 600,
-            state: .paused
+            state: .paused,
+            segments: [SegmentRecord(id: 0, startOffset: 0, endOffset: 999, length: 1000, completedBytes: 600)]
         )
         try await persistenceStore.save(record)
 
         // Restore once so queue manifest records 600 bytes
         let mgr2 = DownloadQueueManager(
-            engine: engine,
+            coordinator: coordinator,
             persistenceStore: persistenceStore,
             queueStoreURL: storeURL
         )
@@ -1397,11 +1397,11 @@ final class DownloadQueueManagerTests: XCTestCase {
         XCTAssertEqual(firstRestored?.completedBytes, 600)
 
         // Now simulate physical-file reconciliation lowering completedBytes in persistenceStore
-        record.completedBytes = 250
-        try await persistenceStore.save(record, allowProgressDecrease: true)
+        record.segments = [SegmentRecord(id: 0, startOffset: 0, endOffset: 999, length: 1000, completedBytes: 250)]
+        try await persistenceStore.save(record)
 
         let mgr3 = DownloadQueueManager(
-            engine: engine,
+            coordinator: coordinator,
             persistenceStore: persistenceStore,
             queueStoreURL: storeURL
         )
