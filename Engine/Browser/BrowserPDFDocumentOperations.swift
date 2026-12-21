@@ -194,10 +194,11 @@ public enum BrowserPDFDocumentOperations {
             at: destinationURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let options: [PDFDocumentWriteOption: Any] = [
-            .optimizeImagesForScreenOption: true,
-            .saveImagesAsJPEGOption: true
-        ]
+        var options: [PDFDocumentWriteOption: Any] = [:]
+        if #available(iOS 16.4, macOS 13.4, *) {
+            options[.optimizeImagesForScreenOption] = true
+            options[.saveImagesAsJPEGOption] = true
+        }
         guard document.write(to: destinationURL, withOptions: options) else {
             try? FileManager.default.removeItem(at: destinationURL)
             throw BrowserPDFOperationError.writeFailed
