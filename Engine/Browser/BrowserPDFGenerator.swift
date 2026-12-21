@@ -81,7 +81,7 @@ public final class BrowserPDFGenerator {
         readerSettings: BrowserReaderSettings,
         configuration: BrowserPDFConfiguration
     ) async throws -> Data {
-        let html = BrowserReaderMode.generateReaderHTML(article: article, settings: readerSettings)
+        let html = BrowserReaderExtractor.generateReaderHTML(article: article, settings: readerSettings)
         let pageSize = configuration.resolvedPageSize()
 
         let webConfig = WKWebViewConfiguration()
@@ -92,13 +92,13 @@ public final class BrowserPDFGenerator {
 
         let loader = OffscreenHTMLNavigationDelegate()
         offscreenWebView.navigationDelegate = loader
-        try await loader.load(html: html, baseURL: article.url, in: offscreenWebView)
+        try await loader.load(html: html, baseURL: article.sourceURL, in: offscreenWebView)
 
         let metrics = await BrowserPDFPreparationService.prepare(
             webView: offscreenWebView,
             configuration: configuration,
             pageTitle: article.title,
-            sourceURL: article.url
+            sourceURL: article.sourceURL
         )
         defer {
             Task { @MainActor in
