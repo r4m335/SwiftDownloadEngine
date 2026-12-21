@@ -197,6 +197,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var proxyEnabled: Bool
     public var proxyHost: String
     public var proxyPort: Int
+    public var proxyProtocol: ProxyProtocol
+    public var defaultHTTPTransportPolicy: HTTPTransportPolicy
+    public var pauseOnLowBattery: Bool
     public var enableBatchAndPatternDownloads: Bool
     public var enableTorrentDownloads: Bool
     public var enableResourceGrabber: Bool
@@ -264,6 +267,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         proxyEnabled: false,
         proxyHost: "",
         proxyPort: 8080,
+        proxyProtocol: .http,
+        defaultHTTPTransportPolicy: .foreground,
+        pauseOnLowBattery: false,
         enableBatchAndPatternDownloads: false,
         enableTorrentDownloads: true,
         enableResourceGrabber: true,
@@ -332,6 +338,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         proxyEnabled: Bool = false,
         proxyHost: String = "",
         proxyPort: Int = 8080,
+        proxyProtocol: ProxyProtocol = .http,
+        defaultHTTPTransportPolicy: HTTPTransportPolicy = .foreground,
+        pauseOnLowBattery: Bool = false,
         enableBatchAndPatternDownloads: Bool = false,
         enableTorrentDownloads: Bool = true,
         enableResourceGrabber: Bool = true,
@@ -400,6 +409,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.proxyEnabled = proxyEnabled
         self.proxyHost = proxyHost.trimmingCharacters(in: .whitespacesAndNewlines)
         self.proxyPort = max(1, min(65535, proxyPort))
+        self.proxyProtocol = proxyProtocol
+        self.defaultHTTPTransportPolicy = defaultHTTPTransportPolicy
+        self.pauseOnLowBattery = pauseOnLowBattery
         self.enableBatchAndPatternDownloads = enableBatchAndPatternDownloads
         self.enableTorrentDownloads = enableTorrentDownloads
         self.enableResourceGrabber = enableResourceGrabber
@@ -486,6 +498,9 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.proxyEnabled = try container.decodeIfPresent(Bool.self, forKey: .proxyEnabled) ?? false
         self.proxyHost = try container.decodeIfPresent(String.self, forKey: .proxyHost) ?? ""
         self.proxyPort = max(1, min(65535, try container.decodeIfPresent(Int.self, forKey: .proxyPort) ?? 8080))
+        self.proxyProtocol = try container.decodeIfPresent(ProxyProtocol.self, forKey: .proxyProtocol) ?? .http
+        self.defaultHTTPTransportPolicy = try container.decodeIfPresent(HTTPTransportPolicy.self, forKey: .defaultHTTPTransportPolicy) ?? .foreground
+        self.pauseOnLowBattery = try container.decodeIfPresent(Bool.self, forKey: .pauseOnLowBattery) ?? false
         self.enableBatchAndPatternDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableBatchAndPatternDownloads) ?? false
         self.enableTorrentDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableTorrentDownloads) ?? true
         self.enableResourceGrabber = try container.decodeIfPresent(Bool.self, forKey: .enableResourceGrabber) ?? true
@@ -596,7 +611,10 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
             ipFilterEnabled: ipFilterEnabled,
             proxyEnabled: proxyEnabled,
             proxyHost: proxyHost,
-            proxyPort: proxyPort
+            proxyPort: proxyPort,
+            proxyProtocol: proxyProtocol,
+            defaultHTTPTransportPolicy: defaultHTTPTransportPolicy,
+            pauseOnLowBattery: pauseOnLowBattery
         )
     }
 
@@ -638,11 +656,33 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
 
     /// Builds a `URLSessionConfiguration.connectionProxyDictionary` when proxy is enabled and valid.
     public var connectionProxyDictionary: [AnyHashable: Any]? {
-        Self.makeProxyDictionary(enabled: proxyEnabled, host: proxyHost, port: proxyPort)
+        let creds = ProxyCredentialStore.load()
+        return Self.makeProxyDictionary(
+            enabled: proxyEnabled,
+            host: proxyHost,
+            port: proxyPort,
+            protocolType: proxyProtocol,
+            username: creds.username,
+            password: creds.password
+        )
     }
 
-    public static func makeProxyDictionary(enabled: Bool, host rawHost: String, port: Int) -> [AnyHashable: Any]? {
-        EngineConfiguration.makeProxyDictionary(enabled: enabled, host: rawHost, port: port)
+    public static func makeProxyDictionary(
+        enabled: Bool,
+        host rawHost: String,
+        port: Int,
+        protocolType: ProxyProtocol = .http,
+        username: String? = nil,
+        password: String? = nil
+    ) -> [AnyHashable: Any]? {
+        EngineConfiguration.makeProxyDictionary(
+            enabled: enabled,
+            host: rawHost,
+            port: port,
+            protocolType: protocolType,
+            username: username,
+            password: password
+        )
     }
 
     /// Loads settings from standard UserDefaults with schema version check, migration, and corruption preservation.

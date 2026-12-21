@@ -81,8 +81,12 @@ public enum ArchiveExtractor {
     private static let streamBufferSize = 64 * 1024
 
     public static func canExtract(url: URL) -> Bool {
+        let lower = url.lastPathComponent.lowercased()
+        if lower.hasSuffix(".tar.gz") || lower.hasSuffix(".tgz") {
+            return true
+        }
         let ext = url.pathExtension.lowercased()
-        return ext == "zip" || ext == "rar"
+        return ext == "zip" || ext == "rar" || ext == "tar" || ext == "gz"
     }
 
     @discardableResult
@@ -93,6 +97,17 @@ public enum ArchiveExtractor {
         overwritePolicy: ArchiveOverwritePolicy = .fail,
         password: String? = nil
     ) throws -> [URL] {
+        let lowerName = archiveURL.lastPathComponent.lowercased()
+        if lowerName.hasSuffix(".tar.gz") || lowerName.hasSuffix(".tgz") {
+            let gzipData = try Data(contentsOf: archiveURL, options: .mappedIfSafe)
+            let tarData = try decompressGzipData(gzipData, limits: limits)
+            return try extractTARData(
+                tarData,
+                to: destinationDirectory,
+                limits: limits,
+                overwritePolicy: overwritePolicy
+            )
+        }
         let ext = archiveURL.pathExtension.lowercased()
         switch ext {
         case "zip":
@@ -110,6 +125,21 @@ public enum ArchiveExtractor {
                 limits: limits,
                 overwritePolicy: overwritePolicy,
                 password: password
+            )
+        case "tar":
+            let data = try Data(contentsOf: archiveURL, options: .mappedIfSafe)
+            return try extractTARData(
+                data,
+                to: destinationDirectory,
+                limits: limits,
+                overwritePolicy: overwritePolicy
+            )
+        case "gz":
+            return try extractGzipFile(
+                archiveURL: archiveURL,
+                to: destinationDirectory,
+                limits: limits,
+                overwritePolicy: overwritePolicy
             )
         default:
             throw ArchiveExtractorError.unsupportedFormat(ext)
@@ -1028,6 +1058,318 @@ public enum ArchiveExtractor {
             }
         }
         return entries
+    }
+
+    // MARK: - TAR & GZIP Extraction
+
+    @discardableResult
+    public static func extractGzipFile(
+        archiveURL: URL,
+        to destinationDirectory: URL,
+        limits: ArchiveExtractionLimits = .default,
+        overwritePolicy: ArchiveOverwritePolicy = .fail
+    ) throws -> [URL] {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: destinationDirectory.path) {
+            try fm.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
+        }
+        let gzipData = try Data(contentsOf: archiveURL, options: .mappedIfSafe)
+        let decompressed = try decompressGzipData(gzipData, limits: limits)
+
+        let rawBaseName = archiveURL.deletingPathExtension().lastPathComponent
+        let sanitizedName = rawBaseName.isEmpty ? "extracted_file" : rawBaseName
+        guard !sanitizedName.contains("/"), !sanitizedName.contains("\\"), sanitizedName != ".", sanitizedName != ".." else {
+            throw ArchiveExtractorError.unsafePath(rawBaseName)
+        }
+        let targetURL = destinationDirectory.appendingPathComponent(sanitizedName).standardizedFileURL
+        if fm.fileExists(atPath: targetURL.path) {
+            switch overwritePolicy {
+            case .fail:
+                throw ArchiveExtractorError.fileAlreadyExists(sanitizedName)
+            case .skip:
+                return []
+            case .overwrite:
+                try fm.removeItem(at: targetURL)
+            }
+        }
+        try decompressed.write(to: targetURL, options: .atomic)
+        return [targetURL]
+    }
+
+    public static func decompressGzipData(
+        _ data: Data,
+        limits: ArchiveExtractionLimits = .default
+    ) throws -> Data {
+        #if canImport(Compression)
+        guard data.count >= 18 else {
+            throw ArchiveExtractorError.invalidArchive("GZIP archive is truncated.")
+        }
+        let bytes = Array(data)
+        guard bytes[0] == 0x1F, bytes[1] == 0x8B else {
+            throw ArchiveExtractorError.invalidArchive("Invalid GZIP magic header.")
+        }
+        guard bytes[2] == 0x08 else {
+            throw ArchiveExtractorError.unsupportedFormat("gzip-method-\(bytes[2])")
+        }
+
+        let flags = bytes[3]
+        var offset = 10
+
+        // FEXTRA
+        if (flags & 0x04) != 0 {
+            guard offset + 2 <= bytes.count else {
+                throw ArchiveExtractorError.invalidArchive("Truncated GZIP extra header.")
+            }
+            let xlen = Int(bytes[offset]) | (Int(bytes[offset + 1]) << 8)
+            offset += 2 + xlen
+        }
+        // FNAME
+        if (flags & 0x08) != 0 {
+            while offset < bytes.count && bytes[offset] != 0 { offset += 1 }
+            offset += 1
+        }
+        // FCOMMENT
+        if (flags & 0x10) != 0 {
+            while offset < bytes.count && bytes[offset] != 0 { offset += 1 }
+            offset += 1
+        }
+        // FHCRC
+        if (flags & 0x02) != 0 {
+            offset += 2
+        }
+
+        guard offset + 8 <= bytes.count else {
+            throw ArchiveExtractorError.invalidArchive("Truncated GZIP payload or trailer.")
+        }
+
+        let trailerStart = bytes.count - 8
+        let expectedCRC = readUInt32LE(bytes, at: trailerStart)
+        let expectedSize = readUInt32LE(bytes, at: trailerStart + 4)
+
+        let deflatedBytes = Array(bytes[offset..<trailerStart])
+        var output = Data()
+        if !deflatedBytes.isEmpty {
+            let dstCapacity = streamBufferSize
+            let dstBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: dstCapacity)
+            defer { dstBuffer.deallocate() }
+
+            var stream = compression_stream(
+                dst_ptr: dstBuffer,
+                dst_size: dstCapacity,
+                src_ptr: UnsafePointer<UInt8>(bitPattern: 1)!,
+                src_size: 0,
+                state: nil
+            )
+            defer { compression_stream_destroy(&stream) }
+            guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+                throw ArchiveExtractorError.decompressionFailed("Failed to initialize GZIP decoder.")
+            }
+
+            try deflatedBytes.withUnsafeBytes { rawSrc in
+                guard let srcBase = rawSrc.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                stream.src_ptr = srcBase
+                stream.src_size = rawSrc.count
+                var finished = false
+                while !finished {
+                    stream.dst_ptr = dstBuffer
+                    stream.dst_size = dstCapacity
+                    let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                    let produced = dstCapacity - stream.dst_size
+                    if produced > 0 {
+                        if UInt64(output.count) + UInt64(produced) > limits.maxTotalExtractedBytes {
+                            throw ArchiveExtractorError.limitExceeded("GZIP decompressed output exceeds maxTotalExtractedBytes.")
+                        }
+                        output.append(dstBuffer, count: produced)
+                    }
+                    switch status {
+                    case COMPRESSION_STATUS_OK:
+                        if produced == 0 && stream.src_size == 0 {
+                            finished = true
+                        }
+                    case COMPRESSION_STATUS_END:
+                        finished = true
+                    case COMPRESSION_STATUS_ERROR:
+                        throw ArchiveExtractorError.decompressionFailed("Corrupted GZIP deflate stream.")
+                    default:
+                        throw ArchiveExtractorError.decompressionFailed("Unexpected GZIP decode status.")
+                    }
+                }
+            }
+        }
+
+        let actualCRC = crc32(of: output)
+        if actualCRC != expectedCRC {
+            throw ArchiveExtractorError.crcMismatch(entry: "gzip", expected: expectedCRC, actual: actualCRC)
+        }
+        let actualSizeMod = UInt32(truncatingIfNeeded: output.count)
+        if actualSizeMod != expectedSize {
+            throw ArchiveExtractorError.sizeMismatch(entry: "gzip", expected: UInt64(expectedSize), actual: UInt64(actualSizeMod))
+        }
+        return output
+        #else
+        throw ArchiveExtractorError.unsupportedFormat("gz")
+        #endif
+    }
+
+    @discardableResult
+    public static func extractTARData(
+        _ data: Data,
+        to destinationDirectory: URL,
+        limits: ArchiveExtractionLimits = .default,
+        overwritePolicy: ArchiveOverwritePolicy = .fail
+    ) throws -> [URL] {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: destinationDirectory.path) {
+            try fm.createDirectory(at: destinationDirectory, withIntermediateDirectories: true)
+        }
+        let canonicalRoot = destinationDirectory.standardizedFileURL.path
+        let rootPrefix = canonicalRoot.hasSuffix("/") ? canonicalRoot : canonicalRoot + "/"
+
+        var offset = 0
+        var extractedURLs: [URL] = []
+        var totalExtractedBytes: UInt64 = 0
+        var pendingPAXPath: String?
+        var pendingGNULongName: String?
+
+        while offset + 512 <= data.count {
+            let headerSlice = data[(data.startIndex + offset)..<(data.startIndex + offset + 512)]
+            if headerSlice.allSatisfy({ $0 == 0 }) {
+                break
+            }
+            let headerBytes = Array(headerSlice)
+            offset += 512
+
+            // Validate TAR header checksum
+            let storedChecksum = parseOctal(headerBytes, range: 148..<156) ?? 0
+            var computedChecksum = 0
+            for idx in 0..<512 {
+                if idx >= 148 && idx < 156 {
+                    computedChecksum += 0x20
+                } else {
+                    computedChecksum += Int(headerBytes[idx])
+                }
+            }
+            guard computedChecksum == Int(storedChecksum) else {
+                throw ArchiveExtractorError.invalidArchive("Invalid TAR header checksum.")
+            }
+
+            let fileSize = parseOctal(headerBytes, range: 124..<136) ?? 0
+            let typeFlag = headerBytes[156]
+            let paddedSize = Int(((fileSize + 511) / 512) * 512)
+            guard offset + Int(fileSize) <= data.count else {
+                throw ArchiveExtractorError.invalidArchive("Truncated TAR entry payload.")
+            }
+            let payloadRange = (data.startIndex + offset)..<(data.startIndex + offset + Int(fileSize))
+            let payloadData = data[payloadRange]
+            offset = min(data.count, offset + paddedSize)
+
+            // PAX extended header ('x')
+            if typeFlag == UInt8(ascii: "x") {
+                if let text = String(data: payloadData, encoding: .utf8) {
+                    pendingPAXPath = parsePAXPath(from: text) ?? pendingPAXPath
+                }
+                continue
+            }
+            // GNU long filename ('L')
+            if typeFlag == UInt8(ascii: "L") {
+                pendingGNULongName = trimNulls(Array(payloadData))
+                continue
+            }
+
+            let rawName = pendingPAXPath
+                ?? pendingGNULongName
+                ?? {
+                    let prefix = trimNulls(Array(headerBytes[345..<500]))
+                    let name = trimNulls(Array(headerBytes[0..<100]))
+                    return prefix.isEmpty ? name : "\(prefix)/\(name)"
+                }()
+            pendingPAXPath = nil
+            pendingGNULongName = nil
+
+            let isDir = typeFlag == UInt8(ascii: "5") || rawName.hasSuffix("/")
+            let isRegular = typeFlag == UInt8(ascii: "0") || typeFlag == 0
+            guard isDir || isRegular else {
+                continue
+            }
+
+            if rawName.hasPrefix("/") || rawName.hasPrefix("\\") || rawName.contains("\\") {
+                throw ArchiveExtractorError.unsafePath(rawName)
+            }
+            let components = rawName.split(separator: "/").map(String.init)
+            if components.contains("..") || components.isEmpty {
+                if isDir && components.isEmpty { continue }
+                throw ArchiveExtractorError.unsafePath(rawName)
+            }
+
+            let targetURL = components.reduce(destinationDirectory) { $0.appendingPathComponent($1) }.standardizedFileURL
+            guard targetURL.path == canonicalRoot || targetURL.path.hasPrefix(rootPrefix) else {
+                throw ArchiveExtractorError.unsafePath(rawName)
+            }
+
+            if extractedURLs.count >= limits.maxEntryCount {
+                throw ArchiveExtractorError.limitExceeded("TAR exceeds maxEntryCount (\(limits.maxEntryCount)).")
+            }
+
+            if isDir {
+                try fm.createDirectory(at: targetURL, withIntermediateDirectories: true)
+                continue
+            }
+
+            if fileSize > limits.maxSingleFileBytes {
+                throw ArchiveExtractorError.limitExceeded("TAR entry '\(rawName)' exceeds maxSingleFileBytes.")
+            }
+            totalExtractedBytes += fileSize
+            if totalExtractedBytes > limits.maxTotalExtractedBytes {
+                throw ArchiveExtractorError.limitExceeded("TAR exceeds maxTotalExtractedBytes.")
+            }
+
+            if fm.fileExists(atPath: targetURL.path) {
+                switch overwritePolicy {
+                case .fail:
+                    throw ArchiveExtractorError.fileAlreadyExists(rawName)
+                case .skip:
+                    continue
+                case .overwrite:
+                    try fm.removeItem(at: targetURL)
+                }
+            }
+
+            try fm.createDirectory(at: targetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try payloadData.write(to: targetURL, options: .atomic)
+            extractedURLs.append(targetURL)
+        }
+
+        return extractedURLs
+    }
+
+    private static func trimNulls(_ bytes: [UInt8]) -> String {
+        let trimmed = bytes.prefix { $0 != 0 }
+        return String(decoding: trimmed, as: UTF8.self)
+    }
+
+    private static func parseOctal(_ bytes: [UInt8], range: Range<Int>) -> UInt64? {
+        let raw = trimNulls(Array(bytes[range])).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return 0 }
+        return UInt64(raw, radix: 8)
+    }
+
+    private static func parsePAXPath(from text: String) -> String? {
+        for line in text.split(separator: "\n") {
+            if let spaceIdx = line.firstIndex(of: " ") {
+                let kv = line[line.index(after: spaceIdx)...]
+                if kv.hasPrefix("path=") {
+                    return String(kv.dropFirst(5))
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func readUInt32LE(_ bytes: [UInt8], at offset: Int) -> UInt32 {
+        UInt32(bytes[offset])
+            | (UInt32(bytes[offset + 1]) << 8)
+            | (UInt32(bytes[offset + 2]) << 16)
+            | (UInt32(bytes[offset + 3]) << 24)
     }
 
     private static func deflateRaw(_ input: Data) -> Data? {

@@ -249,9 +249,16 @@ extension DownloadManagerViewModel {
 
     // MARK: - Power Awareness, Archive Extraction & Queue Backup
 
-    /// Applies Low Power Mode and battery-aware concurrency throttling based on `PowerStateMonitor`.
+    /// Applies Low Power Mode and battery-aware concurrency throttling or auto-pause based on `PowerStateMonitor`.
     public func applyPowerStatePolicy() async {
-        let shouldThrottle = appSettings.throttleOnLowPowerMode && powerStateMonitor.shouldThrottleBackgroundWork
+        let isLowPowerOrBattery = powerStateMonitor.shouldThrottleBackgroundWork
+        if appSettings.pauseOnLowBattery && isLowPowerOrBattery {
+            await engine.pauseAllDownloads()
+            showNotification("Low battery detected: active downloads paused automatically.")
+            return
+        }
+
+        let shouldThrottle = appSettings.throttleOnLowPowerMode && isLowPowerOrBattery
         guard shouldThrottle != isPowerThrottlingActive else { return }
 
         isPowerThrottlingActive = shouldThrottle
@@ -276,7 +283,7 @@ extension DownloadManagerViewModel {
     public func extractArchive(for transfer: UnifiedTransfer) async {
         let archiveURL = transfer.destinationURL
         guard ArchiveExtractor.canExtract(url: archiveURL) else {
-            errorMessage = "Only .zip and .rar archives can be extracted."
+            errorMessage = "Supported archive formats: .zip, .rar, .tar, .tar.gz, .tgz, .gz."
             return
         }
         guard FileManager.default.fileExists(atPath: archiveURL.path) else {

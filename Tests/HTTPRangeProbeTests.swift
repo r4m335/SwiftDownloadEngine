@@ -480,4 +480,16 @@ final class HTTPRangeProbeTests: XCTestCase {
         )
         _ = try await probe.probe(configuration: customConfig)
     }
+
+    func testContentDispositionQuotedSemicolonAndUTTypeFallback() {
+        let header = #"attachment; filename="report;final.pdf"; size=42"#
+        XCTAssertEqual(HTTPRangeProbe.parseContentDispositionFilename(header), "report;final.pdf")
+
+        let starHeader = #"attachment; filename="fallback.bin"; filename*=UTF-8''hello%20world.txt"#
+        XCTAssertEqual(HTTPRangeProbe.parseContentDispositionFilename(starHeader), "hello world.txt")
+
+        XCTAssertEqual(HTTPRangeProbe.fileExtension(forMimeType: "application/json; charset=utf-8"), "json")
+        XCTAssertEqual(HTTPRangeProbe.fileExtension(forMimeType: "audio/ogg"), "ogg")
+        XCTAssertEqual(HTTPRangeProbe.fileExtension(forMimeType: "application/x-bittorrent"), "torrent")
+    }
 }

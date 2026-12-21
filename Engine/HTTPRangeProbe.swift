@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(UniformTypeIdentifiers)
+import UniformTypeIdentifiers
+#endif
 
 /// Defines how the probe request is sent to the remote server.
 enum ProbeMethod: String, Sendable {
@@ -453,45 +456,79 @@ final class HTTPRangeProbe: Sendable {
         return result
     }
 
-    /// Parses RFC 6266 and RFC 5987 Content-Disposition header.
+    /// Parses RFC 6266 and RFC 5987 Content-Disposition header using a quote-aware parameter scanner.
     static func parseContentDispositionFilename(_ disposition: String) -> String? {
-        // 1. Try filename*=charset'[language]'encoded-filename (RFC 5987)
-        if let starRange = disposition.range(of: "filename\\*\\s*=\\s*([^;]+)", options: .regularExpression) {
-            let match = String(disposition[starRange])
-            if let equalsIndex = match.firstIndex(of: "=") {
-                var value = String(match[match.index(after: equalsIndex)...]).trimmingCharacters(in: .whitespaces)
-                value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+        var starValue: String?
+        var plainValue: String?
+
+        // Split on ';' outside of double-quoted strings, honoring \" escapes
+        var params: [String] = []
+        var current = ""
+        var inQuotes = false
+        var escaped = false
+        for ch in disposition {
+            if escaped {
+                current.append(ch)
+                escaped = false
+                continue
+            }
+            if ch == "\\" && inQuotes {
+                escaped = true
+                continue
+            }
+            if ch == "\"" {
+                inQuotes.toggle()
+                current.append(ch)
+                continue
+            }
+            if ch == ";" && !inQuotes {
+                params.append(current)
+                current = ""
+                continue
+            }
+            current.append(ch)
+        }
+        if !current.isEmpty {
+            params.append(current)
+        }
+
+        for param in params {
+            guard let eqIdx = param.firstIndex(of: "=") else { continue }
+            let rawKey = param[..<eqIdx].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let rawVal = param[param.index(after: eqIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if rawKey == "filename*" {
+                var val = stripWrappingQuotes(rawVal)
                 // RFC 5987 format: charset "'" [ language ] "'" value-chars
-                if let firstQuote = value.firstIndex(of: "'"),
-                   let secondQuote = value[value.index(after: firstQuote)...].firstIndex(of: "'") {
-                    value = String(value[value.index(after: secondQuote)...])
+                if let firstQuote = val.firstIndex(of: "'"),
+                   let secondQuote = val[val.index(after: firstQuote)...].firstIndex(of: "'") {
+                    val = String(val[val.index(after: secondQuote)...])
                 }
-                value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-                if let decoded = value.removingPercentEncoding, !decoded.isEmpty {
-                    return decoded
+                val = stripWrappingQuotes(val)
+                let decoded = val.removingPercentEncoding ?? val
+                if !decoded.isEmpty {
+                    starValue = decoded
                 }
-                if !value.isEmpty {
-                    return value
-                }
-            }
-        }
-
-        // 2. Try standard filename="filename.ext" or filename=filename.ext
-        if let range = disposition.range(of: "filename\\s*=\\s*(\"[^\"]+\"|[^;\\s]+)", options: .regularExpression) {
-            let match = String(disposition[range])
-            if let equalsIndex = match.firstIndex(of: "=") {
-                var value = String(match[match.index(after: equalsIndex)...]).trimmingCharacters(in: .whitespaces)
-                value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-                if let decoded = value.removingPercentEncoding, !decoded.isEmpty {
-                    return decoded
-                }
-                if !value.isEmpty {
-                    return value
+            } else if rawKey == "filename" {
+                let val = stripWrappingQuotes(rawVal)
+                let decoded = val.removingPercentEncoding ?? val
+                if !decoded.isEmpty {
+                    plainValue = decoded
                 }
             }
         }
 
-        return nil
+        return starValue ?? plainValue
+    }
+
+    private static func stripWrappingQuotes(_ s: String) -> String {
+        var result = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if result.count >= 2,
+           ((result.hasPrefix("\"") && result.hasSuffix("\"")) ||
+            (result.hasPrefix("'") && result.hasSuffix("'"))) {
+            result = String(result.dropFirst().dropLast())
+        }
+        return result
     }
 
     /// Sanitizes illegal file system characters across iOS and POSIX environments.
@@ -512,34 +549,60 @@ final class HTTPRangeProbe: Sendable {
         return trimmed
     }
 
-    /// Maps common media and download MIME types to their standard file extensions.
+    /// Maps common media and download MIME types to their standard file extensions,
+    /// falling back to Apple's `UTType` registry for less common types.
     static func fileExtension(forMimeType mimeType: String) -> String? {
+        let normalized = mimeType
+            .split(separator: ";")
+            .first
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            ?? mimeType.lowercased()
         let mapping: [String: String] = [
             "video/mp4": "mp4",
             "video/x-matroska": "mkv",
             "video/webm": "webm",
             "video/quicktime": "mov",
             "video/x-msvideo": "avi",
+            "video/ogg": "ogv",
             "audio/mpeg": "mp3",
             "audio/mp4": "m4a",
             "audio/aac": "aac",
             "audio/flac": "flac",
             "audio/x-wav": "wav",
+            "audio/wav": "wav",
+            "audio/ogg": "ogg",
             "application/pdf": "pdf",
             "application/zip": "zip",
             "application/x-rar-compressed": "rar",
             "application/x-7z-compressed": "7z",
             "application/x-tar": "tar",
             "application/gzip": "gz",
+            "application/x-gzip": "gz",
+            "application/x-bittorrent": "torrent",
             "application/vnd.apple.mpegurl": "m3u8",
             "application/x-mpegurl": "m3u8",
             "application/dash+xml": "mpd",
+            "application/json": "json",
+            "text/plain": "txt",
+            "text/csv": "csv",
+            "text/html": "html",
             "image/jpeg": "jpg",
             "image/png": "png",
             "image/webp": "webp",
-            "image/gif": "gif"
+            "image/gif": "gif",
+            "image/svg+xml": "svg",
+            "image/heic": "heic",
+            "image/avif": "avif"
         ]
-        return mapping[mimeType.lowercased()]
+        if let mapped = mapping[normalized] {
+            return mapped
+        }
+        #if canImport(UniformTypeIdentifiers)
+        if let ext = UTType(mimeType: normalized)?.preferredFilenameExtension, !ext.isEmpty {
+            return ext.lowercased()
+        }
+        #endif
+        return nil
     }
 }
 

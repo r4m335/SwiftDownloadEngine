@@ -1296,11 +1296,15 @@ public actor DownloadQueueManager {
 
             // Deterministic scheduling:
             // 1. Highest priority first
-            // 2. Earliest sequence index (FIFO) within equal priority
+            // 1. Highest effective priority (with starvation-prevention aging: +1 tier per 5 min waited)
+            // 2. Earliest sequence index (FIFO) within equal effective priority
             // 3. Earliest enqueuedAt timestamp
+            let now = Date()
             let sortedPending = pendingItems.sorted { a, b in
-                if a.priority != b.priority {
-                    return a.priority > b.priority
+                let effA = Self.effectivePriorityRank(for: a, now: now)
+                let effB = Self.effectivePriorityRank(for: b, now: now)
+                if effA != effB {
+                    return effA > effB
                 }
                 if a.sequenceIndex != b.sequenceIndex {
                     return a.sequenceIndex < b.sequenceIndex
@@ -1498,6 +1502,22 @@ public actor DownloadQueueManager {
 
     public func item(for id: String) -> QueueItem? {
         items[id]
+    }
+
+    /// Wait time required to promote a queued download by one effective priority tier (prevents starvation).
+    public static let priorityAgingIntervalSeconds: TimeInterval = 300.0
+
+    /// Computes effective scheduling priority rank (0 = low, 1 = normal, 2 = high) after applying wait-time aging.
+    public static func effectivePriorityRank(for item: QueueItem, now: Date = Date()) -> Int {
+        let baseRank: Int
+        switch item.priority {
+        case .low: baseRank = 0
+        case .normal: baseRank = 1
+        case .high: baseRank = 2
+        }
+        let waited = max(0, now.timeIntervalSince(item.enqueuedAt))
+        let agingBoost = Int(waited / priorityAgingIntervalSeconds)
+        return min(2, baseRank + agingBoost)
     }
 
     public func allItems() -> [QueueItem] {

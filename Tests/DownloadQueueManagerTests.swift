@@ -1414,4 +1414,31 @@ final class DownloadQueueManagerTests: XCTestCase {
             "restoreQueue() must adopt reconciled lower completedBytes from DownloadPersistenceStore instead of keeping stale manifest max"
         )
     }
+
+    // MARK: - 37. Priority Aging Prevents Starvation
+
+    func test37_PriorityAgingPromotesWaitingLowPriorityItem() {
+        let now = Date()
+        let req = DownloadRequest(
+            id: "aging-low",
+            url: server.url(for: "/aging_low.bin"),
+            destinationURL: tempDirectory.appendingPathComponent("aging_low.bin")
+        )
+        let freshLow = QueueItem(request: req, priority: .low, enqueuedAt: now)
+        XCTAssertEqual(DownloadQueueManager.effectivePriorityRank(for: freshLow, now: now), 0)
+
+        let waitedOneInterval = QueueItem(
+            request: req,
+            priority: .low,
+            enqueuedAt: now.addingTimeInterval(-DownloadQueueManager.priorityAgingIntervalSeconds)
+        )
+        XCTAssertEqual(DownloadQueueManager.effectivePriorityRank(for: waitedOneInterval, now: now), 1)
+
+        let waitedTwoIntervals = QueueItem(
+            request: req,
+            priority: .low,
+            enqueuedAt: now.addingTimeInterval(-2 * DownloadQueueManager.priorityAgingIntervalSeconds)
+        )
+        XCTAssertEqual(DownloadQueueManager.effectivePriorityRank(for: waitedTwoIntervals, now: now), 2)
+    }
 }

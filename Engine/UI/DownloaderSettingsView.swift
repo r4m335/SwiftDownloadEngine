@@ -27,6 +27,8 @@ public struct DownloaderSettingsView: View {
     @State private var allowExpensiveNetwork: Bool = true
     @State private var allowConstrainedNetwork: Bool = false
     @State private var throttleOnLowPowerMode: Bool = true
+    @State private var pauseOnLowBattery: Bool = false
+    @State private var defaultHTTPTransportPolicy: HTTPTransportPolicy = .foreground
 
     // Keychain Sensitive Authentication & Proxy
     @State private var authServer: String = ""
@@ -34,8 +36,11 @@ public struct DownloaderSettingsView: View {
     @State private var authPassword: String = ""
     @State private var keychainFeedbackMessage: String? = nil
     @State private var proxyEnabled: Bool = false
+    @State private var proxyProtocol: ProxyProtocol = .http
     @State private var proxyHost: String = ""
     @State private var proxyPortText: String = "8080"
+    @State private var proxyUsername: String = ""
+    @State private var proxyPassword: String = ""
 
     // HTTP Queue & Speed Limit
     @State private var maxConcurrent: Int = 3
@@ -386,8 +391,13 @@ public struct DownloaderSettingsView: View {
                 header: Text(L10n.tr("Secure Authentication & Proxy")),
                 footer: Text(L10n.tr("HTTP/HTTPS proxy applies to engine downloads. Sensitive auth passwords and proxy credentials are encrypted in the iOS Keychain (kSecClassInternetPassword) and never stored in plain AppSettings."))
             ) {
-                Toggle(L10n.tr("Enable HTTP/HTTPS Proxy"), isOn: $proxyEnabled)
+                Toggle(L10n.tr("Enable Proxy"), isOn: $proxyEnabled)
                 if proxyEnabled {
+                    Picker(L10n.tr("Proxy Protocol"), selection: $proxyProtocol) {
+                        ForEach(ProxyProtocol.allCases) { proto in
+                            Text(proto.rawValue).tag(proto)
+                        }
+                    }
                     TextField(L10n.tr("Proxy Host (e.g. 127.0.0.1)"), text: $proxyHost)
                         #if canImport(UIKit)
                         .autocapitalization(.none)
@@ -398,7 +408,18 @@ public struct DownloaderSettingsView: View {
                         #if canImport(UIKit)
                         .keyboardType(.numberPad)
                         #endif
+                    TextField(L10n.tr("Proxy Username (Optional)"), text: $proxyUsername)
+                        #if canImport(UIKit)
+                        .autocapitalization(.none)
+                        #endif
+                        .disableAutocorrection(true)
+                    SecureField(L10n.tr("Proxy Password (Optional)"), text: $proxyPassword)
                 }
+                Picker(L10n.tr("HTTP Transport Mode"), selection: $defaultHTTPTransportPolicy) {
+                    Text(L10n.tr("Foreground (Multi-Segment)")).tag(HTTPTransportPolicy.foreground)
+                    Text(L10n.tr("Background (iOS Managed)")).tag(HTTPTransportPolicy.background)
+                }
+                Toggle(L10n.tr("Pause Downloads Below 20% Battery"), isOn: $pauseOnLowBattery)
 
                 TextField(L10n.tr("Server / Host (e.g. example.com)"), text: $authServer)
                     #if canImport(UIKit)
@@ -669,8 +690,14 @@ public struct DownloaderSettingsView: View {
         self.categoryFolderMappings = mappings
         self.availableSubfolders = viewModel.availableDownloadSubfolders()
         self.proxyEnabled = settings.proxyEnabled
+        self.proxyProtocol = settings.proxyProtocol
         self.proxyHost = settings.proxyHost
         self.proxyPortText = String(settings.proxyPort)
+        let savedProxyCreds = ProxyCredentialStore.load()
+        self.proxyUsername = savedProxyCreds.username ?? ""
+        self.proxyPassword = savedProxyCreds.password ?? ""
+        self.defaultHTTPTransportPolicy = settings.defaultHTTPTransportPolicy
+        self.pauseOnLowBattery = settings.pauseOnLowBattery
 
         if let rule = viewModel.scheduleRules.first {
             self.scheduleEnabled = rule.isEnabled
@@ -716,8 +743,12 @@ public struct DownloaderSettingsView: View {
             updated.setSubfolderName(categoryFolderMappings[category], for: category)
         }
         updated.proxyEnabled = proxyEnabled
+        updated.proxyProtocol = proxyProtocol
         updated.proxyHost = proxyHost.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.proxyPort = max(1, min(65535, Int(proxyPortText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 8080))
+        updated.defaultHTTPTransportPolicy = defaultHTTPTransportPolicy
+        updated.pauseOnLowBattery = pauseOnLowBattery
+        ProxyCredentialStore.save(username: proxyUsername, password: proxyPassword)
 
         var currentRule = viewModel.scheduleRules.first ?? ScheduleRule()
         currentRule.isEnabled = scheduleEnabled

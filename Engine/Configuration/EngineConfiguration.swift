@@ -58,28 +58,77 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var proxyEnabled: Bool
     public var proxyHost: String
     public var proxyPort: Int
+    public var proxyProtocol: ProxyProtocol
+    public var defaultHTTPTransportPolicy: HTTPTransportPolicy
+    public var pauseOnLowBattery: Bool
 
     /// Builds a `URLSessionConfiguration.connectionProxyDictionary` when proxy is enabled and valid.
     public var connectionProxyDictionary: [AnyHashable: Any]? {
-        Self.makeProxyDictionary(enabled: proxyEnabled, host: proxyHost, port: proxyPort)
+        let creds = ProxyCredentialStore.load()
+        return Self.makeProxyDictionary(
+            enabled: proxyEnabled,
+            host: proxyHost,
+            port: proxyPort,
+            protocolType: proxyProtocol,
+            username: creds.username,
+            password: creds.password
+        )
     }
 
-    public static func makeProxyDictionary(enabled: Bool, host rawHost: String, port: Int) -> [AnyHashable: Any]? {
+    public static func makeProxyDictionary(
+        enabled: Bool,
+        host rawHost: String,
+        port: Int,
+        protocolType: ProxyProtocol = .http,
+        username: String? = nil,
+        password: String? = nil
+    ) -> [AnyHashable: Any]? {
         let host = rawHost.trimmingCharacters(in: .whitespacesAndNewlines)
         guard enabled, !host.isEmpty, port > 0, port <= 65535 else {
             return nil
         }
         #if canImport(CFNetwork)
-        var dict: [AnyHashable: Any] = [
-            kCFNetworkProxiesHTTPEnable as AnyHashable: 1,
-            kCFNetworkProxiesHTTPProxy as AnyHashable: host,
-            kCFNetworkProxiesHTTPPort as AnyHashable: port
-        ]
-        #if os(macOS)
-        dict[kCFNetworkProxiesHTTPSEnable as AnyHashable] = 1
-        dict[kCFNetworkProxiesHTTPSProxy as AnyHashable] = host
-        dict[kCFNetworkProxiesHTTPSPort as AnyHashable] = port
-        #endif
+        var dict: [AnyHashable: Any] = [:]
+        switch protocolType {
+        case .http:
+            dict[kCFNetworkProxiesHTTPEnable as AnyHashable] = 1
+            dict[kCFNetworkProxiesHTTPProxy as AnyHashable] = host
+            dict[kCFNetworkProxiesHTTPPort as AnyHashable] = port
+            #if os(macOS)
+            dict[kCFNetworkProxiesHTTPSEnable as AnyHashable] = 1
+            dict[kCFNetworkProxiesHTTPSProxy as AnyHashable] = host
+            dict[kCFNetworkProxiesHTTPSPort as AnyHashable] = port
+            #endif
+        case .https:
+            #if os(macOS)
+            dict[kCFNetworkProxiesHTTPSEnable as AnyHashable] = 1
+            dict[kCFNetworkProxiesHTTPSProxy as AnyHashable] = host
+            dict[kCFNetworkProxiesHTTPSPort as AnyHashable] = port
+            #else
+            dict["HTTPSEnable" as AnyHashable] = 1
+            dict["HTTPSProxy" as AnyHashable] = host
+            dict["HTTPSPort" as AnyHashable] = port
+            #endif
+            dict[kCFNetworkProxiesHTTPEnable as AnyHashable] = 1
+            dict[kCFNetworkProxiesHTTPProxy as AnyHashable] = host
+            dict[kCFNetworkProxiesHTTPPort as AnyHashable] = port
+        case .socks5:
+            #if os(macOS)
+            dict[kCFNetworkProxiesSOCKSEnable as AnyHashable] = 1
+            dict[kCFNetworkProxiesSOCKSProxy as AnyHashable] = host
+            dict[kCFNetworkProxiesSOCKSPort as AnyHashable] = port
+            #else
+            dict["SOCKSEnable" as AnyHashable] = 1
+            dict["SOCKSProxy" as AnyHashable] = host
+            dict["SOCKSPort" as AnyHashable] = port
+            #endif
+        }
+        if let user = username?.trimmingCharacters(in: .whitespacesAndNewlines), !user.isEmpty {
+            dict[kCFProxyUsernameKey as AnyHashable] = user
+        }
+        if let pass = password, !pass.isEmpty {
+            dict[kCFProxyPasswordKey as AnyHashable] = pass
+        }
         return dict
         #else
         return nil
@@ -130,7 +179,10 @@ public struct EngineConfiguration: Sendable, Equatable {
         ipFilterEnabled: Bool = false,
         proxyEnabled: Bool = false,
         proxyHost: String = "",
-        proxyPort: Int = 8080
+        proxyPort: Int = 8080,
+        proxyProtocol: ProxyProtocol = .http,
+        defaultHTTPTransportPolicy: HTTPTransportPolicy = .foreground,
+        pauseOnLowBattery: Bool = false
     ) {
         self.maxConcurrentDownloads = max(1, maxConcurrentDownloads)
         self.maxGlobalRequests = max(1, maxGlobalRequests)
@@ -155,5 +207,48 @@ public struct EngineConfiguration: Sendable, Equatable {
         self.proxyEnabled = proxyEnabled
         self.proxyHost = proxyHost
         self.proxyPort = proxyPort
+        self.proxyProtocol = proxyProtocol
+        self.defaultHTTPTransportPolicy = defaultHTTPTransportPolicy
+        self.pauseOnLowBattery = pauseOnLowBattery
+    }
+}
+
+public enum ProxyProtocol: String, Codable, CaseIterable, Identifiable, Sendable {
+    case http = "HTTP"
+    case https = "HTTPS"
+    case socks5 = "SOCKS5"
+
+    public var id: String { rawValue }
+}
+
+/// Stores proxy credentials exclusively in Keychain (never in UserDefaults/AppSettings JSON).
+public enum ProxyCredentialStore {
+    private static let account = "proxy:global"
+    private static let usernameKey = "username"
+    private static let passwordKey = "password"
+
+    public static func save(username: String, password: String) {
+        let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedUser.isEmpty {
+            try? KeychainManager.shared.deleteGenericSecret(key: usernameKey, account: account)
+        } else {
+            try? KeychainManager.shared.saveGenericSecret(trimmedUser, key: usernameKey, account: account)
+        }
+        if password.isEmpty {
+            try? KeychainManager.shared.deleteGenericSecret(key: passwordKey, account: account)
+        } else {
+            try? KeychainManager.shared.saveGenericSecret(password, key: passwordKey, account: account)
+        }
+    }
+
+    public static func load() -> (username: String?, password: String?) {
+        let user = KeychainManager.shared.getGenericSecret(key: usernameKey, account: account)
+        let pass = KeychainManager.shared.getGenericSecret(key: passwordKey, account: account)
+        return (user, pass)
+    }
+
+    public static func clear() {
+        try? KeychainManager.shared.deleteGenericSecret(key: usernameKey, account: account)
+        try? KeychainManager.shared.deleteGenericSecret(key: passwordKey, account: account)
     }
 }

@@ -52,7 +52,7 @@ extension DownloadManagerViewModel {
         speedLimitBytesPerSecond: Int64? = nil,
         headers: [String: String] = [:],
         persistSensitiveHeaders: Bool = true,
-        transportPolicy: HTTPTransportPolicy = .foreground,
+        transportPolicy: HTTPTransportPolicy? = nil,
         autoStart: Bool = true,
         destinationDirectory: URL? = nil,
         category: DownloadCategory? = nil,
@@ -147,7 +147,15 @@ extension DownloadManagerViewModel {
             throw error
         }
 
-        let destURL = FileConflictResolver.uniqueDestinationURL(desiredFilename: resolvedFilename, directory: targetDirectory)
+        guard let destURL = FileConflictResolver.resolveDestinationURL(
+            desiredFilename: resolvedFilename,
+            directory: targetDirectory,
+            policy: appSettings.duplicateNamingRule
+        ) else {
+            let msg = "Skipped duplicate file '\(resolvedFilename)' per duplicate conflict policy."
+            showNotification(msg)
+            throw DownloadCoordinatorError.invalidRequest(reason: msg)
+        }
         let sanitizedLimit: Int64? = speedLimitBytesPerSecond.flatMap { $0 > 0 ? $0 : nil }
 
         // Request notification permission immediately before the first meaningful download starts
@@ -162,7 +170,7 @@ extension DownloadManagerViewModel {
             persistSensitiveHeaders: persistSensitiveHeaders,
             configuredThreadCount: max(1, min(32, threadCount ?? appSettings.defaultDownloadThreadCount)),
             speedLimitBytesPerSecond: sanitizedLimit,
-            transportPolicy: transportPolicy
+            transportPolicy: transportPolicy ?? appSettings.defaultHTTPTransportPolicy
         )
 
         do {
@@ -220,11 +228,14 @@ extension DownloadManagerViewModel {
             }
 
             try Self.ensureDirectoryExistsAndWritable(targetDirectory)
-            let destURL = FileConflictResolver.uniqueDestinationURL(
+            guard let destURL = FileConflictResolver.resolveDestinationURL(
                 desiredFilename: item.filename,
                 directory: targetDirectory,
+                policy: appSettings.duplicateNamingRule,
                 excludingPaths: allocatedPaths
-            )
+            ) else {
+                continue
+            }
             allocatedPaths.insert(destURL.path)
 
             let request = DownloadRequest(
@@ -234,7 +245,7 @@ extension DownloadManagerViewModel {
                 persistSensitiveHeaders: true,
                 configuredThreadCount: threads,
                 speedLimitBytesPerSecond: sanitizedLimit,
-                transportPolicy: .foreground
+                transportPolicy: appSettings.defaultHTTPTransportPolicy
             )
             requests.append(request)
         }

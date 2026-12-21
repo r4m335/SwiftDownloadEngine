@@ -254,7 +254,7 @@ extension DownloadCoordinator {
                                     } else if case SegmentDownloaderError.rateLimited = error {
                                         delaySeconds = min(30.0, 1.0 * pow(2.0, Double(attempt)))
                                     } else {
-                                        delaySeconds = min(15.0, 0.25 * Double(attempt))
+                                        delaySeconds = min(15.0, 0.25 * pow(2.0, Double(max(0, attempt - 1))))
                                     }
                                     try await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
                                 }

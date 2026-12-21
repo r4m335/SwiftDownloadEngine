@@ -17,12 +17,44 @@ extension DownloadCoordinator {
         progress handler: ProgressHandler?,
         earliestBeginDate: Date? = nil
     ) async throws {
-        try await runSingleStreamDownload(
-            request: request,
-            probeResult: probeResult,
-            progress: handler,
-            earliestBeginDate: earliestBeginDate
-        )
+        var attempt = 0
+        let maxRetries = max(0, request.retryCount)
+        while true {
+            do {
+                try await runSingleStreamDownload(
+                    request: request,
+                    probeResult: probeResult,
+                    progress: handler,
+                    earliestBeginDate: attempt == 0 ? earliestBeginDate : nil
+                )
+                return
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if HTTPRetryPolicy.shouldWaitForConnectivity(error) && !Self.isLoopbackURL(request.url) {
+                    try await self.connectivityGate.waitUntilAvailable(
+                        networkPolicy: request.networkPolicy
+                    )
+                    continue
+                }
+                guard attempt < maxRetries, HTTPRetryPolicy.isRetryable(error) else {
+                    throw error
+                }
+                attempt += 1
+                let delaySeconds: Double
+                if case SegmentDownloaderError.rateLimited(let retryAfter) = error, let sec = retryAfter {
+                    delaySeconds = min(60.0, max(1.0, sec))
+                } else if case SegmentDownloaderError.rateLimited = error {
+                    delaySeconds = min(30.0, 1.0 * pow(2.0, Double(attempt)))
+                } else {
+                    delaySeconds = min(15.0, 0.25 * pow(2.0, Double(max(0, attempt - 1))))
+                }
+                PipelineLogger.shared.log(
+                    "[DownloadCoordinator] Single-stream transient failure for \(request.id) (attempt \(attempt)/\(maxRetries)): \(error.localizedDescription). Retrying in \(String(format: "%.2f", delaySeconds))s."
+                )
+                try await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
+            }
+        }
     }
 
     // MARK: - Linear Single-Stream Download

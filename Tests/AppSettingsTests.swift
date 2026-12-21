@@ -480,4 +480,27 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(updatedConfig.proxyEnabled)
         XCTAssertEqual(updatedConfig.proxyPort, 8888)
     }
+
+    func testProxyProtocolAndAuthDictionary() {
+        #if canImport(CFNetwork)
+        let socksDict = EngineConfiguration.makeProxyDictionary(
+            enabled: true,
+            host: "127.0.0.1",
+            port: 1080,
+            protocolType: .socks5,
+            username: "alice",
+            password: "secret"
+        )
+        XCTAssertNotNil(socksDict)
+        XCTAssertEqual(socksDict?[kCFProxyUsernameKey as AnyHashable] as? String, "alice")
+        XCTAssertEqual(socksDict?[kCFProxyPasswordKey as AnyHashable] as? String, "secret")
+        #if os(macOS)
+        XCTAssertEqual(socksDict?[kCFNetworkProxiesSOCKSEnable as AnyHashable] as? Int, 1)
+        XCTAssertEqual(socksDict?[kCFNetworkProxiesSOCKSProxy as AnyHashable] as? String, "127.0.0.1")
+        XCTAssertEqual(socksDict?[kCFNetworkProxiesSOCKSPort as AnyHashable] as? Int, 1080)
+        #else
+        XCTAssertEqual(socksDict?["SOCKSEnable" as AnyHashable] as? Int, 1)
+        #endif
+        #endif
+    }
 }
