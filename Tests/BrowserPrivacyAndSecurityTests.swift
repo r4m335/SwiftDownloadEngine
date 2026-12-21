@@ -21,15 +21,17 @@ final class BrowserPrivacyAndSecurityTests: XCTestCase {
     func testCookieBlockListsGenerateCorrectRules() throws {
         let thirdPartyList = ContentBlockerDefaultRules.makeThirdPartyCookieBlockList()
         XCTAssertEqual(thirdPartyList.identifier, "lid-third-party-cookies")
-        XCTAssertEqual(thirdPartyList.rules.count, 1)
+        XCTAssertEqual(thirdPartyList.rules.count, 2)
         XCTAssertEqual(thirdPartyList.rules.first?.action.type, .blockCookies)
         XCTAssertEqual(thirdPartyList.rules.first?.trigger.loadType, [.thirdParty])
+        XCTAssertEqual(thirdPartyList.rules.last?.action.type, .ignorePreviousRules)
 
         let allCookieList = ContentBlockerDefaultRules.makeAllCookieBlockList()
         XCTAssertEqual(allCookieList.identifier, "lid-all-cookies")
-        XCTAssertEqual(allCookieList.rules.count, 1)
+        XCTAssertEqual(allCookieList.rules.count, 2)
         XCTAssertEqual(allCookieList.rules.first?.action.type, .blockCookies)
         XCTAssertNil(allCookieList.rules.first?.trigger.loadType)
+        XCTAssertEqual(allCookieList.rules.last?.action.type, .ignorePreviousRules)
     }
 
     // MARK: - 2. AppSettings Schema Version 6 Migration Tests

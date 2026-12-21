@@ -485,7 +485,7 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
-        rules.append(cloudflareChallengeExceptionRule)
+        rules.append(makeCloudflareChallengeExceptionRule(unlessDomain: unless))
         return ContentBlockerList(
             identifier: "lid-adblock-standard",
             name: "LID Standard Ad Blocker",
@@ -571,7 +571,7 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
-        rules.append(cloudflareChallengeExceptionRule)
+        rules.append(makeCloudflareChallengeExceptionRule(unlessDomain: unless))
         return ContentBlockerList(
             identifier: "lid-tracker-protection",
             name: "LID Tracker & Privacy Protection",
@@ -646,7 +646,7 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
-        rules.append(cloudflareChallengeExceptionRule)
+        rules.append(makeCloudflareChallengeExceptionRule(unlessDomain: unless))
         return ContentBlockerList(
             identifier: "lid-annoyance-blocking",
             name: "LID Annoyance & Cookie Notice Protection",
@@ -658,12 +658,16 @@ public enum ContentBlockerDefaultRules {
     /// Narrowly scoped exemption so Cloudflare Turnstile / Managed Challenge
     /// resources (`challenges.cloudflare.com`) are not blocked by privacy rules without
     /// whitelisting the host website itself.
-    public static let cloudflareChallengeExceptionRule = ContentBlockerRule(
-        trigger: ContentBlockerTrigger(
-            urlFilter: "^https?://([a-z0-9-]+\\.)*challenges\\.cloudflare\\.com([:/?#]|$)"
-        ),
-        action: ContentBlockerAction(type: .ignorePreviousRules)
-    )
+    /// Uses simple WebKit-compatible regex syntax (no grouping/alternation).
+    public static func makeCloudflareChallengeExceptionRule(unlessDomain: [String]? = nil) -> ContentBlockerRule {
+        ContentBlockerRule(
+            trigger: ContentBlockerTrigger(
+                urlFilter: "^https?://[^/]*challenges\\.cloudflare\\.com/",
+                unlessDomain: unlessDomain
+            ),
+            action: ContentBlockerAction(type: .ignorePreviousRules)
+        )
+    }
 
     /// Third-party cookie blocking rule (Milestone B.2).
     public static func makeThirdPartyCookieBlockList(whitelistedDomains: [String] = []) -> ContentBlockerList {
@@ -680,7 +684,7 @@ public enum ContentBlockerDefaultRules {
             identifier: "lid-third-party-cookies",
             name: "LID Third-Party Cookie Blocker",
             version: "1.0",
-            rules: [rule, cloudflareChallengeExceptionRule]
+            rules: [rule, makeCloudflareChallengeExceptionRule(unlessDomain: unless)]
         )
     }
 
@@ -698,7 +702,7 @@ public enum ContentBlockerDefaultRules {
             identifier: "lid-all-cookies",
             name: "LID All Cookie Blocker",
             version: "1.0",
-            rules: [rule, cloudflareChallengeExceptionRule]
+            rules: [rule, makeCloudflareChallengeExceptionRule(unlessDomain: unless)]
         )
     }
 }
