@@ -1157,7 +1157,7 @@ private struct BrowserPDFPageToolsView: View {
                 allowsMultipleSelection: false
             ) { result in
                 do {
-                        guard case .success(let url) = result else { return }
+                    guard case .success(let urls) = result, let url = urls.first else { return }
                     let didStartAccess = url.startAccessingSecurityScopedResource()
                     defer {
                         if didStartAccess { url.stopAccessingSecurityScopedResource() }
