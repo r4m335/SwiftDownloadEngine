@@ -927,7 +927,6 @@ public struct BrowserView: View {
             websiteDisplayPreferenceResetTitle: viewModel.currentWebsiteDisplayPreferenceResetTitle,
             isWhitelisted: viewModel.isCurrentSiteWhitelisted,
             hasURL: viewModel.currentWebsiteDomain != nil,
-            activeDownloadCount: viewModel.activeDownloadCount,
             onSetWebsiteDesktopMode: { viewModel.setWebsiteDisplayMode(isDesktop: $0) },
             onClearWebsiteDisplayPreference: { viewModel.clearWebsiteDisplayPreference() },
             onShowBookmarksAndHistory: { viewModel.showBookmarksAndHistory() },
@@ -964,7 +963,6 @@ struct BrowserOverflowMenu: View, Equatable {
     let websiteDisplayPreferenceResetTitle: String
     let isWhitelisted: Bool
     let hasURL: Bool
-    let activeDownloadCount: Int
     let onSetWebsiteDesktopMode: (Bool) -> Void
     let onClearWebsiteDisplayPreference: () -> Void
     let onShowBookmarksAndHistory: () -> Void
@@ -989,7 +987,6 @@ struct BrowserOverflowMenu: View, Equatable {
         lhs.websiteDisplayPreferenceResetTitle == rhs.websiteDisplayPreferenceResetTitle &&
         lhs.isWhitelisted == rhs.isWhitelisted &&
         lhs.hasURL == rhs.hasURL &&
-        lhs.activeDownloadCount == rhs.activeDownloadCount &&
         lhs.isPageTranslated == rhs.isPageTranslated
     }
 
@@ -1084,25 +1081,11 @@ struct BrowserOverflowMenu: View, Equatable {
             }
             .disabled(!hasURL)
         } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: "ellipsis")
-                    .rotationEffect(.degrees(90))
-                    .scaledFont(size: 17, weight: .medium)
-                    .frame(maxWidth: .infinity, minHeight: 38)
-                    .contentShape(Rectangle())
-
-                // Priority Badge Indicator: Blue for active downloads
-                if activeDownloadCount > 0 {
-                    Text("\(activeDownloadCount)")
-                        .scaledFont(size: 9, weight: .bold)
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(Color.blue)
-                        .clipShape(Capsule())
-                        .offset(x: -4, y: 2)
-                }
-            }
+            Image(systemName: "ellipsis")
+                .rotationEffect(.degrees(90))
+                .scaledFont(size: 17, weight: .medium)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("More Options")
     }
