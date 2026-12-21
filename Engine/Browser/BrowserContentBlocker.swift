@@ -485,6 +485,7 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
+        rules.append(cloudflareChallengeExceptionRule)
         return ContentBlockerList(
             identifier: "lid-adblock-standard",
             name: "LID Standard Ad Blocker",
@@ -570,6 +571,7 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
+        rules.append(cloudflareChallengeExceptionRule)
         return ContentBlockerList(
             identifier: "lid-tracker-protection",
             name: "LID Tracker & Privacy Protection",
@@ -644,6 +646,7 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
+        rules.append(cloudflareChallengeExceptionRule)
         return ContentBlockerList(
             identifier: "lid-annoyance-blocking",
             name: "LID Annoyance & Cookie Notice Protection",
@@ -651,6 +654,16 @@ public enum ContentBlockerDefaultRules {
             rules: rules
         )
     }
+
+    /// Narrowly scoped exemption so Cloudflare Turnstile / Managed Challenge
+    /// resources (`challenges.cloudflare.com`) are not blocked by privacy rules without
+    /// whitelisting the host website itself.
+    public static let cloudflareChallengeExceptionRule = ContentBlockerRule(
+        trigger: ContentBlockerTrigger(
+            urlFilter: "^https?://([a-z0-9-]+\\.)*challenges\\.cloudflare\\.com([:/?#]|$)"
+        ),
+        action: ContentBlockerAction(type: .ignorePreviousRules)
+    )
 
     /// Third-party cookie blocking rule (Milestone B.2).
     public static func makeThirdPartyCookieBlockList(whitelistedDomains: [String] = []) -> ContentBlockerList {
@@ -667,7 +680,7 @@ public enum ContentBlockerDefaultRules {
             identifier: "lid-third-party-cookies",
             name: "LID Third-Party Cookie Blocker",
             version: "1.0",
-            rules: [rule]
+            rules: [rule, cloudflareChallengeExceptionRule]
         )
     }
 
@@ -685,7 +698,7 @@ public enum ContentBlockerDefaultRules {
             identifier: "lid-all-cookies",
             name: "LID All Cookie Blocker",
             version: "1.0",
-            rules: [rule]
+            rules: [rule, cloudflareChallengeExceptionRule]
         )
     }
 }

@@ -242,9 +242,11 @@ final class BrowserWebViewSession {
             webView.isFindInteractionEnabled = true
         }
         #endif
+        // Use WKWebView's native User-Agent for mobile browsing so Cloudflare sees
+        // a genuine engine/UA match; keep custom desktop UA only for deliberate desktop mode.
         webView.customUserAgent = isDesktop
             ? BrowserViewModel.defaultDesktopUserAgent
-            : BrowserViewModel.defaultMobileUserAgent
+            : nil
         self.webView = webView
         let coordinator = BrowserWebViewCoordinator(viewModel: viewModel, tabID: tabID)
         self.coordinator = coordinator

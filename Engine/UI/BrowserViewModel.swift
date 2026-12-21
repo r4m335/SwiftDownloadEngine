@@ -1285,7 +1285,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
         #if canImport(WebKit)
         if let session = tabSessions[tabID] {
-            session.webView.customUserAgent = isDesktop ? Self.defaultDesktopUserAgent : Self.defaultMobileUserAgent
+            session.webView.customUserAgent = isDesktop ? Self.defaultDesktopUserAgent : nil
             if #available(iOS 13.0, macOS 10.15, *) {
                 session.webView.configuration.defaultWebpagePreferences.preferredContentMode = isDesktop ? .desktop : .mobile
             }

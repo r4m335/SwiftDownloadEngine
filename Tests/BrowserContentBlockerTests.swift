@@ -591,5 +591,27 @@ final class BrowserContentBlockerTests: XCTestCase {
     }
     #endif
     #endif
+
+    func testCloudflareChallengeExemptionsAcrossPrivacyLayers() {
+        let lists: [ContentBlockerList] = [
+            BrowserContentBlockerRuleBuilder.makeStandardAdBlockList(),
+            BrowserContentBlockerRuleBuilder.makeTrackerBlockList(),
+            BrowserContentBlockerRuleBuilder.makeAnnoyanceBlockList(),
+            BrowserContentBlockerRuleBuilder.makeThirdPartyCookieBlockList(),
+            BrowserContentBlockerRuleBuilder.makeAllCookieBlockList()
+        ]
+        for list in lists {
+            let hasException = list.rules.contains {
+                $0.action.type == .ignorePreviousRules &&
+                $0.trigger.urlFilter.contains("challenges\\.cloudflare\\.com")
+            }
+            XCTAssertTrue(hasException, "Expected Cloudflare challenge exemption in \(list.identifier)")
+        }
+
+        let adShieldScript = BrowserAdShieldScriptlets.makeScriptSource()
+        XCTAssertTrue(adShieldScript.contains("challenges.cloudflare.com"))
+        XCTAssertTrue(BrowserFrameBustingDefense.antiHijackScript.contains("challenges.cloudflare.com"))
+        XCTAssertTrue(BrowserFrameBustingDefense.antiHijackScript.contains("writable: false"))
+    }
 }
 

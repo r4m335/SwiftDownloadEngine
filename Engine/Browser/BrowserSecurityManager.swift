@@ -174,13 +174,17 @@ public enum BrowserFrameBustingDefense {
     public static let antiHijackScript: String = """
     (function() {
         try {
+            var host = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
+            if (host === 'challenges.cloudflare.com' || host.slice(-26) === '.challenges.cloudflare.com') {
+                return;
+            }
             // Guard against unauthorized frame-busting lockouts
             if (window.top !== window.self) {
                 // Neutralize malicious window.onbeforeunload spam in iframes
                 window.onbeforeunload = null;
                 Object.defineProperty(window, 'onbeforeunload', {
                     configurable: false,
-                    writeable: false,
+                    writable: false,
                     value: null
                 });
             }

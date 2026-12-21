@@ -23,6 +23,10 @@ public enum BrowserAdShieldScriptlets {
             var whitelist = \(whitelistJSON);
             var host = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
             if (host.indexOf('www.') === 0) host = host.slice(4);
+            // Never interfere with Cloudflare Turnstile / Managed Challenge iframes
+            if (host === 'challenges.cloudflare.com' || host.slice(-26) === '.challenges.cloudflare.com') {
+                return;
+            }
             for (var i = 0; i < whitelist.length; i++) {
                 var w = whitelist[i];
                 if (host === w || (host.length > w.length && host.slice(-w.length - 1) === '.' + w)) {
