@@ -61,7 +61,7 @@ public struct SettingsView: View {
                     } label: {
                         SettingsCategoryRow(
                             title: L10n.tr("Downloader"),
-                            subtitle: L10n.tr("Concurrency, network, bandwidth limits, storage, BitTorrent & scheduler"),
+                            subtitle: L10n.tr("Concurrency, network, bandwidth limits, storage & scheduler"),
                             icon: "arrow.down.circle.fill",
                             gradient: [.blue, .cyan]
                         )
@@ -246,12 +246,6 @@ public struct SettingsView: View {
         case .downloader:
             NavigationLink {
                 DownloaderSettingsView(viewModel: viewModel)
-            } label: {
-                searchRowLabel(item)
-            }
-        case .torrent:
-            NavigationLink {
-                TorrentSettingsView(viewModel: viewModel)
             } label: {
                 searchRowLabel(item)
             }

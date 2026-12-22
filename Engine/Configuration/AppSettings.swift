@@ -143,16 +143,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var enableGlobalSpeedLimit: Bool
     public var globalSpeedLimitKBps: Int
     public var globalBandwidthLimitBytes: Int64?
-    public var maxConcurrentTorrents: Int
-    public var defaultTorrentPriority: TorrentPriority
-    public var enableTorrentUploadLimit: Bool
-    public var torrentUploadLimitKBps: Int
-    public var torrentEncryptionPolicy: TorrentEncryptionPolicy
-    public var ipFilterEnabled: Bool
-    public var ipFilterURL: String
-    public var seedingMode: SeedingMode
-    public var targetRatio: Double
-    public var targetDurationMinutes: Int
 
     // Browser Shields & Content Blocking (Phase 3 Milestone 3.2 & Workstream B Milestone B.2)
     public var isAdBlockerEnabled: Bool
@@ -201,9 +191,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
     public var defaultHTTPTransportPolicy: HTTPTransportPolicy
     public var pauseOnLowBattery: Bool
     public var enableBatchAndPatternDownloads: Bool
-    public var enableTorrentDownloads: Bool
-    public var enableResourceGrabber: Bool
-    public var customTorrentTrackers: [String]
+    public var enableResourceGrabber: Bool = false
 
     public static let `default` = AppSettings(
         version: currentVersion,
@@ -225,16 +213,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         enableGlobalSpeedLimit: false,
         globalSpeedLimitKBps: 2048,
         globalBandwidthLimitBytes: nil,
-        maxConcurrentTorrents: 3,
-        defaultTorrentPriority: .normal,
-        enableTorrentUploadLimit: false,
-        torrentUploadLimitKBps: 512,
-        torrentEncryptionPolicy: .enabled,
-        ipFilterEnabled: false,
-        ipFilterURL: "",
-        seedingMode: .ratio,
-        targetRatio: 1.0,
-        targetDurationMinutes: 60,
         isAdBlockerEnabled: true,
         isTrackerBlockerEnabled: true,
         isAnnoyanceBlockerEnabled: true,
@@ -271,9 +249,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         defaultHTTPTransportPolicy: .foreground,
         pauseOnLowBattery: false,
         enableBatchAndPatternDownloads: false,
-        enableTorrentDownloads: true,
-        enableResourceGrabber: true,
-        customTorrentTrackers: []
+        enableResourceGrabber: false
     )
 
     public init(
@@ -296,16 +272,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         enableGlobalSpeedLimit: Bool = false,
         globalSpeedLimitKBps: Int = 2048,
         globalBandwidthLimitBytes: Int64? = nil,
-        maxConcurrentTorrents: Int = 3,
-        defaultTorrentPriority: TorrentPriority = .normal,
-        enableTorrentUploadLimit: Bool = false,
-        torrentUploadLimitKBps: Int = 512,
-        torrentEncryptionPolicy: TorrentEncryptionPolicy = .enabled,
-        ipFilterEnabled: Bool = false,
-        ipFilterURL: String = "",
-        seedingMode: SeedingMode = .ratio,
-        targetRatio: Double = 1.0,
-        targetDurationMinutes: Int = 60,
         isAdBlockerEnabled: Bool = true,
         isTrackerBlockerEnabled: Bool = true,
         isAnnoyanceBlockerEnabled: Bool = true,
@@ -342,9 +308,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         defaultHTTPTransportPolicy: HTTPTransportPolicy = .foreground,
         pauseOnLowBattery: Bool = false,
         enableBatchAndPatternDownloads: Bool = false,
-        enableTorrentDownloads: Bool = true,
-        enableResourceGrabber: Bool = true,
-        customTorrentTrackers: [String] = []
+        enableResourceGrabber: Bool = false
     ) {
         self.version = version
         self.maxConcurrentDownloads = max(1, maxConcurrentDownloads)
@@ -367,16 +331,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.enableGlobalSpeedLimit = enableGlobalSpeedLimit
         self.globalSpeedLimitKBps = max(64, globalSpeedLimitKBps)
         self.globalBandwidthLimitBytes = globalBandwidthLimitBytes
-        self.maxConcurrentTorrents = max(1, maxConcurrentTorrents)
-        self.defaultTorrentPriority = defaultTorrentPriority
-        self.enableTorrentUploadLimit = enableTorrentUploadLimit
-        self.torrentUploadLimitKBps = max(16, torrentUploadLimitKBps)
-        self.torrentEncryptionPolicy = torrentEncryptionPolicy
-        self.ipFilterEnabled = ipFilterEnabled
-        self.ipFilterURL = ipFilterURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.seedingMode = seedingMode
-        self.targetRatio = targetRatio
-        self.targetDurationMinutes = targetDurationMinutes
         self.isAdBlockerEnabled = isAdBlockerEnabled
         self.isTrackerBlockerEnabled = isTrackerBlockerEnabled
         self.isAnnoyanceBlockerEnabled = isAnnoyanceBlockerEnabled
@@ -413,11 +367,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.defaultHTTPTransportPolicy = defaultHTTPTransportPolicy
         self.pauseOnLowBattery = pauseOnLowBattery
         self.enableBatchAndPatternDownloads = enableBatchAndPatternDownloads
-        self.enableTorrentDownloads = enableTorrentDownloads
         self.enableResourceGrabber = enableResourceGrabber
-        self.customTorrentTrackers = customTorrentTrackers
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
     }
 
     public init(from decoder: Decoder) throws {
@@ -450,16 +400,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.enableGlobalSpeedLimit = try container.decodeIfPresent(Bool.self, forKey: .enableGlobalSpeedLimit) ?? false
         self.globalSpeedLimitKBps = try container.decodeIfPresent(Int.self, forKey: .globalSpeedLimitKBps) ?? 2048
         self.globalBandwidthLimitBytes = try container.decodeIfPresent(Int64.self, forKey: .globalBandwidthLimitBytes)
-        self.maxConcurrentTorrents = try container.decodeIfPresent(Int.self, forKey: .maxConcurrentTorrents) ?? 3
-        self.defaultTorrentPriority = try container.decodeIfPresent(TorrentPriority.self, forKey: .defaultTorrentPriority) ?? .normal
-        self.enableTorrentUploadLimit = try container.decodeIfPresent(Bool.self, forKey: .enableTorrentUploadLimit) ?? false
-        self.torrentUploadLimitKBps = max(16, try container.decodeIfPresent(Int.self, forKey: .torrentUploadLimitKBps) ?? 512)
-        self.torrentEncryptionPolicy = try container.decodeIfPresent(TorrentEncryptionPolicy.self, forKey: .torrentEncryptionPolicy) ?? .enabled
-        self.ipFilterEnabled = try container.decodeIfPresent(Bool.self, forKey: .ipFilterEnabled) ?? false
-        self.ipFilterURL = try container.decodeIfPresent(String.self, forKey: .ipFilterURL) ?? ""
-        self.seedingMode = try container.decodeIfPresent(SeedingMode.self, forKey: .seedingMode) ?? .ratio
-        self.targetRatio = try container.decodeIfPresent(Double.self, forKey: .targetRatio) ?? 1.0
-        self.targetDurationMinutes = try container.decodeIfPresent(Int.self, forKey: .targetDurationMinutes) ?? 60
         self.isAdBlockerEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAdBlockerEnabled) ?? true
         self.isTrackerBlockerEnabled = try container.decodeIfPresent(Bool.self, forKey: .isTrackerBlockerEnabled) ?? true
         self.isAnnoyanceBlockerEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAnnoyanceBlockerEnabled) ?? true
@@ -502,11 +442,7 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
         self.defaultHTTPTransportPolicy = try container.decodeIfPresent(HTTPTransportPolicy.self, forKey: .defaultHTTPTransportPolicy) ?? .foreground
         self.pauseOnLowBattery = try container.decodeIfPresent(Bool.self, forKey: .pauseOnLowBattery) ?? false
         self.enableBatchAndPatternDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableBatchAndPatternDownloads) ?? false
-        self.enableTorrentDownloads = try container.decodeIfPresent(Bool.self, forKey: .enableTorrentDownloads) ?? true
-        self.enableResourceGrabber = try container.decodeIfPresent(Bool.self, forKey: .enableResourceGrabber) ?? true
-        self.customTorrentTrackers = (try container.decodeIfPresent([String].self, forKey: .customTorrentTrackers) ?? [])
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        self.enableResourceGrabber = false
     }
 
     /// Resolves the URL template of the currently active search engine (built-in or custom).
@@ -599,16 +535,6 @@ public struct AppSettings: Codable, Sendable, Equatable, SchemaVersioned {
             allowCellular: allowCellular,
             allowExpensiveNetwork: allowExpensiveNetwork,
             allowConstrainedNetwork: allowConstrainedNetwork,
-            maxConcurrentTorrents: maxConcurrentTorrents,
-            defaultTorrentPriority: defaultTorrentPriority,
-            defaultSeedingPreference: SeedingPreference(
-                mode: seedingMode,
-                targetRatio: targetRatio,
-                targetDurationSeconds: TimeInterval(targetDurationMinutes * 60)
-            ),
-            torrentUploadRateLimit: enableTorrentUploadLimit ? max(16, torrentUploadLimitKBps) * 1024 : nil,
-            torrentEncryptionPolicy: torrentEncryptionPolicy,
-            ipFilterEnabled: ipFilterEnabled,
             proxyEnabled: proxyEnabled,
             proxyHost: proxyHost,
             proxyPort: proxyPort,

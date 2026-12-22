@@ -316,8 +316,8 @@ public struct SwiftDownloadEngineApp: App {
         _viewModel = StateObject(wrappedValue: viewModel)
     }
 
-    /// Designated initializer accepting explicit engines.
-    public init(engine: DownloadEngine, torrentEngine: TorrentEngine? = nil, downloadsDirectory: URL? = nil) {
+    /// Designated initializer accepting explicit engine.
+    public init(engine: DownloadEngine, downloadsDirectory: URL? = nil) {
         self.playbackEngine = LIDPlaybackEngine(nowPlayingCoordinator: LIDNowPlayingCoordinator())
         self.liveStreamRecorder = LiveStreamRecorder()
         #if canImport(UIKit) && !os(watchOS)
@@ -345,7 +345,6 @@ public struct SwiftDownloadEngineApp: App {
         )
         let vm = DownloadManagerViewModel(
             engine: engine,
-            torrentEngine: torrentEngine,
             downloadsDirectory: downloadsDirectory,
             userDefaults: .standard,
             streamingOrchestrator: orchestrator
@@ -367,12 +366,6 @@ public struct SwiftDownloadEngineApp: App {
             case .active:
                 Task { @MainActor in
                     await viewModel.startObserving()
-                    do {
-                        try await viewModel.startTorrentEngine()
-                        await viewModel.resumeTorrentEngineFromBackground()
-                    } catch {
-                        PipelineLogger.shared.log(stage: .ui, message: "Failed to start/resume torrent engine on active: \(error)")
-                    }
                     if !hasRestoredQueue {
                         hasRestoredQueue = true
                         do {
@@ -392,7 +385,6 @@ public struct SwiftDownloadEngineApp: App {
                             PipelineLogger.shared.log(stage: .ui, message: "Failed to reconcile background transfers: \(error)")
                         }
                         await viewModel.refreshSnapshots()
-                        await viewModel.refreshTorrentSnapshots()
                     }
                     viewModel.ensureBandwidthSamplingStarted()
                     viewModel.sampleBandwidth()
@@ -412,7 +404,6 @@ public struct SwiftDownloadEngineApp: App {
                         if let orchestrator = viewModel.streamingOrchestrator {
                             await orchestrator.pauseAll()
                         }
-                        await viewModel.suspendTorrentEngineForBackground()
                         if bgTaskID != .invalid {
                             UIApplication.shared.endBackgroundTask(bgTaskID)
                             bgTaskID = .invalid
@@ -425,24 +416,19 @@ public struct SwiftDownloadEngineApp: App {
                     await viewModel.engine.handoffActiveDownloadsToBackground()
                     await viewModel.handoffActiveStreamingToBackground()
                     let hasActiveStreaming = await viewModel.streamingOrchestrator?.hasActiveTransfers() ?? false
-                    let hasActiveTorrents = viewModel.torrentTasks.contains { $0.state == .downloading || $0.state == .seeding }
 
-                    if !hasActiveStreaming && !hasActiveTorrents {
+                    if !hasActiveStreaming {
                         if let orchestrator = viewModel.streamingOrchestrator {
                             await orchestrator.pauseAll()
                         }
-                        await viewModel.suspendTorrentEngineForBackground()
                         #if canImport(UIKit) && !os(watchOS)
                         if bgTaskID != .invalid {
                             UIApplication.shared.endBackgroundTask(bgTaskID)
                             bgTaskID = .invalid
                         }
                         #endif
-                    } else if !hasActiveTorrents {
-                        await viewModel.suspendTorrentEngineForBackground()
                     }
                     await viewModel.refreshSnapshots()
-                    await viewModel.refreshTorrentSnapshots()
                     await viewModel.scheduleCoordinator.prepareForBackground()
                 }
             case .inactive:
@@ -461,26 +447,6 @@ public struct SwiftDownloadEngineApp: App {
         switch action {
         case .httpDownload(let url):
             viewModel.addDownloadPrefilledURL = url.absoluteString
-            viewModel.showAddDownloadSheet = true
-        case .magnet(let uri):
-            viewModel.addDownloadPrefilledURL = uri
-            viewModel.showAddDownloadSheet = true
-        case .torrentFile(let fileURL):
-            let didAccess = fileURL.startAccessingSecurityScopedResource()
-            defer {
-                if didAccess { fileURL.stopAccessingSecurityScopedResource() }
-            }
-            let inboxCopy = FileManager.default.temporaryDirectory
-                .appendingPathComponent("Incoming-\(UUID().uuidString)-\(fileURL.lastPathComponent)")
-            do {
-                if FileManager.default.fileExists(atPath: inboxCopy.path) {
-                    try FileManager.default.removeItem(at: inboxCopy)
-                }
-                try FileManager.default.copyItem(at: fileURL, to: inboxCopy)
-                viewModel.addDownloadPrefilledURL = inboxCopy.absoluteString
-            } catch {
-                viewModel.addDownloadPrefilledURL = fileURL.absoluteString
-            }
             viewModel.showAddDownloadSheet = true
         case .pdfFile(let fileURL, let title):
             openIncomingPDF(fileURL, title: title)

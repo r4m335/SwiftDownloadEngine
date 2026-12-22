@@ -27,7 +27,7 @@ public struct TermsOfUseView: View {
             }
 
             Section(header: Text(L10n.tr("3. Content Policy"))) {
-                Text(L10n.tr("The application operates locally on your device and does not host, index, curate, or distribute third-party media or torrent files. Using the software to infringe intellectual property rights or violate applicable law is strictly prohibited."))
+                Text(L10n.tr("The application operates locally on your device and does not host, index, curate, or distribute third-party media files. Using the software to infringe intellectual property rights or violate applicable law is strictly prohibited."))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .padding(.vertical, 4)
@@ -67,7 +67,7 @@ public struct TakedownContactView: View {
     public var body: some View {
         List {
             Section(header: Text(L10n.tr("Content Policy"))) {
-                Text(L10n.tr("LID Download Manager is a client-only utility. It does not operate servers, host user files, or maintain a public catalog of links or torrents. All network requests are initiated directly by the user."))
+                Text(L10n.tr("LID Download Manager is a client-only utility. It does not operate servers, host user files, or maintain a public catalog of links. All network requests are initiated directly by the user."))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .padding(.vertical, 4)

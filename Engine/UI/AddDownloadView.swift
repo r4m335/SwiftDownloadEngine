@@ -2,7 +2,6 @@ import Foundation
 
 public enum AddDownloadType: String, CaseIterable, Identifiable, Sendable {
     case http = "HTTP"
-    case torrent = "BitTorrent"
 
     public var id: String { rawValue }
 }
@@ -17,13 +16,6 @@ public enum HTTPInputMode: String, CaseIterable, Identifiable, Sendable {
 
 /// Backwards compatibility alias
 public typealias BatchInputMode = HTTPInputMode
-
-public enum TorrentInputMode: String, CaseIterable, Identifiable, Sendable {
-    case magnet = "Magnet Link"
-    case file = ".torrent File"
-
-    public var id: String { rawValue }
-}
 
 #if canImport(SwiftUI)
 import SwiftUI
@@ -77,16 +69,6 @@ public struct AddDownloadView: View {
     @State private var isShowingTextFileImporter = false
     @State private var showRejectedEntriesModal = false
 
-    // Torrent Download State
-    @State private var torrentInputMode: TorrentInputMode = .magnet
-    @State private var magnetURI = ""
-    @State private var selectedTorrentURL: URL? = nil
-    @State private var selectedTorrentFilename = ""
-    @State private var torrentBaseFilename = ""
-    @State private var torrentFileExtension = ""
-    @State private var torrentRootFolderName = ""
-    @State private var isMultiFileTorrent = false
-    @State private var torrentPriority: TorrentPriority = .normal
     @State private var isSequentialDownload = false
     @State private var isShowingFileImporter = false
 
@@ -104,48 +86,23 @@ public struct AddDownloadView: View {
         self.onOpenInBrowser = onOpenInBrowser
         self.prefilledURL = prefilledURL
         self.urlInspector = urlInspector
-        _torrentPriority = State(initialValue: viewModel.defaultTorrentPriority)
     }
 
     private var navigationTitle: String {
-        let effectiveType: AddDownloadType = viewModel.appSettings.enableTorrentDownloads ? downloadType : .http
-        switch effectiveType {
-        case .http:
-            guard viewModel.appSettings.enableBatchAndPatternDownloads else {
-                return L10n.tr("Add HTTP Download")
-            }
-            switch httpInputMode {
-            case .single: return L10n.tr("Add HTTP Download")
-            case .batch: return L10n.tr("Batch / Multi-Link Import")
-            case .pattern: return L10n.tr("URL Pattern Expansion")
-            }
-        case .torrent:
-            return L10n.tr("Add BitTorrent Transfer")
+        guard viewModel.appSettings.enableBatchAndPatternDownloads else {
+            return L10n.tr("Add HTTP Download")
+        }
+        switch httpInputMode {
+        case .single: return L10n.tr("Add HTTP Download")
+        case .batch: return L10n.tr("Batch / Multi-Link Import")
+        case .pattern: return L10n.tr("URL Pattern Expansion")
         }
     }
 
     public var body: some View {
         NavigationView {
             Form {
-                if viewModel.appSettings.enableTorrentDownloads {
-                    // Section 0: Top-Level Transfer Type Selector (HTTP vs BitTorrent)
-                    Section {
-                        Picker(L10n.tr("Transfer Type"), selection: $downloadType) {
-                            ForEach(AddDownloadType.allCases) { type in
-                                Text(type.rawValue).tag(type)
-                            }
-                        }
-                        .pickerStyle(SegmentedPickerStyle())
-                    }
-
-                    if downloadType == .http {
-                        httpFormContent
-                    } else {
-                        torrentFormSections
-                    }
-                } else {
-                    httpFormContent
-                }
+                httpFormContent
             }
             .navigationTitle(navigationTitle)
             .toolbar {
@@ -174,23 +131,6 @@ public struct AddDownloadView: View {
                 }
             }
             #if canImport(UniformTypeIdentifiers)
-            .fileImporter(
-                isPresented: $isShowingFileImporter,
-                allowedContentTypes: [UTType(filenameExtension: "torrent") ?? .data, .data],
-                allowsMultipleSelection: false
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    if let url = urls.first {
-                        selectedTorrentURL = url
-                        selectedTorrentFilename = url.lastPathComponent
-                        errorMessage = nil
-                        processSelectedTorrentFile(url: url)
-                    }
-                case .failure(let error):
-                    errorMessage = "File import failed: \(error.localizedDescription)"
-                }
-            }
             .fileImporter(
                 isPresented: $isShowingTextFileImporter,
                 allowedContentTypes: [UTType.plainText, UTType.text, UTType(filenameExtension: "txt") ?? .data],
@@ -254,19 +194,6 @@ public struct AddDownloadView: View {
             httpInputMode = .pattern
             patternString = prefilledURL
             previewPatternExpansion()
-        } else if prefilledURL.lowercased().hasPrefix("magnet:?") {
-            downloadType = .torrent
-            torrentInputMode = .magnet
-            magnetURI = prefilledURL
-            processMagnetURI(prefilledURL)
-        } else if let fileURL = URL(string: prefilledURL),
-                  fileURL.isFileURL,
-                  fileURL.pathExtension.lowercased() == "torrent" {
-            downloadType = .torrent
-            torrentInputMode = .file
-            selectedTorrentURL = fileURL
-            selectedTorrentFilename = fileURL.lastPathComponent
-            processSelectedTorrentFile(url: fileURL)
         } else {
             downloadType = .http
             httpInputMode = .single
@@ -1123,277 +1050,6 @@ public struct AddDownloadView: View {
         }
     }
 
-    // MARK: - Torrent Form Sections
-
-    @ViewBuilder
-    private var torrentFormSections: some View {
-        Section(header: Text(L10n.tr("Torrent Source"))) {
-            Picker(L10n.tr("Input Mode"), selection: $torrentInputMode) {
-                ForEach(TorrentInputMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(SegmentedPickerStyle())
-
-            if torrentInputMode == .magnet {
-                HStack(spacing: 8) {
-                    TextField("magnet:?xt=urn:btih:...", text: $magnetURI)
-                    #if canImport(UIKit)
-                        .autocapitalization(.none)
-                    #endif
-                        .disableAutocorrection(true)
-                        .onChange(of: magnetURI) { newURI in
-                            processMagnetURI(newURI)
-                        }
-
-                    PasteClearAccessory(text: $magnetURI) { pasted in
-                        processMagnetURI(pasted)
-                    }
-                }
-
-                if isMagnetValid {
-                    HStack {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(.green)
-                        Text(L10n.tr("Valid Magnet URI format"))
-                            .font(.caption)
-                            .foregroundColor(.green)
-                    }
-                } else if !magnetURI.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(L10n.tr("Magnet URI must begin with 'magnet:?' and contain an 'xt=urn:btih:' info-hash."))
-                        .font(.caption)
-                        .foregroundColor(.orange)
-                }
-            } else {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(selectedTorrentFilename.isEmpty ? "No file selected" : selectedTorrentFilename)
-                            .font(.body)
-                            .foregroundColor(selectedTorrentFilename.isEmpty ? .secondary : .primary)
-                            .lineLimit(1)
-                        if let url = selectedTorrentURL {
-                            Text(url.path)
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer()
-                    Button(L10n.tr("Browse...")) {
-                        isShowingFileImporter = true
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-
-            if let error = errorMessage {
-                Text(error)
-                    .font(.caption)
-                    .foregroundColor(.red)
-            }
-
-            if let success = successMessage {
-                HStack {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                    Text(success)
-                        .font(.caption)
-                        .foregroundColor(.green)
-                }
-            }
-        }
-
-        // Section 2: Destination & Naming Structure
-        Section(
-            header: Text(L10n.tr("Destination & Structure")),
-            footer: Text(isMultiFileTorrent ? "Multi-file torrent will extract contents into this folder." : "Single-file torrent will download with this filename.")
-        ) {
-            Picker(L10n.tr("Structure"), selection: $isMultiFileTorrent) {
-                Text(L10n.tr("Single File")).tag(false)
-                Text(L10n.tr("Multi-File Folder")).tag(true)
-            }
-            .pickerStyle(SegmentedPickerStyle())
-
-            if isMultiFileTorrent {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("Root Destination Folder"))
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                    TextField(L10n.tr("Folder name"), text: $torrentRootFolderName)
-                    #if canImport(UIKit)
-                        .autocapitalization(.none)
-                    #endif
-                        .disableAutocorrection(true)
-                }
-            } else {
-                HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.tr("Filename"))
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        TextField(L10n.tr("Filename"), text: $torrentBaseFilename)
-                        #if canImport(UIKit)
-                            .autocapitalization(.none)
-                        #endif
-                            .disableAutocorrection(true)
-                    }
-
-                    Text(".")
-                        .font(.title3)
-                        .bold()
-                        .foregroundColor(.secondary)
-                        .padding(.top, 14)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.tr("Extension"))
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        TextField("ext", text: $torrentFileExtension)
-                        #if canImport(UIKit)
-                            .autocapitalization(.none)
-                        #endif
-                            .disableAutocorrection(true)
-                            .frame(width: 70)
-                    }
-                }
-            }
-        }
-
-        // Section 3: Torrent Settings & Priority
-        Section(header: Text(L10n.tr("Torrent Options")), footer: Text(L10n.tr("Higher priority torrents receive bandwidth preference. Sequential download requests pieces in chronological order."))) {
-            Picker(L10n.tr("Priority"), selection: $torrentPriority) {
-                Text(L10n.tr("Low")).tag(TorrentPriority.low)
-                Text(L10n.tr("Normal")).tag(TorrentPriority.normal)
-                Text(L10n.tr("High")).tag(TorrentPriority.high)
-            }
-
-            Toggle(L10n.tr("Sequential Piece Download"), isOn: $isSequentialDownload)
-
-            HStack {
-                Text(L10n.tr("Destination"))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Text(L10n.tr("Downloads/%@", String(describing: viewModel.appSettings.subfolderName(for: .torrents))))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
-            }
-        }
-
-        // Section 4: Action Button
-        Section {
-            Button {
-                submitTorrentDownload()
-            } label: {
-                HStack {
-                    Spacer()
-                    if isSubmitting {
-                        ProgressView()
-                            .padding(.trailing, 8)
-                    }
-                    Text(L10n.tr("Start Torrent Transfer"))
-                        .bold()
-                    Spacer()
-                }
-            }
-            .disabled(!canSubmitTorrent || isSubmitting)
-        }
-    }
-
-    private var isMagnetValid: Bool {
-        let trimmed = magnetURI.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return trimmed.hasPrefix("magnet:?") && (trimmed.contains("xt=urn:btih:") || trimmed.contains("xt=urn:btmh:"))
-    }
-
-    private var canSubmitTorrent: Bool {
-        if torrentInputMode == .magnet {
-            return isMagnetValid
-        } else {
-            return selectedTorrentURL != nil
-        }
-    }
-
-    private func processMagnetURI(_ uri: String) {
-        if let name = TorrentMetadataParser.extractDisplayName(from: uri) {
-            if name.contains(".") {
-                isMultiFileTorrent = false
-                let (base, ext) = FilenameExtensionHelper.split(filename: name)
-                torrentBaseFilename = base
-                torrentFileExtension = ext
-            } else {
-                isMultiFileTorrent = true
-                torrentRootFolderName = name
-            }
-        }
-    }
-
-    private func processSelectedTorrentFile(url: URL) {
-        if let size = FileManager.default.fileSize(atPath: url.path), size > 20 * 1024 * 1024 { return }
-        guard let data = tryLogged({ try Data(contentsOf: url, options: .alwaysMapped) }) else { return }
-        if let parsed = TorrentMetadataParser.extractBencodedInfo(from: data) {
-            let candidateName = parsed.name ?? url.deletingPathExtension().lastPathComponent
-            isMultiFileTorrent = parsed.isMultiFile
-            if parsed.isMultiFile {
-                torrentRootFolderName = candidateName
-            } else {
-                let (base, ext) = FilenameExtensionHelper.split(filename: candidateName)
-                torrentBaseFilename = base
-                torrentFileExtension = ext
-            }
-        }
-    }
-
-    private func submitTorrentDownload() {
-        errorMessage = nil
-        isSubmitting = true
-
-        let customName: String? = {
-            if isMultiFileTorrent {
-                let trimmed = torrentRootFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? nil : FilenameExtensionHelper.sanitizeFilename(trimmed)
-            } else {
-                let combined = FilenameExtensionHelper.combine(base: torrentBaseFilename, ext: torrentFileExtension)
-                let trimmed = combined.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? nil : trimmed
-            }
-        }()
-
-        Task { @MainActor in
-            do {
-                if torrentInputMode == .magnet {
-                    _ = try await viewModel.addTorrent(
-                        magnetURI: magnetURI,
-                        name: customName,
-                        priority: torrentPriority,
-                        isSequential: isSequentialDownload
-                    )
-                } else if let fileURL = selectedTorrentURL {
-                    _ = try await viewModel.addTorrent(
-                        fileURL: fileURL,
-                        name: customName,
-                        priority: torrentPriority,
-                        isSequential: isSequentialDownload
-                    )
-                }
-
-                isSubmitting = false
-                let torrentMsg = L10n.tr("Torrent added successfully.")
-                successMessage = torrentMsg
-                viewModel.showNotification(torrentMsg)
-                magnetURI = ""
-                selectedTorrentURL = nil
-                selectedTorrentFilename = ""
-                torrentBaseFilename = ""
-                torrentFileExtension = ""
-                torrentRootFolderName = ""
-
-                onDownloadAdded?()
-                presentationMode.wrappedValue.dismiss()
-            } catch {
-                errorMessage = error.localizedDescription
-                isSubmitting = false
-            }
-        }
-    }
 }
 
 private struct PasteClearAccessory: View {

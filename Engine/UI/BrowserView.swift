@@ -28,14 +28,12 @@ public struct BrowserView: View {
 
     public init(
         downloadDelegate: BrowserDownloadDelegate? = nil,
-        magnetDelegate: (any BrowserMagnetDelegate)? = nil,
         onDownloadInitiated: (() -> Void)? = nil,
         onOpenAddDownload: ((URL) -> Void)? = nil,
         onOpenDownloads: (() -> Void)? = nil
     ) {
         _viewModel = StateObject(wrappedValue: BrowserViewModel(
             downloadDelegate: downloadDelegate,
-            magnetDelegate: magnetDelegate,
             onDownloadInitiated: onDownloadInitiated,
             onOpenAddDownload: onOpenAddDownload,
             onOpenDownloads: onOpenDownloads,
@@ -53,7 +51,6 @@ public struct BrowserView: View {
     ) {
         _viewModel = StateObject(wrappedValue: BrowserViewModel(
             downloadDelegate: viewModel,
-            magnetDelegate: viewModel,
             onDownloadInitiated: onDownloadInitiated,
             onOpenAddDownload: onOpenAddDownload,
             onOpenDownloads: onOpenDownloads,
@@ -234,20 +231,11 @@ public struct BrowserView: View {
         .sheet(isPresented: $viewModel.isShowingDownloadSheet) {
             BrowserDownloadSheet(viewModel: viewModel)
         }
-        .sheet(isPresented: $viewModel.isShowingResourceInspector) {
-            BrowserResourceInspectorSheet(viewModel: viewModel)
-        }
-        .sheet(isPresented: $viewModel.isShowingQualityPicker) {
-            StreamQualityPickerSheet(viewModel: viewModel)
-        }
         .sheet(isPresented: $viewModel.isShowingShieldSheet) {
             BrowserShieldSheet(viewModel: viewModel)
         }
         .sheet(item: $viewModel.redirectPrompt) { prompt in
             BrowserRedirectSheet(viewModel: viewModel, prompt: prompt)
-        }
-        .sheet(isPresented: $viewModel.isShowingMagnetSheet) {
-            BrowserMagnetConfirmationSheet(viewModel: viewModel)
         }
         .sheet(isPresented: $viewModel.isShowingTabSwitcher) {
             BrowserTabSwitcherView(viewModel: viewModel)
@@ -557,13 +545,10 @@ public struct BrowserView: View {
 
     var isModalPresented: Bool {
         viewModel.isShowingDownloadSheet ||
-        viewModel.isShowingResourceInspector ||
-        viewModel.isShowingQualityPicker ||
         viewModel.isShowingShieldSheet ||
         viewModel.isShowingReaderMode ||
         viewModel.isShowingShareSheet ||
         viewModel.redirectPrompt != nil ||
-        viewModel.isShowingMagnetSheet ||
         viewModel.isShowingTabSwitcher
     }
 
@@ -679,32 +664,6 @@ public struct BrowserView: View {
                             .foregroundColor(.secondary)
                     }
                     .accessibilityLabel("Clear search bar")
-                }
-
-                if viewModel.isResourceGrabberEnabled && viewModel.currentURL != nil {
-                    Button {
-                        viewModel.openResourceInspector()
-                    } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "doc.text.magnifyingglass")
-                                .scaledFont(size: 14, weight: .semibold)
-                                .foregroundColor(.primary)
-                                .frame(width: 26, height: 26)
-
-                            if viewModel.detectedMediaCount > 0 {
-                                Text("\(viewModel.detectedMediaCount)")
-                                    .scaledFont(size: 9, weight: .bold)
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, viewModel.detectedMediaCount > 9 ? 3 : 0)
-                                    .frame(minWidth: 14, minHeight: 14)
-                                    .background(Circle().fill(Color.red))
-                                    .offset(x: 5, y: -5)
-                            }
-                        }
-                    }
-                    .accessibilityLabel(viewModel.detectedMediaCount > 0
-                        ? "Find Resources (\(viewModel.detectedMediaCount))"
-                        : "Find Resources")
                 }
             }
             .padding(.horizontal, 14)

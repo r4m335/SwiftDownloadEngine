@@ -142,12 +142,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         return count
     }
 
-    // Magnet-link interception state
-    @Published public var magnetCandidate: MagnetLink? = nil
-    @Published public var magnetSourcePageURL: URL? = nil
-    @Published public var isShowingMagnetSheet: Bool = false
-    @Published public var magnetErrorMessage: String? = nil
-
     // Download detection & interception state (Milestone 7B / 7C)
     @Published public var detectedDownloadURL: URL? = nil
     @Published public var detectedDownloadFilename: String = ""
@@ -534,7 +528,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         (downloadDelegate as? DownloadManagerViewModel)?.appSettings.defaultDownloadThreadCount
             ?? AppSettings.load().defaultDownloadThreadCount
     }
-    public weak var magnetDelegate: (any BrowserMagnetDelegate)?
     public var onDownloadInitiated: (() -> Void)? = nil
     public var onOpenAddDownload: ((URL) -> Void)? = nil
     public var onOpenDownloads: (() -> Void)? = nil
@@ -698,7 +691,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     public init(
         downloadDelegate: BrowserDownloadDelegate? = nil,
-        magnetDelegate: (any BrowserMagnetDelegate)? = nil,
         onDownloadInitiated: (() -> Void)? = nil,
         onOpenAddDownload: ((URL) -> Void)? = nil,
         onOpenDownloads: (() -> Void)? = nil,
@@ -728,7 +720,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         openHomeTabOnLaunch: Bool = false
     ) {
         self.downloadDelegate = downloadDelegate
-        self.magnetDelegate = magnetDelegate
         self.onDownloadInitiated = onDownloadInitiated
         self.onOpenAddDownload = onOpenAddDownload
         self.onOpenDownloads = onOpenDownloads

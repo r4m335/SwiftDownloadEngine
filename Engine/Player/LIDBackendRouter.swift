@@ -57,9 +57,6 @@ public enum LIDBackendRouter: Sendable {
             }
             // Preserve native HLS adaptive bitrate streaming initially.
             return .avFoundation
-        case .torrentSwarm:
-            // Preserve native BitTorrent AVAssetResourceLoader integration.
-            return .avFoundation
         case .dashStream:
             return .mpv
         case .networkStream(let url, _, _):
@@ -93,7 +90,7 @@ public enum LIDBackendRouter: Sendable {
                 return .avFoundation
             }
             return .mpv
-        case .hlsStream, .torrentSwarm:
+        case .hlsStream:
             return .avFoundation
         case .networkStream(let url, _, _):
             if nativeNetworkStreamExtensions.contains(url.pathExtension.lowercased()) && !urlHasNonNativeCodecHint(url) {

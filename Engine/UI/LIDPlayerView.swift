@@ -327,10 +327,6 @@ public struct LIDPlayerView: View {
             s = .hlsStream(url: url, variantPreferences: nil, title: rawTitle)
         } else if ext == "mpd" {
             s = .dashStream(manifestURL: url, selectedRepresentationID: nil, title: rawTitle)
-        } else if url.scheme == "lidtorrent" {
-            let hash = url.host ?? ""
-            let idx = Int(url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) ?? 0
-            s = .torrentSwarm(infoHash: hash, fileIndex: idx, title: rawTitle)
         } else if url.isFileURL {
             s = .localFile(url: url, title: rawTitle)
         } else {

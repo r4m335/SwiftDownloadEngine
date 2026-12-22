@@ -65,7 +65,6 @@ public final class AppCompositionRoot {
     public let downloadCoordinator: DownloadCoordinator
     public let queueManager: DownloadQueueManager
     public let downloadEngine: DownloadEngine
-    public let torrentEngine: TorrentEngine?
     public let streamingOrchestrator: StreamingDownloadOrchestrator
 
     // MARK: - Designated Initializer
@@ -110,7 +109,6 @@ public final class AppCompositionRoot {
         downloadCoordinator: DownloadCoordinator,
         queueManager: DownloadQueueManager,
         downloadEngine: DownloadEngine,
-        torrentEngine: TorrentEngine? = nil,
         streamingOrchestrator: StreamingDownloadOrchestrator
     ) {
         self.baseStorageDirectory = baseStorageDirectory
@@ -152,7 +150,6 @@ public final class AppCompositionRoot {
         self.downloadCoordinator = downloadCoordinator
         self.queueManager = queueManager
         self.downloadEngine = downloadEngine
-        self.torrentEngine = torrentEngine
         self.streamingOrchestrator = streamingOrchestrator
 
         // Explicitly wire engines and orchestrator without touching mutable globals
@@ -299,21 +296,6 @@ public final class AppCompositionRoot {
             persistenceStore: persistence
         )
 
-        var torrentEngine: TorrentEngine? = nil
-        do {
-            let torrentStorage = storeDir.appendingPathComponent("Torrents", isDirectory: true)
-            tryLogged({ try fileManager.createDirectory(at: torrentStorage, withIntermediateDirectories: true) })
-            torrentEngine = try TorrentEngine(
-                configuration: config,
-                storageDirectoryURL: torrentStorage
-            )
-            if let te = torrentEngine {
-                playbackEngine.configure(torrentEngine: te)
-            }
-        } catch {
-            pipelineLogger.log(stage: .coordinator, message: "TorrentEngine initialization skipped: \(error)")
-        }
-
         let streamingOrchestrator = StreamingDownloadOrchestrator(
             configuration: config,
             downloadCoordinator: coordinator,
@@ -371,7 +353,6 @@ public final class AppCompositionRoot {
             downloadCoordinator: coordinator,
             queueManager: queueManager,
             downloadEngine: downloadEngine,
-            torrentEngine: torrentEngine,
             streamingOrchestrator: streamingOrchestrator
         )
     }
@@ -475,21 +456,6 @@ public final class AppCompositionRoot {
             persistenceStore: persistence
         )
 
-        var torrentEngine: TorrentEngine? = nil
-        do {
-            let torrentStorage = storeDir.appendingPathComponent("Torrents", isDirectory: true)
-            tryLogged({ try fileManager.createDirectory(at: torrentStorage, withIntermediateDirectories: true) })
-            torrentEngine = try TorrentEngine(
-                configuration: configuration,
-                storageDirectoryURL: torrentStorage
-            )
-            if let te = torrentEngine {
-                playbackEngine.configure(torrentEngine: te)
-            }
-        } catch {
-            pipelineLogger.log(stage: .coordinator, message: "Isolated TorrentEngine initialization skipped: \(error)")
-        }
-
         let streamingOrchestrator = StreamingDownloadOrchestrator(
             configuration: configuration,
             downloadCoordinator: coordinator,
@@ -538,7 +504,6 @@ public final class AppCompositionRoot {
             downloadCoordinator: coordinator,
             queueManager: queueManager,
             downloadEngine: downloadEngine,
-            torrentEngine: torrentEngine,
             streamingOrchestrator: streamingOrchestrator
         )
     }
@@ -550,7 +515,6 @@ public final class AppCompositionRoot {
     public func makeDownloadManagerViewModel() -> DownloadManagerViewModel {
         DownloadManagerViewModel(
             engine: downloadEngine,
-            torrentEngine: torrentEngine,
             downloadsDirectory: downloadsDirectory,
             userDefaults: userDefaults,
             streamingOrchestrator: streamingOrchestrator,
@@ -564,14 +528,12 @@ public final class AppCompositionRoot {
     @MainActor
     public func makeBrowserViewModel(
         downloadDelegate: BrowserDownloadDelegate? = nil,
-        magnetDelegate: (any BrowserMagnetDelegate)? = nil,
         onDownloadInitiated: (() -> Void)? = nil,
         onOpenAddDownload: ((URL) -> Void)? = nil,
         onOpenDownloads: (() -> Void)? = nil
     ) -> BrowserViewModel {
         BrowserViewModel(
             downloadDelegate: downloadDelegate,
-            magnetDelegate: magnetDelegate,
             onDownloadInitiated: onDownloadInitiated,
             onOpenAddDownload: onOpenAddDownload,
             onOpenDownloads: onOpenDownloads,

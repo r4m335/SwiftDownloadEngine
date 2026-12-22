@@ -6,7 +6,6 @@ public enum DownloadCategory: String, Codable, CaseIterable, Identifiable, Senda
     case audio = "audio"
     case documents = "documents"
     case archives = "archives"
-    case torrents = "torrents"
     case others = "others"
 
     public var id: String { rawValue }
@@ -17,7 +16,6 @@ public enum DownloadCategory: String, Codable, CaseIterable, Identifiable, Senda
         case .audio: return "Audio"
         case .documents: return "Documents"
         case .archives: return "Archives"
-        case .torrents: return "Torrents"
         case .others: return "Others"
         }
     }
@@ -29,7 +27,6 @@ public enum DownloadCategory: String, Codable, CaseIterable, Identifiable, Senda
         case .audio: return "Music"
         case .documents: return "Documents"
         case .archives: return "Archives"
-        case .torrents: return "Torrents"
         case .others: return "Others"
         }
     }
@@ -40,7 +37,6 @@ public enum DownloadCategory: String, Codable, CaseIterable, Identifiable, Senda
         case .audio: return "music.note"
         case .documents: return "doc.text"
         case .archives: return "archivebox"
-        case .torrents: return "network"
         case .others: return "folder"
         }
     }
@@ -71,19 +67,11 @@ public enum DownloadCategoryClassifier: Sendable {
         "dmg", "pkg", "deb", "rpm", "zst", "tgz", "tbz2"
     ]
 
-    private static let torrentExtensions: Set<String> = [
-        "torrent"
-    ]
-
     /// Classify a file by MIME type (first) and filename extension (fallback).
     public static func classify(mimeType: String?, filename: String?) -> DownloadCategory {
         // 1. Evaluate MIME type first
         if let rawMime = mimeType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !rawMime.isEmpty {
             let cleanMime = rawMime.components(separatedBy: ";").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? rawMime
-
-            if cleanMime == "application/x-bittorrent" || cleanMime == "application/x-torrent" {
-                return .torrents
-            }
 
             if cleanMime.hasPrefix("video/") ||
                cleanMime == "application/x-mpegurl" ||
@@ -127,9 +115,6 @@ public enum DownloadCategoryClassifier: Sendable {
         if let filename = filename?.trimmingCharacters(in: .whitespacesAndNewlines), !filename.isEmpty {
             let ext = (filename as NSString).pathExtension.lowercased()
             if !ext.isEmpty {
-                if torrentExtensions.contains(ext) {
-                    return .torrents
-                }
                 if videoExtensions.contains(ext) {
                     return .videos
                 }

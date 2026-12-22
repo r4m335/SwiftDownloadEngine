@@ -157,12 +157,6 @@ final class BrowserWebViewSession {
         )
 
         let bridge = BrowserMediaDiscoveryBridge()
-        bridge.observationHandler = { [weak viewModel] observation in
-            Task { @MainActor in
-                viewModel?.handleMediaDiscoveryObservation(observation, tabID: tabID)
-            }
-        }
-        bridge.install(on: config)
         self.mediaDiscoveryBridge = bridge
 
         let blobCaptureService = BrowserBlobCaptureService(
@@ -170,30 +164,12 @@ final class BrowserWebViewSession {
                 .appendingPathComponent("BlobExports", isDirectory: true)
         )
         self.blobCaptureService = blobCaptureService
-        let blobHandler = BlobCaptureWebKitHandler(
-            receiver: blobCaptureService.receiver
-        )
-        blobHandler.acknowledgementHandler = { [weak viewModel] acknowledgement in
-            Task { @MainActor in
-                viewModel?.handleBlobCaptureAcknowledgement(acknowledgement, tabID: tabID)
-            }
-        }
-        blobHandler.install(on: config)
 
         let mseCaptureService = BrowserMSECaptureService(
             destinationDirectoryURL: viewModel.streamingDestinationDirectoryURL
                 .appendingPathComponent("MSEExports", isDirectory: true)
         )
         self.mseCaptureService = mseCaptureService
-        let mseHandler = BrowserMSECaptureWebKitHandler(
-            receiver: mseCaptureService.receiver
-        )
-        mseHandler.acknowledgementHandler = { [weak viewModel] acknowledgement in
-            Task { @MainActor in
-                viewModel?.handleMSECaptureAcknowledgement(acknowledgement, tabID: tabID)
-            }
-        }
-        mseHandler.install(on: config)
 
         let diagHandler = BrowserDiagnosticWebKitHandler(tabID: tabID)
         diagHandler.install(on: config)
@@ -1032,24 +1008,6 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 "navigationType": "\(navigationAction.navigationType.rawValue)"
             ]
         )
-
-        // Magnet links identify torrent metadata rather than HTTP resources.
-        // Intercept them before the normal web-navigation scheme check so
-        // WebKit cannot hand them to an unrelated URL-scheme handler.
-        if url.scheme?.lowercased() == "magnet" {
-            decisionHandler(.cancel)
-            guard let magnet = tryLogged({ try MagnetLinkParser.parse(url) }) else {
-                Task { @MainActor [weak self] in
-                    self?.viewModel?.errorMessage = "This magnet link is invalid or unsupported."
-                }
-                return
-            }
-            Task { @MainActor [weak self, weak webView] in
-                guard let self, let vm = self.viewModel else { return }
-                vm.presentMagnetLink(magnet, sourcePageURL: webView?.url)
-            }
-            return
-        }
 
         // Try HTTPS first for main-frame GET requests to http:// URLs (falling back to HTTP if TLS fails)
         if navigationAction.targetFrame?.isMainFrame == true,

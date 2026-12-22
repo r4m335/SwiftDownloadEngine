@@ -436,15 +436,9 @@ public struct UnifiedTransferRowView: View {
                         Circle()
                             .fill(Color.blue)
                             .frame(width: 6, height: 6)
-                        if transfer.isTorrent {
-                            Text("↓ \(UIFormatters.formatSpeed(transfer.downloadSpeedBytesPerSecond))  ↑ \(UIFormatters.formatSpeed(transfer.uploadSpeedBytesPerSecond))")
-                                .font(.caption.weight(.medium))
-                                .foregroundColor(.blue)
-                        } else {
-                            Text(UIFormatters.formatSpeed(transfer.downloadSpeedBytesPerSecond))
-                                .font(.caption.weight(.medium))
-                                .foregroundColor(.blue)
-                        }
+                        Text(UIFormatters.formatSpeed(transfer.downloadSpeedBytesPerSecond))
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(.blue)
                     }
                 } else if transfer.state == .seeding {
                     Text(L10n.tr("Seeding • ↑ %@", String(describing: UIFormatters.formatSpeed(transfer.uploadSpeedBytesPerSecond))))
@@ -454,21 +448,6 @@ public struct UnifiedTransferRowView: View {
                     Text("\(Int(transfer.progressFraction * 100))%")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.secondary)
-                }
-            }
-
-            // Extra metrics for torrent: Peers & Seeds (hidden in compact mode)
-            if !isCompact && transfer.isTorrent {
-                HStack {
-                    Text(L10n.tr("Peers: %@ • Seeds: %@", String(describing: transfer.connectedPeers ?? 0), String(describing: transfer.connectedSeeds ?? 0)))
-                        .font(.caption2.monospacedDigit())
-                        .foregroundColor(.secondary)
-                    if let prio = transfer.torrentPriority {
-                        Spacer()
-                        Text(L10n.tr("Priority: %@", String(describing: prioLabel(prio))))
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
                 }
             }
         }
@@ -559,7 +538,6 @@ public struct UnifiedTransferRowView: View {
 
     private var iconNameForTransfer: String {
         switch transfer.type {
-        case .torrent: return "arrow.triangle.2.circlepath"
         case .hls, .dash, .streaming: return "dot.radiowaves.left.and.right"
         case .http:
             return transfer.category.iconName
@@ -575,14 +553,6 @@ public struct UnifiedTransferRowView: View {
         case .preparing: return [.indigo, .blue]
         case .queued: return [.gray, .secondary]
         case .seeding: return [.purple, .indigo]
-        }
-    }
-
-    private func prioLabel(_ p: TorrentPriority) -> String {
-        switch p {
-        case .low: return "Low"
-        case .normal: return "Normal"
-        case .high: return "High"
         }
     }
 
@@ -626,7 +596,6 @@ private struct StableTransferRowMenu: View, Equatable {
         lhs.transfer.id == rhs.transfer.id &&
         lhs.transfer.name == rhs.transfer.name &&
         lhs.transfer.state == rhs.transfer.state &&
-        lhs.transfer.isTorrent == rhs.transfer.isTorrent &&
         lhs.isScheduled == rhs.isScheduled
     }
 
@@ -753,10 +722,8 @@ public struct UnifiedTransferMenuContent: View {
                 Button(action: onUpdateLink) {
                     Label(L10n.tr("Update Download Link"), systemImage: "link")
                 }
-                if !transfer.isTorrent {
-                    Button(action: onRefreshFromBrowser) {
-                        Label(L10n.tr("Refresh Link from Browser"), systemImage: "safari")
-                    }
+                Button(action: onRefreshFromBrowser) {
+                    Label(L10n.tr("Refresh Link from Browser"), systemImage: "safari")
                 }
             }
 
@@ -778,7 +745,7 @@ public struct UnifiedTransferMenuContent: View {
             }
 
             if transfer.destinationURL.isPlayableMedia || transfer.type == .hls || transfer.type == .dash {
-                if URL(string: transfer.source) != nil || transfer.isTorrent {
+                if URL(string: transfer.source) != nil {
                     Button(action: onStreamOnline) {
                         Label(L10n.tr("Stream Online"), systemImage: "play.tv")
                     }
@@ -791,7 +758,7 @@ public struct UnifiedTransferMenuContent: View {
             }
 
             Button(action: onCopyLink) {
-                Label(transfer.isTorrent ? "Copy Torrent Source" : "Copy Download Link", systemImage: "doc.on.doc")
+                Label(L10n.tr("Copy Download Link"), systemImage: "doc.on.doc")
             }
 
             Button(action: onShowDetails) {
@@ -1114,7 +1081,6 @@ extension DownloadFilter {
         case .completed: return .green
         case .failed: return .red
         case .liveRecordings: return .purple
-        case .torrents: return .teal
         case .http: return .blue
         case .hls: return .indigo
         case .dash: return .cyan

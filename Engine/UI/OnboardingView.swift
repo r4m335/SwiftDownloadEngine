@@ -36,7 +36,7 @@ public struct OnboardingView: View {
                     icon: "folder.fill.badge.plus",
                     gradient: [.blue, .cyan],
                     title: L10n.tr("Your Downloads Folder"),
-                    description: L10n.tr("All completed downloads, torrents, and media are stored inside the app's Downloads folder—accessible anytime in the Files tab or Apple's Files app."),
+                    description: L10n.tr("All completed downloads and media are stored inside the app's Downloads folder—accessible anytime in the Files tab or Apple's Files app."),
                     detailBadge: "Downloads/\(downloadsDirectoryURL.lastPathComponent == "Downloads" ? "" : downloadsDirectoryURL.lastPathComponent)"
                 ) {
                     EmptyView()

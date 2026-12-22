@@ -208,8 +208,7 @@ public struct DownloadManagerAppView: View {
                     (.active, "arrow.down.circle"),
                     (.paused, "pause.circle"),
                     (.completed, "checkmark.circle"),
-                    (.failed, "exclamationmark.triangle"),
-                    (.torrents, "antenna.radiowaves.left.and.right")
+                    (.failed, "exclamationmark.triangle")
                 ]
                 ForEach(quickFilters, id: \.0) { filter, icon in
                     Button {

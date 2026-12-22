@@ -753,7 +753,6 @@ public struct DownloadsView: View {
             .listStyle(.plain)
             .refreshable {
                 await viewModel.refreshSnapshots()
-                await viewModel.refreshTorrentSnapshots()
             }
             .onChange(of: viewModel.unifiedTransfers.map(\.id)) { currentIDs in
                 guard isSelectingMultiple else { return }
@@ -779,7 +778,6 @@ public struct DownloadsView: View {
             .listStyle(.plain)
             .refreshable {
                 await viewModel.refreshSnapshots()
-                await viewModel.refreshTorrentSnapshots()
             }
             .onChange(of: viewModel.unifiedTransfers.map(\.id)) { currentIDs in
                 guard isSelectingMultiple else { return }
@@ -1134,14 +1132,7 @@ public struct DownloadsView: View {
     private func openTransferFile(_ transfer: UnifiedTransfer) {
         if transfer.destinationURL.isPlayableMedia {
             playerMediaTitle = transfer.name
-            if transfer.isTorrent && !FileManager.default.fileExists(atPath: transfer.destinationURL.path) {
-                playerMediaURL = URL(string: "lidtorrent://\(transfer.id)/0")
-            } else {
-                playerMediaURL = transfer.destinationURL
-            }
-        } else if transfer.isTorrent && (transfer.name.hasSuffix(".mp4") || transfer.name.hasSuffix(".mkv") || transfer.name.hasSuffix(".mov") || transfer.name.hasSuffix(".mp3")) {
-            playerMediaTitle = transfer.name
-            playerMediaURL = URL(string: "lidtorrent://\(transfer.id)/0")
+            playerMediaURL = transfer.destinationURL
         } else {
             #if canImport(QuickLook)
             quickLookURL = transfer.destinationURL
@@ -1150,14 +1141,6 @@ public struct DownloadsView: View {
     }
 
     private func streamTransferOnline(_ transfer: UnifiedTransfer) {
-        if transfer.isTorrent {
-            playerSource = .torrentSwarm(
-                infoHash: transfer.infoHash ?? transfer.id,
-                fileIndex: 0,
-                title: transfer.name
-            )
-            return
-        }
         guard let url = URL(string: transfer.source) else {
             viewModel.showNotification(L10n.tr("Invalid stream URL"))
             return
@@ -1197,14 +1180,6 @@ public struct DownloadsView: View {
     private func openTransferInPlayer(_ transfer: UnifiedTransfer) {
         if transfer.state == .completed && FileManager.default.fileExists(atPath: transfer.destinationURL.path) {
             playerSource = .localFile(url: transfer.destinationURL, title: transfer.name)
-            return
-        }
-        if transfer.isTorrent {
-            playerSource = .torrentSwarm(
-                infoHash: transfer.infoHash ?? transfer.id,
-                fileIndex: 0,
-                title: transfer.name
-            )
             return
         }
 

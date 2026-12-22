@@ -7,7 +7,6 @@ import SwiftUI
 /// Category of file transfer managed by the unified download application.
 public enum TransferType: String, Sendable, Codable, CaseIterable, Identifiable {
     case http = "HTTP"
-    case torrent = "BitTorrent"
     case streaming = "Streaming"
     case hls = "HLS"
     case dash = "DASH"
@@ -17,7 +16,6 @@ public enum TransferType: String, Sendable, Codable, CaseIterable, Identifiable 
     public var shortName: String {
         switch self {
         case .http: return "HTTP"
-        case .torrent: return "TORRENT"
         case .streaming: return "STREAMING"
         case .hls: return "HLS"
         case .dash: return "DASH"
@@ -95,15 +93,6 @@ public struct UnifiedTransfer: Identifiable, Sendable, Equatable {
     public let transportPolicy: HTTPTransportPolicy?
     public let networkPolicy: DownloadNetworkPolicy
 
-    // Torrent-specific properties
-    public let infoHash: String?
-    public let connectedPeers: Int?
-    public let connectedSeeds: Int?
-    public let torrentPriority: TorrentPriority?
-    public let isExplicitlyPaused: Bool
-    public let isSequentialDownload: Bool
-    public let seedingPreference: SeedingPreference?
-    public let filePriorities: [Int: TorrentFilePriority]?
     public let tags: [String]
     public let notes: String?
     public let isArchived: Bool
@@ -150,63 +139,6 @@ public struct UnifiedTransfer: Identifiable, Sendable, Equatable {
         self.transportPolicy = snapshot.transportPolicy
         self.networkPolicy = snapshot.networkPolicy
 
-        self.infoHash = nil
-        self.connectedPeers = nil
-        self.connectedSeeds = nil
-        self.torrentPriority = nil
-        self.isExplicitlyPaused = false
-        self.isSequentialDownload = false
-        self.seedingPreference = nil
-        self.filePriorities = nil
-        self.tags = []
-        self.notes = nil
-        self.isArchived = false
-    }
-
-    // MARK: - Initializer for TorrentTask
-    public init(from task: TorrentTask) {
-        self.id = task.id.uuidString
-        self.name = task.name
-        self.type = .torrent
-
-        switch task.state {
-        case .queued:
-            self.state = .queued
-        case .checking, .downloading:
-            self.state = .downloading
-        case .paused:
-            self.state = .paused
-        case .finished:
-            self.state = .completed
-        case .seeding:
-            self.state = .seeding
-        case .error:
-            self.state = .failed(reason: task.errorMessage ?? "BitTorrent error")
-        case .removed:
-            self.state = .failed(reason: "Torrent removed")
-        }
-
-        self.completedBytes = task.progress.bytesDownloaded
-        self.totalBytes = task.progress.totalBytes > 0 ? task.progress.totalBytes : nil
-        self.progressFraction = task.progress.progressFraction
-        self.downloadSpeedBytesPerSecond = task.progress.downloadBytesPerSecond
-        self.uploadSpeedBytesPerSecond = task.progress.uploadBytesPerSecond
-        self.destinationURL = task.savePath
-        self.source = task.source
-        self.createdAt = task.createdAt
-        self.failureReason = task.errorMessage
-        self.checksumOutcome = nil
-        self.transportPolicy = nil
-        self.networkPolicy = .anyNetwork
-
-        self.infoHash = task.infoHash
-        self.connectedPeers = task.progress.connectedPeers
-        self.connectedSeeds = task.progress.activeSeeds
-        self.torrentPriority = task.priority
-        self.isExplicitlyPaused = task.isExplicitlyPaused
-        self.isSequentialDownload = task.isSequentialDownload
-        self.seedingPreference = task.seedingPreference
-        self.filePriorities = task.filePriorities
         self.tags = []
         self.notes = nil
         self.isArchived = false
@@ -230,14 +162,6 @@ public struct UnifiedTransfer: Identifiable, Sendable, Equatable {
         checksumOutcome: ChecksumOutcome? = nil,
         transportPolicy: HTTPTransportPolicy? = nil,
         networkPolicy: DownloadNetworkPolicy = .anyNetwork,
-        infoHash: String? = nil,
-        connectedPeers: Int? = nil,
-        connectedSeeds: Int? = nil,
-        torrentPriority: TorrentPriority? = nil,
-        isExplicitlyPaused: Bool = false,
-        isSequentialDownload: Bool = false,
-        seedingPreference: SeedingPreference? = nil,
-        filePriorities: [Int: TorrentFilePriority]? = nil,
         tags: [String] = [],
         notes: String? = nil,
         isArchived: Bool = false
@@ -258,29 +182,17 @@ public struct UnifiedTransfer: Identifiable, Sendable, Equatable {
         self.checksumOutcome = checksumOutcome
         self.transportPolicy = transportPolicy
         self.networkPolicy = networkPolicy
-        self.infoHash = infoHash
-        self.connectedPeers = connectedPeers
-        self.connectedSeeds = connectedSeeds
-        self.torrentPriority = torrentPriority
-        self.isExplicitlyPaused = isExplicitlyPaused
-        self.isSequentialDownload = isSequentialDownload
-        self.seedingPreference = seedingPreference
-        self.filePriorities = filePriorities
         self.tags = tags
         self.notes = notes
         self.isArchived = isArchived
     }
 
     // MARK: - Helper Predicates
-    public var isTorrent: Bool { type == .torrent }
     public var isHTTP: Bool { type == .http || type == .streaming || type == .hls || type == .dash }
     public var isStreaming: Bool { type == .streaming || type == .hls || type == .dash }
 
     /// Authoritative category derived from transfer type, stream characteristics, and file extensions.
     public var category: DownloadCategory {
-        if type == .torrent {
-            return .torrents
-        }
         if type == .hls || type == .dash || type == .streaming {
             let ext = (name as NSString).pathExtension.lowercased()
             if ["m4a", "mp3", "aac", "flac", "wav", "ogg", "opus", "aiff"].contains(ext) {
@@ -351,8 +263,6 @@ public struct UnifiedTransfer: Identifiable, Sendable, Equatable {
             return false
         case .liveRecordings:
             return type == .streaming || destinationURL.pathExtension.lowercased() == "ts" || name.lowercased().contains("live")
-        case .torrents:
-            return type == .torrent
         case .http:
             return type == .http
         case .hls:
@@ -389,7 +299,6 @@ public struct TypeBadge: View {
 
     private var badgeText: String {
         switch type {
-        case .torrent: return "TORRENT"
         case .hls: return "HLS"
         case .dash: return "DASH"
         case .streaming: return "HLS"
@@ -399,7 +308,6 @@ public struct TypeBadge: View {
 
     private var badgeColor: Color {
         switch type {
-        case .torrent: return .purple
         case .hls, .dash, .streaming: return .orange
         case .http: return .blue
         }

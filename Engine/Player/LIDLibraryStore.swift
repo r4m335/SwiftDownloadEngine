@@ -451,8 +451,6 @@ public final class LIDLibraryStore: ObservableObject {
         switch criteria {
         case .videosOver1GB:
             return mediaItems.filter { $0.mediaType == .video && $0.fileSize >= 1_000_000_000 }
-        case .torrents:
-            return mediaItems.filter { $0.url.pathExtension.lowercased() == "torrent" || $0.url.path.contains("Torrent") }
         case .liveRecordings:
             return mediaItems.filter { $0.url.pathExtension.lowercased() == "ts" || $0.title.lowercased().contains("live") }
         case .recentDownloads:
@@ -1250,7 +1248,6 @@ public final class LIDLibraryStore: ObservableObject {
         if !self.folders.contains(where: { $0.isSmartFolder }) {
             let smartFolders: [LIDFolder] = [
                 LIDFolder(name: "Videos > 1GB", isSmartFolder: true, smartCriteria: .videosOver1GB),
-                LIDFolder(name: "Torrents", isSmartFolder: true, smartCriteria: .torrents),
                 LIDFolder(name: "Live Recordings", isSmartFolder: true, smartCriteria: .liveRecordings),
                 LIDFolder(name: "Recent Downloads", isSmartFolder: true, smartCriteria: .recentDownloads)
             ]

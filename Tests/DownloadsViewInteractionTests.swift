@@ -365,8 +365,7 @@ final class DownloadsViewInteractionTests: XCTestCase {
         XCTAssertEqual(DownloadFilter.paused.next, .completed)
         XCTAssertEqual(DownloadFilter.completed.next, .failed)
         XCTAssertEqual(DownloadFilter.failed.next, .liveRecordings)
-        XCTAssertEqual(DownloadFilter.liveRecordings.next, .torrents)
-        XCTAssertEqual(DownloadFilter.torrents.next, .http)
+        XCTAssertEqual(DownloadFilter.liveRecordings.next, .http)
         XCTAssertEqual(DownloadFilter.http.next, .hls)
         XCTAssertEqual(DownloadFilter.hls.next, .dash)
         XCTAssertEqual(DownloadFilter.dash.next, .archived)
@@ -375,8 +374,7 @@ final class DownloadsViewInteractionTests: XCTestCase {
         XCTAssertEqual(DownloadFilter.archived.previous, .dash)
         XCTAssertEqual(DownloadFilter.dash.previous, .hls)
         XCTAssertEqual(DownloadFilter.hls.previous, .http)
-        XCTAssertEqual(DownloadFilter.http.previous, .torrents)
-        XCTAssertEqual(DownloadFilter.torrents.previous, .liveRecordings)
+        XCTAssertEqual(DownloadFilter.http.previous, .liveRecordings)
         XCTAssertEqual(DownloadFilter.liveRecordings.previous, .failed)
         XCTAssertEqual(DownloadFilter.failed.previous, .completed)
         XCTAssertEqual(DownloadFilter.completed.previous, .paused)
@@ -392,8 +390,6 @@ final class DownloadsViewInteractionTests: XCTestCase {
         XCTAssertNil(DownloadFilter.failed.nextPrimaryPager)
         XCTAssertEqual(DownloadFilter.failed.previousPrimaryPager, .completed)
         XCTAssertNil(DownloadFilter.all.previousPrimaryPager)
-        XCTAssertNil(DownloadFilter.torrents.nextPrimaryPager)
-        XCTAssertNil(DownloadFilter.torrents.previousPrimaryPager)
     }
 
     func testAppTabBarScrollPolicyHidesOnScrollDownAndShowsOnScrollUp() {

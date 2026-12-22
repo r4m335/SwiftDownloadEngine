@@ -395,11 +395,7 @@ extension DownloadManagerViewModel {
     /// Retries a failed or paused transfer in-place, skipping completed segments.
     public func retryTransfer(_ transfer: UnifiedTransfer) async {
         do {
-            if transfer.isTorrent, let hash = transfer.infoHash {
-                try await torrentEngine?.resume(infoHash: hash)
-            } else {
-                try await recoveryManager.retry(transferID: transfer.id)
-            }
+            try await recoveryManager.retry(transferID: transfer.id)
             await refreshSnapshots()
         } catch {
             self.errorMessage = error.localizedDescription

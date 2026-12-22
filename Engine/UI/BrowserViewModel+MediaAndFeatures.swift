@@ -362,64 +362,6 @@ extension BrowserViewModel {
         publishMediaCandidates()
     }
 
-    public func presentMagnetLink(_ magnet: MagnetLink, sourcePageURL: URL?) {
-        guard !isShowingMagnetSheet || magnetCandidate?.uri != magnet.uri else { return }
-        magnetCandidate = magnet
-        magnetSourcePageURL = sourcePageURL.flatMap {
-            BrowserURLResolver.isValidWebNavigationURL($0) ? $0 : nil
-        }
-        magnetErrorMessage = nil
-        isShowingMagnetSheet = true
-    }
-
-    public var isTorrentEngineAvailable: Bool {
-        magnetDelegate?.isTorrentEngineAvailable == true
-    }
-
-    public func confirmMagnetLink() async throws {
-        guard let magnet = magnetCandidate else {
-            throw MagnetLinkError.invalidStructure
-        }
-        guard let delegate = magnetDelegate, delegate.isTorrentEngineAvailable else {
-            throw MagnetLinkError.torrentEngineUnavailable
-        }
-        try await delegate.handleMagnetLink(magnet)
-        magnetErrorMessage = nil
-        isShowingMagnetSheet = false
-        magnetCandidate = nil
-        magnetSourcePageURL = nil
-    }
-
-    @discardableResult
-    public func openMagnetExternally() async -> Bool {
-        guard let url = magnetCandidate?.uri else { return false }
-        #if canImport(UIKit)
-        let opened = await withCheckedContinuation { continuation in
-            UIApplication.shared.open(url, options: [:]) { success in
-                continuation.resume(returning: success)
-            }
-        }
-        if opened {
-            magnetErrorMessage = nil
-            isShowingMagnetSheet = false
-            magnetCandidate = nil
-            magnetSourcePageURL = nil
-        }
-        return opened
-        #elseif canImport(AppKit)
-        let opened = NSWorkspace.shared.open(url)
-        if opened {
-            magnetErrorMessage = nil
-            isShowingMagnetSheet = false
-            magnetCandidate = nil
-            magnetSourcePageURL = nil
-        }
-        return opened
-        #else
-        return false
-        #endif
-    }
-
     // MARK: - Safari-Style Reader Mode (Milestone B.3)
 
     public func toggleReaderMode() {

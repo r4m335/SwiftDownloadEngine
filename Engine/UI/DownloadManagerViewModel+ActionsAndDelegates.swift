@@ -16,32 +16,20 @@ extension DownloadManagerViewModel {
     // MARK: - Unified Dispatch Actions
 
     public func pauseTransfer(id: String) async throws {
-        if let transfer = unifiedTransfers.first(where: { $0.id == id }) {
-            if transfer.isTorrent, let hash = transfer.infoHash {
-                try await pauseTorrent(infoHash: hash)
-            } else {
-                try await pauseDownload(id: id)
-            }
+        if unifiedTransfers.contains(where: { $0.id == id }) {
+            try await pauseDownload(id: id)
         }
     }
 
     public func resumeTransfer(id: String) async throws {
-        if let transfer = unifiedTransfers.first(where: { $0.id == id }) {
-            if transfer.isTorrent, let hash = transfer.infoHash {
-                try await resumeTorrent(infoHash: hash)
-            } else {
-                try await resumeOrRetryDownload(id: id)
-            }
+        if unifiedTransfers.contains(where: { $0.id == id }) {
+            try await resumeOrRetryDownload(id: id)
         }
     }
 
     public func removeTransfer(id: String, deleteFiles: Bool = false) async throws {
-        if let transfer = unifiedTransfers.first(where: { $0.id == id }) {
-            if transfer.isTorrent, let hash = transfer.infoHash {
-                try await removeTorrent(infoHash: hash, deleteFiles: deleteFiles)
-            } else {
-                try await removeDownload(id: id, deleteFile: deleteFiles)
-            }
+        if unifiedTransfers.contains(where: { $0.id == id }) {
+            try await removeDownload(id: id, deleteFile: deleteFiles)
         }
     }
 
@@ -98,44 +86,14 @@ extension DownloadManagerViewModel {
 
     public func pauseAll() async {
         await engine.pauseAllDownloads()
-        if let te = torrentEngine {
-            for task in torrentTasks {
-                do {
-                    try await te.pause(infoHash: task.infoHash)
-                } catch {
-                    PipelineLogger.shared.log(stage: .viewmodel, message: "Failed to pause torrent \(task.infoHash): \(error)")
-                }
-            }
-            await refreshTorrentSnapshots()
-        }
     }
 
     public func resumeAll() async {
         await engine.resumeAllDownloads()
-        if let te = torrentEngine {
-            for task in torrentTasks where !task.isExplicitlyPaused {
-                do {
-                    try await te.resume(infoHash: task.infoHash)
-                } catch {
-                    PipelineLogger.shared.log(stage: .viewmodel, message: "Failed to resume torrent \(task.infoHash): \(error)")
-                }
-            }
-            await refreshTorrentSnapshots()
-        }
     }
 
     public func cancelAll(deleteFiles: Bool = false) async {
         await engine.cancelAllDownloads(deleteFiles: deleteFiles)
-        if let te = torrentEngine {
-            for task in torrentTasks {
-                do {
-                    try await te.remove(infoHash: task.infoHash, deleteFiles: deleteFiles)
-                } catch {
-                    PipelineLogger.shared.log(stage: .viewmodel, message: "Failed to remove torrent \(task.infoHash): \(error)")
-                }
-            }
-            await refreshTorrentSnapshots()
-        }
     }
 
     // MARK: - Selection & UI Feedback
@@ -184,11 +142,6 @@ extension DownloadManagerViewModel {
         } else {
             userDefaults.removeObject(forKey: SettingsKeys.globalBandwidthLimit)
         }
-        userDefaults.set(newSettings.maxConcurrentTorrents, forKey: SettingsKeys.maxConcurrentTorrents)
-        userDefaults.set(newSettings.defaultTorrentPriority.rawValue, forKey: SettingsKeys.defaultTorrentPriority)
-        userDefaults.set(newSettings.seedingMode.rawValue, forKey: SettingsKeys.defaultSeedingMode)
-        userDefaults.set(newSettings.targetRatio, forKey: SettingsKeys.defaultSeedingRatio)
-        userDefaults.set(TimeInterval(newSettings.targetDurationMinutes * 60), forKey: SettingsKeys.defaultSeedingDuration)
 
         let previousBookmark = self.appSettings.defaultDownloadDirectoryBookmark
         self.appSettings = newSettings
@@ -207,22 +160,11 @@ extension DownloadManagerViewModel {
         let engineConfig = newSettings.makeEngineConfiguration()
 
         try await engine.updateConfiguration(engineConfig)
-        if let te = torrentEngine {
-            do {
-                try await te.updateConfiguration(engineConfig)
-            } catch is CancellationError {
-            } catch {
-                PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
-            }
-        }
         await (await resolveStreamingOrchestrator())?.updateConfiguration(engineConfig)
 
         self.maxConcurrentDownloads = newSettings.maxConcurrentDownloads
         self.maxGlobalRequests = newSettings.maxGlobalRequests
         self.globalBandwidthLimitBytesPerSecond = engineConfig.globalBandwidthLimitBytesPerSecond
-        self.maxConcurrentTorrents = newSettings.maxConcurrentTorrents
-        self.defaultTorrentPriority = newSettings.defaultTorrentPriority
-        self.defaultSeedingPreference = engineConfig.defaultSeedingPreference
         await applyPowerStatePolicy()
     }
 
@@ -372,14 +314,6 @@ extension DownloadManagerViewModel {
             try await engine.restoreQueue(autoStart: autoStart)
             let effectiveOrchestrator = await resolveStreamingOrchestrator()
             await effectiveOrchestrator?.restoreStreamingTransfers(resumeInterrupted: autoStart)
-            if let te = torrentEngine {
-                do {
-                    try await te.start()
-                } catch is CancellationError {
-                } catch {
-                    PipelineLogger.shared.log("[DownloadManagerViewModel.swift] \(error.localizedDescription)")
-                }
-            }
             await refreshSnapshots()
         } catch {
             self.errorMessage = error.localizedDescription
@@ -643,22 +577,6 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
         if !report.resumedDownloadIDs.isEmpty || !report.pausedDownloadIDs.isEmpty {
             await refreshSnapshots()
         }
-    }
-}
-
-// MARK: - BrowserMagnetDelegate Conformance
-
-extension DownloadManagerViewModel: BrowserMagnetDelegate {
-    public var isTorrentEngineAvailable: Bool {
-        torrentEngine != nil
-    }
-
-    public var isTorrentBackendNative: Bool {
-        torrentEngine != nil && TorrentEngine.isNativeBackendAvailable
-    }
-
-    public func handleMagnetLink(_ magnet: MagnetLink) async throws {
-        _ = try await addTorrent(magnetURI: magnet.uri.absoluteString)
     }
 }
 

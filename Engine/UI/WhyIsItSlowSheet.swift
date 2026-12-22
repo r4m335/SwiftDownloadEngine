@@ -29,7 +29,6 @@ public struct WhyIsItSlowSheet: View {
         return TransferBottleneckAnalyzer.analyze(
             transferName: transfer.name,
             sourceURL: URL(string: transfer.source),
-            isTorrent: transfer.isTorrent,
             canResume: transfer.canResume,
             transferSpeedLimitBps: nil,
             networkPolicy: snapshot?.networkPolicy ?? DownloadNetworkPolicy(),

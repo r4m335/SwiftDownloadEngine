@@ -1281,7 +1281,6 @@ public struct LIDPlayerLibraryView: View {
     private func smartFolderIcon(for criteria: LIDSmartFolderCriteria?) -> String {
         switch criteria {
         case .videosOver1GB: return "film.stack.fill"
-        case .torrents: return "arrow.down.circle.fill"
         case .liveRecordings: return "record.circle.fill"
         case .recentDownloads: return "clock.fill"
         case .none: return "folder.fill"

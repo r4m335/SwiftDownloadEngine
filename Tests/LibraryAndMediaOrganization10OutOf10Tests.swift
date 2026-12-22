@@ -115,7 +115,6 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
         XCTAssertTrue(pausedTransfer.matchesFilter(.paused))
         XCTAssertTrue(completedTransfer.matchesFilter(.completed))
         XCTAssertTrue(failedTransfer.matchesFilter(.failed))
-        XCTAssertTrue(torrentTransfer.matchesFilter(.torrents))
         XCTAssertTrue(hlsTransfer.matchesFilter(.hls))
         XCTAssertTrue(dashTransfer.matchesFilter(.dash))
         XCTAssertTrue(liveTransfer.matchesFilter(.liveRecordings))
@@ -128,7 +127,6 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
             if t.matchesFilter(.paused) { counts.paused += 1 }
             if t.matchesFilter(.completed) { counts.completed += 1 }
             if t.matchesFilter(.failed) { counts.failed += 1 }
-            if t.matchesFilter(.torrents) { counts.torrents += 1 }
             if t.matchesFilter(.hls) { counts.hls += 1 }
             if t.matchesFilter(.dash) { counts.dash += 1 }
             if t.matchesFilter(.liveRecordings) { counts.liveRecordings += 1 }
@@ -137,7 +135,6 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
 
         XCTAssertEqual(counts.count(for: .paused), 1)
         XCTAssertEqual(counts.count(for: .completed), 2) // completedTransfer, archivedTransfer
-        XCTAssertEqual(counts.count(for: .torrents), 1)
         XCTAssertEqual(counts.count(for: .hls), 1)
         XCTAssertEqual(counts.count(for: .dash), 1)
         XCTAssertEqual(counts.count(for: .liveRecordings), 1)
@@ -218,7 +215,6 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
             let smartFolders = store.folders.filter(\.isSmartFolder)
             XCTAssertEqual(smartFolders.count, 4)
             XCTAssertTrue(smartFolders.contains { $0.name == "Videos > 1GB" })
-            XCTAssertTrue(smartFolders.contains { $0.name == "Torrents" })
             XCTAssertTrue(smartFolders.contains { $0.name == "Live Recordings" })
             XCTAssertTrue(smartFolders.contains { $0.name == "Recent Downloads" })
 

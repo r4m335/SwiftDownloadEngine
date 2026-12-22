@@ -30,48 +30,7 @@
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>swiftdownloadengine</string>
-                <string>magnet</string>
             </array>
-        </dict>
-    </array>
-    <key>CFBundleDocumentTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleTypeName</key>
-            <string>BitTorrent Document</string>
-            <key>CFBundleTypeRole</key>
-            <string>Viewer</string>
-            <key>LSHandlerRank</key>
-            <string>Alternate</string>
-            <key>LSItemContentTypes</key>
-            <array>
-                <string>org.bittorrent.torrent</string>
-            </array>
-        </dict>
-    </array>
-    <key>UTImportedTypeDeclarations</key>
-    <array>
-        <dict>
-            <key>UTTypeConformsTo</key>
-            <array>
-                <string>public.data</string>
-                <string>public.content</string>
-            </array>
-            <key>UTTypeDescription</key>
-            <string>BitTorrent Document</string>
-            <key>UTTypeIdentifier</key>
-            <string>org.bittorrent.torrent</string>
-            <key>UTTypeTagSpecification</key>
-            <dict>
-                <key>public.filename-extension</key>
-                <array>
-                    <string>torrent</string>
-                </array>
-                <key>public.mime-type</key>
-                <array>
-                    <string>application/x-bittorrent</string>
-                </array>
-            </dict>
         </dict>
     </array>
     <key>LSRequiresIPhoneOS</key>
@@ -101,7 +60,7 @@
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>LID Download Manager requires photo library access to save downloaded images and videos to your Camera Roll.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>LID Download Manager requires local network access to discover BitTorrent swarm peers and stream media on your local network.</string>
+    <string>LID Download Manager requires local network access to stream media on your local network.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>

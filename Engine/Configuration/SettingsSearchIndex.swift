@@ -3,7 +3,6 @@ import Foundation
 /// Destination category for deep-linking from Settings search results.
 public enum SettingsSearchDestination: String, CaseIterable, Sendable {
     case downloader
-    case torrent
     case browser
     case mediaPlayer
     case interfaceAndNotifications
@@ -107,33 +106,6 @@ public enum SettingsSearchIndex: Sendable {
             icon: "speedometer",
             keywords: ["speed", "limit", "bandwidth", "throttle"],
             destination: .downloader
-        ),
-        SettingsSearchItem(
-            id: "dl.torrent",
-            section: "Downloader",
-            title: "BitTorrent Queueing, Ports & Encryption",
-            subtitle: "Max active torrents, priority, upload limit & protocol encryption policy",
-            icon: "lock.shield",
-            keywords: ["torrent", "encryption", "disabled", "enabled", "forced", "ports", "seeding", "ratio"],
-            destination: .torrent
-        ),
-        SettingsSearchItem(
-            id: "dl.ipfilter",
-            section: "Downloader",
-            title: "IP Blocklist (.dat / .p2p)",
-            subtitle: "Refuse listed BitTorrent peer addresses and refresh from URL",
-            icon: "hand.raised.fill",
-            keywords: ["ip", "filter", "blocklist", "dat", "p2p", "peers"],
-            destination: .torrent
-        ),
-        SettingsSearchItem(
-            id: "torrent.trackers",
-            section: "Downloader",
-            title: "Custom Trackers",
-            subtitle: "Automatically add custom tracker URLs to every new torrent download",
-            icon: "antenna.radiowaves.left.and.right",
-            keywords: ["tracker", "trackers", "announce", "udp", "torrent", "custom"],
-            destination: .torrent
         ),
         SettingsSearchItem(
             id: "dl.storage",

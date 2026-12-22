@@ -25,7 +25,6 @@ import Combine
 @MainActor
 public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandHandling {
     public let engine: DownloadEngine
-    public let torrentEngine: TorrentEngine?
     public internal(set) var downloadsDirectoryURL: URL
     internal let userDefaults: UserDefaults
 
@@ -33,23 +32,12 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         public static let maxConcurrentDownloads = "DownloadEngineKit.maxConcurrentDownloads"
         public static let maxGlobalRequests = "DownloadEngineKit.maxGlobalRequests"
         public static let globalBandwidthLimit = "DownloadEngineKit.globalBandwidthLimit"
-        public static let maxConcurrentTorrents = "DownloadEngineKit.maxConcurrentTorrents"
-        public static let defaultTorrentPriority = "DownloadEngineKit.defaultTorrentPriority"
-        public static let defaultSeedingMode = "DownloadEngineKit.defaultSeedingMode"
-        public static let defaultSeedingRatio = "DownloadEngineKit.defaultSeedingRatio"
-        public static let defaultSeedingDuration = "DownloadEngineKit.defaultSeedingDuration"
     }
 
     // HTTP-specific published properties (backward compatible)
     @Published public var downloads: [DownloadSnapshot] = []
     @Published public var selectedDownload: DownloadSnapshot? = nil
     @Published public var queueSummary: QueueSnapshot? = nil
-
-    // Torrent-specific published properties
-    @Published public var torrentTasks: [TorrentTask] = []
-    @Published public var torrentQueueSummary: TorrentQueueSnapshot? = nil
-    @Published public var torrentSessionStatus: TorrentSessionStatus? = nil
-    @Published public var torrentFilesCache: [String: [TorrentFileInfo]] = [:]
 
     // Unified presentation properties
     @Published public var unifiedTransfers: [UnifiedTransfer] = []
@@ -85,30 +73,9 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     @Published public var maxGlobalRequests: Int = 12
     @Published public var globalBandwidthLimitBytesPerSecond: Int64? = nil
 
-    // Torrent Settings
-    @Published public var maxConcurrentTorrents: Int = 3
-    @Published public var defaultTorrentPriority: TorrentPriority = .normal
-    @Published public var defaultSeedingPreference: SeedingPreference = SeedingPreference(mode: .ratio, targetRatio: 1.0)
-
     // Schedule Coordinator & Rules
     public let scheduleCoordinator: ScheduleCoordinator
     @Published public var scheduleRules: [ScheduleRule] = []
-
-    /// Dynamic active listening port string formatted for UI inspection.
-    public var torrentActivePortString: String {
-        guard let status = torrentSessionStatus, status.isListening else {
-            return "Inactive"
-        }
-        return "\(status.listenPort) (TCP/UDP)"
-    }
-
-    /// Configured listening port range string for UI display.
-    public var torrentPortRangeString: String {
-        if let status = torrentSessionStatus {
-            return "\(status.portRange.lowerBound) – \(status.portRange.upperBound) (TCP/UDP)"
-        }
-        return "6881 – 6891 (TCP/UDP)"
-    }
 
     @Published public var errorMessage: String? = nil
     @Published public var userNotificationMessage: String? = nil
@@ -128,7 +95,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     @Published public internal(set) var isPowerThrottlingActive: Bool = false
 
     private var eventTask: Task<Void, Never>? = nil
-    internal var torrentRefreshTask: Task<Void, Never>? = nil
     private var bandwidthSamplingTask: Task<Void, Never>? = nil
     private var previousByteSamples: [String: (bytes: Int64, timestamp: Date)] = [:]
     #if canImport(Combine)
@@ -171,7 +137,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
 
     public init(
         engine: DownloadEngine,
-        torrentEngine: TorrentEngine? = nil,
         downloadsDirectory: URL? = nil,
         userDefaults: UserDefaults = .standard,
         streamingOrchestrator: StreamingDownloadOrchestrator? = nil,
@@ -181,7 +146,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         keychainManager: KeychainManager = .shared
     ) {
         self.engine = engine
-        self.torrentEngine = torrentEngine
         self.streamingOrchestrator = streamingOrchestrator
         self.powerStateMonitor = powerStateMonitor ?? PowerStateMonitor()
         self.hostCapabilitiesStore = hostCapabilitiesStore
@@ -271,14 +235,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                 loadedSettings.globalBandwidthLimitBytes = limit
             }
         }
-        let legacyTorrents = userDefaults.integer(forKey: SettingsKeys.maxConcurrentTorrents)
-        if legacyTorrents > 0 {
-            loadedSettings.maxConcurrentTorrents = legacyTorrents
-        }
-        if let legacyPriorityRaw = userDefaults.object(forKey: SettingsKeys.defaultTorrentPriority) as? Int,
-           let prio = TorrentPriority(rawValue: legacyPriorityRaw) {
-            loadedSettings.defaultTorrentPriority = prio
-        }
         self.appSettings = loadedSettings
         DownloadNotificationManager.notificationPolicy = loadedSettings.notificationPolicy
         self.selectedSortOrder = loadedSettings.downloadSortOrder
@@ -289,14 +245,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         self.globalBandwidthLimitBytesPerSecond = loadedSettings.enableGlobalSpeedLimit
             ? (loadedSettings.globalBandwidthLimitBytes ?? Int64(loadedSettings.globalSpeedLimitKBps) * 1024)
             : nil
-
-        self.maxConcurrentTorrents = loadedSettings.maxConcurrentTorrents
-        self.defaultTorrentPriority = loadedSettings.defaultTorrentPriority
-        self.defaultSeedingPreference = SeedingPreference(
-            mode: loadedSettings.seedingMode,
-            targetRatio: loadedSettings.targetRatio,
-            targetDurationSeconds: TimeInterval(loadedSettings.targetDurationMinutes * 60)
-        )
 
         // Pre-create standard category subdirectories in sandbox
         tryLogged({ try DownloadsDirectoryManager.ensureAllCategoryDirectoriesExist(
@@ -401,17 +349,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         let effectiveOrchestrator = await resolveStreamingOrchestrator()
         await effectiveOrchestrator?.restoreStreamingTransfers(resumeInterrupted: true)
 
-        // Initialize and start torrent engine if available
-        if let te = torrentEngine {
-            do {
-                try await te.start()
-                try await te.setMaxConcurrentTorrents(maxConcurrentTorrents)
-            } catch {
-                PipelineLogger.shared.log(stage: .torrent, message: "Failed to start torrent engine in startObserving: \(error)")
-            }
-            startTorrentPolling()
-        }
-
         // Fetch authoritative initial snapshots
         await refreshSnapshots()
 
@@ -440,57 +377,19 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     public func stopObserving() {
         eventTask?.cancel()
         eventTask = nil
-        torrentRefreshTask?.cancel()
-        torrentRefreshTask = nil
         bandwidthSamplingTask?.cancel()
         bandwidthSamplingTask = nil
         previousByteSamples.removeAll()
         isObserving = false
     }
 
-    /// Starts the underlying BitTorrent engine and initiates background snapshot polling.
-    public func startTorrentEngine() async throws {
-        guard let te = torrentEngine else { return }
-        try await te.start()
-        try await te.setMaxConcurrentTorrents(maxConcurrentTorrents)
-        startTorrentPolling()
-        await refreshTorrentSnapshots()
-    }
-
-    /// Stops the underlying BitTorrent engine, saving state and canceling polling.
-    public func stopTorrentEngine() async throws {
-        torrentRefreshTask?.cancel()
-        torrentRefreshTask = nil
-        if let te = torrentEngine {
-            await te.stop()
-        }
-        await refreshTorrentSnapshots()
-    }
-
-    internal func startTorrentPolling() {
-        torrentRefreshTask?.cancel()
-        torrentRefreshTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: 1_500_000_000) } catch { /* Task cancelled */ } // 1.5s
-                guard !Task.isCancelled else { break }
-                await self?.refreshTorrentSnapshots()
-            }
-        }
-    }
-
     // MARK: - Milestone 4.3: Bandwidth Sampling & Aggregate Throughput
 
-    /// Aggregates active download and upload throughput across all managed HTTP downloads and BitTorrent tasks.
-    ///
-    /// - Only actively transferring downloads (.downloading / .probing) and torrents (.downloading) contribute download bytes.
-    /// - Active torrent tasks (.downloading / .seeding) contribute upload bytes.
-    /// - Paused, pending, completed, failed, and cancelled transfers strictly report 0.0 throughput.
+    /// Aggregates active download throughput across all managed HTTP downloads.
     nonisolated public static func computeAggregateThroughput(
-        downloads: [DownloadSnapshot],
-        torrents: [TorrentTask]
+        downloads: [DownloadSnapshot]
     ) -> (downloadBytesPerSecond: Double, uploadBytesPerSecond: Double) {
         var totalDownload: Double = 0.0
-        var totalUpload: Double = 0.0
 
         for download in downloads {
             switch download.state {
@@ -501,16 +400,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             }
         }
 
-        for task in torrents {
-            if task.state == .downloading {
-                totalDownload += max(0, task.progress.downloadBytesPerSecond)
-            }
-            if task.state == .downloading || task.state == .seeding {
-                totalUpload += max(0, task.progress.uploadBytesPerSecond)
-            }
-        }
-
-        return (totalDownload, totalUpload)
+        return (totalDownload, 0.0)
     }
 
     /// Captures a point-in-time bandwidth sample and updates published metrics for UI subscribers.
@@ -542,15 +432,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         }
         // Drop baselines for paused/completed/failed/cancelled or removed transfers
         previousByteSamples = previousByteSamples.filter { activeIDs.contains($0.key) }
-
-        for task in torrentTasks {
-            if task.state == .downloading {
-                totalDownload += max(0, task.progress.downloadBytesPerSecond)
-            }
-            if task.state == .downloading || task.state == .seeding {
-                totalUpload += max(0, task.progress.uploadBytesPerSecond)
-            }
-        }
 
         let down = totalDownload
         let up = totalUpload
@@ -606,59 +487,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             self.selectedDownload = updated
         }
 
-        if let te = torrentEngine {
-            self.torrentTasks = await te.allTasks()
-            self.torrentQueueSummary = await te.queueSnapshot()
-            self.torrentSessionStatus = await te.status()
-        }
-
-        rebuildUnifiedTransfers()
-    }
-
-    /// Reloads torrent snapshots directly from `TorrentEngine`.
-    public func refreshTorrentSnapshots() async {
-        guard let te = torrentEngine else { return }
-        let tasks = await te.allTasks()
-        for task in tasks {
-            let infoHash = task.infoHash
-            let name = task.name
-            switch task.state {
-            case .downloading, .checking:
-                let remainingBytes = (task.progress.totalBytes > task.progress.bytesDownloaded)
-                    ? Double(task.progress.totalBytes - task.progress.bytesDownloaded)
-                    : 0.0
-                let eta = (task.progress.downloadBytesPerSecond > 0 && remainingBytes > 0)
-                    ? (remainingBytes / Double(task.progress.downloadBytesPerSecond))
-                    : nil
-
-                DownloadNotificationManager.updateTransferProgress(
-                    transferID: infoHash,
-                    filename: name,
-                    progress: task.progress.progressFraction,
-                    speedBytesPerSecond: Double(task.progress.downloadBytesPerSecond),
-                    remainingSeconds: eta,
-                    stateDescription: "Downloading"
-                )
-            case .finished:
-                DownloadNotificationManager.postTorrentCompletedNotification(name: name, infoHash: infoHash)
-            case .seeding:
-                break
-            case .error:
-                let err = task.errorMessage ?? "BitTorrent error"
-                if err.localizedCaseInsensitiveContains("disk") || err.localizedCaseInsensitiveContains("space") {
-                    DownloadNotificationManager.postTorrentDiskFullNotification(name: name, infoHash: infoHash, availableBytes: 0)
-                } else {
-                    DownloadNotificationManager.postTorrentFailedNotification(name: name, infoHash: infoHash, error: err)
-                }
-            case .paused:
-                DownloadNotificationManager.postTorrentPausedNotification(name: name, infoHash: infoHash)
-            default:
-                break
-            }
-        }
-        self.torrentTasks = tasks
-        self.torrentQueueSummary = await te.queueSnapshot()
-        self.torrentSessionStatus = await te.status()
         rebuildUnifiedTransfers()
     }
 
@@ -815,9 +643,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     }
 
     internal func rebuildUnifiedTransfers() {
-        let httpTransfers = downloads.map { UnifiedTransfer(from: $0) }
-        let torrentTransfers = torrentTasks.map { UnifiedTransfer(from: $0) }
-        let combined = httpTransfers + torrentTransfers
+        let combined = downloads.map { UnifiedTransfer(from: $0) }
         let sorted = Self.sortTransfers(combined, by: selectedSortOrder)
         self.unifiedTransfers = sorted
 
@@ -1042,8 +868,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                 if case .failed = snap.state {} else { return false }
             case .liveRecordings:
                 guard snap.destinationURL.pathExtension.lowercased() == "ts" || snap.url.lastPathComponent.lowercased().contains("live") else { return false }
-            case .torrents:
-                return false
             case .http:
                 guard snap.url.pathExtension.lowercased() != "m3u8" && snap.url.pathExtension.lowercased() != "mpd" else { return false }
             case .hls:
@@ -1072,7 +896,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         var completedCount = 0
         var failedCount = 0
         var liveCount = 0
-        var torrentCount = 0
         var httpCount = 0
         var hlsCount = 0
         var dashCount = 0
@@ -1085,7 +908,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             if item.matchesFilter(.completed) { completedCount += 1 }
             if item.matchesFilter(.failed) { failedCount += 1 }
             if item.matchesFilter(.liveRecordings) { liveCount += 1 }
-            if item.matchesFilter(.torrents) { torrentCount += 1 }
             if item.matchesFilter(.http) { httpCount += 1 }
             if item.matchesFilter(.hls) { hlsCount += 1 }
             if item.matchesFilter(.dash) { dashCount += 1 }
@@ -1099,7 +921,6 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
             completed: completedCount,
             failed: failedCount,
             liveRecordings: liveCount,
-            torrents: torrentCount,
             http: httpCount,
             hls: hlsCount,
             dash: dashCount,
@@ -1107,15 +928,14 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         )
     }
 
-    /// Returns unified transfers (HTTP + Torrent) matching current search query, given status filter, and optional category filter.
+    /// Returns unified transfers matching current search query, given status filter, and optional category filter.
     public func filteredTransfers(for filter: DownloadFilter) -> [UnifiedTransfer] {
         unifiedTransfers.filter { item in
             if !filterText.isEmpty {
                 let query = filterText.lowercased()
                 let nameMatches = item.name.lowercased().contains(query)
                 let sourceMatches = item.source.lowercased().contains(query)
-                let hashMatches = item.infoHash?.lowercased().contains(query) ?? false
-                guard nameMatches || sourceMatches || hashMatches else {
+                guard nameMatches || sourceMatches else {
                     return false
                 }
             }

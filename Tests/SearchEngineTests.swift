@@ -190,8 +190,6 @@ final class SearchEngineTests: XCTestCase {
             "allowCellular": true,
             "enableGlobalSpeedLimit": false,
             "globalSpeedLimitKBps": 2048,
-            "maxConcurrentTorrents": 3,
-            "defaultTorrentPriority": 2,
             "seedingMode": "Stop at Ratio",
             "targetRatio": 1.0,
             "targetDurationMinutes": 60,

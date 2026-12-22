@@ -146,35 +146,7 @@ public struct BrowserSettingsView: View {
                 }
             }
 
-            // Section 3: Resource Grabber & Media Sniffer Filters
-            Section(
-                header: Text(L10n.tr("Media Sniffer Filters")),
-                footer: Text(L10n.tr("Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes."))
-            ) {
-                Toggle(L10n.tr("Enable Resource Grabber"), isOn: $enableResourceGrabber)
-
-                if enableResourceGrabber {
-                    Toggle(L10n.tr("Enable Media Sniffer Filter"), isOn: $enableSnifferFilter)
-
-                    if enableSnifferFilter {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(L10n.tr("Allowed Extensions"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            TextField("mp4, mkv, mp3, m3u8, zip...", text: $snifferExtensions)
-                                .textFieldStyle(RoundedBorderTextFieldStyle())
-                        }
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(L10n.tr("Allowed MIME Types"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            TextField("video/, audio/, application/...", text: $snifferMIMETypes)
-                                .textFieldStyle(RoundedBorderTextFieldStyle())
-                        }
-                    }
-                }
-            }
+    // Section 3 (Media Grabber / Sniffer) removed for App Store build
 
             // Section 4: Reader Mode Appearance
             Section(

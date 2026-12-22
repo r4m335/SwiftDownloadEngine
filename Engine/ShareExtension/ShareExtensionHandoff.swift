@@ -3,8 +3,6 @@ import Foundation
 /// Action parsed from an incoming URL scheme or Share Extension handoff.
 public enum ShareExtensionIncomingAction: Equatable, Sendable {
     case httpDownload(URL)
-    case magnet(String)
-    case torrentFile(URL)
     case pdfFile(URL, title: String?)
 }
 
@@ -34,17 +32,10 @@ public enum ShareExtensionHandoff {
     public static let customURLScheme = "swiftdownloadengine"
     public static let pendingPayloadsDefaultsKey = "SwiftDownloadEngine.ShareExtension.PendingPayloads"
 
-    /// Builds a deep-link URL (`swiftdownloadengine://download?url=...` or `swiftdownloadengine://magnet?uri=...`)
-    /// for handing a shared link or magnet URI to the host app.
+    /// Builds a deep-link URL (`swiftdownloadengine://download?url=...`)
+    /// for handing a shared link to the host app.
     public static func makeHandoffURL(for targetURL: URL) -> URL? {
         let scheme = targetURL.scheme?.lowercased() ?? ""
-        if scheme == "magnet" {
-            var components = URLComponents()
-            components.scheme = customURLScheme
-            components.host = "magnet"
-            components.queryItems = [URLQueryItem(name: "uri", value: targetURL.absoluteString)]
-            return components.url
-        }
         guard scheme == "http" || scheme == "https" else { return nil }
         var components = URLComponents()
         components.scheme = customURLScheme
@@ -81,21 +72,15 @@ public enum ShareExtensionHandoff {
         return components.url
     }
 
-    /// Parses an incoming URL from `.onOpenURL` (`swiftdownloadengine://...`, `magnet:?...`, `http(s)://...`, `.torrent`, or `.pdf` file URL).
+    /// Parses an incoming URL from `.onOpenURL` (`swiftdownloadengine://...`, `http(s)://...`, or `.pdf` file URL).
     public static func parseIncomingURL(_ incomingURL: URL) -> ShareExtensionIncomingAction? {
         if incomingURL.isFileURL {
             let ext = incomingURL.pathExtension.lowercased()
-            if ext == "torrent" {
-                return .torrentFile(incomingURL)
-            }
             if ext == "pdf" {
                 return .pdfFile(incomingURL, title: incomingURL.lastPathComponent)
             }
         }
         let scheme = incomingURL.scheme?.lowercased() ?? ""
-        if scheme == "magnet" {
-            return .magnet(incomingURL.absoluteString)
-        }
         if scheme == "http" || scheme == "https" {
             return .httpDownload(incomingURL)
         }
@@ -110,11 +95,6 @@ public enum ShareExtensionHandoff {
            !path.isEmpty {
             let title = components.queryItems?.first(where: { $0.name == "title" })?.value
             return .pdfFile(URL(fileURLWithPath: path), title: title)
-        }
-        if host == "magnet",
-           let rawMagnet = components.queryItems?.first(where: { $0.name == "uri" })?.value,
-           rawMagnet.lowercased().hasPrefix("magnet:?") {
-            return .magnet(rawMagnet)
         }
 
         if host == "download",

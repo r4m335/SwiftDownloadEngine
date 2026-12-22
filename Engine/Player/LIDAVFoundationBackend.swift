@@ -98,10 +98,8 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
     private var loadedTimeRangesObserver: NSKeyValueObservation?
     private var seekableTimeRangesObserver: NSKeyValueObservation?
     private var failedToPlayObserverToken: NSObjectProtocol?
-    private var torrentStreamAdapter: LIDTorrentStreamAdapter?
     #endif
 
-    public var torrentEngine: TorrentEngine?
     private var currentLoadedSource: LIDPlayerSource?
     private var shouldAutoPlayOnReady: Bool = true
 
@@ -137,19 +135,6 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
         #if canImport(AVFoundation)
         let asset: AVURLAsset
         switch source {
-        case .torrentSwarm(let infoHash, let fileIndex, _):
-            guard let engine = torrentEngine else {
-                let error = "TorrentEngine is not configured for swarm playback"
-                self.playbackState = .failed(error: error)
-                delegate?.engineDidFail(self, error: error)
-                return
-            }
-            let adapter = LIDTorrentStreamAdapter(infoHash: infoHash, fileIndex: fileIndex, torrentEngine: engine)
-            self.torrentStreamAdapter = adapter
-            let customURL = adapter.customSchemeURL
-            asset = AVURLAsset(url: customURL)
-            asset.resourceLoader.setDelegate(adapter, queue: adapter.dispatchQueue)
-
         case .hlsStream(let url, let variantPreferences, _, let requestContext):
             let targetURL = variantPreferences?.exactURI ?? url
             var options: [String: Any] = [:]
@@ -257,7 +242,6 @@ public final class LIDAVFoundationBackend: NSObject, LIDMediaEngineProtocol {
         player?.replaceCurrentItem(with: nil)
         player = nil
         playerItem = nil
-        torrentStreamAdapter = nil
         #endif
 
         self.currentLoadedSource = nil

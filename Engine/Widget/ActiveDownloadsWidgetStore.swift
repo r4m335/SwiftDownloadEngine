@@ -10,22 +10,19 @@ public struct ActiveDownloadWidgetItem: Codable, Equatable, Identifiable, Sendab
     public let progressFraction: Double
     public let speedBytesPerSecond: Double
     public let stateLabel: String
-    public let isTorrent: Bool
 
     public init(
         id: String,
         name: String,
         progressFraction: Double,
         speedBytesPerSecond: Double,
-        stateLabel: String,
-        isTorrent: Bool
+        stateLabel: String
     ) {
         self.id = id
         self.name = name
         self.progressFraction = progressFraction
         self.speedBytesPerSecond = speedBytesPerSecond
         self.stateLabel = stateLabel
-        self.isTorrent = isTorrent
     }
 }
 
@@ -82,8 +79,7 @@ public enum ActiveDownloadsWidgetStore {
                 name: transfer.name,
                 progressFraction: min(1.0, max(0.0, transfer.progressFraction)),
                 speedBytesPerSecond: max(0.0, transfer.downloadSpeedBytesPerSecond),
-                stateLabel: transfer.state.displayText,
-                isTorrent: transfer.isTorrent
+                stateLabel: transfer.state.displayText
             )
         }
 

@@ -52,7 +52,6 @@ public enum TransferBottleneckAnalyzer: Sendable {
     public static func analyze(
         transferName: String,
         sourceURL: URL?,
-        isTorrent: Bool,
         canResume: Bool,
         transferSpeedLimitBps: Int64?,
         networkPolicy: DownloadNetworkPolicy,
@@ -81,35 +80,31 @@ public enum TransferBottleneckAnalyzer: Sendable {
         }
 
         let perHostCap = hostRecord?.observedConnectionCap ?? appSettings.maxConcurrentDownloadsPerHost
-        if !isTorrent {
-            factors.append(TransferBottleneckFactor(
-                id: "host_connection_cap",
-                title: "Server Connection Cap",
-                detail: "Limited to \(perHostCap) concurrent connection\(perHostCap == 1 ? "" : "s")\(host.map { " for \($0)" } ?? "").",
-                icon: "server.rack",
-                severity: perHostCap <= 1 ? .warning : .clear
-            ))
-        }
+        factors.append(TransferBottleneckFactor(
+            id: "host_connection_cap",
+            title: "Server Connection Cap",
+            detail: "Limited to \(perHostCap) concurrent connection\(perHostCap == 1 ? "" : "s")\(host.map { " for \($0)" } ?? "").",
+            icon: "server.rack",
+            severity: perHostCap <= 1 ? .warning : .clear
+        ))
 
         // 2. Missing resume / byte-range support
-        if !isTorrent {
-            if hostRecord?.supportsByteRanges == false || !canResume {
-                factors.append(TransferBottleneckFactor(
-                    id: "missing_resume",
-                    title: "Missing Resume / Range Support",
-                    detail: "Server does not advertise Accept-Ranges: bytes. Multi-segment acceleration and resume are disabled.",
-                    icon: "arrow.uturn.backward.circle.badge.ellipsis",
-                    severity: .limiting
-                ))
-            } else if hostRecord?.supportsByteRanges == true {
-                factors.append(TransferBottleneckFactor(
-                    id: "range_supported",
-                    title: "Byte-Range Resume Supported",
-                    detail: "Server supports partial content (HTTP 206) and multi-segment transfers.",
-                    icon: "checkmark.seal.fill",
-                    severity: .clear
-                ))
-            }
+        if hostRecord?.supportsByteRanges == false || !canResume {
+            factors.append(TransferBottleneckFactor(
+                id: "missing_resume",
+                title: "Missing Resume / Range Support",
+                detail: "Server does not advertise Accept-Ranges: bytes. Multi-segment acceleration and resume are disabled.",
+                icon: "arrow.uturn.backward.circle.badge.ellipsis",
+                severity: .limiting
+            ))
+        } else if hostRecord?.supportsByteRanges == true {
+            factors.append(TransferBottleneckFactor(
+                id: "range_supported",
+                title: "Byte-Range Resume Supported",
+                detail: "Server supports partial content (HTTP 206) and multi-segment transfers.",
+                icon: "checkmark.seal.fill",
+                severity: .clear
+            ))
         }
 
         // 3. Wi-Fi or cellular rules

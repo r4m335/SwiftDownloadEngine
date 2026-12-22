@@ -98,7 +98,6 @@ final class ActiveDownloadsWidgetStoreTests: XCTestCase {
                     progressFraction: 0.5,
                     speedBytesPerSecond: 1_024_000,
                     stateLabel: "Downloading",
-                    isTorrent: false
                 )
             ]
         )

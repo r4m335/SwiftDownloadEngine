@@ -12,7 +12,6 @@ struct WidgetTransferItem: Codable, Identifiable {
     let progressFraction: Double
     let speedBytesPerSecond: Double
     let stateLabel: String
-    let isTorrent: Bool
 }
 
 struct WidgetDownloadsSnapshot: Codable {
@@ -38,16 +37,14 @@ struct WidgetDownloadsSnapshot: Codable {
                 name: "ubuntu-24.04-desktop.iso",
                 progressFraction: 0.64,
                 speedBytesPerSecond: 3_100_000,
-                stateLabel: "Downloading",
-                isTorrent: true
+                stateLabel: "Downloading"
             ),
             WidgetTransferItem(
                 id: "sample-2",
                 name: "lecture-recording.mp4",
                 progressFraction: 0.28,
                 speedBytesPerSecond: 1_150_000,
-                stateLabel: "Downloading",
-                isTorrent: false
+                stateLabel: "Downloading"
             )
         ]
     )
@@ -163,7 +160,7 @@ struct ActiveDownloadsWidgetView: View {
                 ForEach(entry.snapshot.items.prefix(3)) { item in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
-                            Image(systemName: item.isTorrent ? "arrow.triangle.branch" : "doc.fill")
+                            Image(systemName: "doc.fill")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                             Text(item.name)
@@ -175,7 +172,7 @@ struct ActiveDownloadsWidgetView: View {
                                 .foregroundColor(.secondary)
                         }
                         ProgressView(value: item.progressFraction)
-                            .tint(item.isTorrent ? .purple : .blue)
+                            .tint(.blue)
                     }
                 }
             }

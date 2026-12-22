@@ -41,8 +41,6 @@ public enum LIDPlayerSource: Equatable, Sendable {
     case dashStream(manifestURL: URL, selectedRepresentationID: String? = nil, title: String, requestContext: BrowserRequestContext? = nil)
     /// Progressive partial download file actively growing on disk.
     case partialDownload(fileURL: URL, totalExpectedBytes: Int64?, title: String)
-    /// BitTorrent sequential download stream identified by info-hash and file index.
-    case torrentSwarm(infoHash: String, fileIndex: Int, title: String)
 
     public var title: String {
         switch self {
@@ -50,8 +48,7 @@ public enum LIDPlayerSource: Equatable, Sendable {
              .networkStream(_, _, let title),
              .hlsStream(_, _, let title, _),
              .dashStream(_, _, let title, _),
-             .partialDownload(_, _, let title),
-             .torrentSwarm(_, _, let title):
+             .partialDownload(_, _, let title):
             return title
         }
     }
@@ -66,8 +63,6 @@ public enum LIDPlayerSource: Equatable, Sendable {
             return variantPreferences?.exactURI ?? url
         case .dashStream(let manifestURL, _, _, _):
             return manifestURL
-        case .torrentSwarm(let infoHash, let fileIndex, _):
-            return URL(string: "lidtorrent://\(infoHash)/\(fileIndex)")
         }
     }
 
@@ -90,8 +85,6 @@ public enum LIDPlayerSource: Equatable, Sendable {
             return manifestURL.absoluteString
         case .partialDownload(let fileURL, _, _):
             return LIDMediaIdentifier.normalized(fileURL.absoluteString)
-        case .torrentSwarm(let infoHash, let fileIndex, _):
-            return "torrent://\(infoHash.lowercased())/\(fileIndex)"
         }
     }
 
@@ -101,14 +94,14 @@ public enum LIDPlayerSource: Equatable, Sendable {
             return context
         case .dashStream(_, _, _, let context):
             return context
-        case .localFile, .networkStream, .partialDownload, .torrentSwarm:
+        case .localFile, .networkStream, .partialDownload:
             return nil
         }
     }
 
     public var isStreaming: Bool {
         switch self {
-        case .networkStream, .hlsStream, .dashStream, .torrentSwarm:
+        case .networkStream, .hlsStream, .dashStream:
             return true
         case .localFile, .partialDownload:
             return false
@@ -180,9 +173,6 @@ public enum LIDPlaybackError: LocalizedError, Equatable, Sendable {
     case avFoundationUnavailable
     case drmProtectedDASHUnsupported(details: String)
     case dashManifestInvalid(String)
-    case torrentNotFound(String)
-    case torrentFileNotFound(infoHash: String, fileIndex: Int)
-    case torrentStreamingTimeout(infoHash: String, pieceIndex: Int)
     case assetLoadingFailed(String)
 
     public var errorDescription: String? {
@@ -195,12 +185,6 @@ public enum LIDPlaybackError: LocalizedError, Equatable, Sendable {
             return "DRM-protected DASH stream is unsupported (Widevine/PlayReady detected): \(details)"
         case .dashManifestInvalid(let reason):
             return "Invalid DASH manifest: \(reason)"
-        case .torrentNotFound(let hash):
-            return "Torrent transfer not found for info-hash: \(hash)"
-        case .torrentFileNotFound(let hash, let idx):
-            return "Torrent file index \(idx) not found in torrent \(hash)."
-        case .torrentStreamingTimeout(let hash, let piece):
-            return "Torrent streaming timed out waiting for piece \(piece) in torrent \(hash)."
         case .assetLoadingFailed(let msg):
             return "Asset loading failed: \(msg)"
         }
@@ -555,7 +539,6 @@ public struct LIDFolder: Identifiable, Codable, Equatable, Sendable {
 /// Built-in criteria for dynamic smart folders.
 public enum LIDSmartFolderCriteria: String, Codable, Sendable, CaseIterable {
     case videosOver1GB = "Videos > 1GB"
-    case torrents = "Torrents"
     case liveRecordings = "Live Recordings"
     case recentDownloads = "Recent Downloads"
 }

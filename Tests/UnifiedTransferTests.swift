@@ -33,7 +33,6 @@ final class UnifiedTransferTests: XCTestCase {
         XCTAssertEqual(transfer.name, "video.mp4")
         XCTAssertEqual(transfer.type, TransferType.http)
         XCTAssertTrue(transfer.isHTTP)
-        XCTAssertFalse(transfer.isTorrent)
         XCTAssertEqual(transfer.state, UnifiedTransferState.downloading)
         XCTAssertEqual(transfer.completedBytes, 52_428_800)
         XCTAssertEqual(transfer.totalBytes, 104_857_600)
@@ -49,54 +48,6 @@ final class UnifiedTransferTests: XCTestCase {
         XCTAssertFalse(transfer.canResume)
     }
 
-    func testUnifiedTransferFromTorrentTask() {
-        let saveDir = URL(fileURLWithPath: "/tmp/downloads/ubuntu.iso")
-        let hash = "0123456789abcdef0123456789abcdef01234567"
-        let now = Date()
-
-        let task = TorrentTask(
-            source: "magnet:?xt=urn:btih:\(hash)&dn=ubuntu.iso",
-            name: "ubuntu.iso",
-            savePath: saveDir,
-            state: .downloading,
-            progress: TorrentProgress(
-                bytesDownloaded: 200_000_000,
-                totalBytes: 1_000_000_000,
-                downloadBytesPerSecond: 10_000_000,
-                uploadBytesPerSecond: 1_500_000,
-                connectedPeers: 42,
-                activeSeeds: 18,
-                progressFraction: 0.2
-            ),
-            errorMessage: nil,
-            createdAt: now,
-            infoHash: hash,
-            priority: .high,
-            isExplicitlyPaused: false
-        )
-
-        let transfer = UnifiedTransfer(from: task)
-
-        XCTAssertEqual(transfer.id, task.id.uuidString)
-        XCTAssertEqual(transfer.name, "ubuntu.iso")
-        XCTAssertEqual(transfer.type, .torrent)
-        XCTAssertTrue(transfer.isTorrent)
-        XCTAssertFalse(transfer.isHTTP)
-        XCTAssertEqual(transfer.state, .downloading)
-        XCTAssertEqual(transfer.completedBytes, 200_000_000)
-        XCTAssertEqual(transfer.totalBytes, 1_000_000_000)
-        XCTAssertEqual(transfer.progressFraction, 0.2, accuracy: 0.001)
-        XCTAssertEqual(transfer.downloadSpeedBytesPerSecond, 10_000_000)
-        XCTAssertEqual(transfer.uploadSpeedBytesPerSecond, 1_500_000)
-        XCTAssertEqual(transfer.destinationURL, saveDir)
-        XCTAssertEqual(transfer.infoHash, hash)
-        XCTAssertEqual(transfer.connectedPeers, 42)
-        XCTAssertEqual(transfer.connectedSeeds, 18)
-        XCTAssertEqual(transfer.torrentPriority, .high)
-        XCTAssertFalse(transfer.isExplicitlyPaused)
-        XCTAssertTrue(transfer.canPause)
-        XCTAssertFalse(transfer.canResume)
-    }
 
     func testTorrentUnknownMetadataRepresentation() {
         let saveDir = URL(fileURLWithPath: "/tmp/downloads/pending")

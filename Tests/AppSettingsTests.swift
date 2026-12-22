@@ -20,10 +20,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(settings.allowCellular)
         XCTAssertFalse(settings.enableGlobalSpeedLimit)
         XCTAssertEqual(settings.globalSpeedLimitKBps, 2048)
-        XCTAssertEqual(settings.maxConcurrentTorrents, 3)
-        XCTAssertEqual(settings.defaultTorrentPriority, .normal)
-        XCTAssertEqual(settings.seedingMode, .ratio)
-        XCTAssertEqual(settings.targetRatio, 1.0)
         XCTAssertEqual(settings.targetDurationMinutes, 60)
         XCTAssertTrue(settings.isAdBlockerEnabled)
         XCTAssertTrue(settings.isPopupBlockerEnabled)
@@ -52,9 +48,6 @@ final class AppSettingsTests: XCTestCase {
         original.allowCellular = false
         original.enableGlobalSpeedLimit = true
         original.globalSpeedLimitKBps = 4096
-        original.maxConcurrentTorrents = 4
-        original.defaultTorrentPriority = .high
-        original.seedingMode = .duration
         original.targetDurationMinutes = 120
         original.isAdBlockerEnabled = false
         original.isPopupBlockerEnabled = false
@@ -103,10 +96,6 @@ final class AppSettingsTests: XCTestCase {
             "allowCellular": true,
             "enableGlobalSpeedLimit": false,
             "globalSpeedLimitKBps": 2048,
-            "maxConcurrentTorrents": 3,
-            "defaultTorrentPriority": 2,
-            "seedingMode": "Stop at Ratio",
-            "targetRatio": 1.0,
             "targetDurationMinutes": 60
         }
         """.data(using: .utf8)!
@@ -183,9 +172,6 @@ final class AppSettingsTests: XCTestCase {
         settings.allowConstrainedNetwork = true
         settings.enableGlobalSpeedLimit = true
         settings.globalSpeedLimitKBps = 1024
-        settings.maxConcurrentTorrents = 2
-        settings.defaultTorrentPriority = .low
-        settings.seedingMode = .doNotSeed
 
         let engineConfig = settings.makeEngineConfiguration()
 
@@ -205,9 +191,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(engineConfig.defaultNetworkPolicy.allowsExpensiveNetworkAccess, false)
         XCTAssertEqual(engineConfig.defaultNetworkPolicy.allowsConstrainedNetworkAccess, true)
         XCTAssertEqual(engineConfig.globalBandwidthLimitBytesPerSecond, 1024 * 1024)
-        XCTAssertEqual(engineConfig.maxConcurrentTorrents, 2)
-        XCTAssertEqual(engineConfig.defaultTorrentPriority, .low)
-        XCTAssertEqual(engineConfig.defaultSeedingPreference.mode, .doNotSeed)
     }
 
     func testAppSettings_MappingDefaultsWhenCustomUANil() {
@@ -241,10 +224,6 @@ final class AppSettingsTests: XCTestCase {
             "allowCellular": true,
             "enableGlobalSpeedLimit": false,
             "globalSpeedLimitKBps": 2048,
-            "maxConcurrentTorrents": 2,
-            "defaultTorrentPriority": 2,
-            "seedingMode": "Stop upon Completion",
-            "targetRatio": 1.0,
             "targetDurationMinutes": 60
         }
         """.data(using: .utf8)!
@@ -274,8 +253,6 @@ final class AppSettingsTests: XCTestCase {
             globalBandwidthLimitBytesPerSecond: 500_000,
             duplicateNamingRule: .overwrite,
             allowCellular: true,
-            maxConcurrentTorrents: 4,
-            defaultTorrentPriority: .high
         )
 
         let engine = try DownloadEngine(
@@ -369,36 +346,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(config.maxRetryAttempts, 5)
     }
 
-    func testTorrentInfoHash_V1_V2_and_Hybrid() {
-        let v1Hex = "da39a3ee5e6b4b0d3255bfef95601890afd80709" // 40 chars
-        let v2Hex = "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592" // 64 chars
-
-        let v1Hash = TorrentInfoHash(v1: v1Hex)
-        XCTAssertTrue(v1Hash.isV1Only)
-        XCTAssertFalse(v1Hash.isV2Only)
-        XCTAssertFalse(v1Hash.isHybrid)
-        XCTAssertEqual(v1Hash.bestIdentifier, v1Hex)
-
-        let v2Hash = TorrentInfoHash(v2: v2Hex)
-        XCTAssertTrue(v2Hash.isV2Only)
-        XCTAssertFalse(v2Hash.isV1Only)
-        XCTAssertFalse(v2Hash.isHybrid)
-        XCTAssertEqual(v2Hash.bestIdentifier, v2Hex)
-
-        let hybridHash = TorrentInfoHash(v1: v1Hex, v2: v2Hex)
-        XCTAssertTrue(hybridHash.isHybrid)
-        XCTAssertFalse(hybridHash.isV1Only)
-        XCTAssertFalse(hybridHash.isV2Only)
-        XCTAssertEqual(hybridHash.v1, v1Hex)
-        XCTAssertEqual(hybridHash.v2, v2Hex)
-
-        // Hex string constructor auto-detection
-        let autoV1 = TorrentInfoHash(hexString: v1Hex)
-        XCTAssertTrue(autoV1.isV1Only)
-
-        let autoV2 = TorrentInfoHash(hexString: v2Hex)
-        XCTAssertTrue(autoV2.isV2Only)
-    }
 
     func testKeychainSecurity_CredentialsStoredSeparatelyFromAppSettings() {
         let manager = KeychainManager.shared
@@ -453,10 +400,6 @@ final class AppSettingsTests: XCTestCase {
         settings.defaultDownloadDirectoryBookmark = bookmarkData
         settings.enableGlobalSpeedLimit = true
         settings.globalSpeedLimitKBps = 1024
-        settings.enableTorrentUploadLimit = true
-        settings.torrentUploadLimitKBps = 256
-        settings.seedingMode = .ratio
-        settings.targetRatio = 2.5
         settings.save(to: defaults)
 
         let engineConfig = settings.makeEngineConfiguration()
@@ -466,7 +409,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertNotNil(engineConfig.connectionProxyDictionary)
         XCTAssertEqual(engineConfig.globalBandwidthLimitBytesPerSecond, 1024 * 1024)
         XCTAssertEqual(engineConfig.torrentUploadRateLimit, 256 * 1024)
-        XCTAssertEqual(engineConfig.defaultSeedingPreference.targetRatio, 2.5)
 
         let engine = try DownloadEngine(configuration: engineConfig, storageDirectoryURL: tempDir)
         let vm = DownloadManagerViewModel(engine: engine, userDefaults: defaults)

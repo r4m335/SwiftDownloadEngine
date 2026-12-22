@@ -48,7 +48,6 @@ final class BottleneckAnalyzerTests: XCTestCase {
         let report = TransferBottleneckAnalyzer.analyze(
             transferName: "archive.zip",
             sourceURL: URL(string: "https://slow.example.com/archive.zip"),
-            isTorrent: false,
             canResume: false,
             transferSpeedLimitBps: nil,
             networkPolicy: DownloadNetworkPolicy(),

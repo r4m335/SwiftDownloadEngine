@@ -27,8 +27,6 @@ final class BrowserReaderAndExperienceTests: XCTestCase {
             "allowCellular": true,
             "enableGlobalSpeedLimit": false,
             "globalSpeedLimitKBps": 1024,
-            "maxConcurrentTorrents": 2,
-            "defaultTorrentPriority": 2,
             "seedingMode": "Stop at Ratio",
             "targetRatio": 1.5,
             "targetDurationMinutes": 30,

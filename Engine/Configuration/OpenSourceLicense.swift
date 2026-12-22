@@ -147,7 +147,7 @@ public enum OpenSourceLicensesRegistry {
 
     /// Returns the complete array of licenses ordered for display.
     public static var allLicenses: [OpenSourceLicense] {
-        [swiftDownloadEngine, libtorrent, mpvkit, unrarSwift, boost, openssl]
+        [swiftDownloadEngine, mpvkit, unrarSwift]
     }
 
     /// Returns only components actively linked into the compiled binary.

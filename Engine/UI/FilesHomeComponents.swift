@@ -31,7 +31,6 @@ extension DownloadCategory {
         case .audio: return .indigo
         case .documents: return .orange
         case .archives: return .teal
-        case .torrents: return .blue
         case .others: return .green
         }
     }

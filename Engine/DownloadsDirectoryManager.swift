@@ -38,7 +38,6 @@ public enum DownloadFilter: String, CaseIterable, Sendable, Identifiable {
     case completed = "Completed"
     case failed = "Failed"
     case liveRecordings = "Live Recordings"
-    case torrents = "Torrents"
     case http = "HTTP"
     case hls = "HLS"
     case dash = "DASH"
@@ -75,7 +74,7 @@ public enum DownloadFilter: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// Real-time aggregate count summary for download statuses across all unified transfers (HTTP & BitTorrent).
+/// Real-time aggregate count summary for download statuses across all unified transfers.
 public struct DownloadStatusCounts: Equatable, Sendable {
     public var all: Int
     public var active: Int
@@ -83,7 +82,6 @@ public struct DownloadStatusCounts: Equatable, Sendable {
     public var completed: Int
     public var failed: Int
     public var liveRecordings: Int
-    public var torrents: Int
     public var http: Int
     public var hls: Int
     public var dash: Int
@@ -96,7 +94,6 @@ public struct DownloadStatusCounts: Equatable, Sendable {
         completed: Int,
         failed: Int,
         liveRecordings: Int = 0,
-        torrents: Int = 0,
         http: Int = 0,
         hls: Int = 0,
         dash: Int = 0,
@@ -108,7 +105,6 @@ public struct DownloadStatusCounts: Equatable, Sendable {
         self.completed = completed
         self.failed = failed
         self.liveRecordings = liveRecordings
-        self.torrents = torrents
         self.http = http
         self.hls = hls
         self.dash = dash
@@ -123,7 +119,6 @@ public struct DownloadStatusCounts: Equatable, Sendable {
         case .completed: return completed
         case .failed: return failed
         case .liveRecordings: return liveRecordings
-        case .torrents: return torrents
         case .http: return http
         case .hls: return hls
         case .dash: return dash

@@ -131,14 +131,11 @@ final class ShareViewController: UIViewController {
 
     private func isSupportedURL(_ url: URL) -> Bool {
         let scheme = url.scheme?.lowercased() ?? ""
-        return scheme == "http" || scheme == "https" || scheme == "magnet"
+        return scheme == "http" || scheme == "https"
     }
 
     private func firstSupportedURL(in text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.lowercased().hasPrefix("magnet:?"), let url = URL(string: trimmed) {
-            return url
-        }
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
             let range = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
             if let match = detector.firstMatch(in: trimmed, options: [], range: range),
@@ -155,17 +152,11 @@ final class ShareViewController: UIViewController {
 
     private func makeHandoffURL(for targetURL: URL) -> URL? {
         let scheme = targetURL.scheme?.lowercased() ?? ""
+        guard scheme == "http" || scheme == "https" else { return nil }
         var components = URLComponents()
         components.scheme = Self.customURLScheme
-        if scheme == "magnet" {
-            components.host = "magnet"
-            components.queryItems = [URLQueryItem(name: "uri", value: targetURL.absoluteString)]
-        } else if scheme == "http" || scheme == "https" {
-            components.host = "download"
-            components.queryItems = [URLQueryItem(name: "url", value: targetURL.absoluteString)]
-        } else {
-            return nil
-        }
+        components.host = "download"
+        components.queryItems = [URLQueryItem(name: "url", value: targetURL.absoluteString)]
         return components.url
     }
 

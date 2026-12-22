@@ -67,13 +67,6 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     /// Track manager handling audio tracks, subtitles, and external cue rendering.
     public let trackManager: LIDTrackManager
 
-    /// Optional reference to the BitTorrent engine for sequential swarm streaming.
-    public var torrentEngine: TorrentEngine? {
-        didSet {
-            avBackend.torrentEngine = torrentEngine
-        }
-    }
-
     private let historyStore: LIDPlaybackHistoryStore
     public let nowPlayingCoordinator: LIDNowPlayingCoordinator
     public let playerSettingsStore: LIDPlayerSettingsStore
@@ -92,7 +85,6 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     public init(
         historyStore: LIDPlaybackHistoryStore = LIDPlaybackHistoryStore(),
         trackManager: LIDTrackManager? = nil,
-        torrentEngine: TorrentEngine? = nil,
         nowPlayingCoordinator: LIDNowPlayingCoordinator = .shared,
         playerSettingsStore: LIDPlayerSettingsStore? = nil,
         subtitleSearchManager: LIDSubtitleSearchManager = LIDSubtitleSearchManager(),
@@ -100,7 +92,6 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     ) {
         self.historyStore = historyStore
         self.trackManager = trackManager ?? LIDTrackManager()
-        self.torrentEngine = torrentEngine
         self.nowPlayingCoordinator = nowPlayingCoordinator
         self.playerSettingsStore = playerSettingsStore ?? LIDPlayerSettingsStore()
         self.subtitleSearchManager = subtitleSearchManager
@@ -108,7 +99,6 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
         let mpv = LIDMPVBackend()
         let av = LIDAVFoundationBackend()
-        av.torrentEngine = torrentEngine
 
         self.mpvBackend = mpv
         self.avBackend = av
@@ -190,12 +180,6 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
 
     deinit {
         NotificationCenter.default.removeObserver(self)
-    }
-
-    /// Configures or updates the underlying BitTorrent engine for swarm playback.
-    public func configure(torrentEngine: TorrentEngine) {
-        self.torrentEngine = torrentEngine
-        self.avBackend.torrentEngine = torrentEngine
     }
 
     // MARK: - Backend Routing

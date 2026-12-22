@@ -333,7 +333,7 @@ public struct EmptyDownloadsState: View {
                 Text(emptyTitle)
                     .font(.title3.weight(.semibold))
                     .foregroundColor(.primary)
-                Text(L10n.tr("Add a direct link, magnet URI, or browse sites with automatic media capture."))
+                Text(L10n.tr("Add a direct download link or browse websites to download files."))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
