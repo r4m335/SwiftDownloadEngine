@@ -542,34 +542,20 @@ extension LIDPlayerView {
                 }
             }
 
-            // Row 2: Continuous Slider pill: 0.0× ───●─── 4.0×
-            HStack(spacing: 12) {
-                Text("0.0×")
-                    .scaledFont(size: 12, weight: .bold, design: .monospaced)
-                    .foregroundColor(.white.opacity(0.7))
-
-                Slider(
-                    value: Binding(
-                        get: { engine.playbackRate },
-                        set: { newRate in
-                            engine.setPlaybackRate(newRate)
-                            if playerSettings.rememberPlaybackSpeed {
-                                playerSettingsStore.settings.lastSelectedPlaybackSpeed = newRate
-                                playerSettingsStore.save()
-                            }
-                        }
-                    ),
-                    in: 0.0...4.0
-                )
-                .accentColor(Color.orange)
-
-                Text("4.0×")
-                    .scaledFont(size: 12, weight: .bold, design: .monospaced)
-                    .foregroundColor(.white.opacity(0.7))
-            }
+            // Row 2: Six-checkpoint continuous Slider pill: 0.25× ───●─── 2.0×
+            PlaybackSpeedSliderControl(
+                currentRate: engine.playbackRate,
+                onSelectRate: { newRate in
+                    engine.setPlaybackRate(newRate)
+                    if playerSettings.rememberPlaybackSpeed {
+                        playerSettingsStore.settings.lastSelectedPlaybackSpeed = newRate
+                        playerSettingsStore.save()
+                    }
+                }
+            )
             .padding(.horizontal, 16)
             .frame(maxWidth: 340)
-            .frame(height: 44)
+            .frame(height: 48)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             // Row 3: Action Buttons [ Rate & Status ] [ RESET (1.0×) ]
@@ -579,7 +565,7 @@ extension LIDPlayerView {
                         .scaledFont(size: 14, weight: .bold, design: .monospaced)
                         .foregroundColor(abs(engine.playbackRate - 1.0) < 0.01 ? .white : Color.orange)
 
-                    Text(engine.playbackRate == 0 ? "Paused" : (abs(engine.playbackRate - 1.0) < 0.01 ? "Normal" : (engine.playbackRate > 1.0 ? "Faster" : "Slower")))
+                    Text(abs(engine.playbackRate - 1.0) < 0.01 ? "Normal" : (engine.playbackRate > 1.0 ? "Faster" : "Slower"))
                         .scaledFont(size: 11, weight: .semibold)
                         .foregroundColor(.white.opacity(0.7))
                 }
@@ -757,6 +743,118 @@ extension LIDPlayerView {
             return String(format: "%.0f KB/s", bytesPerSecond / 1024)
         } else {
             return String(format: "%.0f B/s", bytesPerSecond)
+        }
+    }
+}
+
+/// Six-checkpoint continuous playback speed slider (0.25× – 2.0×) with prominent 1.0× marker.
+/// Dragging remains smooth; releasing or tapping snaps to the nearest checkpoint.
+private struct PlaybackSpeedSliderControl: View {
+    static let checkpoints: [Double] = [0.25, 0.5, 1.0, 1.25, 1.5, 2.0]
+    static let minRate: Double = 0.25
+    static let maxRate: Double = 2.0
+
+    let currentRate: Double
+    let onSelectRate: (Double) -> Void
+
+    @State private var draftRate: Double = 1.0
+    @State private var isDragging: Bool = false
+
+    private static func positionFraction(for speed: Double) -> CGFloat {
+        CGFloat((speed - minRate) / (maxRate - minRate))
+    }
+
+    static func nearestCheckpoint(for rate: Double) -> Double {
+        let clamped = max(minRate, min(maxRate, rate))
+        return checkpoints.min(by: { abs($0 - clamped) < abs($1 - clamped) }) ?? 1.0
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("0.25×")
+                .scaledFont(size: 11, weight: .bold, design: .monospaced)
+                .foregroundColor(.white.opacity(0.7))
+
+            GeometryReader { geometry in
+                let trackWidth = max(1, geometry.size.width - 20)
+                ZStack(alignment: .leading) {
+                    // Checkpoint tick markers positioned proportionally along the slider track
+                    ZStack(alignment: .leading) {
+                        ForEach(Self.checkpoints, id: \.self) { speed in
+                            let isNormal = abs(speed - 1.0) < 0.01
+                            let isSelected = abs((isDragging ? draftRate : currentRate) - speed) < 0.01
+                            let size: CGFloat = isNormal ? 10 : 6
+                            Circle()
+                                .fill(isSelected ? Color.orange : (isNormal ? Color.white : Color.white.opacity(0.55)))
+                                .frame(width: size, height: size)
+                                .offset(x: 10 + trackWidth * Self.positionFraction(for: speed) - size / 2)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    draftRate = speed
+                                    onSelectRate(speed)
+                                }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+
+                    Slider(
+                        value: Binding(
+                            get: { isDragging ? draftRate : max(Self.minRate, min(Self.maxRate, currentRate)) },
+                            set: { newValue in
+                                draftRate = newValue
+                            }
+                        ),
+                        in: Self.minRate...Self.maxRate,
+                        onEditingChanged: { editing in
+                            isDragging = editing
+                            if !editing {
+                                let snapped = Self.nearestCheckpoint(for: draftRate)
+                                draftRate = snapped
+                                onSelectRate(snapped)
+                            }
+                        }
+                    )
+                    .accentColor(Color.orange)
+                }
+                .contentShape(Rectangle())
+                .applySpeedTrackTap(trackWidth: trackWidth) { tappedRate in
+                    guard !isDragging else { return }
+                    let snapped = Self.nearestCheckpoint(for: tappedRate)
+                    draftRate = snapped
+                    onSelectRate(snapped)
+                }
+            }
+            .frame(height: 36)
+
+            Text("2.0×")
+                .scaledFont(size: 11, weight: .bold, design: .monospaced)
+                .foregroundColor(.white.opacity(0.7))
+        }
+        .onAppear {
+            draftRate = Self.nearestCheckpoint(for: currentRate)
+        }
+        .onChange(of: currentRate) { updated in
+            if !isDragging {
+                draftRate = max(Self.minRate, min(Self.maxRate, updated))
+            }
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func applySpeedTrackTap(trackWidth: CGFloat, onTapRate: @escaping (Double) -> Void) -> some View {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            self.simultaneousGesture(
+                SpatialTapGesture().onEnded { value in
+                    let fraction = min(1, max(0, (value.location.x - 10) / max(1, trackWidth)))
+                    let tappedRate = PlaybackSpeedSliderControl.minRate
+                        + Double(fraction) * (PlaybackSpeedSliderControl.maxRate - PlaybackSpeedSliderControl.minRate)
+                    onTapRate(tappedRate)
+                }
+            )
+        } else {
+            self
         }
     }
 }
