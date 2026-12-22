@@ -174,42 +174,6 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
         }
     }
 
-    // MARK: - 3. Torrent Metadata Parser Tests
-
-    func testTorrentMetadataParserMagnetURI() {
-        let magnet = "magnet:?xt=urn:btih:da39a3ee5e6b4b0d3255bfef95601890afd80709&dn=Ubuntu%20Linux%2022.04.iso"
-        let hash = TorrentMetadataParser.extractInfoHash(from: magnet)
-        XCTAssertEqual(hash?.lowercased(), "da39a3ee5e6b4b0d3255bfef95601890afd80709")
-
-        let dn = TorrentMetadataParser.extractDisplayName(from: magnet)
-        XCTAssertEqual(dn, "Ubuntu Linux 22.04.iso")
-
-        // Split single-file torrent name
-        let (base, ext) = FilenameExtensionHelper.split(filename: dn!)
-        XCTAssertEqual(base, "Ubuntu Linux 22.04")
-        XCTAssertEqual(ext, "iso")
-    }
-
-    func testTorrentMetadataParserSingleVsMultiFile() {
-        // Construct minimal synthetic single-file bencoded torrent dictionary:
-        // d4:infod6:lengthi1024e4:name13:singlefile.xteee (length of "singlefile.xt" is 13)
-        let singleFileTorrent = "d4:infod6:lengthi1024e4:name13:singlefile.xteee"
-        let singleData = Data(singleFileTorrent.utf8)
-        let singleParsed = TorrentMetadataParser.extractBencodedInfo(from: singleData)
-        XCTAssertNotNil(singleParsed)
-        XCTAssertEqual(singleParsed?.name, "singlefile.xt")
-        XCTAssertFalse(singleParsed?.isMultiFile ?? true, "Torrent without 'files' key must be single file")
-
-        // Construct minimal synthetic multi-file bencoded torrent dictionary:
-        // d4:infod5:filesld6:lengthi512e4:pathl5:a.txteee4:name9:root_foldeee (length of "root_fold" is 9)
-        let multiFileTorrent = "d4:infod5:filesld6:lengthi512e4:pathl5:a.txteee4:name9:root_foldeee"
-        let multiData = Data(multiFileTorrent.utf8)
-        let multiParsed = TorrentMetadataParser.extractBencodedInfo(from: multiData)
-        XCTAssertNotNil(multiParsed)
-        XCTAssertEqual(multiParsed?.name, "root_fold")
-        XCTAssertTrue(multiParsed?.isMultiFile ?? false, "Torrent with 'files' list must be multi file")
-    }
-
     // MARK: - 4. Find Resources Modernization Tests
 
     func testWebpageResourceHLSVariantMetadataPreservation() {

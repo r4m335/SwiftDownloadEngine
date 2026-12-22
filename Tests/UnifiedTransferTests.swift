@@ -49,84 +49,18 @@ final class UnifiedTransferTests: XCTestCase {
     }
 
 
-    func testTorrentUnknownMetadataRepresentation() {
-        let saveDir = URL(fileURLWithPath: "/tmp/downloads/pending")
-        let hash = "abcdef0123456789abcdef0123456789abcdef01"
-
-        let task = TorrentTask(
-            source: "magnet:?xt=urn:btih:\(hash)",
-            name: "Magnet-\(hash.prefix(8))",
-            savePath: saveDir,
-            state: .queued,
-            progress: TorrentProgress(
-                bytesDownloaded: 0,
-                totalBytes: 0, // Metadata not yet fetched
-                downloadBytesPerSecond: 0,
-                uploadBytesPerSecond: 0,
-                connectedPeers: 0,
-                activeSeeds: 0,
-                progressFraction: 0
-            ),
-            createdAt: Date(),
-            infoHash: hash,
-            priority: .normal,
-            isExplicitlyPaused: false
-        )
-
-        let transfer = UnifiedTransfer(from: task)
-
-        XCTAssertNil(transfer.totalBytes, "Unknown total bytes must be represented as nil rather than completed")
-        XCTAssertEqual(transfer.completedBytes, 0)
-        XCTAssertEqual(transfer.progressFraction, 0.0)
-        XCTAssertEqual(transfer.state, .queued)
-        XCTAssertFalse(transfer.isCompleted)
-    }
-
-    func testSeedingTorrentStateRepresentation() {
-        let saveDir = URL(fileURLWithPath: "/tmp/downloads/shared.zip")
-        let hash = "fedcba9876543210fedcba9876543210fedcba98"
-
-        let task = TorrentTask(
-            source: "magnet:?xt=urn:btih:\(hash)&dn=shared.zip",
-            name: "shared.zip",
-            savePath: saveDir,
-            state: .seeding,
-            progress: TorrentProgress(
-                bytesDownloaded: 50_000_000,
-                totalBytes: 50_000_000,
-                downloadBytesPerSecond: 0,
-                uploadBytesPerSecond: 2_000_000,
-                connectedPeers: 12,
-                activeSeeds: 5,
-                progressFraction: 1.0
-            ),
-            createdAt: Date(),
-            infoHash: hash,
-            priority: .normal,
-            isExplicitlyPaused: false
-        )
-
-        let transfer = UnifiedTransfer(from: task)
-
-        XCTAssertEqual(transfer.state, .seeding)
-        XCTAssertTrue(transfer.isSeeding)
-        XCTAssertTrue(transfer.isCompleted)
-        XCTAssertTrue(transfer.canPause)
-        XCTAssertEqual(transfer.uploadSpeedBytesPerSecond, 2_000_000)
-    }
-
     func testUnifiedTransferFilterMatching() {
         let downloadingTransfer = UnifiedTransfer(
             id: "t1",
             name: "File1",
-            type: .torrent,
+            type: .http,
             state: .downloading,
             completedBytes: 10,
             totalBytes: 100,
             progressFraction: 0.1,
             downloadSpeedBytesPerSecond: 1000,
             destinationURL: URL(fileURLWithPath: "/tmp"),
-            source: "magnet:?",
+            source: "https://",
             createdAt: Date()
         )
 
@@ -146,26 +80,26 @@ final class UnifiedTransferTests: XCTestCase {
         let completedTransfer = UnifiedTransfer(
             id: "t3",
             name: "File3",
-            type: .torrent,
+            type: .http,
             state: .completed,
             completedBytes: 100,
             totalBytes: 100,
             progressFraction: 1.0,
             destinationURL: URL(fileURLWithPath: "/tmp"),
-            source: "magnet:?",
+            source: "https://",
             createdAt: Date()
         )
 
         let failedTransfer = UnifiedTransfer(
             id: "t4",
             name: "File4",
-            type: .torrent,
-            state: .failed(reason: "Tracker error"),
+            type: .http,
+            state: .failed(reason: "Network error"),
             completedBytes: 0,
             totalBytes: nil,
             progressFraction: 0.0,
             destinationURL: URL(fileURLWithPath: "/tmp"),
-            source: "magnet:?",
+            source: "https://",
             createdAt: Date()
         )
 

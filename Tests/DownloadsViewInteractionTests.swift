@@ -224,11 +224,11 @@ final class DownloadsViewInteractionTests: XCTestCase {
             source: "https://example.com/movie.mp4"
         )
         let tSeeding = UnifiedTransfer(
-            id: "t2", name: "distro.iso", type: .torrent, state: .seeding,
+            id: "t2", name: "distro.iso", type: .http, state: .seeding,
             completedBytes: 1000, totalBytes: 1000, progressFraction: 1.0,
             downloadSpeedBytesPerSecond: 0,
             destinationURL: tempDirectory.appendingPathComponent("distro.iso"),
-            source: "magnet:?xt=urn:btih:abc"
+            source: "https://example.com/distro.iso"
         )
         let tQueued = UnifiedTransfer(
             id: "t3", name: "audio.mp3", type: .http, state: .queued,

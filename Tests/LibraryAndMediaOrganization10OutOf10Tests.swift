@@ -63,7 +63,7 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
         let torrentTransfer = UnifiedTransfer(
             id: "5",
             name: "ubuntu.iso",
-            type: .torrent,
+            type: .http,
             state: .seeding,
             completedBytes: 2000,
             destinationURL: tempDir.appendingPathComponent("ubuntu.iso"),
@@ -160,7 +160,7 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
         let t2 = UnifiedTransfer(
             id: "2",
             name: "A_Beta",
-            type: .torrent,
+            type: .http,
             state: .downloading,
             completedBytes: 900,
             totalBytes: 1000,
@@ -492,7 +492,7 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
         let known = [
             UnifiedTransfer(id: "1", name: "vid.mp4", type: .http, state: .completed, completedBytes: 5, destinationURL: videoFile, source: "http://example.com"),
             UnifiedTransfer(id: "2", name: "aud.mp3", type: .http, state: .completed, completedBytes: 5, destinationURL: audioFile, source: "http://example.com"),
-            UnifiedTransfer(id: "3", name: "linux.torrent", type: .torrent, state: .seeding, completedBytes: 7, destinationURL: torrentFile, source: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")
+            UnifiedTransfer(id: "3", name: "archive.zip", type: .http, state: .completed, completedBytes: 7, destinationURL: torrentFile, source: "https://example.com/archive.zip")
         ]
 
         let orphans = await store.detectOrphanFiles(in: tempDir, knownTransfers: known)
