@@ -58,14 +58,6 @@ final class LIDMediaCompatibilityTests: XCTestCase {
             let hlsURL = URL(string: "https://example.com/live/master.m3u8")!
             let hlsSource = LIDPlayerSource.hlsStream(url: hlsURL, variantPreferences: nil, title: "Master HLS")
             XCTAssertEqual(engine.selectBackend(for: hlsSource), .avFoundation)
-
-            // BitTorrent swarm streaming
-            let torrentSource = LIDPlayerSource.torrentSwarm(
-                infoHash: "0123456789abcdef0123456789abcdef01234567",
-                fileIndex: 0,
-                title: "Torrent Stream"
-            )
-            XCTAssertEqual(engine.selectBackend(for: torrentSource), .avFoundation)
         }
     }
 

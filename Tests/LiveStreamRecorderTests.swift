@@ -253,12 +253,10 @@ final class LiveStreamRecorderTests: XCTestCase {
 
         let mp4Source = LIDPlayerSource.localFile(url: URL(fileURLWithPath: "/tmp/movie.mp4"), title: "Movie")
         let hlsSource = LIDPlayerSource.hlsStream(url: URL(string: "https://example.com/live.m3u8")!, variantPreferences: nil, title: "HLS")
-        let torrentSource = LIDPlayerSource.torrentSwarm(infoHash: "0123456789abcdef0123456789abcdef01234567", fileIndex: 0, title: "Torrent")
         let dashSource = LIDPlayerSource.dashStream(manifestURL: URL(string: "https://example.com/live.mpd")!, title: "DASH")
 
         XCTAssertEqual(engine.selectBackend(for: mp4Source), .mpv)
         XCTAssertEqual(engine.selectBackend(for: hlsSource), .avFoundation)
-        XCTAssertEqual(engine.selectBackend(for: torrentSource), .avFoundation)
         XCTAssertEqual(engine.selectBackend(for: dashSource), .mpv)
 
         // Native extension detection helper
@@ -270,30 +268,6 @@ final class LiveStreamRecorderTests: XCTestCase {
         XCTAssertFalse(LIDPlaybackEngine.isNativeSupportedExtension("mkv"))
         XCTAssertFalse(LIDPlaybackEngine.isNativeSupportedExtension("avi"))
         XCTAssertFalse(LIDPlaybackEngine.isNativeSupportedExtension("webm"))
-    }
-
-    // MARK: - 9. BitTorrent Sequential Swarm Stream Piece Prioritization
-
-    func testBitTorrentSequentialPieceMapping() {
-        // 100 MB file, 1 MB pieces -> 100 pieces
-        let mapping = LIDTorrentStreamAdapter.calculatePieceMapping(
-            fileOffsetInTorrent: 0,
-            fileSize: 100 * 1024 * 1024,
-            requestedOffset: 10 * 1024 * 1024,
-            requestedLength: 2 * 1024 * 1024,
-            pieceLength: 1024 * 1024
-        )
-
-        // Requested range is pieces 10 and 11
-        XCTAssertEqual(mapping.startPieceIndex, 10)
-        XCTAssertEqual(mapping.endPieceIndex, 11)
-
-        // Head moov pieces: first 2 MB (pieces 0 and 1)
-        XCTAssertEqual(mapping.headMoovPieceIndices, [0, 1])
-
-        // Tail moov pieces: last 2 MB (pieces 98 and 99)
-        XCTAssertEqual(mapping.tailMoovPieceIndices, [98, 99])
-        XCTAssertEqual(mapping.totalPiecesCount, 100)
     }
 
     // MARK: - 10. Audio Track and Subtitle Track Language Preference Matching

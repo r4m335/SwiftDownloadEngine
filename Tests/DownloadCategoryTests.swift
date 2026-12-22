@@ -50,10 +50,6 @@ final class DownloadCategoryTests: XCTestCase {
         XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: "application/gzip", filename: nil), .archives)
         XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: "application/x-tar", filename: nil), .archives)
 
-        // Torrents
-        XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: "application/x-bittorrent", filename: nil), .torrents)
-        XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: "application/x-torrent", filename: nil), .torrents)
-
         // Others
         XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: "application/octet-stream", filename: nil), .others)
     }
@@ -88,9 +84,6 @@ final class DownloadCategoryTests: XCTestCase {
         XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: nil, filename: "files.7z"), .archives)
         XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: nil, filename: "archive.rar"), .archives)
         XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: nil, filename: "installer.dmg"), .archives)
-
-        // Torrents
-        XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: nil, filename: "ubuntu-24.04.torrent"), .torrents)
 
         // Others
         XCTAssertEqual(DownloadCategoryClassifier.classify(mimeType: nil, filename: "unknown.bin"), .others)
@@ -127,7 +120,6 @@ final class DownloadCategoryTests: XCTestCase {
             DownloadCategory.audio: "Music",
             DownloadCategory.documents: "Documents",
             DownloadCategory.archives: "Archives",
-            DownloadCategory.torrents: "Torrents",
             DownloadCategory.others: "Others"
         ]
 
@@ -143,18 +135,6 @@ final class DownloadCategoryTests: XCTestCase {
 
     func testUnifiedTransferCategoryDerivation() {
         let dummyURL = URL(fileURLWithPath: "/dummy/path")
-
-        // 1. BitTorrent transfer
-        let torrentTransfer = UnifiedTransfer(
-            id: "t1",
-            name: "ubuntu-iso",
-            type: .torrent,
-            state: .downloading,
-            completedBytes: 100,
-            destinationURL: dummyURL,
-            source: "magnet:?xt=urn:btih:123"
-        )
-        XCTAssertEqual(torrentTransfer.category, .torrents)
 
         // 2. Video HTTP transfer
         let videoTransfer = UnifiedTransfer(
@@ -214,7 +194,6 @@ final class DownloadCategoryTests: XCTestCase {
             UnifiedTransfer(id: "2", name: "a.mp3", type: .http, state: .completed, completedBytes: 10, destinationURL: dummyURL, source: "s2"),
             UnifiedTransfer(id: "3", name: "d.pdf", type: .http, state: .completed, completedBytes: 10, destinationURL: dummyURL, source: "s3"),
             UnifiedTransfer(id: "4", name: "z.zip", type: .http, state: .completed, completedBytes: 10, destinationURL: dummyURL, source: "s4"),
-            UnifiedTransfer(id: "5", name: "torrent_task", type: .torrent, state: .downloading, completedBytes: 10, destinationURL: dummyURL, source: "s5"),
             UnifiedTransfer(id: "6", name: "data.bin", type: .http, state: .completed, completedBytes: 10, destinationURL: dummyURL, source: "s6")
         ]
 
@@ -224,7 +203,7 @@ final class DownloadCategoryTests: XCTestCase {
             if let c = cat { return item.category == c }
             return true
         }
-        XCTAssertEqual(allFiltered.count, 6)
+        XCTAssertEqual(allFiltered.count, 5)
 
         // Videos filter
         let videosFiltered = transfers.filter { $0.category == .videos }
@@ -241,10 +220,6 @@ final class DownloadCategoryTests: XCTestCase {
         // Archives filter
         let archivesFiltered = transfers.filter { $0.category == .archives }
         XCTAssertEqual(archivesFiltered.map(\.id), ["4"])
-
-        // Torrents filter
-        let torrentsFiltered = transfers.filter { $0.category == .torrents }
-        XCTAssertEqual(torrentsFiltered.map(\.id), ["5"])
 
         // Others filter
         let othersFiltered = transfers.filter { $0.category == .others }

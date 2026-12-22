@@ -99,10 +99,6 @@ final class BrowserPlaybackRoutingTests: XCTestCase {
         let dashSource = LIDPlayerSource.dashStream(manifestURL: dashURL, selectedRepresentationID: nil, title: "DASH")
         XCTAssertEqual(engine.selectBackend(for: dashSource), .mpv)
 
-        // 4. BitTorrent swarm stream -> AVFoundation (resource loader bridge)
-        let torrentSource = LIDPlayerSource.torrentSwarm(infoHash: "abcdef0123456789", fileIndex: 0, title: "Torrent Stream")
-        XCTAssertEqual(engine.selectBackend(for: torrentSource), .avFoundation)
-
         // 5. Direct MP4 network stream -> AVFoundation
         let mp4URL = URL(string: "https://stream.example.com/movie.mp4")!
         let mp4Source = LIDPlayerSource.networkStream(url: mp4URL, headers: [:], title: "MP4 Stream")

@@ -36,10 +36,6 @@ final class LIDMediaEngineProtocolTests: XCTestCase {
         let hlsSource = LIDPlayerSource.hlsStream(url: hlsURL, variantPreferences: nil, title: "Live HLS")
         XCTAssertEqual(engine.selectBackend(for: hlsSource), .avFoundation)
 
-        // BitTorrent swarm streaming MUST route to AVFoundation adapter initially
-        let torrentSource = LIDPlayerSource.torrentSwarm(infoHash: "0123456789abcdef0123456789abcdef01234567", fileIndex: 0, title: "Torrent Stream")
-        XCTAssertEqual(engine.selectBackend(for: torrentSource), .avFoundation)
-
         // DASH manifests route to VLCKit
         let dashURL = URL(string: "https://example.com/dash/manifest.mpd")!
         let dashSource = LIDPlayerSource.dashStream(manifestURL: dashURL, title: "DASH Video")

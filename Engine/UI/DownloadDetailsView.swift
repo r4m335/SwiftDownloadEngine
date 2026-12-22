@@ -502,23 +502,6 @@ public struct DownloadDetailsView: View {
         }
     }
 
-    private func loadFiles(for infoHash: String) {
-        isLoadingFiles = true
-        Task { @MainActor in
-            let fetched = await viewModel.fetchTorrentFiles(for: infoHash)
-            self.torrentFiles = fetched
-            self.isLoadingFiles = false
-        }
-    }
-
-    private func loadTrackers(for infoHash: String) {
-        isLoadingTrackers = true
-        Task { @MainActor in
-            let fetched = await viewModel.fetchTrackers(for: infoHash)
-            self.torrentTrackers = fetched
-            self.isLoadingTrackers = false
-        }
-    }
     private func detailAccentColor(for state: UnifiedTransferState) -> Color {
         switch state {
         case .downloading: return .blue
