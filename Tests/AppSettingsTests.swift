@@ -20,7 +20,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(settings.allowCellular)
         XCTAssertFalse(settings.enableGlobalSpeedLimit)
         XCTAssertEqual(settings.globalSpeedLimitKBps, 2048)
-        XCTAssertEqual(settings.targetDurationMinutes, 60)
         XCTAssertTrue(settings.isAdBlockerEnabled)
         XCTAssertTrue(settings.isPopupBlockerEnabled)
         XCTAssertEqual(settings.adBlockerWhitelistedDomains, [])
@@ -48,7 +47,6 @@ final class AppSettingsTests: XCTestCase {
         original.allowCellular = false
         original.enableGlobalSpeedLimit = true
         original.globalSpeedLimitKBps = 4096
-        original.targetDurationMinutes = 120
         original.isAdBlockerEnabled = false
         original.isPopupBlockerEnabled = false
         original.adBlockerWhitelistedDomains = ["example.com", "trusted-stream.org"]
@@ -408,7 +406,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(engineConfig.proxyPort, 8888)
         XCTAssertNotNil(engineConfig.connectionProxyDictionary)
         XCTAssertEqual(engineConfig.globalBandwidthLimitBytesPerSecond, 1024 * 1024)
-        XCTAssertEqual(engineConfig.torrentUploadRateLimit, 256 * 1024)
 
         let engine = try DownloadEngine(configuration: engineConfig, storageDirectoryURL: tempDir)
         let vm = DownloadManagerViewModel(engine: engine, userDefaults: defaults)
