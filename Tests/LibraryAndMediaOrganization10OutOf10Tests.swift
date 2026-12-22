@@ -185,9 +185,8 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
 
         // Grouping by type
         let typeGroups = DownloadManagerViewModel.groupTransfers([t1, t2], by: .type)
-        XCTAssertEqual(typeGroups.count, 2)
+        XCTAssertEqual(typeGroups.count, 1)
         XCTAssertTrue(typeGroups.contains { $0.key == "HTTP" })
-        XCTAssertTrue(typeGroups.contains { $0.key == "TORRENT" })
 
         // Grouping by format
         let formatGroups = DownloadManagerViewModel.groupTransfers([t1, t2], by: .format)
@@ -213,7 +212,7 @@ final class LibraryAndMediaOrganization10OutOf10Tests: XCTestCase {
         await MainActor.run {
             // Verify default smart folders exist
             let smartFolders = store.folders.filter(\.isSmartFolder)
-            XCTAssertEqual(smartFolders.count, 4)
+            XCTAssertEqual(smartFolders.count, 3)
             XCTAssertTrue(smartFolders.contains { $0.name == "Videos > 1GB" })
             XCTAssertTrue(smartFolders.contains { $0.name == "Live Recordings" })
             XCTAssertTrue(smartFolders.contains { $0.name == "Recent Downloads" })

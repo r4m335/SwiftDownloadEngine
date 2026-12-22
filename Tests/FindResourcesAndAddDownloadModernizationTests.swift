@@ -263,8 +263,8 @@ final class FindResourcesAndAddDownloadModernizationTests: XCTestCase {
     // MARK: - 5. Add Download Input Mode Architecture Tests
 
     func testAddDownloadInputModes() {
-        // Top-level types: HTTP and BitTorrent
-        XCTAssertEqual(AddDownloadType.allCases.map(\.rawValue), ["HTTP", "BitTorrent"])
+        // Top-level types: HTTP only (BitTorrent removed for App Store build)
+        XCTAssertEqual(AddDownloadType.allCases.map(\.rawValue), ["HTTP"])
 
         // Inner HTTP modes
         XCTAssertEqual(

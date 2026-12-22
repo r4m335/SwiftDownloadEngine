@@ -1888,6 +1888,10 @@ final class BrowserTests: XCTestCase {
         XCTAssertTrue(vm.discoveredResources.isEmpty)
         XCTAssertTrue(vm.selectedResourceIDs.isEmpty)
 
+        // Resource Grabber is disabled by default in App Store build
+        XCTAssertFalse(vm.isResourceGrabberEnabled)
+        vm.isResourceGrabberEnabled = true
+
         // Inspect with no URL
         vm.inspectCurrentPageResources()
         XCTAssertNotNil(vm.resourceScanError)
