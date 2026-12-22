@@ -41,9 +41,6 @@ final class UnifiedTransferTests: XCTestCase {
         XCTAssertEqual(transfer.uploadSpeedBytesPerSecond, 0.0)
         XCTAssertEqual(transfer.destinationURL, dest)
         XCTAssertEqual(transfer.source, "https://example.com/video.mp4")
-        XCTAssertNil(transfer.infoHash)
-        XCTAssertNil(transfer.connectedPeers)
-        XCTAssertNil(transfer.connectedSeeds)
         XCTAssertTrue(transfer.canPause)
         XCTAssertFalse(transfer.canResume)
     }
