@@ -78,17 +78,7 @@ public struct SearchEngineManagementView: View {
 
                 // Section 2: Custom Search Engines
                 Section(
-                    header: HStack {
-                        Text(L10n.tr("Custom Search Engines"))
-                        Spacer()
-                        Button {
-                            editingEngine = nil
-                            isShowingAddSheet = true
-                        } label: {
-                            Label(L10n.tr("Add Engine"), systemImage: "plus")
-                                .font(.caption.weight(.semibold))
-                        }
-                    },
+                    header: Text(L10n.tr("Custom Search Engines")),
                     footer: Text(L10n.tr("Add search engines using URL templates with '%s' as the query placeholder."))
                 ) {
                     if customEngines.isEmpty {
