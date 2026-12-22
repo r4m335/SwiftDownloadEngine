@@ -130,6 +130,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     private var eventTask: Task<Void, Never>? = nil
     internal var torrentRefreshTask: Task<Void, Never>? = nil
     private var bandwidthSamplingTask: Task<Void, Never>? = nil
+    private var previousByteSamples: [String: (bytes: Int64, timestamp: Date)] = [:]
     #if canImport(Combine)
     private var powerStateCancellable: AnyCancellable? = nil
     #endif
@@ -419,7 +420,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         await DownloadNotificationManager.reconcileActiveNotifications(knownActiveTransferIDs: activeIDs)
 
         // Start live bandwidth throughput sampling (Milestone 4.3)
-        startBandwidthSampling()
+        ensureBandwidthSamplingStarted()
 
         // Listen for real-time background events from HTTP engine
         eventTask?.cancel()
@@ -443,6 +444,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         torrentRefreshTask = nil
         bandwidthSamplingTask?.cancel()
         bandwidthSamplingTask = nil
+        previousByteSamples.removeAll()
         isObserving = false
     }
 
@@ -512,9 +514,46 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
     }
 
     /// Captures a point-in-time bandwidth sample and updates published metrics for UI subscribers.
+    /// Uses both engine-reported instantaneous speed and byte-delta growth so background URLSession
+    /// transfers continue reporting accurate throughput immediately upon foreground return.
     @MainActor
     public func sampleBandwidth(timestamp: Date = Date()) {
-        let (down, up) = Self.computeAggregateThroughput(downloads: downloads, torrents: torrentTasks)
+        var activeIDs = Set<String>()
+        var totalDownload: Double = 0.0
+        var totalUpload: Double = 0.0
+
+        for download in downloads {
+            switch download.state {
+            case .downloading, .probing:
+                activeIDs.insert(download.id)
+                let reportedSpeed = max(0, download.currentBytesPerSecond)
+                var deltaSpeed: Double = 0.0
+                if let prev = previousByteSamples[download.id] {
+                    let elapsed = timestamp.timeIntervalSince(prev.timestamp)
+                    if elapsed > 0 && download.completedBytes >= prev.bytes {
+                        deltaSpeed = Double(download.completedBytes - prev.bytes) / elapsed
+                    }
+                }
+                previousByteSamples[download.id] = (bytes: download.completedBytes, timestamp: timestamp)
+                totalDownload += max(reportedSpeed, deltaSpeed)
+            case .pending, .paused, .completed, .failed, .cancelled:
+                break
+            }
+        }
+        // Drop baselines for paused/completed/failed/cancelled or removed transfers
+        previousByteSamples = previousByteSamples.filter { activeIDs.contains($0.key) }
+
+        for task in torrentTasks {
+            if task.state == .downloading {
+                totalDownload += max(0, task.progress.downloadBytesPerSecond)
+            }
+            if task.state == .downloading || task.state == .seeding {
+                totalUpload += max(0, task.progress.uploadBytesPerSecond)
+            }
+        }
+
+        let down = totalDownload
+        let up = totalUpload
         bandwidthTracker.record(downloadSpeed: down, uploadSpeed: up, timestamp: timestamp)
 
         if down == 0 && up == 0 &&
@@ -532,15 +571,27 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         self.bandwidthHistory = bandwidthTracker.history(asOf: timestamp)
     }
 
+    /// Ensures the independent 1s bandwidth sampling loop is running without duplicating tasks
+    /// or depending on `isObserving`. Safe to call on every foreground transition.
+    public func ensureBandwidthSamplingStarted() {
+        if let existing = bandwidthSamplingTask, !existing.isCancelled {
+            return
+        }
+        startBandwidthSampling()
+    }
+
     private func startBandwidthSampling() {
         bandwidthSamplingTask?.cancel()
         bandwidthSamplingTask = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { /* Task cancelled */ } // 1.0s interval
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { break } // 1.0s interval
                 guard !Task.isCancelled else { break }
                 await MainActor.run { [weak self] in
                     self?.sampleBandwidth()
                 }
+            }
+            await MainActor.run { [weak self] in
+                self?.bandwidthSamplingTask = nil
             }
         }
     }

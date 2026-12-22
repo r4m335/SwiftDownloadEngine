@@ -896,4 +896,62 @@ final class DownloadManagerViewModelTests: XCTestCase {
         transfers = await viewModel.unifiedTransfers
         XCTAssertNil(transfers.first { $0.id == prepID2 })
     }
+
+    @MainActor
+    func testSampleBandwidthComputesSpeedFromByteDeltasWhenInstantaneousIsZero() async {
+        let vm = DownloadManagerViewModel(engine: engine)
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let t1 = t0.addingTimeInterval(2.0)
+
+        let url = server.baseURL.appendingPathComponent("delta.bin")
+        let dest = tempDirectory.appendingPathComponent("delta.bin")
+
+        vm.downloads = [
+            DownloadSnapshot(
+                id: "delta-test",
+                url: url,
+                destinationURL: dest,
+                state: .downloading,
+                completedBytes: 1_000_000,
+                totalBytes: 5_000_000,
+                currentBytesPerSecond: 0
+            )
+        ]
+        vm.sampleBandwidth(timestamp: t0)
+        XCTAssertEqual(vm.currentTotalDownloadSpeed, 0)
+
+        // Advance completedBytes by 4 MB over 2 seconds with engine-reported speed still 0
+        vm.downloads = [
+            DownloadSnapshot(
+                id: "delta-test",
+                url: url,
+                destinationURL: dest,
+                state: .downloading,
+                completedBytes: 5_000_000,
+                totalBytes: 5_000_000,
+                currentBytesPerSecond: 0
+            )
+        ]
+        vm.sampleBandwidth(timestamp: t1)
+        XCTAssertEqual(vm.currentTotalDownloadSpeed, 2_000_000, accuracy: 1.0)
+
+        // Transitioning to paused must drop speed immediately to 0
+        vm.downloads = [
+            DownloadSnapshot(
+                id: "delta-test",
+                url: url,
+                destinationURL: dest,
+                state: .paused,
+                completedBytes: 5_000_000,
+                totalBytes: 5_000_000,
+                currentBytesPerSecond: 0
+            )
+        ]
+        vm.sampleBandwidth(timestamp: t1.addingTimeInterval(1.0))
+        XCTAssertEqual(vm.currentTotalDownloadSpeed, 0)
+
+        vm.ensureBandwidthSamplingStarted()
+        vm.ensureBandwidthSamplingStarted()
+        vm.stopObserving()
+    }
 }

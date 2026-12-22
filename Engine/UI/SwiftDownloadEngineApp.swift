@@ -394,6 +394,8 @@ public struct SwiftDownloadEngineApp: App {
                         await viewModel.refreshSnapshots()
                         await viewModel.refreshTorrentSnapshots()
                     }
+                    viewModel.ensureBandwidthSamplingStarted()
+                    viewModel.sampleBandwidth()
                     if let orchestrator = viewModel.streamingOrchestrator {
                         await orchestrator.restoreStreamingTransfers(resumeInterrupted: true)
                     }
