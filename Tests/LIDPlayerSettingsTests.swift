@@ -195,7 +195,7 @@ final class LIDPlayerSettingsTests: XCTestCase {
     }
 
     func testPlaybackSpeedClampedToMaximumTwoXAndMinimumQuarterX() throws {
-        var settings = LIDPlaybackSettings.default
+        var settings = LIDPlayerSettings.default
         settings.defaultPlaybackSpeed = 4.0
         settings.lastSelectedPlaybackSpeed = 3.5
         settings.rememberPlaybackSpeed = true
@@ -211,13 +211,13 @@ final class LIDPlayerSettingsTests: XCTestCase {
         json["defaultPlaybackSpeed"] = 4.0
         json["lastSelectedPlaybackSpeed"] = 4.0
         let legacyData = try JSONSerialization.data(withJSONObject: json)
-        let decoded = try JSONDecoder().decode(LIDPlaybackSettings.self, from: legacyData)
+        let decoded = try JSONDecoder().decode(LIDPlayerSettings.self, from: legacyData)
         XCTAssertEqual(decoded.defaultPlaybackSpeed, 2.0)
         XCTAssertEqual(decoded.lastSelectedPlaybackSpeed, 2.0)
         XCTAssertEqual(decoded.effectivePlaybackSpeed, 2.0)
 
         // Values below 0.25x clamp to 0.25x
-        var lowSettings = LIDPlaybackSettings.default
+        var lowSettings = LIDPlayerSettings.default
         lowSettings.defaultPlaybackSpeed = 0.05
         lowSettings.lastSelectedPlaybackSpeed = 0.1
         lowSettings.validateAndClamp()
