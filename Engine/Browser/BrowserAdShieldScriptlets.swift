@@ -34,11 +34,41 @@ public enum BrowserAdShieldScriptlets {
                 }
             }
 
-            // Neutralize common anti-adblock bait globals & Adsterra atOptions
+            // Neutralize common anti-adblock bait globals & detection libraries
             try {
-                Object.defineProperty(window, 'canRunAds', { get: function() { return true; }, set: function() {}, configurable: true });
-                Object.defineProperty(window, 'isAdBlockActive', { get: function() { return false; }, set: function() {}, configurable: true });
-                Object.defineProperty(window, 'atOptions', { get: function() { return undefined; }, set: function() {}, configurable: true });
+                var defConst = function(name, val) {
+                    try {
+                        Object.defineProperty(window, name, {
+                            get: function() { return val; },
+                            set: function() {},
+                            configurable: true
+                        });
+                    } catch (e) {}
+                };
+                defConst('canRunAds', true);
+                defConst('isAdBlockActive', false);
+                defConst('adsBlocked', false);
+                defConst('adBlockEnabled', false);
+                defConst('adblockDetected', false);
+                defConst('__adblock_detected__', false);
+                defConst('google_ad_status', 1);
+                defConst('atOptions', undefined);
+
+                var makeNoopDetector = function() {
+                    return {
+                        onDetected: function() { return this; },
+                        onNotDetected: function(cb) { if (typeof cb === 'function') { try { cb(); } catch (e) {} } return this; },
+                        check: function() { return false; },
+                        emitEvent: function() { return this; },
+                        clearEvent: function() { return this; },
+                        setOption: function() { return this; }
+                    };
+                };
+                ['fuckAdBlock', 'blockAdBlock', 'sniffAdBlock'].forEach(function(lib) {
+                    if (!window[lib]) {
+                        defConst(lib, makeNoopDetector());
+                    }
+                });
             } catch (e) {}
 
             // Universal Brave/Firefox-style popup, popunder, and clickjacking ad shields

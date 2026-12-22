@@ -40,6 +40,8 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertFalse(script.contains("pruneYouTubeAds"))
         XCTAssertFalse(script.contains("adBreakHeartbeatParams"))
         XCTAssertFalse(script.contains("skipResidualAd"))
+        XCTAssertTrue(script.contains("fuckAdBlock"))
+        XCTAssertTrue(script.contains("adblockDetected"))
         XCTAssertTrue(script.contains("\"example.com\""))
     }
 
