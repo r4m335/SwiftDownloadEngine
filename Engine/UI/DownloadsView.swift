@@ -163,8 +163,10 @@ public struct DownloadsView: View {
                     destination: Group {
                         if let transfer = selectedTransferForDetails {
                             DownloadDetailsView(viewModel: viewModel, transfer: transfer, libraryStore: libraryStore)
+                                .id(transfer.id)
                         } else if let target = selectedDownloadForDetails {
                             DownloadDetailsView(viewModel: viewModel, download: target, libraryStore: libraryStore)
+                                .id(target.id)
                         }
                     },
                     isActive: Binding(

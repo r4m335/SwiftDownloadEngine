@@ -35,27 +35,41 @@ public struct DownloadDetailsView: View {
     @State private var showingRefreshSheet: Bool = false
     @State private var hlsRecord: HLSTransferRecord? = nil
     @State private var isLoadingHLSSegments = false
+    @State private var lastKnownTransfer: UnifiedTransfer? = nil
     public let libraryStore: LIDLibraryStore
+
+    public init(viewModel: DownloadManagerViewModel, transferID: String, libraryStore: LIDLibraryStore = .shared) {
+        self.viewModel = viewModel
+        self.transferID = transferID
+        self.libraryStore = libraryStore
+        let initial = viewModel.unifiedTransfers.first(where: { $0.id == transferID })
+            ?? viewModel.downloads.first(where: { $0.id == transferID }).map { UnifiedTransfer(from: $0) }
+            ?? viewModel.torrentTasks.first(where: { $0.id.uuidString == transferID || $0.infoHash.caseInsensitiveCompare(transferID) == .orderedSame }).map { UnifiedTransfer(from: $0) }
+        self._lastKnownTransfer = State(initialValue: initial)
+    }
 
     public init(viewModel: DownloadManagerViewModel, transfer: UnifiedTransfer, libraryStore: LIDLibraryStore = .shared) {
         self.viewModel = viewModel
         self.transferID = transfer.id
         self.libraryStore = libraryStore
+        self._lastKnownTransfer = State(initialValue: transfer)
     }
 
     public init(viewModel: DownloadManagerViewModel, download: DownloadSnapshot, libraryStore: LIDLibraryStore = .shared) {
         self.viewModel = viewModel
         self.transferID = download.id
         self.libraryStore = libraryStore
+        self._lastKnownTransfer = State(initialValue: UnifiedTransfer(from: download))
     }
 
     public init(viewModel: DownloadManagerViewModel, torrent: TorrentTask, libraryStore: LIDLibraryStore = .shared) {
         self.viewModel = viewModel
         self.transferID = torrent.id.uuidString
         self.libraryStore = libraryStore
+        self._lastKnownTransfer = State(initialValue: UnifiedTransfer(from: torrent))
     }
 
-    private var currentTransfer: UnifiedTransfer? {
+    private var liveTransfer: UnifiedTransfer? {
         if let found = viewModel.unifiedTransfers.first(where: { $0.id == transferID }) {
             return found
         }
@@ -66,6 +80,10 @@ public struct DownloadDetailsView: View {
             return UnifiedTransfer(from: task)
         }
         return nil
+    }
+
+    private var currentTransfer: UnifiedTransfer? {
+        liveTransfer ?? lastKnownTransfer
     }
 
     private var currentSnapshot: DownloadSnapshot? {
@@ -90,6 +108,16 @@ public struct DownloadDetailsView: View {
                         .foregroundColor(.secondary)
                 }
                 .navigationTitle(L10n.tr("Details"))
+            }
+        }
+        .onAppear {
+            if let live = liveTransfer {
+                lastKnownTransfer = live
+            }
+        }
+        .onChange(of: liveTransfer) { updated in
+            if let updated {
+                lastKnownTransfer = updated
             }
         }
     }

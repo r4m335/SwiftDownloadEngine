@@ -130,9 +130,9 @@ public struct DownloadManagerAppView: View {
                     }
                 )
             } detail: {
-                if let selectedID = splitSelectedTransferID,
-                   let transfer = viewModel.unifiedTransfers.first(where: { $0.id == selectedID }) {
-                    DownloadDetailsView(viewModel: viewModel, transfer: transfer, libraryStore: viewModel.libraryStore)
+                if let selectedID = splitSelectedTransferID {
+                    DownloadDetailsView(viewModel: viewModel, transferID: selectedID, libraryStore: viewModel.libraryStore)
+                        .id(selectedID)
                 } else {
                     VStack(spacing: 12) {
                         Image(systemName: "arrow.down.doc")
