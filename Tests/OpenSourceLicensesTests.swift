@@ -8,10 +8,10 @@ final class OpenSourceLicensesTests: XCTestCase {
         let ids = Set(licenses.map { $0.id })
 
         XCTAssertTrue(ids.contains("swift-download-engine"), "Missing SwiftDownloadEngine MIT license entry")
-        XCTAssertTrue(ids.contains("libtorrent-rasterbar"), "Missing libtorrent BSD-3-Clause license entry")
-        XCTAssertTrue(ids.contains("boost-cxx-libraries"), "Missing Boost license entry")
         XCTAssertTrue(ids.contains("mpvkit"), "Missing MPVKit LGPL-2.1+ license entry")
-        XCTAssertTrue(ids.contains("openssl"), "Missing OpenSSL license entry")
+        XCTAssertTrue(ids.contains("unrar-swift"), "Missing Unrar.swift license entry")
+        XCTAssertFalse(ids.contains("libtorrent-rasterbar"), "libtorrent should not be bundled in App Store build")
+        XCTAssertFalse(ids.contains("boost-cxx-libraries"), "Boost should not be bundled in App Store build")
     }
 
     func testLibTorrentMetadataAndObligations() {
@@ -62,12 +62,10 @@ final class OpenSourceLicensesTests: XCTestCase {
         let linked = OpenSourceLicensesRegistry.linkedLicenses
         let unlinked = OpenSourceLicensesRegistry.allLicenses.filter { !$0.isLinked }
 
-        XCTAssertEqual(unlinked.count, 1)
-        XCTAssertEqual(unlinked.first?.id, "openssl")
-        XCTAssertFalse(linked.contains(where: { $0.id == "openssl" }))
-        XCTAssertTrue(linked.contains(where: { $0.id == "libtorrent-rasterbar" }))
+        XCTAssertEqual(unlinked.count, 0)
+        XCTAssertFalse(linked.contains(where: { $0.id == "libtorrent-rasterbar" }))
         XCTAssertTrue(linked.contains(where: { $0.id == "mpvkit" }))
-        XCTAssertTrue(linked.contains(where: { $0.id == "boost-cxx-libraries" }))
+        XCTAssertTrue(linked.contains(where: { $0.id == "unrar-swift" }))
         XCTAssertTrue(linked.contains(where: { $0.id == "swift-download-engine" }))
     }
 
