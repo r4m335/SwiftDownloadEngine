@@ -4,6 +4,9 @@ import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(Security)
+import Security
+#endif
 
 // Xcode 15/16 SDKs can import BackgroundTasks but do not declare the iOS 26
 // continued-processing symbols. Enable this flag only in an Xcode 26+ build.
@@ -394,6 +397,7 @@ public struct SwiftDownloadEngineApp: App {
                     _ = await liveStreamRecorder.checkForInterruptedRecordings()
                     await viewModel.reconcileSchedule()
                     consumeSharedPayloads()
+                    purgeLegacyGoogleDriveCredentialsIfNeeded()
                     await consumePendingIntentCommands()
                 }
             case .background:
@@ -535,6 +539,41 @@ public struct SwiftDownloadEngineApp: App {
         for command in commands {
             await viewModel.handleIntentCommand(command)
         }
+    }
+
+    @MainActor
+    private func purgeLegacyGoogleDriveCredentialsIfNeeded() {
+        let defaults = UserDefaults.standard
+        let cleanupFlag = "LegacyGoogleDriveCleanup.completed"
+        guard !defaults.bool(forKey: cleanupFlag) else { return }
+
+        let legacyKeys = [
+            "GoogleDriveService.clientID",
+            "GoogleDriveService.tokenExpiry",
+            "GoogleDriveService.userEmail",
+            "GoogleDriveService.userDisplayName",
+            "GoogleDriveService.storageUsed",
+            "GoogleDriveService.storageLimit",
+            "GoogleDriveService.accessToken",
+            "GoogleDriveService.refreshToken"
+        ]
+        for key in legacyKeys {
+            defaults.removeObject(forKey: key)
+        }
+
+        #if canImport(Security)
+        let service = Bundle.main.bundleIdentifier ?? "GoogleDriveService"
+        for account in ["accessToken", "refreshToken"] {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account
+            ]
+            SecItemDelete(query as CFDictionary)
+        }
+        #endif
+
+        defaults.set(true, forKey: cleanupFlag)
     }
 }
 #endif

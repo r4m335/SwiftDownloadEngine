@@ -52,7 +52,6 @@ public struct LIDPlayerLibraryView: View {
 
     @ObservedObject public var libraryStore: LIDLibraryStore
     public let historyStore: LIDPlaybackHistoryStore
-    @StateObject private var driveService = GoogleDriveService.shared
 
     @State private var selectedSection: LIDLibrarySection = .files
     @State private var activeHomeSubpage: FilesHomeSubpage? = nil
@@ -77,7 +76,6 @@ public struct LIDPlayerLibraryView: View {
     @State private var allAppFiles: [DownloadsDirectoryManager.DirectoryEntry] = []
     @State private var recycleBinSummary: (count: Int, bytes: Int64) = (0, 0)
     @State private var thumbnailCacheSummary: (count: Int, bytes: Int64) = (0, 0)
-    @State private var showGoogleDriveConnectSheet: Bool = false
     @State private var showPDFLibrary: Bool = false
     @State private var storageReport: StorageUsageReport? = nil
     @State private var shareURLs: [URL]? = nil
@@ -250,9 +248,6 @@ public struct LIDPlayerLibraryView: View {
                         storageFeedbackMessage = "Import failed: \(error.localizedDescription)"
                     }
                 }
-            }
-            .sheet(isPresented: $showGoogleDriveConnectSheet) {
-                GoogleDriveConnectSheet(driveService: driveService)
             }
             .lidPlayerPresentation(url: $activePlaybackURL, title: activePlaybackTitle)
             .sheet(item: Binding<IdentifiableURL?>(
@@ -2869,7 +2864,7 @@ public struct LIDPlayerLibraryView: View {
                 .liquidGlassCard(cornerRadius: 24)
                 .padding(.horizontal, 16)
 
-                // Storage Section (App Storage + Google Drive)
+                // Storage Section (App Storage)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L10n.tr("Storage"))
                         .font(.subheadline.weight(.semibold))
@@ -2914,56 +2909,6 @@ public struct LIDPlayerLibraryView: View {
                                         appStorageMiniBar(report: report, totalAppBytes: appTotalBytes)
                                     }
                                 }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Divider().padding(.leading, 58)
-
-                        // Google Drive Connection
-                        Button {
-                            if driveService.isSignedIn {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    activeHomeSubpage = .googleDrive
-                                }
-                            } else {
-                                showGoogleDriveConnectSheet = true
-                            }
-                        } label: {
-                            HStack(spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [.blue, .green, .yellow],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ).opacity(0.18)
-                                        )
-                                        .frame(width: 28, height: 28)
-                                    Image(systemName: "externaldrive.badge.icloud")
-                                        .scaledFont(size: 16, weight: .semibold)
-                                        .foregroundColor(.blue)
-                                }
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L10n.tr("Google Drive"))
-                                        .font(.body.weight(.medium))
-                                        .foregroundColor(.primary)
-                                    Text(driveService.storageSummaryText)
-                                        .font(.caption)
-                                        .foregroundColor(driveService.isSignedIn ? .blue : .secondary)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: "chevron.right")
-                                    .scaledFont(size: 12, weight: .semibold)
-                                    .foregroundColor(.secondary)
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
@@ -3121,7 +3066,6 @@ public struct LIDPlayerLibraryView: View {
         case .appFolder: return L10n.tr("App Storage")
         case .category(let cat): return L10n.tr(cat.displayName)
         case .recentFiles: return L10n.tr("Recent files")
-        case .googleDrive: return L10n.tr("Google Drive")
         case .manageStorage: return L10n.tr("Manage storage")
         case .recycleBin: return L10n.tr("Recycle bin")
         case .mediaLibrary(let sec): return sec.rawValue
@@ -3200,15 +3144,6 @@ public struct LIDPlayerLibraryView: View {
                 entries: recentAppFiles,
                 emptyTitle: "No files modified in the last 30 days"
             )
-        case .googleDrive:
-            GoogleDriveBrowserView(
-                driveService: driveService,
-                destinationDirectory: baseDirectory,
-                searchText: searchText
-            ) { _ in
-                refreshFilesAndStorage()
-                Task { await refreshLibrary() }
-            }
         case .manageStorage:
             storageUsageView
         case .recycleBin:
