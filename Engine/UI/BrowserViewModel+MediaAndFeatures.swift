@@ -628,15 +628,23 @@ extension BrowserViewModel {
         _ candidate: BrowserMediaCandidate,
         tabID: UUID? = nil
     ) {
+        #if !APP_STORE
         discoveryCoordinator.ingestMediaCandidate(candidate, tabID: tabID, activeTabID: activeTabID)
+        #endif
     }
 
     public static func isPreservedCandidateOnRescan(_ candidate: BrowserMediaCandidate) -> Bool {
-        BrowserResourceDiscoveryCoordinator.isPreservedCandidateOnRescan(candidate)
+        #if !APP_STORE
+        return BrowserResourceDiscoveryCoordinator.isPreservedCandidateOnRescan(candidate)
+        #else
+        return false
+        #endif
     }
 
     public func resetMediaCandidateCatalog(for tabID: UUID? = nil) {
+        #if !APP_STORE
         discoveryCoordinator.resetMediaCandidateCatalog(for: tabID, activeTabID: activeTabID)
+        #endif
     }
 
         #if canImport(WebKit)
@@ -804,12 +812,12 @@ extension BrowserViewModel {
                 }
 
             case .blobExport(let candidate):
-                #if canImport(WebKit)
+                #if canImport(WebKit) && !APP_STORE
                 exportBlobCandidate(candidate)
                 #endif
 
             case .mseCapture(let candidate):
-                #if canImport(WebKit)
+                #if canImport(WebKit) && !APP_STORE
                 startMSECapture(candidate)
                 #endif
 
@@ -1318,10 +1326,10 @@ extension BrowserViewModel {
                     audioLanguage: mseCandidate.audioLanguage
                 )
             }
-            #if canImport(WebKit)
+            #if canImport(WebKit) && !APP_STORE
             startMSECapture(configuredCandidate)
             #else
-            mseCaptureErrorMessage = "MSE capture requires WebKit."
+            mseCaptureErrorMessage = "MSE capture is unavailable in this build."
             #endif
             return
 
@@ -1431,9 +1439,11 @@ extension BrowserViewModel {
         }
     }
 
+    #if !APP_STORE
     public var userScriptManager: BrowserMediaDiscoveryBridge.UserScriptManager {
         mediaDiscoveryBridge.userScriptManager
     }
+    #endif
 
     @MainActor
     public func resolveMediaURL(_ rawURL: URL) async throws -> URL {

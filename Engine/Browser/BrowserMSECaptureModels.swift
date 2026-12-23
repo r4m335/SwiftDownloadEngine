@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// Narrow MSE capture support surface for 7H.4.
@@ -416,3 +417,4 @@ public struct BrowserMSECaptureMetadata: Codable, Sendable, Equatable {
         self.isPotentiallyProtected = isPotentiallyProtected
     }
 }
+#endif

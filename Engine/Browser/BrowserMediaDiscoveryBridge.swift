@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 #if canImport(WebKit)
@@ -787,4 +788,5 @@ public final class BrowserMediaDiscoveryBridge: NSObject {
 
 #if canImport(WebKit)
 extension BrowserMediaDiscoveryBridge: WKScriptMessageHandler {}
+#endif
 #endif

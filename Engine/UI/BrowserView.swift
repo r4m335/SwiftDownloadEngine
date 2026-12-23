@@ -380,6 +380,7 @@ public struct BrowserView: View {
         }
         .overlay(alignment: .top) {
             VStack(spacing: 8) {
+                #if !APP_STORE
                 if viewModel.isCapturingMSE {
                     HStack(spacing: 8) {
                         ProgressView()
@@ -458,6 +459,7 @@ public struct BrowserView: View {
                     .padding(.horizontal, 16)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
+                #endif
 
                 if let notification = viewModel.downloadSuccessNotification {
                     HStack(spacing: 8) {

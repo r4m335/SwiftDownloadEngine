@@ -179,13 +179,19 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public private(set) var mediaCandidates: [BrowserMediaCandidate] = []
 
     public func mediaCandidates(for tabID: UUID, documentID: String? = nil) -> [BrowserMediaCandidate] {
-        discoveryCoordinator.mediaCandidates(for: tabID, documentID: documentID)
+        #if !APP_STORE
+        return discoveryCoordinator.mediaCandidates(for: tabID, documentID: documentID)
+        #else
+        return []
+        #endif
     }
     public func setMediaCandidatesForTesting(_ candidates: [BrowserMediaCandidate]) {
         self.mediaCandidates = candidates
     }
+    #if !APP_STORE
     public let mediaDiscoveryBridge = BrowserMediaDiscoveryBridge()
     public let discoveryCoordinator: BrowserResourceDiscoveryCoordinator
+    #endif
 
     /// Returns discovered resources for the active tab sorted by the specified or active sort option.
     public func sortedDiscoveredResources(
@@ -194,7 +200,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         showsAllResources: Bool = false,
         searchText: String = ""
     ) -> [WebpageResource] {
-        BrowserResourceOrganizer.sortedDiscoveredResources(
+        #if !APP_STORE
+        return BrowserResourceOrganizer.sortedDiscoveredResources(
             in: discoveredResources,
             sortOption: sortOption ?? resourceSortOption,
             selectedCategory: selectedCategory,
@@ -202,6 +209,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             searchText: searchText,
             variantMetadataMap: variantStreamItems
         )
+        #else
+        return []
+        #endif
     }
 
     /// Returns media candidates for the active tab sorted by the specified or active sort option.
@@ -211,7 +221,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         showsAllResources: Bool = false,
         searchText: String = ""
     ) -> [BrowserMediaCandidate] {
-        BrowserResourceOrganizer.sortedMediaCandidates(
+        #if !APP_STORE
+        return BrowserResourceOrganizer.sortedMediaCandidates(
             in: discoveredResources,
             fallbackCandidates: mediaCandidates,
             sortOption: sortOption ?? resourceSortOption,
@@ -220,6 +231,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             searchText: searchText,
             variantMetadataMap: variantStreamItems
         )
+        #else
+        return []
+        #endif
     }
 
     /// Groups discovered resources by domain according to the specified or active sort/grouping criteria.
@@ -447,7 +461,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     // Bounded Blob export state. Blob bytes are written by the per-tab
     // capture service; the view model only presents progress and lifecycle.
+    #if !APP_STORE
     @Published public internal(set) var blobCaptureSnapshot: BlobExportSnapshot?
+    #endif
     @Published public var blobCaptureErrorMessage: String?
     @Published public internal(set) var isCapturingBlob: Bool = false
     var activeBlobCaptureID: String?
@@ -459,7 +475,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     // Optional MSE capture state (7H.4). Metadata observation remains the
     // default; bytes are retained only while an explicit capture is active.
+    #if !APP_STORE
     @Published public internal(set) var mseCaptureSnapshot: BrowserMSECaptureSnapshot?
+    #endif
     @Published public var mseCaptureErrorMessage: String?
     @Published public internal(set) var isCapturingMSE: Bool = false
     var activeMSECaptureID: String?
@@ -746,10 +764,12 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.diagnosticLogger = diagnosticLogger
         self.streamManifestExpander = streamManifestExpander
         self.liveStreamRecorder = liveStreamRecorder
+        #if !APP_STORE
         self.discoveryCoordinator = BrowserResourceDiscoveryCoordinator(
             bridge: mediaDiscoveryBridge,
             streamManifestExpander: streamManifestExpander
         )
+        #endif
 
         let orchestrator = streamingOrchestrator ?? (downloadDelegate as? DownloadManagerViewModel)?.streamingOrchestrator
         if let orchestrator, let vm = downloadDelegate as? DownloadManagerViewModel {
@@ -850,6 +870,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             Task { await orchestrator.setURLResolver(self) }
         }
         publishTabState()
+        #if !APP_STORE
         mediaDiscoveryBridge.observationHandler = { [weak self] observation in
             Task { @MainActor [weak self] in
                 guard let self = self else { return }
@@ -862,6 +883,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
                 )
             }
         }
+        #endif
 
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name("LIDNavigateBrowserToURL"),

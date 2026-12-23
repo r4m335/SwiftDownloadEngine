@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// Native receiver for ordered MSE segment chunks. Bytes are written to staging
@@ -822,3 +823,4 @@ enum BrowserMSECaptureSegmentInspector {
         return required.isSubset(of: boxes)
     }
 }
+#endif

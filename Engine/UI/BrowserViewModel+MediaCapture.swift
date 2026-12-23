@@ -1,3 +1,4 @@
+#if !APP_STORE
 #if canImport(SwiftUI)
 import SwiftUI
 
@@ -553,4 +554,5 @@ extension BrowserViewModel {
     }
 
 }
+#endif
 #endif

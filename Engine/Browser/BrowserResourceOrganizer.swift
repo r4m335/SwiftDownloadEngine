@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// Pure sorting and grouping helpers for browser-discovered resources and media candidates.
@@ -44,3 +45,4 @@ public enum BrowserResourceOrganizer {
         return BrowserMediaCandidate.sorted(fallbackCandidates, by: sortOption)
     }
 }
+#endif

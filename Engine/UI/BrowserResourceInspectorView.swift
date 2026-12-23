@@ -1,3 +1,4 @@
+#if !APP_STORE
 #if canImport(SwiftUI)
 import Foundation
 import SwiftUI
@@ -1678,3 +1679,4 @@ public struct FilterPill: View {
 }
 
 #endif // canImport(SwiftUI)
+#endif

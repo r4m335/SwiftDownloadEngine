@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 #if canImport(WebKit)
@@ -1279,3 +1280,4 @@ public final class BrowserResourceDiscoveryCoordinator: ObservableObject {
         }
     }
 }
+#endif

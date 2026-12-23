@@ -119,10 +119,12 @@ final class BrowserWebViewSession {
     static let incognitoProcessPool = WKProcessPool()
 
     let tabID: UUID
+    #if !APP_STORE
     let mediaDiscoveryBridge: BrowserMediaDiscoveryBridge
-    let userScriptManager: BrowserUserScriptManager
     let blobCaptureService: BrowserBlobCaptureService
     let mseCaptureService: BrowserMSECaptureService
+    #endif
+    let userScriptManager: BrowserUserScriptManager
     let webView: WKWebView
     let coordinator: BrowserWebViewCoordinator
 
@@ -156,6 +158,7 @@ final class BrowserWebViewSession {
             isCurrentDomainWhitelisted: false
         )
 
+        #if !APP_STORE
         let bridge = BrowserMediaDiscoveryBridge()
         self.mediaDiscoveryBridge = bridge
 
@@ -170,6 +173,7 @@ final class BrowserWebViewSession {
                 .appendingPathComponent("MSEExports", isDirectory: true)
         )
         self.mseCaptureService = mseCaptureService
+        #endif
 
         let diagHandler = BrowserDiagnosticWebKitHandler(tabID: tabID)
         diagHandler.install(on: config)

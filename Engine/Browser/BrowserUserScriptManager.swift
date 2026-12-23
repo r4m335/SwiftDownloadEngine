@@ -46,13 +46,18 @@ public final class BrowserUserScriptManager {
     /// Default user script loaded at .atDocumentStart to intercept and resolve
     /// dynamically signed media and segment URLs (e.g. signature and n-parameter transformation).
     public static var defaultURLResolutionScript: String {
-        BrowserMediaDiscoveryScripts.defaultURLResolutionScript
+        #if !APP_STORE
+        return BrowserMediaDiscoveryScripts.defaultURLResolutionScript
+        #else
+        return ""
+        #endif
     }
 
     private var scripts: [BrowserUserScript] = []
     private var injectedScriptIDsByController: [ObjectIdentifier: Set<String>] = [:]
 
     public init(loadDefaultScript: Bool = true) {
+        #if !APP_STORE
         if loadDefaultScript {
             loadScript(
                 Self.defaultURLResolutionScript,
@@ -61,6 +66,7 @@ public final class BrowserUserScriptManager {
                 forMainFrameOnly: false
             )
         }
+        #endif
     }
 
     public func loadDefaultURLResolutionScript() {

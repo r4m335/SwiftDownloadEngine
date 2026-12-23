@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 #if canImport(CryptoKit)
@@ -1929,3 +1930,4 @@ public enum BlobCaptureBridge {
 // MARK: - Backward compatibility type aliases
 // Keep old names so BrowserView and any surviving prototype-era call sites compile
 // unchanged while the production rename propagates incrementally.
+#endif

@@ -621,9 +621,13 @@ public struct BrowserMediaCandidateCatalog: Sendable, Equatable {
 
             let excess = count - maxCandidatesPerDomain
             for c in domainCandidates.prefix(excess) {
+                #if !APP_STORE
                 if !BrowserResourceDiscoveryCoordinator.isPreservedCandidateOnRescan(c) {
                     toEvictIDs.insert(c.id)
                 }
+                #else
+                toEvictIDs.insert(c.id)
+                #endif
             }
         }
 
@@ -633,9 +637,13 @@ public struct BrowserMediaCandidateCatalog: Sendable, Equatable {
             let excess = remainingCandidates.count - maxTotalCandidates
             let sortedRemaining = remainingCandidates.sorted { candidateRetentionScore($0) < candidateRetentionScore($1) }
             for c in sortedRemaining.prefix(excess) {
+                #if !APP_STORE
                 if !BrowserResourceDiscoveryCoordinator.isPreservedCandidateOnRescan(c) {
                     toEvictIDs.insert(c.id)
                 }
+                #else
+                toEvictIDs.insert(c.id)
+                #endif
             }
         }
 

@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// Page bridge for optional MSE capture. Bytes are copied from `appendBuffer`
@@ -739,3 +740,4 @@ public enum BrowserMSECaptureBridge {
     }
 }
 
+#endif

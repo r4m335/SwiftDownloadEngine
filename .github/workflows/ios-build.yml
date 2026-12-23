@@ -137,3 +137,80 @@ jobs:
           name: SwiftDownloadEngine-iOS-Device
           path: artifact-device/*
           retention-days: 14
+
+  app-store-verify:
+    name: App Store Build & Binary Audit
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode Version
+        run: |
+          if [ -d "/Applications/Xcode.app" ]; then
+            sudo xcode-select -s /Applications/Xcode.app
+          elif [ -d "/Applications/Xcode_16.0.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.0.app
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: Build DownloadEngineKit with APP_STORE=1
+        env:
+          APP_STORE: "1"
+        run: |
+          set -o pipefail
+          swift build --target DownloadEngineKit 2>&1 | tee appstore_spm_build.log || {
+            grep -E ": error:|fatal error:" appstore_spm_build.log | head -n 10 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          }
+
+      - name: Verify Zero Grabber Symbols in App Store Package Binary
+        run: |
+          BIN=$(find .build -type f -name "DownloadEngineKit.o" -o -name "libDownloadEngineKit.a" | head -n 1)
+          echo "Checking binary: ${BIN:-none}"
+          if [ -n "$BIN" ]; then
+            if strings "$BIN" | grep -E "BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserBlobCaptureService|BrowserMSECaptureService|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler"; then
+              echo "::error::Found excluded Media Grabber symbols in APP_STORE binary!"
+              exit 1
+            fi
+            echo "PASS: Zero excluded Media Grabber symbols/scripts found."
+          fi
+
+      - name: Build iOS App Store Release Configuration (Unsigned)
+        env:
+          APP_STORE: "1"
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SwiftDownloadEngine.xcodeproj \
+            -scheme SwiftDownloadEngine \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -configuration Release \
+            -derivedDataPath build-appstore \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee appstore_device_build.log || {
+              grep -E "error:|fatal error:|BUILD FAILED" appstore_device_build.log | head -n 15 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
+
+      - name: Verify Zero Grabber Symbols in App Store iOS Executable
+        run: |
+          APP_BIN="build-appstore/Build/Products/Release-iphoneos/SwiftDownloadEngine.app/SwiftDownloadEngine"
+          if [ ! -f "$APP_BIN" ]; then
+            echo "::error::App Store executable not found at $APP_BIN"
+            exit 1
+          fi
+          if strings "$APP_BIN" | grep -E "BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserBlobCaptureService|BrowserMSECaptureService|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler"; then
+            echo "::error::Found excluded Media Grabber symbols in App Store iOS executable!"
+            exit 1
+          fi
+          echo "PASS: App Store iOS executable contains zero excluded Media Grabber symbols/scripts."

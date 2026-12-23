@@ -1,5 +1,9 @@
 // swift-tools-version: 5.9
 import PackageDescription
+import Foundation
+
+let isAppStoreBuild = ProcessInfo.processInfo.environment["APP_STORE"] == "1"
+let engineSwiftSettings: [SwiftSetting] = isAppStoreBuild ? [.define("APP_STORE")] : []
 
 let package = Package(
     name: "SwiftDownloadEngine",
@@ -34,7 +38,8 @@ let package = Package(
                 .product(name: "Unrar", package: "Unrar.swift"),
                 .product(name: "MPVKit", package: "MPVKit")
             ],
-            path: "Engine"
+            path: "Engine",
+            swiftSettings: engineSwiftSettings
         ),
         .executableTarget(
             name: "DownloadInterruptionCLI",

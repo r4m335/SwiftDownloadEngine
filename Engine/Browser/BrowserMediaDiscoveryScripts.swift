@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// Centralized client-side JavaScript source strings utilized by the browser media
@@ -804,3 +805,4 @@ public enum BrowserMediaDiscoveryScripts {
         """
     }
 }
+#endif

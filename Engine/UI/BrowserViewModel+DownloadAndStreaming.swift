@@ -448,17 +448,17 @@ extension BrowserViewModel {
             self.presentQualityPicker(for: res)
 
         case .mseCapture(let candidate):
-            #if canImport(WebKit)
+            #if canImport(WebKit) && !APP_STORE
             self.startMSECapture(candidate)
             #else
-            self.mseCaptureErrorMessage = "MSE capture requires WebKit."
+            self.mseCaptureErrorMessage = "MSE capture is unavailable in this build."
             #endif
 
         case .blobExport(let candidate):
-            #if canImport(WebKit)
+            #if canImport(WebKit) && !APP_STORE
             self.exportBlobCandidate(candidate)
             #else
-            self.blobCaptureErrorMessage = "Blob export requires WebKit."
+            self.blobCaptureErrorMessage = "Blob export is unavailable in this build."
             #endif
 
         case .direct(let url, let suggestedFilename, _, _, let requestContext):

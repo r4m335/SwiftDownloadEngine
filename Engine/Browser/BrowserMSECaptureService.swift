@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 #if canImport(WebKit)
@@ -395,3 +396,4 @@ public typealias BrowserMSECapturePrototypeAck = BrowserMSECaptureAck
 public typealias BrowserMSECapturePrototypeReceiver = BrowserMSECaptureReceiver
 public typealias BrowserMSECapturePrototypeWebKitHandler = BrowserMSECaptureWebKitHandler
 public typealias BrowserMSECapturePrototypeBridge = BrowserMSECaptureBridge
+#endif
