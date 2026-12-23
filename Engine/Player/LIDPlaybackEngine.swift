@@ -722,6 +722,11 @@ public final class LIDPlaybackEngine: NSObject, ObservableObject, LIDMediaEngine
     }
 
     @MainActor
+    public func searchSubtitlesWithDiagnostics(query: SubtitleSearchQuery) async -> SubtitleSearchOutcome {
+        return await subtitleSearchManager.searchWithDiagnostics(query: query)
+    }
+
+    @MainActor
     public func downloadAndApplySubtitle(result: SubtitleSearchResult, forMediaTitle: String) async throws -> LIDSubtitleTrack {
         let data = try await subtitleSearchManager.download(result: result)
         let localURL = try await subtitleStore.saveSubtitle(

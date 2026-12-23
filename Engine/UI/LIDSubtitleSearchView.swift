@@ -3,24 +3,30 @@ import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Sheet interface enabling anonymous, multi-provider subtitle search and one-tap application directly within the player.
+/// Provider-neutral sheet enabling online subtitle search and one-tap application within the player.
+/// Supports anonymous search/download as well as optional Subtitle Account sign-in.
 public struct LIDSubtitleSearchView: View {
 
     public let mediaTitle: String
+    public let mediaFilename: String?
     @ObservedObject public var engine: LIDPlaybackEngine
+    @StateObject private var authManager = LIDOpenSubtitlesAuthManager.shared
     @Environment(\.presentationMode) private var presentationMode
 
     @State private var searchText: String = ""
-    @State private var selectedLanguage: String = "en"
+    @State private var selectedLanguage: String = "all"
     @State private var isSearching: Bool = false
     @State private var searchResults: [SubtitleSearchResult] = []
     @State private var downloadedSubtitles: [LIDSubtitleTrack] = []
     @State private var downloadingResultId: String? = nil
     @State private var statusMessage: String? = nil
     @State private var errorMessage: String? = nil
+    @State private var showAccountSheet: Bool = false
+    @State private var initialParsedMetadata: ParsedFilenameMetadata? = nil
 
-    public init(mediaTitle: String, engine: LIDPlaybackEngine) {
+    public init(mediaTitle: String, mediaFilename: String? = nil, engine: LIDPlaybackEngine) {
         self.mediaTitle = mediaTitle
+        self.mediaFilename = mediaFilename
         self.engine = engine
     }
 
@@ -61,7 +67,6 @@ public struct LIDSubtitleSearchView: View {
                     .background(fieldBackground)
                     .cornerRadius(10)
 
-                    // Language Filter Picker
                     HStack {
                         Text(L10n.tr("Language:"))
                             .font(.subheadline)
@@ -91,9 +96,9 @@ public struct LIDSubtitleSearchView: View {
                 if isSearching && searchResults.isEmpty {
                     VStack(spacing: 12) {
                         Spacer()
-                        ProgressView("Searching anonymous subtitle databases...")
+                        ProgressView(L10n.tr("Searching for subtitles..."))
                             .font(.subheadline)
-                        Text(L10n.tr("Querying SubtitleDB & OpenSubtitles"))
+                        Text(L10n.tr("Online subtitle search"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Spacer()
@@ -115,7 +120,6 @@ public struct LIDSubtitleSearchView: View {
                     }
                 } else {
                     List {
-                        // Section 1: Search Results
                         Section(header: Text(L10n.tr("Online Results (%@)", String(describing: searchResults.count)))) {
                             ForEach(searchResults) { result in
                                 SubtitleResultRow(
@@ -128,7 +132,6 @@ public struct LIDSubtitleSearchView: View {
                             }
                         }
 
-                        // Section 2: Already Downloaded for this Media
                         if !downloadedSubtitles.isEmpty {
                             Section(header: Text(L10n.tr("Downloaded Subtitles"))) {
                                 ForEach(downloadedSubtitles) { track in
@@ -192,7 +195,7 @@ public struct LIDSubtitleSearchView: View {
                         .padding(8)
                 }
             }
-            .navigationTitle(L10n.tr("Download Subtitles"))
+            .navigationTitle(L10n.tr("Online Subtitle Search"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -202,6 +205,17 @@ public struct LIDSubtitleSearchView: View {
                         presentationMode.wrappedValue.dismiss()
                     }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showAccountSheet = true
+                    } label: {
+                        Image(systemName: authManager.isSignedIn ? "person.crop.circle.fill.badge.checkmark" : "person.crop.circle")
+                    }
+                    .accessibilityLabel(L10n.tr("Subtitle Account"))
+                }
+            }
+            .sheet(isPresented: $showAccountSheet) {
+                SubtitleAccountSheet(authManager: authManager)
             }
             .task {
                 setupInitialQueryAndSearch()
@@ -213,33 +227,58 @@ public struct LIDSubtitleSearchView: View {
     // MARK: - Actions
 
     private func setupInitialQueryAndSearch() {
-        let parsed = LIDFilenameMetadataParser.parse(mediaTitle)
+        let preferredSource: String
+        if let filename = mediaFilename?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !filename.isEmpty {
+            let parsedFile = LIDFilenameMetadataParser.parse(filename)
+            let parsedTitle = LIDFilenameMetadataParser.parse(mediaTitle)
+            // Prefer whichever string actually contains episode/year/release metadata.
+            if parsedFile.season != nil || parsedFile.year != nil || parsedFile.releaseGroup != nil {
+                preferredSource = filename
+                self.initialParsedMetadata = parsedFile
+            } else {
+                preferredSource = mediaTitle.isEmpty ? filename : mediaTitle
+                self.initialParsedMetadata = parsedTitle
+            }
+        } else {
+            preferredSource = mediaTitle
+            self.initialParsedMetadata = LIDFilenameMetadataParser.parse(mediaTitle)
+        }
+
+        let parsed = self.initialParsedMetadata ?? LIDFilenameMetadataParser.parse(preferredSource)
         self.searchText = parsed.fullSearchString
         performSearch()
     }
 
     private func performSearch() {
-        guard !searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let trimmed = searchText.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
         isSearching = true
         errorMessage = nil
         statusMessage = nil
 
-        let parsed = LIDFilenameMetadataParser.parse(searchText)
+        let parsed = LIDFilenameMetadataParser.parse(trimmed)
+        let baseline = initialParsedMetadata
         let query = SubtitleSearchQuery(
             query: parsed.title,
-            season: parsed.season,
-            episode: parsed.episode,
-            year: parsed.year,
-            releaseGroup: parsed.releaseGroup,
+            rawFilename: mediaFilename ?? baseline?.rawFilename,
+            season: parsed.season ?? baseline?.season,
+            episode: parsed.episode ?? baseline?.episode,
+            year: parsed.year ?? baseline?.year,
+            releaseGroup: parsed.releaseGroup ?? baseline?.releaseGroup,
+            resolution: parsed.resolution ?? baseline?.resolution,
+            sourceRip: parsed.sourceRip ?? baseline?.sourceRip,
             language: selectedLanguage
         )
 
         Task {
-            let results = await engine.searchSubtitles(query: query)
+            let outcome = await engine.searchSubtitlesWithDiagnostics(query: query)
             await MainActor.run {
-                self.searchResults = results
+                self.searchResults = outcome.results
                 self.isSearching = false
-                if results.isEmpty {
+                if let diagnosticError = outcome.userFriendlyErrorMessage {
+                    self.errorMessage = diagnosticError
+                } else if outcome.results.isEmpty {
                     self.errorMessage = "No matching subtitles found for this title."
                 }
             }
@@ -302,7 +341,88 @@ public struct LIDSubtitleSearchView: View {
     }
 }
 
-/// A single row representing an online subtitle search result.
+/// Optional account sheet for higher subtitle download quotas. Anonymous search always works without signing in.
+private struct SubtitleAccountSheet: View {
+    @ObservedObject var authManager: LIDOpenSubtitlesAuthManager
+    @Environment(\.presentationMode) private var presentationMode
+    @State private var username: String = ""
+    @State private var password: String = ""
+
+    var body: some View {
+        NavigationView {
+            Form {
+                if authManager.isSignedIn {
+                    Section(header: Text(L10n.tr("Subtitle Account"))) {
+                        HStack {
+                            Text(L10n.tr("Signed in"))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text(authManager.accountUsername ?? "Account")
+                                .fontWeight(.medium)
+                        }
+                        Button(role: .destructive) {
+                            Task {
+                                await authManager.signOut()
+                            }
+                        } label: {
+                            Text(L10n.tr("Sign Out"))
+                        }
+                    }
+                } else {
+                    Section(
+                        header: Text(L10n.tr("Subtitle Account")),
+                        footer: Text(L10n.tr("Signing in is optional. You can search and download subtitles anonymously."))
+                    ) {
+                        TextField(L10n.tr("Username"), text: $username)
+                            #if os(iOS)
+                            .autocapitalization(.none)
+                            #endif
+                            .disableAutocorrection(true)
+                        SecureField(L10n.tr("Password"), text: $password)
+                        Button {
+                            Task {
+                                try? await authManager.signIn(username: username, password: password)
+                                if authManager.isSignedIn {
+                                    password = ""
+                                    presentationMode.wrappedValue.dismiss()
+                                }
+                            }
+                        } label: {
+                            if authManager.isBusy {
+                                ProgressView()
+                            } else {
+                                Text(L10n.tr("Sign In"))
+                                    .fontWeight(.semibold)
+                            }
+                        }
+                        .disabled(authManager.isBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                    }
+                }
+
+                if let err = authManager.lastErrorMessage, !err.isEmpty {
+                    Section {
+                        Text(err)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
+                }
+            }
+            .navigationTitle(L10n.tr("Subtitle Account"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.tr("Close")) {
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A single provider-neutral row representing an online subtitle search result.
 private struct SubtitleResultRow: View {
     let result: SubtitleSearchResult
     let isDownloading: Bool
@@ -310,7 +430,6 @@ private struct SubtitleResultRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            // Language badge
             Text(result.languageCode.uppercased())
                 .scaledFont(size: 11, weight: .bold)
                 .foregroundColor(.white)
@@ -325,7 +444,7 @@ private struct SubtitleResultRow: View {
                     .lineLimit(2)
 
                 HStack(spacing: 6) {
-                    Text(result.providerName)
+                    Text(L10n.tr("Subtitle source"))
                         .font(.caption2)
                         .foregroundColor(.secondary)
 
@@ -363,6 +482,7 @@ private struct SubtitleResultRow: View {
                         .font(.title2)
                         .foregroundColor(.accentColor)
                 }
+                .accessibilityLabel(L10n.tr("Download Subtitle"))
                 .buttonStyle(BorderlessButtonStyle())
             }
         }

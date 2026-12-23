@@ -279,7 +279,7 @@
 "Progress" = "Fortschritt";
 "Project Information" = "Projektinformationen";
 "Quality Discovery Incomplete" = "Qualitätserkennung unvollständig";
-"Querying SubtitleDB & OpenSubtitles" = "SubtitleDB & OpenSubtitles werden abgefragt";
+"Querying SubtitleDB & OpenSubtitles" = "Online-Untertitelquellen werden durchsucht";
 "Querying trackers..." = "Tracker werden abgefragt...";
 "Queue Priority" = "Warteschlangenpriorität";
 "Quick Access" = "Schnellzugriff";

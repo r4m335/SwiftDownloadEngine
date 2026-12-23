@@ -22,31 +22,43 @@ public enum SubtitleMatchQuality: String, Codable, CaseIterable, Sendable {
 /// Query parameters for searching subtitles across providers.
 public struct SubtitleSearchQuery: Equatable, Sendable {
     public var query: String
+    public var rawFilename: String?
     public var season: Int?
     public var episode: Int?
     public var year: Int?
     public var releaseGroup: String?
+    public var resolution: String?
+    public var sourceRip: String?
     public var language: String // e.g. "all", "en", "es", "fr"
     public var imdbId: String?
+    public var movieHash: String?
     public var infoHash: String?
 
     public init(
         query: String,
+        rawFilename: String? = nil,
         season: Int? = nil,
         episode: Int? = nil,
         year: Int? = nil,
         releaseGroup: String? = nil,
+        resolution: String? = nil,
+        sourceRip: String? = nil,
         language: String = "all",
         imdbId: String? = nil,
+        movieHash: String? = nil,
         infoHash: String? = nil
     ) {
         self.query = query
+        self.rawFilename = rawFilename
         self.season = season
         self.episode = episode
         self.year = year
         self.releaseGroup = releaseGroup
+        self.resolution = resolution
+        self.sourceRip = sourceRip
         self.language = language
         self.imdbId = imdbId
+        self.movieHash = movieHash
         self.infoHash = infoHash
     }
 
@@ -79,6 +91,11 @@ public struct SubtitleSearchResult: Identifiable, Equatable, Hashable, Sendable 
     public let isHearingImpaired: Bool
     public var matchQuality: SubtitleMatchQuality
     public var score: Int
+    public let season: Int?
+    public let episode: Int?
+    public let imdbId: String?
+    public let remoteFileID: String?
+    public let isExactHashMatch: Bool
 
     public init(
         id: String,
@@ -92,7 +109,12 @@ public struct SubtitleSearchResult: Identifiable, Equatable, Hashable, Sendable 
         downloadCount: Int? = nil,
         isHearingImpaired: Bool = false,
         matchQuality: SubtitleMatchQuality = .keywordMatch,
-        score: Int = 0
+        score: Int = 0,
+        season: Int? = nil,
+        episode: Int? = nil,
+        imdbId: String? = nil,
+        remoteFileID: String? = nil,
+        isExactHashMatch: Bool = false
     ) {
         self.id = id
         self.providerName = providerName
@@ -106,6 +128,11 @@ public struct SubtitleSearchResult: Identifiable, Equatable, Hashable, Sendable 
         self.isHearingImpaired = isHearingImpaired
         self.matchQuality = matchQuality
         self.score = score
+        self.season = season
+        self.episode = episode
+        self.imdbId = imdbId
+        self.remoteFileID = remoteFileID
+        self.isExactHashMatch = isExactHashMatch
     }
 
     public var displayTitle: String {
@@ -116,7 +143,34 @@ public struct SubtitleSearchResult: Identifiable, Equatable, Hashable, Sendable 
     }
 }
 
-/// Common protocol implemented by all anonymous subtitle providers.
+/// Aggregated search outcome distinguishing genuine empty results from provider errors.
+public struct SubtitleSearchOutcome: Equatable, Sendable {
+    public let results: [SubtitleSearchResult]
+    public let failedProviderCount: Int
+    public let totalProviderCount: Int
+    public let hadRateLimit: Bool
+    public let userFriendlyErrorMessage: String?
+
+    public init(
+        results: [SubtitleSearchResult],
+        failedProviderCount: Int = 0,
+        totalProviderCount: Int = 0,
+        hadRateLimit: Bool = false,
+        userFriendlyErrorMessage: String? = nil
+    ) {
+        self.results = results
+        self.failedProviderCount = failedProviderCount
+        self.totalProviderCount = totalProviderCount
+        self.hadRateLimit = hadRateLimit
+        self.userFriendlyErrorMessage = userFriendlyErrorMessage
+    }
+
+    public var isPartialResult: Bool {
+        !results.isEmpty && failedProviderCount > 0
+    }
+}
+
+/// Common protocol implemented by all online subtitle providers.
 public protocol SubtitleProvider: Sendable {
     var providerName: String { get }
     func search(query: SubtitleSearchQuery) async throws -> [SubtitleSearchResult]

@@ -631,7 +631,11 @@ public struct LIDPlayerView: View {
             trackSelectionSheetView
         }
         .sheet(isPresented: $showSubtitleSearchSheet) {
-            LIDSubtitleSearchView(mediaTitle: engine.currentSource?.title ?? "", engine: engine)
+            LIDSubtitleSearchView(
+                mediaTitle: engine.currentSource?.title ?? "",
+                mediaFilename: engine.currentSource?.url?.lastPathComponent,
+                engine: engine
+            )
         }
         .sheet(isPresented: $showDiagnosticsSheet) {
             DiagnosticLogView()

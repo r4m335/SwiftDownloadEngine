@@ -78,33 +78,26 @@ public final class LIDFilenameMetadataParser: Sendable {
             }
         }
 
-        // 3. Extract Season & Episode (e.g. S02E05 or 2x05)
+        // 3. Extract Season & Episode (S01E05, S1E5, 1x05, 1x5, Season 1 Episode 5)
         var season: Int? = nil
         var episode: Int? = nil
         var boundaryIndex: String.Index? = nil
 
-        let sePattern = #"(?i)\bS(\d{1,2})E(\d{1,2})\b"#
-        if let regex = tryLogged({ try NSRegularExpression(pattern: sePattern) }),
-           let match = regex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)) {
-            if let sRange = Range(match.range(at: 1), in: base),
+        let episodePatterns = [
+            #"(?i)\bS(\d{1,2})\s*E(\d{1,2})\b"#,
+            #"(?i)\b(\d{1,2})x(\d{1,2})\b"#,
+            #"(?i)\bseason[\s._-]+(\d{1,2})[\s._-]+episode[\s._-]+(\d{1,2})\b"#
+        ]
+        for pattern in episodePatterns {
+            if let regex = tryLogged({ try NSRegularExpression(pattern: pattern) }),
+               let match = regex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)),
+               let sRange = Range(match.range(at: 1), in: base),
                let eRange = Range(match.range(at: 2), in: base),
                let fullRange = Range(match.range, in: base) {
                 season = Int(base[sRange])
                 episode = Int(base[eRange])
                 boundaryIndex = fullRange.lowerBound
-            }
-        } else {
-            // Check alternate pattern: 2x05
-            let altPattern = #"(?i)\b(\d{1,2})x(\d{1,2})\b"#
-            if let regex = tryLogged({ try NSRegularExpression(pattern: altPattern) }),
-               let match = regex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)) {
-                if let sRange = Range(match.range(at: 1), in: base),
-                   let eRange = Range(match.range(at: 2), in: base),
-                   let fullRange = Range(match.range, in: base) {
-                    season = Int(base[sRange])
-                    episode = Int(base[eRange])
-                    boundaryIndex = fullRange.lowerBound
-                }
+                break
             }
         }
 

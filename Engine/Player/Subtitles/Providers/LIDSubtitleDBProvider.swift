@@ -67,9 +67,15 @@ public final class LIDSubtitleDBProvider: SubtitleProvider {
             return []
         }
 
-        guard http.statusCode == 200 else {
-            // Silently handle 404 (not found) or 429/500 without crashing
+        if http.statusCode == 429 {
+            let retry = http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
+            throw SubtitleProviderError.rateLimited(retryAfterSeconds: retry)
+        }
+        if http.statusCode == 404 {
             return []
+        }
+        guard http.statusCode == 200 else {
+            throw SubtitleProviderError.badStatus(http.statusCode, nil)
         }
 
         // 4. Parse response JSON

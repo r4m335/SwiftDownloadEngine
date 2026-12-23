@@ -305,7 +305,7 @@
 "Progress" = "Progreso";
 "Project Information" = "Información del proyecto";
 "Quality Discovery Incomplete" = "Descubrimiento de calidad incompleto";
-"Querying SubtitleDB & OpenSubtitles" = "Consultando SubtitleDB y OpenSubtitles";
+"Querying SubtitleDB & OpenSubtitles" = "Buscando en fuentes de subtítulos en línea";
 "Querying trackers..." = "Consultando rastreadores...";
 "Queue Priority" = "Prioridad en cola";
 "Quick Access" = "Acceso rápido";

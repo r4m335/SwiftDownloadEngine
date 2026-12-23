@@ -41,54 +41,55 @@ public final class LIDSubtitlesWebsiteProvider: SubtitleProvider {
         request.setValue("Mozilla/5.0 (compatible; LIDDownloadManager/1.0)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        do {
-            let (data, response) = try await urlSession.data(for: request)
-            guard let http = response as? HTTPURLResponse else { return [] }
+        let (data, response) = try await urlSession.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw SubtitleProviderError.invalidResponse
+        }
 
-            if http.statusCode == 429 {
-                // Rate limit reached for guest tier: gracefully return empty results
-                return []
-            }
-
-            guard http.statusCode == 200 else { return [] }
-
-            guard let json = tryLogged({ try JSONSerialization.jsonObject(with: data) }) as? [String: Any],
-                  let resultsArray = (json["results"] as? [[String: Any]]) ?? (json["subtitles"] as? [[String: Any]]) else {
-                return []
-            }
-
-            var results: [SubtitleSearchResult] = []
-            for item in resultsArray {
-                guard let id = (item["id"] as? String) ?? ((item["id"] as? Int).map(String.init)),
-                      let urlStr = (item["download_url"] as? String) ?? (item["url"] as? String),
-                      let downloadURL = URL(string: urlStr) else {
-                    continue
-                }
-
-                let lang = (item["language"] as? String) ?? "en"
-                let releaseName = (item["release_name"] as? String) ?? (item["title"] as? String)
-
-                let result = SubtitleSearchResult(
-                    id: "subtitles_website_\(id)",
-                    providerName: providerName,
-                    title: query.query,
-                    releaseName: releaseName,
-                    languageCode: SubtitleLanguageCatalog.to2LetterCode(lang),
-                    languageDisplayName: SubtitleLanguageCatalog.displayName(for: lang),
-                    format: (item["format"] as? String) ?? "srt",
-                    downloadURL: downloadURL,
-                    downloadCount: item["downloads"] as? Int,
-                    isHearingImpaired: (item["hearing_impaired"] as? Bool) ?? false,
-                    matchQuality: query.season != nil ? .exactEpisode : .keywordMatch,
-                    score: 45
-                )
-                results.append(result)
-            }
-            return results
-        } catch {
-            // Fail-soft: network errors do not disrupt the broader search workflow
+        if http.statusCode == 429 {
+            let retry = http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
+            throw SubtitleProviderError.rateLimited(retryAfterSeconds: retry)
+        }
+        if http.statusCode == 404 {
             return []
         }
+        guard http.statusCode == 200 else {
+            throw SubtitleProviderError.badStatus(http.statusCode, nil)
+        }
+
+        guard let json = tryLogged({ try JSONSerialization.jsonObject(with: data) }) as? [String: Any],
+              let resultsArray = (json["results"] as? [[String: Any]]) ?? (json["subtitles"] as? [[String: Any]]) else {
+            return []
+        }
+
+        var results: [SubtitleSearchResult] = []
+        for item in resultsArray {
+            guard let id = (item["id"] as? String) ?? ((item["id"] as? Int).map(String.init)),
+                  let urlStr = (item["download_url"] as? String) ?? (item["url"] as? String),
+                  let downloadURL = URL(string: urlStr) else {
+                continue
+            }
+
+            let lang = (item["language"] as? String) ?? "en"
+            let releaseName = (item["release_name"] as? String) ?? (item["title"] as? String)
+
+            let result = SubtitleSearchResult(
+                id: "subtitles_website_\(id)",
+                providerName: providerName,
+                title: query.query,
+                releaseName: releaseName,
+                languageCode: SubtitleLanguageCatalog.to2LetterCode(lang),
+                languageDisplayName: SubtitleLanguageCatalog.displayName(for: lang),
+                format: (item["format"] as? String) ?? "srt",
+                downloadURL: downloadURL,
+                downloadCount: item["downloads"] as? Int,
+                isHearingImpaired: (item["hearing_impaired"] as? Bool) ?? false,
+                matchQuality: query.season != nil ? .exactEpisode : .keywordMatch,
+                score: 45
+            )
+            results.append(result)
+        }
+        return results
     }
 
     public func download(result: SubtitleSearchResult) async throws -> Data {
