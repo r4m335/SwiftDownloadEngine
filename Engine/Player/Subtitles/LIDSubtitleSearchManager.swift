@@ -217,7 +217,7 @@ public actor LIDSubtitleSearchManager {
         var score = result.matchQuality.badgePriority
 
         if result.isExactHashMatch || result.matchQuality == .exactHash {
-            score += 40
+            score += 100
         }
 
         // Exact IMDb + season + episode bonus
