@@ -36,6 +36,7 @@ public typealias BrowserMediaCandidate = WebpageResource
 /// Pure classification and identity rules shared by DOM and dynamic browser
 /// discovery. It never performs network requests or reads browser credentials.
 public enum BrowserMediaCandidateClassifier {
+    #if !APP_STORE
     public static func classify(
         observation: BrowserMediaDiscoveryObservation,
         now: Date = Date()
@@ -286,6 +287,7 @@ public enum BrowserMediaCandidateClassifier {
             navigationGeneration: observation.navigationGeneration
         )
     }
+    #endif
 
     public static func classify(
         resource: WebpageResource,
@@ -666,6 +668,7 @@ public struct BrowserMediaCandidateCatalog: Sendable, Equatable {
         return false
     }
 
+    #if !APP_STORE
     @discardableResult
     public mutating func ingest(
         observation: BrowserMediaDiscoveryObservation,
@@ -676,6 +679,7 @@ public struct BrowserMediaCandidateCatalog: Sendable, Equatable {
         }
         return merge(candidate)
     }
+    #endif
 
     @discardableResult
     public mutating func ingest(

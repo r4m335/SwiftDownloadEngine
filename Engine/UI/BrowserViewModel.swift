@@ -156,23 +156,29 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var resourceGroupingOption: ResourceGroupingOption = .none
     @Published public var discoveredResources: [WebpageResource] = [] {
         didSet {
+            #if !APP_STORE
             if discoveryCoordinator.discoveredResources != discoveredResources {
                 discoveryCoordinator.discoveredResources = discoveredResources
             }
+            #endif
         }
     }
     @Published public var variantStreamItems: [String: HLSVariantStreamItem] = [:] {
         didSet {
+            #if !APP_STORE
             if discoveryCoordinator.variantStreamItems != variantStreamItems {
                 discoveryCoordinator.variantStreamItems = variantStreamItems
             }
+            #endif
         }
     }
     @Published public var selectedResourceIDs: Set<String> = [] {
         didSet {
+            #if !APP_STORE
             if discoveryCoordinator.selectedResourceIDs != selectedResourceIDs {
                 discoveryCoordinator.selectedResourceIDs = selectedResourceIDs
             }
+            #endif
         }
     }
     @Published public var resourceScanError: String? = nil

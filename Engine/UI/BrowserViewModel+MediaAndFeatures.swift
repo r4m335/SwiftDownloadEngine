@@ -539,6 +539,7 @@ extension BrowserViewModel {
         #endif
     }
 
+    #if !APP_STORE
     func handleMediaDiscoveryObservation(
         _ observation: BrowserMediaDiscoveryObservation,
         tabID: UUID? = nil
@@ -585,43 +586,54 @@ extension BrowserViewModel {
             streamingOrchestrator: streamingOrchestrator
         )
     }
+    #endif
 
     func publishMediaCandidates() {
+        #if !APP_STORE
         discoveryCoordinator.publishMediaCandidates(activeTabID: activeTabID)
+        #endif
     }
 
+    #if !APP_STORE
     func ingestMediaObservation(
         _ observation: BrowserMediaDiscoveryObservation,
         tabID: UUID?
     ) {
         discoveryCoordinator.ingestMediaObservation(observation, tabID: tabID, activeTabID: activeTabID)
     }
+    #endif
 
     public func ingestMediaResources(
         _ resources: [WebpageResource],
         tabID: UUID? = nil,
         updateCatalog: Bool = true
     ) {
+        #if !APP_STORE
         discoveryCoordinator.ingestMediaResources(
             resources,
             tabID: tabID,
             activeTabID: activeTabID,
             updateCatalog: updateCatalog
         )
+        #endif
     }
 
     public func ingestMediaResource(
         _ resource: WebpageResource,
         tabID: UUID? = nil
     ) {
+        #if !APP_STORE
         discoveryCoordinator.ingestMediaResource(resource, tabID: tabID, activeTabID: activeTabID)
+        #endif
     }
 
     public func ingestMediaCandidates(
         _ candidates: [BrowserMediaCandidate],
         tabID: UUID? = nil
     ) {
+        #if !APP_STORE
         discoveryCoordinator.ingestMediaCandidates(candidates, tabID: tabID, activeTabID: activeTabID)
+        #endif
     }
 
     public func ingestMediaCandidate(
