@@ -361,6 +361,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     /// Persists the active tab's resource inspector state into its tab-scoped caches.
     public func saveActiveTabResourceState() {
+        #if !APP_STORE
         guard let current = activeTabID else { return }
         discoveryCoordinator.discoveredResources = discoveredResources
         discoveryCoordinator.variantStreamItems = variantStreamItems
@@ -371,10 +372,12 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             sortDirection: resourceSortDirection,
             groupingOption: resourceGroupingOption
         )
+        #endif
     }
 
     /// Restores a given tab's resource inspector state into the published properties.
     public func restoreTabResourceState(for tabID: UUID?) {
+        #if !APP_STORE
         let restored = discoveryCoordinator.restoreTabState(for: tabID)
         discoveredResources = restored.resources
         variantStreamItems = restored.variants
@@ -384,17 +387,22 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             resourceSortDirection = restored.sortDirection
             resourceGroupingOption = restored.group
         }
+        #endif
     }
 
     /// Returns the comprehensive tab-scoped resource state for a given tab (or the active tab).
     public func resourceState(for tabID: UUID? = nil) -> BrowserTabResourceState {
-        discoveryCoordinator.resourceState(
+        #if !APP_STORE
+        return discoveryCoordinator.resourceState(
             for: tabID,
             activeTabID: activeTabID,
             sortOption: resourceSortOption,
             sortDirection: resourceSortDirection,
             groupingOption: resourceGroupingOption
         )
+        #else
+        return BrowserTabResourceState()
+        #endif
     }
 
 #if !APP_STORE

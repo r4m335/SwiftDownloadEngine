@@ -647,11 +647,13 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             url: webView.url,
             tabID: tabID
         )
+        #if !APP_STORE
         Task { @MainActor [weak self] in
             guard let self, let tabID = self.tabID else { return }
             self.viewModel?.handleBlobProcessTermination(for: tabID)
             self.viewModel?.handleMSEProcessTermination(for: tabID)
         }
+        #endif
         guard webView.url != nil else { return }
         webView.reload()
     }
