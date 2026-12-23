@@ -150,11 +150,13 @@ extension BrowserViewModel {
     /// directly into discoveredResources, ensuring the resource grabber can display
     /// grabbed links immediately without waiting for DOM evaluation or showing a blocking spinner.
     public func syncMediaCandidatesToDiscoveredResources(for tabID: UUID? = nil) {
+#if !APP_STORE
         discoveryCoordinator.discoveredResources = discoveredResources
         discoveryCoordinator.variantStreamItems = variantStreamItems
         discoveryCoordinator.selectedResourceIDs = selectedResourceIDs
         discoveryCoordinator.syncMediaCandidatesToDiscoveredResources(for: tabID, activeTabID: activeTabID)
         discoveredResources = discoveryCoordinator.discoveredResources
+#endif
     }
 
         public func openResourceInspector() {
@@ -1002,10 +1004,12 @@ extension BrowserViewModel {
         let targets = resources ?? discoveredResources
         let targetTabID = tabID ?? activeTabID
         let pageTitle = targetTabID.flatMap { tabManager.tab(withID: $0)?.title } ?? self.pageTitle
+#if !APP_STORE
         discoveryCoordinator.discoveredResources = discoveredResources
         discoveryCoordinator.variantStreamItems = variantStreamItems
         discoveryCoordinator.selectedResourceIDs = selectedResourceIDs
         discoveryCoordinator.expandStreamingManifests(in: targets, tabID: tabID, activeTabID: activeTabID, pageTitle: pageTitle)
+#endif
     }
 
 }

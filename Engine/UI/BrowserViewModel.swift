@@ -378,6 +378,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         )
     }
 
+#if !APP_STORE
     /// Returns discovered resources for a specific tab without requiring a tab switch.
     public func discoveredResources(for tabID: UUID? = nil) -> [WebpageResource] {
         discoveryCoordinator.discoveredResources(for: tabID, activeTabID: activeTabID)
@@ -444,6 +445,21 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public func cancelInFlightProbes(for tabID: UUID) {
         discoveryCoordinator.cancelInFlightProbes(for: tabID)
     }
+
+#else
+    public func discoveredResources(for tabID: UUID? = nil) -> [WebpageResource] { [] }
+    public func variantStreamItems(for tabID: UUID? = nil) -> [String: HLSVariantStreamItem] { [:] }
+    public func selectedResourceIDs(for tabID: UUID? = nil) -> Set<String> { [] }
+    public func isResourceSelected(_ id: String, tabID: UUID? = nil) -> Bool { false }
+    public func toggleResourceSelection(_ id: String, tabID: UUID? = nil) {}
+    public func selectResource(_ id: String, tabID: UUID? = nil) {}
+    public func setDiscoveredResources(_ resources: [WebpageResource], for tabID: UUID? = nil) {}
+    public func setVariantStreamItems(_ items: [HLSVariantStreamItem], for tabID: UUID? = nil) {}
+    public func deselectResource(_ id: String, tabID: UUID? = nil) {}
+    public func selectAllResources(tabID: UUID? = nil) {}
+    public func deselectAllResources(tabID: UUID? = nil) {}
+    public func cancelInFlightProbes(for tabID: UUID) {}
+#endif
 
         // Streaming proposal/execution state. The orchestrator remains the only
     // owner of transfer execution; the browser owns confirmation presentation.
@@ -560,8 +576,13 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     var tabManager = BrowserTabManager()
     private var incognitoWebsiteDisplayOverrides: [String: BrowserWebsiteDisplayMode] = [:]
     public var mediaCandidateCatalogs: [UUID: BrowserMediaCandidateCatalog] {
+        #if !APP_STORE
         get { discoveryCoordinator.mediaCandidateCatalogs }
         set { discoveryCoordinator.mediaCandidateCatalogs = newValue }
+        #else
+        get { [:] }
+        set {}
+        #endif
     }
 
     #if canImport(WebKit)
@@ -832,6 +853,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         super.init()
         self.tabPreviewCache.pruneOrphanedPreviews(activeTabIDs: Set(self.tabManager.tabs.map(\.id)))
         self.permissionCoordinator.provider = self
+#if !APP_STORE
         discoveryCoordinator.onStateChanged = { [weak self] in
             guard let self = self else { return }
             self.discoveredResources = self.discoveryCoordinator.discoveredResources
@@ -851,6 +873,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             }
             return self.pageTitle.isEmpty ? nil : self.pageTitle
         }
+#endif
 
         #if canImport(WebKit)
         let blocker = self.contentBlocker
@@ -1519,8 +1542,10 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         tabSelectedResourceIDs.removeValue(forKey: id)
         tabResourceStates.removeValue(forKey: id)
         #if canImport(WebKit)
+#if !APP_STORE
         cancelBlobCapture(for: id)
         cancelMSECapture(for: id)
+#endif
         pendingNavigationURLs.removeValue(forKey: id)
         tabNavigationGenerations.removeValue(forKey: id)
         tabNavigationTargets.removeValue(forKey: id)
@@ -2200,11 +2225,13 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     public func resetMediaDiscovery(for tabID: UUID) {
+        #if !APP_STORE
         cancelInFlightProbes(for: tabID)
         cancelBlobCapture(for: tabID)
         cancelMSECapture(for: tabID)
         tabSessions[tabID]?.mediaDiscoveryBridge.reset()
         discoveryCoordinator.clearDiscoveryState(for: tabID, activeTabID: activeTabID)
+        #endif
     }
     #endif
 

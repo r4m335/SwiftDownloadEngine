@@ -259,7 +259,9 @@ final class BrowserWebViewSession {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
         webView.configuration.userContentController.removeAllUserScripts()
         userScriptManager.clearInjectedTracking(for: webView.configuration.userContentController)
+#if !APP_STORE
         mediaDiscoveryBridge.reset()
+#endif
     }
 }
 
@@ -376,7 +378,9 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             }
             vm.isLoading = true
             vm.errorMessage = nil
+#if !APP_STORE
             vm.mediaDiscoveryBridge.reset()
+#endif
             if let url = webView.url, url.absoluteString != "about:blank" {
                 vm.currentURL = url
                 vm.urlInputText = url.absoluteString
@@ -417,9 +421,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         if let host = webView.url?.host, let vm = viewModel {
             if let tabID = self.tabID {
                 guard vm.isNavigationCurrent(tabID: tabID, generation: capturedGen, url: webView.url) else { return }
+#if !APP_STORE
                 vm.discoveryCoordinator.cancelInFlightProbes(for: tabID)
                 vm.discoveryCoordinator.setNavigationGeneration(capturedGen, for: tabID)
                 vm.discoveryCoordinator.nextDocumentGeneration(for: tabID)
+#endif
             }
             vm.recordTabOrigin(host, for: tabID)
             let isWhitelisted = BrowserDomainMatcher.isDomainWhitelisted(

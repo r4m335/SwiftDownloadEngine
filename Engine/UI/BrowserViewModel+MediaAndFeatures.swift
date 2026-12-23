@@ -508,6 +508,7 @@ extension BrowserViewModel {
             isScanningResources = false
             return
         }
+        #if !APP_STORE
         #if canImport(WebKit)
         guard let wv = activeSessionWebView else {
             isScanningResources = false
@@ -536,6 +537,9 @@ extension BrowserViewModel {
             includeNonVideo: includeNonVideo,
             evaluateScript: nil
         )
+        #endif
+        #else
+        isScanningResources = false
         #endif
     }
 
@@ -1459,7 +1463,7 @@ extension BrowserViewModel {
 
     @MainActor
     public func resolveMediaURL(_ rawURL: URL) async throws -> URL {
-        #if canImport(WebKit)
+        #if canImport(WebKit) && !APP_STORE
         let activeWebView = self.webView ?? (activeTabID.flatMap { tabSessions[$0]?.webView })
         guard let activeWebView else { return rawURL }
         return await mediaDiscoveryBridge.resolveMediaURL(rawURL, on: activeWebView)
@@ -1475,7 +1479,7 @@ extension BrowserViewModel {
 
     @MainActor
     public func fetchManifestText(from url: URL, maxBytes: Int) async throws -> String {
-        #if canImport(WebKit)
+        #if canImport(WebKit) && !APP_STORE
         let activeWebView = self.webView ?? (activeTabID.flatMap { tabSessions[$0]?.webView })
         guard let activeWebView else {
             throw StreamingManifestLoadError.browserFetchUnavailable
