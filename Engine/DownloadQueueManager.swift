@@ -262,7 +262,7 @@ public actor DownloadQueueManager {
         case .directHTTP:
             break
         case .mustUseBlobCaptureService:
-            throw DownloadQueueError.unsupportedScheme("Unsupported URL scheme 'blob'. Blob URLs must be captured in-browser via BrowserBlobCaptureService.")
+            throw DownloadQueueError.unsupportedScheme("Unsupported URL scheme 'blob'. Only HTTP and HTTPS URLs can be downloaded.")
         case .unsupported(let scheme, _):
             if scheme == "http" || scheme == "https" {
                 throw DownloadQueueError.invalidURL("Download URL must have a valid non-empty host: \(BrowserURLResolver.sanitizeURLForLogging(request.url))")
@@ -313,7 +313,7 @@ public actor DownloadQueueManager {
             case .directHTTP:
                 break
             case .mustUseBlobCaptureService:
-                throw DownloadQueueError.unsupportedScheme("Unsupported URL scheme 'blob'. Blob URLs must be captured in-browser via BrowserBlobCaptureService.")
+                throw DownloadQueueError.unsupportedScheme("Unsupported URL scheme 'blob'. Only HTTP and HTTPS URLs can be downloaded.")
             case .unsupported(let scheme, _):
                 if scheme == "http" || scheme == "https" {
                     throw DownloadQueueError.invalidURL("Download URL must have a valid non-empty host: \(BrowserURLResolver.sanitizeURLForLogging(req.url))")

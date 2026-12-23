@@ -209,8 +209,10 @@ jobs:
             echo "::error::App Store executable not found at $APP_BIN"
             exit 1
           fi
-          if strings "$APP_BIN" | grep -E "BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserBlobCaptureService|BrowserMSECaptureService|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler"; then
-            echo "::error::Found excluded Media Grabber symbols in App Store iOS executable!"
+          MATCHES=$(strings "$APP_BIN" | grep -E "BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserBlobCaptureService|BrowserMSECaptureService|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler" || true)
+          if [ -n "$MATCHES" ]; then
+            echo "::error::Found excluded Media Grabber symbols in App Store iOS executable:"
+            echo "$MATCHES" | head -n 20
             exit 1
           fi
           echo "PASS: App Store iOS executable contains zero excluded Media Grabber symbols/scripts."

@@ -625,7 +625,7 @@ public actor DownloadCoordinator {
         case .directHTTP:
             break
         case .mustUseBlobCaptureService:
-            throw DownloadCoordinatorError.invalidRequest(reason: "Unsupported URL scheme 'blob'. Blob URLs must be captured in-browser via BrowserBlobCaptureService.")
+            throw DownloadCoordinatorError.invalidRequest(reason: "Unsupported URL scheme 'blob'. Only HTTP and HTTPS URLs can be downloaded.")
         case .unsupported(let scheme, _):
             let schemeName = scheme.isEmpty ? "unknown" : scheme
             throw DownloadCoordinatorError.invalidRequest(reason: "Unsupported URL scheme '\(schemeName)'. Only HTTP and HTTPS URLs can be downloaded directly.")

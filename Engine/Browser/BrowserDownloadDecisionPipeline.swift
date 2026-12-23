@@ -230,11 +230,19 @@ public enum BrowserDownloadDecisionPipeline {
                     reason: "Unsupported Blob"
                 )
             }
+            #if !APP_STORE
             return BrowserDownloadDecision(
                 action: .blobExport(candidate: candidate),
                 candidate: candidate,
                 reason: "In-memory Blob export via BrowserBlobCaptureService"
             )
+            #else
+            return BrowserDownloadDecision(
+                action: .unsupported(reason: "Blob export is not available in this build."),
+                candidate: candidate,
+                reason: "Blob export excluded from App Store build"
+            )
+            #endif
         }
 
         // 5. Direct Media / Direct File
