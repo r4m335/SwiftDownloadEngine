@@ -1379,10 +1379,10 @@ extension BrowserViewModel {
                     audioLanguage: blobCandidate.audioLanguage
                 )
             }
-            #if canImport(WebKit)
+            #if canImport(WebKit) && !APP_STORE
             exportBlobCandidate(configuredCandidate)
             #else
-            blobCaptureErrorMessage = "Blob export requires WebKit."
+            blobCaptureErrorMessage = "Blob export is unavailable in this build."
             #endif
             downloadSuccessNotification = "Blob export started: \(configuredCandidate.suggestedFilename)"
             onDownloadInitiated?()

@@ -305,6 +305,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     // Tab-scoped media grabber candidate & variant caches (delegated to discoveryCoordinator)
+    #if !APP_STORE
     public var tabResourceStates: [UUID: BrowserTabResourceState] {
         get { discoveryCoordinator.tabResourceStates }
         set { discoveryCoordinator.tabResourceStates = newValue }
@@ -339,6 +340,24 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             }
         }
     }
+    #else
+    public var tabResourceStates: [UUID: BrowserTabResourceState] {
+        get { [:] }
+        set {}
+    }
+    public var tabDiscoveredResources: [UUID: [WebpageResource]] {
+        get { [:] }
+        set {}
+    }
+    public var tabVariantStreamItems: [UUID: [String: HLSVariantStreamItem]] {
+        get { [:] }
+        set {}
+    }
+    public var tabSelectedResourceIDs: [UUID: Set<String>] {
+        get { [:] }
+        set {}
+    }
+    #endif
 
     /// Persists the active tab's resource inspector state into its tab-scoped caches.
     public func saveActiveTabResourceState() {
@@ -575,15 +594,17 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     var tabManager = BrowserTabManager()
     private var incognitoWebsiteDisplayOverrides: [String: BrowserWebsiteDisplayMode] = [:]
+    #if !APP_STORE
     public var mediaCandidateCatalogs: [UUID: BrowserMediaCandidateCatalog] {
-        #if !APP_STORE
         get { discoveryCoordinator.mediaCandidateCatalogs }
         set { discoveryCoordinator.mediaCandidateCatalogs = newValue }
-        #else
+    }
+    #else
+    public var mediaCandidateCatalogs: [UUID: BrowserMediaCandidateCatalog] {
         get { [:] }
         set {}
-        #endif
     }
+    #endif
 
     #if canImport(WebKit)
     public weak var webView: WKWebView?
