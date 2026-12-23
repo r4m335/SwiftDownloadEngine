@@ -12,7 +12,24 @@ public actor LIDSubtitleSearchManager {
             self.providers = customProviders
         } else {
             self.providers = [
-                LIDOpenSubtitlesProvider(),
+                LIDOpenSubtitlesProvider(
+                    tokenProvider: {
+                        guard let data = KeychainManager.shared.getGenericSecret(
+                            key: "opensubtitles.token",
+                            account: "com.r4m335.SwiftDownloadEngine.subtitles"
+                        ),
+                        let token = String(data: data, encoding: .utf8),
+                        !token.isEmpty else {
+                            return nil
+                        }
+                        return token
+                    },
+                    onTokenExpired: {
+                        Task { @MainActor in
+                            LIDOpenSubtitlesAuthManager.shared.handleExpiredToken()
+                        }
+                    }
+                ),
                 LIDSubtitleDBProvider(),
                 LIDStremioSubtitlesProvider(),
                 LIDSubtitlesWebsiteProvider()
@@ -145,18 +162,18 @@ public actor LIDSubtitleSearchManager {
     }
 
     private func makeCacheKey(for query: SubtitleSearchQuery) -> String {
-        [
-            query.query.lowercased(),
-            query.rawFilename?.lowercased() ?? "",
-            String(query.season ?? -1),
-            String(query.episode ?? -1),
-            String(query.year ?? -1),
-            query.releaseGroup?.lowercased() ?? "",
-            query.language.lowercased(),
-            query.imdbId?.lowercased() ?? "",
-            query.movieHash?.lowercased() ?? "",
-            query.infoHash?.lowercased() ?? ""
-        ].joined(separator: "|")
+        let q = query.query.lowercased()
+        let raw = query.rawFilename?.lowercased() ?? ""
+        let season = String(query.season ?? -1)
+        let episode = String(query.episode ?? -1)
+        let year = String(query.year ?? -1)
+        let group = query.releaseGroup?.lowercased() ?? ""
+        let lang = query.language.lowercased()
+        let imdb = query.imdbId?.lowercased() ?? ""
+        let movieHash = query.movieHash?.lowercased() ?? ""
+        let infoHash = query.infoHash?.lowercased() ?? ""
+        let parts: [String] = [q, raw, season, episode, year, group, lang, imdb, movieHash, infoHash]
+        return parts.joined(separator: "|")
     }
 
     // MARK: - Deduplication & Ranking
