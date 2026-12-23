@@ -5,8 +5,22 @@ import UniformTypeIdentifiers
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
     private static let appGroupIdentifier = "group.com.r4m335.SwiftDownloadEngine"
-    private static let pendingPayloadsDefaultsKey = "SwiftDownloadEngine.ShareExtension.PendingPayloads"
-    private static let customURLScheme = "swiftdownloadengine"
+    private static let queueDirectoryName = "SharedInbox"
+    private static let pdfInboxDirectoryName = "SharedPDFInbox"
+    private static let queueFileName = "ShareExtensionQueue.json"
+
+    private enum PayloadKind: String, Codable {
+        case url
+        case pdf
+    }
+
+    private struct QueuePayload: Codable {
+        let id: String
+        let kind: PayloadKind
+        let urlString: String
+        let title: String?
+        let createdAt: Date
+    }
 
     private var didStartHandling = false
 
@@ -28,26 +42,35 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        extractFirstSupportedAttachment(from: items) { [weak self] url, title, isPDF in
+        guard let containerURL = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroupIdentifier
+        ) else {
+            failExtension(message: "Shared App Group container is unavailable.")
+            return
+        }
+
+        extractFirstSupportedAttachment(from: items, containerURL: containerURL) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
-                if let url {
-                    self.persistPendingPayload(url: url, title: title)
-                    let handoffURL = isPDF
-                        ? self.makePDFHandoffURL(for: url, title: title)
-                        : self.makeHandoffURL(for: url)
-                    if let handoffURL {
-                        self.openHostApp(url: handoffURL)
+                switch result {
+                case .success(let payload):
+                    do {
+                        try self.enqueuePendingPayload(payload, containerURL: containerURL)
+                        self.finishExtension()
+                    } catch {
+                        self.failExtension(message: error.localizedDescription)
                     }
+                case .failure(let error):
+                    self.failExtension(message: error.localizedDescription)
                 }
-                self.finishExtension()
             }
         }
     }
 
     private func extractFirstSupportedAttachment(
         from items: [NSExtensionItem],
-        completion: @escaping (URL?, String?, Bool) -> Void
+        containerURL: URL,
+        completion: @escaping (Result<QueuePayload, Error>) -> Void
     ) {
         for item in items {
             let pageTitle = item.attributedTitle?.string ?? item.attributedContentText?.string
@@ -55,78 +78,109 @@ final class ShareViewController: UIViewController {
 
             for provider in providers {
                 if provider.hasItemConformingToTypeIdentifier(UTType.pdf.identifier) {
-                    provider.loadFileRepresentation(forTypeIdentifier: UTType.pdf.identifier) { tempURL, _ in
-                        guard let tempURL, let copiedURL = self.copyPDFToSharedInbox(from: tempURL) else {
-                            completion(nil, nil, false)
+                    provider.loadFileRepresentation(forTypeIdentifier: UTType.pdf.identifier) { tempURL, error in
+                        if let error {
+                            completion(.failure(error))
                             return
                         }
-                        completion(copiedURL, pageTitle ?? tempURL.lastPathComponent, true)
+                        guard let tempURL else {
+                            completion(.failure(Self.makeError("No PDF file was provided.")))
+                            return
+                        }
+                        do {
+                            let copiedURL = try self.copyPDFToSharedInbox(from: tempURL, containerURL: containerURL)
+                            let payload = QueuePayload(
+                                id: UUID().uuidString,
+                                kind: .pdf,
+                                urlString: copiedURL.absoluteString,
+                                title: pageTitle ?? tempURL.lastPathComponent,
+                                createdAt: Date()
+                            )
+                            completion(.success(payload))
+                        } catch {
+                            completion(.failure(error))
+                        }
                     }
                     return
                 }
 
                 if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-                    provider.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { result, _ in
+                    provider.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { result, error in
+                        if let error {
+                            completion(.failure(error))
+                            return
+                        }
+                        let resolvedURL: URL?
                         if let url = result as? URL, self.isSupportedURL(url) {
-                            completion(url, pageTitle, false)
+                            resolvedURL = url
+                        } else if let data = result as? Data,
+                                  let raw = String(data: data, encoding: .utf8),
+                                  let url = self.firstSupportedURL(in: raw) {
+                            resolvedURL = url
+                        } else {
+                            resolvedURL = nil
+                        }
+                        guard let url = resolvedURL else {
+                            completion(.failure(Self.makeError("Unsupported shared URL.")))
                             return
                         }
-                        if let data = result as? Data,
-                           let raw = String(data: data, encoding: .utf8),
-                           let url = self.firstSupportedURL(in: raw) {
-                            completion(url, pageTitle, false)
-                            return
-                        }
-                        completion(nil, nil, false)
+                        let payload = QueuePayload(
+                            id: UUID().uuidString,
+                            kind: .url,
+                            urlString: url.absoluteString,
+                            title: pageTitle,
+                            createdAt: Date()
+                        )
+                        completion(.success(payload))
                     }
                     return
                 }
 
                 if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-                    provider.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { result, _ in
-                        if let text = result as? String,
-                           let url = self.firstSupportedURL(in: text) {
-                            completion(url, pageTitle, false)
+                    provider.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { result, error in
+                        if let error {
+                            completion(.failure(error))
                             return
                         }
-                        completion(nil, nil, false)
+                        guard let text = result as? String,
+                              let url = self.firstSupportedURL(in: text) else {
+                            completion(.failure(Self.makeError("No supported HTTP or HTTPS URL found in shared text.")))
+                            return
+                        }
+                        let payload = QueuePayload(
+                            id: UUID().uuidString,
+                            kind: .url,
+                            urlString: url.absoluteString,
+                            title: pageTitle,
+                            createdAt: Date()
+                        )
+                        completion(.success(payload))
                     }
                     return
                 }
             }
         }
-        completion(nil, nil, false)
+        completion(.failure(Self.makeError("No supported attachment was found.")))
     }
 
-    private func copyPDFToSharedInbox(from sourceURL: URL) -> URL? {
+    private func copyPDFToSharedInbox(from sourceURL: URL, containerURL: URL) throws -> URL {
         let fm = FileManager.default
-        let base = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupIdentifier)
-            ?? fm.temporaryDirectory
-        let inbox = base.appendingPathComponent("SharedPDFInbox", isDirectory: true)
-        do {
-            try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
-            let safeName = sourceURL.lastPathComponent.isEmpty ? "SharedDocument.pdf" : sourceURL.lastPathComponent
-            let target = inbox.appendingPathComponent("\(UUID().uuidString)-\(safeName)")
-            if fm.fileExists(atPath: target.path) {
-                try fm.removeItem(at: target)
-            }
-            try fm.copyItem(at: sourceURL, to: target)
-            return target
-        } catch {
-            return nil
-        }
-    }
+        let inbox = containerURL.appendingPathComponent(Self.pdfInboxDirectoryName, isDirectory: true)
+        try fm.createDirectory(at: inbox, withIntermediateDirectories: true)
 
-    private func makePDFHandoffURL(for fileURL: URL, title: String?) -> URL? {
-        var components = URLComponents()
-        components.scheme = Self.customURLScheme
-        components.host = "open-pdf"
-        var items = [URLQueryItem(name: "path", value: fileURL.path)]
-        if let title, !title.isEmpty {
-            items.append(URLQueryItem(name: "title", value: title))
+        let rawName = sourceURL.lastPathComponent.isEmpty ? "SharedDocument.pdf" : sourceURL.lastPathComponent
+        let safeName = rawName.replacingOccurrences(of: "/", with: "_")
+        let target = inbox.appendingPathComponent("\(UUID().uuidString)-\(safeName)")
+
+        let didAccess = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess { sourceURL.stopAccessingSecurityScopedResource() }
         }
-        components.queryItems = items
-        return components.url
+        if fm.fileExists(atPath: target.path) {
+            try fm.removeItem(at: target)
+        }
+        try fm.copyItem(at: sourceURL, to: target)
+        return target
     }
 
     private func isSupportedURL(_ url: URL) -> Bool {
@@ -150,51 +204,61 @@ final class ShareViewController: UIViewController {
         return nil
     }
 
-    private func makeHandoffURL(for targetURL: URL) -> URL? {
-        let scheme = targetURL.scheme?.lowercased() ?? ""
-        guard scheme == "http" || scheme == "https" else { return nil }
-        var components = URLComponents()
-        components.scheme = Self.customURLScheme
-        components.host = "download"
-        components.queryItems = [URLQueryItem(name: "url", value: targetURL.absoluteString)]
-        return components.url
-    }
+    private func enqueuePendingPayload(_ payload: QueuePayload, containerURL: URL) throws {
+        let fm = FileManager.default
+        let queueDir = containerURL.appendingPathComponent(Self.queueDirectoryName, isDirectory: true)
+        try fm.createDirectory(at: queueDir, withIntermediateDirectories: true)
+        let queueFile = queueDir.appendingPathComponent(Self.queueFileName)
 
-    private func persistPendingPayload(url: URL, title: String?) {
-        struct Payload: Codable {
-            let id: String
-            let urlString: String
-            let title: String?
-            let createdAt: Date
-        }
-        let defaults = UserDefaults(suiteName: Self.appGroupIdentifier) ?? .standard
-        var existing: [Payload] = []
-        if let data = defaults.data(forKey: Self.pendingPayloadsDefaultsKey),
-           let decoded = try? JSONDecoder().decode([Payload].self, from: data) {
-            existing = decoded
-        }
-        existing.append(Payload(id: UUID().uuidString, urlString: url.absoluteString, title: title, createdAt: Date()))
-        if let encoded = try? JSONEncoder().encode(existing) {
-            defaults.set(encoded, forKey: Self.pendingPayloadsDefaultsKey)
-        }
-    }
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        var coordinationError: NSError?
+        var writeError: Error?
 
-    @discardableResult
-    private func openHostApp(url: URL) -> Bool {
-        var responder: UIResponder? = self
-        let selector = sel_registerName("openURL:")
-        while let current = responder {
-            if current.responds(to: selector) {
-                current.perform(selector, with: url)
-                return true
+        coordinator.coordinate(writingItemAt: queueFile, options: .forMerging, error: &coordinationError) { url in
+            do {
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let encoder = JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+
+                var existing: [QueuePayload] = []
+                if let data = try? Data(contentsOf: url),
+                   let decoded = try? decoder.decode([QueuePayload].self, from: data) {
+                    existing = decoded
+                }
+
+                let isDuplicate = existing.contains {
+                    $0.kind == payload.kind &&
+                    $0.urlString.caseInsensitiveCompare(payload.urlString) == .orderedSame
+                }
+                guard !isDuplicate else { return }
+
+                existing.append(payload)
+                let encoded = try encoder.encode(existing)
+                try encoded.write(to: url, options: .atomic)
+            } catch {
+                writeError = error
             }
-            responder = current.next
         }
-        return false
+
+        if let coordinationError { throw coordinationError }
+        if let writeError { throw writeError }
     }
 
     private func finishExtension() {
         extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+    }
+
+    private func failExtension(message: String) {
+        extensionContext?.cancelRequest(withError: Self.makeError(message))
+    }
+
+    private static func makeError(_ message: String) -> NSError {
+        NSError(
+            domain: "com.r4m335.SwiftDownloadEngine.ShareExtension",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
     }
 }
 #endif

@@ -492,15 +492,41 @@ public struct SwiftDownloadEngineApp: App {
 
     @MainActor
     private func consumeSharedPayloads() {
-        let payloads = ShareExtensionHandoff.consumePendingPayloads()
-        guard let latest = payloads.last else { return }
-        if latest.urlString.lowercased().hasSuffix(".pdf"),
-           let pdfURL = URL(string: latest.urlString) {
-            openIncomingPDF(pdfURL, title: latest.title)
-            return
+        // 1. Drain coordinated App Group file queue, marking each item processed only after import succeeds.
+        if let queueFileURL = try? ShareExtensionHandoff.sharedQueueFileURL() {
+            let queued = ShareExtensionHandoff.readQueuedPayloads(from: queueFileURL)
+            for payload in queued {
+                if processSharedPayload(payload) {
+                    try? ShareExtensionHandoff.markPayloadProcessed(id: payload.id, in: queueFileURL)
+                }
+            }
         }
-        viewModel.addDownloadPrefilledURL = latest.urlString
+
+        // 2. Drain any legacy UserDefaults pending payloads for backward compatibility.
+        let legacyPayloads = ShareExtensionHandoff.consumePendingPayloads()
+        for payload in legacyPayloads {
+            _ = processSharedPayload(payload)
+        }
+    }
+
+    @MainActor
+    private func processSharedPayload(_ payload: ShareExtensionPayload) -> Bool {
+        if payload.kind == .pdf || payload.urlString.lowercased().hasSuffix(".pdf") {
+            guard let pdfURL = URL(string: payload.urlString),
+                  !pdfURL.isFileURL || FileManager.default.fileExists(atPath: pdfURL.path) else {
+                return false
+            }
+            openIncomingPDF(pdfURL, title: payload.title)
+            return true
+        }
+        guard let url = URL(string: payload.urlString),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return false
+        }
+        viewModel.addDownloadPrefilledURL = payload.urlString
         viewModel.showAddDownloadSheet = true
+        return true
     }
 
     @MainActor
