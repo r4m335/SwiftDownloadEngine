@@ -205,6 +205,12 @@ final class BrowserWebViewSession {
             )
         }
         scriptManager.loadScript(
+            BrowserLocalNetworkGuard.privateNetworkFetchGuardScript,
+            id: BrowserLocalNetworkGuard.userScriptID,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+        scriptManager.loadScript(
             BrowserLoginDetector.detectionScript,
             id: BrowserLoginDetector.scriptID,
             injectionTime: .atDocumentEnd,
@@ -280,6 +286,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     public private(set) var navigationGeneration: UInt64 = 0
     public private(set) var activeNavigationTarget: URL?
     private var httpsUpgradeFallbackHosts: Set<String> = []
+    private var approvedLocalNetworkHosts: Set<String> = []
     private var pendingHTTPSUpgrades: [String: URL] = [:]
 
     public init(viewModel: BrowserViewModel, tabID: UUID? = nil) {
@@ -658,6 +665,42 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         webView.reload()
     }
 
+    private func presentLocalNetworkWarning(for targetURL: URL, in webView: WKWebView) {
+        let message = BrowserLocalNetworkGuard.warningMessage(for: targetURL)
+        let host = BrowserLocalNetworkGuard.normalizedHost(from: targetURL)
+        #if canImport(UIKit)
+        DispatchQueue.main.async { [weak self, weak webView] in
+            guard let self, let webView else { return }
+            let alert = UIAlertController(
+                title: "Connecting to a Local Network",
+                message: message,
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Continue", style: .default) { [weak self, weak webView] _ in
+                guard let self, let webView else { return }
+                if let host {
+                    self.approvedLocalNetworkHosts.insert(host)
+                }
+                webView.load(URLRequest(url: targetURL))
+            })
+            var presenter: UIViewController? = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap(\.windows)
+                .first(where: \.isKeyWindow)?.rootViewController
+            while let presented = presenter?.presentedViewController {
+                presenter = presented
+            }
+            presenter?.present(alert, animated: true)
+        }
+        #else
+        if let host {
+            approvedLocalNetworkHosts.insert(host)
+        }
+        webView.load(URLRequest(url: targetURL))
+        #endif
+    }
+
     func handleErrorInternal(_ error: Error) {
         let nsError = error as NSError
         // Ignore NSURLErrorCancelled (-999), emitted on redirection or intentional user stops
@@ -1021,10 +1064,24 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             ]
         )
 
-        // Try HTTPS first for main-frame GET requests to http:// URLs (falling back to HTTP if TLS fails)
+        // Prompt before navigating from a public site to an unapproved local-network address.
+        if navigationAction.targetFrame?.isMainFrame == true,
+           BrowserLocalNetworkGuard.shouldWarnOnNavigation(
+               from: webView.url,
+               to: url,
+               approvedHosts: approvedLocalNetworkHosts
+           ) {
+            decisionHandler(.cancel)
+            presentLocalNetworkWarning(for: url, in: webView)
+            return
+        }
+
+        // Try HTTPS first for main-frame GET requests to http:// URLs (falling back to HTTP if TLS fails).
+        // Skip automatic HTTPS upgrade for local-network hosts so legitimate local HTTP servers keep working.
         if navigationAction.targetFrame?.isMainFrame == true,
            (navigationAction.request.httpMethod?.uppercased() ?? "GET") == "GET",
            let host = url.host?.lowercased(),
+           !BrowserLocalNetworkGuard.shouldSkipHTTPSUpgrade(for: url),
            !httpsUpgradeFallbackHosts.contains(host),
            let upgradedURL = BrowserURLResolver.upgradedHTTPSURL(for: url) {
             pendingHTTPSUpgrades[upgradedURL.absoluteString] = url

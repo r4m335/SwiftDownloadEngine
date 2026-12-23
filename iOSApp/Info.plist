@@ -60,7 +60,7 @@
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>LID Download Manager requires photo library access to save downloaded images and videos to your Camera Roll.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>LID Download Manager requires local network access to stream media on your local network.</string>
+    <string>LID Download Manager uses your local network to access websites, files and media hosted on devices you choose to connect to.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
