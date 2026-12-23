@@ -36,9 +36,7 @@
 "Active Engine Configuration" = "Active Engine Configuration";
 "Active Listen Port" = "Active Listen Port";
 "Add" = "Add";
-"Add a direct link, magnet URI, or browse sites with automatic media capture." = "Add a direct link, magnet URI, or browse sites with automatic media capture.";
 "Add search engines using URL templates with '%s' as the query placeholder." = "Add search engines using URL templates with '%s' as the query placeholder.";
-"Add to Torrent Queue" = "Add to Torrent Queue";
 "All" = "All";
 "Allow" = "Allow";
 "Allowed Extensions" = "Allowed Extensions";
@@ -50,7 +48,6 @@
 "Apple Privacy Manifest APIs (PrivacyInfo.xcprivacy)" = "Apple Privacy Manifest APIs (PrivacyInfo.xcprivacy)";
 "Apple WKContentRuleListStore provides hardware-accelerated ad, tracker, and annoyance blocking with zero JavaScript overhead." = "Apple WKContentRuleListStore provides hardware-accelerated ad, tracker, and annoyance blocking with zero JavaScript overhead.";
 "Application" = "Application";
-"Applies a client-side pacing limit across all active HTTP and BitTorrent transfers." = "Applies a client-side pacing limit across all active HTTP and BitTorrent transfers.";
 "Apply Browser Settings" = "Apply Browser Settings";
 "Apply Downloader Settings" = "Apply Downloader Settings";
 "Are you sure you want to clear your entire watch history?" = "Are you sure you want to clear your entire watch history?";
@@ -58,7 +55,6 @@
 "Audio Tracks" = "Audio Tracks";
 "Auto" = "Auto";
 "Auto Detect" = "Auto Detect";
-"Automatically classifies downloads into Videos, Music, Documents, Archives, Torrents, and Others subfolders inside the app sandbox." = "Automatically classifies downloads into Videos, Music, Documents, Archives, Torrents, and Others subfolders inside the app sandbox.";
 "Available Resolutions (%@)" = "Available Resolutions (%@)";
 "Back" = "Back";
 "Back to %@" = "Back to %@";
@@ -67,9 +63,6 @@
 "Bandwidth Throughput" = "Bandwidth Throughput";
 "Batch Download Settings" = "Batch Download Settings";
 "Batch Preview (%@ links)" = "Batch Preview (%@ links)";
-"BitTorrent Queueing & Ports" = "BitTorrent Queueing & Ports";
-"BitTorrent Seeding Behavior" = "BitTorrent Seeding Behavior";
-"BitTorrent Swarm Metrics" = "BitTorrent Swarm Metrics";
 "Blocking intrusive ads, trackers, and annoyance overlays on %@." = "Blocking intrusive ads, trackers, and annoyance overlays on %@.";
 "Browse privately, auto-detect media streams, and route transfers directly to the multi-threaded engine." = "Browse privately, auto-detect media streams, and route transfers directly to the multi-threaded engine.";
 "Browser" = "Browser";
@@ -78,7 +71,6 @@
 "Buffering" = "Buffering";
 "Built-in Search Engines" = "Built-in Search Engines";
 "Built-in search engines cannot be deleted or renamed." = "Built-in search engines cannot be deleted or renamed.";
-"Built-in torrent downloading is unavailable. You can hand this magnet link to an installed torrent application instead." = "Built-in torrent downloading is unavailable. You can hand this magnet link to an installed torrent application instead.";
 "By %@" = "By %@";
 "Calculating SHA-256... %@%%" = "Calculating SHA-256... %@%%";
 "Cancel" = "Cancel";
@@ -115,7 +107,6 @@
 "Archives" = "Archives";
 "Documents" = "Documents";
 "Images" = "Images";
-"Enable BitTorrent Downloads" = "Enable BitTorrent Downloads";
 "Enable Resource Grabber" = "Enable Resource Grabber";
 "Clear Browsing Data Now" = "Clear Browsing Data Now";
 "Close" = "Close";
@@ -123,7 +114,6 @@
 "Compact Download Cards" = "Compact Download Cards";
 "Completed" = "Completed";
 "Component Overview" = "Component Overview";
-"Concurrency, network, bandwidth limits, storage, BitTorrent & scheduler" = "Concurrency, network, bandwidth limits, storage, BitTorrent & scheduler";
 "Configure language selection preferences and background audio playback across iOS." = "Configure language selection preferences and background audio playback across iOS.";
 "Configure search, custom search engines, homepage, tab restoration, and Safari-style Reader Mode appearance." = "Configure search, custom search engines, homepage, tab restoration, and Safari-style Reader Mode appearance.";
 "Configured Range" = "Configured Range";
@@ -134,8 +124,6 @@
 "Continue in Browser" = "Continue in Browser";
 "Controls default playback rate, aspect ratio framing, seek increments, and HUD timer." = "Controls default playback rate, aspect ratio framing, seek increments, and HUD timer.";
 "Controls how many HTTP downloads are transferred concurrently. Excess items wait in priority order." = "Controls how many HTTP downloads are transferred concurrently. Excess items wait in priority order.";
-"Controls when completed torrent downloads transition from seeding to finished." = "Controls when completed torrent downloads transition from seeding to finished.";
-"Controls when this torrent will stop seeding after completion." = "Controls when this torrent will stop seeding after completion.";
 "Cookie Policy" = "Cookie Policy";
 "Copy SHA-256" = "Copy SHA-256";
 "Copyright" = "Copyright";
@@ -163,7 +151,6 @@
 "Display & Orientation" = "Display & Orientation";
 "Do you want to delete the downloaded file from disk as well?" = "Do you want to delete the downloaded file from disk as well?";
 "Do you want to keep or delete the downloaded file from disk?" = "Do you want to keep or delete the downloaded file from disk?";
-"Do you want to remove only the torrent task or delete its downloaded payload files from disk?" = "Do you want to remove only the torrent task or delete its downloaded payload files from disk?";
 "Done" = "Done";
 "Download Acceleration" = "Download Acceleration";
 "Download Anyway" = "Download Anyway";
@@ -198,7 +185,6 @@
 "FILE NAME" = "FILE NAME";
 "Failed" = "Failed";
 "Fetching manifest and extracting available resolutions." = "Fetching manifest and extracting available resolutions.";
-"Fetching torrent metadata..." = "Fetching torrent metadata...";
 "File Properties" = "File Properties";
 "Filename" = "Filename";
 "Files & Selective Download" = "Files & Selective Download";
@@ -219,12 +205,10 @@
 "HTTP Queue Concurrency" = "HTTP Queue Concurrency";
 "HTTP/HTTPS proxy applies to engine downloads. Sensitive auth passwords and proxy credentials are encrypted in the iOS Keychain (kSecClassInternetPassword) and never stored in plain AppSettings." = "HTTP/HTTPS proxy applies to engine downloads. Sensitive auth passwords and proxy credentials are encrypted in the iOS Keychain (kSecClassInternetPassword) and never stored in plain AppSettings.";
 "High" = "High";
-"Higher priority torrents receive bandwidth preference. Sequential download requests pieces in chronological order." = "Higher priority torrents receive bandwidth preference. Sequential download requests pieces in chronological order.";
 "Higher resolutions require more storage and bandwidth. Audio-only exports a standalone soundtrack file." = "Higher resolutions require more storage and bandwidth. Audio-only exports a standalone soundtrack file.";
 "Home" = "Home";
 "Homepage" = "Homepage";
 "Identifier" = "Identifier";
-"Inspect in-memory diagnostic logs for HLS, DASH, HTTP and BitTorrent transfers with sensitive tokens and cookies redacted." = "Inspect in-memory diagnostic logs for HLS, DASH, HTTP and BitTorrent transfers with sensitive tokens and cookies redacted.";
 "Inspecting URL..." = "Inspecting URL...";
 "Inspection Failed" = "Inspection Failed";
 "Integrated Transfer Engine" = "Integrated Transfer Engine";
@@ -242,7 +226,6 @@
 "Libraries & Components" = "Libraries & Components";
 "License" = "License";
 "Licensing & Compliance Notes" = "Licensing & Compliance Notes";
-"Limits concurrent active torrent downloads, displays the verified native listening socket, and binds the 6881–6891 port range." = "Limits concurrent active torrent downloads, displays the verified native listening socket, and binds the 6881–6891 port range.";
 "Live Recording Paused: %@" = "Live Recording Paused: %@";
 "Live Recording: %@" = "Live Recording: %@";
 "Live Subtitle Preview" = "Live Subtitle Preview";
@@ -253,7 +236,6 @@
 "Logs from [HLS Pipeline] and [DASH Pipeline] will appear here automatically when downloads are initiated." = "Logs from [HLS Pipeline] and [DASH Pipeline] will appear here automatically when downloads are initiated.";
 "Low" = "Low";
 "MIT License" = "MIT License";
-"Magnet URI must begin with 'magnet:?' and contain an 'xt=urn:btih:' info-hash." = "Magnet URI must begin with 'magnet:?' and contain an 'xt=urn:btih:' info-hash.";
 "Manifest" = "Manifest";
 "Max Download Speed" = "Max Download Speed";
 "Media" = "Media";
@@ -277,7 +259,6 @@
 "No custom folders yet." = "No custom folders yet.";
 "No custom folders yet. Create one in the Folders tab." = "No custom folders yet. Create one in the Folders tab.";
 "No downloadable files, media streams, or documents matching the criteria were detected on this page." = "No downloadable files, media streams, or documents matching the criteria were detected on this page.";
-"No magnet link is awaiting confirmation." = "No magnet link is awaiting confirmation.";
 "No media added to this playlist yet." = "No media added to this playlist yet.";
 "No playlists yet. Create one in the Playlists tab." = "No playlists yet. Create one in the Playlists tab.";
 "No playlists yet. Tap 'Create New Playlist' to create one." = "No playlists yet. Tap 'Create New Playlist' to create one.";
@@ -354,8 +335,6 @@
 "Seed for 1 hour" = "Seed for 1 hour";
 "Seed indefinitely" = "Seed indefinitely";
 "Seed until ratio (1.0x)" = "Seed until ratio (1.0x)";
-"Seeding Behavior" = "Seeding Behavior";
-"Seeding • ↑ %@" = "Seeding • ↑ %@";
 "Seeds: %@" = "Seeds: %@";
 "Segment %@ of %@" = "Segment %@ of %@";
 "Select the time range of browsing history to remove." = "Select the time range of browsing history to remove.";
@@ -378,7 +357,6 @@
 "Speed Limit (KB/s)" = "Speed Limit (KB/s)";
 "Start All Downloads (%@)" = "Start All Downloads (%@)";
 "Start Download" = "Start Download";
-"Start Torrent Transfer" = "Start Torrent Transfer";
 "Stay on Page" = "Stay on Page";
 "Stop" = "Stop";
 "Stop when complete" = "Stop when complete";
@@ -392,7 +370,6 @@
 "Subtitles & Captions" = "Subtitles & Captions";
 "Suggestions" = "Suggestions";
 "Supported schemes: http, https, udp, ws, wss. UDP trackers must specify a port (e.g. :1337/announce)." = "Supported schemes: http, https, udp, ws, wss. UDP trackers must specify a port (e.g. :1337/announce).";
-"Swarm Trackers (%@)" = "Swarm Trackers (%@)";
 "SwiftDownloadEngine (Native)" = "SwiftDownloadEngine (Native)";
 "TEXT SEEN" = "TEXT SEEN";
 "Tabs (%@)" = "Tabs (%@)";
@@ -417,11 +394,7 @@
 "To download media from this page, open it in LID Browser and inspect resources using the Grabber tool." = "To download media from this page, open it in LID Browser and inspect resources using the Grabber tool.";
 "Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport." = "Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport.";
 "Top Level / Root" = "Top Level / Root";
-"Torrent Identity" = "Torrent Identity";
-"Torrent Options" = "Torrent Options";
-"Torrent Source" = "Torrent Source";
 "Tracker URL" = "Tracker URL";
-"Trackers coordinate peer discovery and swarm health. Adding custom trackers connects the transfer to additional swarms." = "Trackers coordinate peer discovery and swarm health. Adding custom trackers connects the transfer to additional swarms.";
 "Tracks (%@)" = "Tracks (%@)";
 "Transfer Metrics" = "Transfer Metrics";
 "Transfer Not Found" = "Transfer Not Found";
@@ -435,7 +408,6 @@
 "VLCKit Dynamic Linking & Replacement" = "VLCKit Dynamic Linking & Replacement";
 "VLCKit is packaged and dynamically linked as VLCKit.framework inside the application bundle. In compliance with LGPL-2.1, users retain the freedom to relink or replace the dynamic library with custom builds on supported environments." = "VLCKit is packaged and dynamically linked as VLCKit.framework inside the application bundle. In compliance with LGPL-2.1, users retain the freedom to relink or replace the dynamic library with custom builds on supported environments.";
 "VOICE HEARD" = "VOICE HEARD";
-"Valid Magnet URI format" = "Valid Magnet URI format";
 "Version 1.0.0 (Build 2026)" = "Version 1.0.0 (Build 2026)";
 "Video Quality" = "Video Quality";
 "Video Stream" = "Video Stream";
@@ -457,15 +429,12 @@
 "● LIVE" = "● LIVE";
 "VLCKit is not linked in this build. Only native AVFoundation playback is available." = "VLCKit is not linked in this build. Only native AVFoundation playback is available.";
 "VLCKit playback engine is not available in this build." = "VLCKit playback engine is not available in this build.";
-"Limit Torrent Upload Speed" = "Limit Torrent Upload Speed";
 "Max Upload Speed" = "Max Upload Speed";
 
 "Add HTTP Download" = "Add HTTP Download";
 "Batch / Multi-Link Import" = "Batch / Multi-Link Import";
-"Add BitTorrent Transfer" = "Add BitTorrent Transfer";
 "Download added successfully." = "Download added successfully.";
 "Started %lld batch downloads." = "Started %lld batch downloads.";
-"Torrent added successfully." = "Torrent added successfully.";
 "Live stream recording started: %@" = "Live stream recording started: %@";
 "Live recording error: %@" = "Live recording error: %@";
 "SHA-256 hash copied to clipboard" = "SHA-256 hash copied to clipboard";
@@ -498,7 +467,6 @@
 
 "Completed Downloads" = "Completed Downloads";
 "Failed Downloads" = "Failed Downloads";
-"BitTorrent Transfers" = "BitTorrent Transfers";
 "Lifecycle Transitions" = "Lifecycle Transitions";
 "Queue backup file exceeds 20 MB." = "Queue backup file exceeds 20 MB.";
 
@@ -555,7 +523,6 @@
 "Reset Host Limits" = "Reset Host Limits";
 "Start Time" = "Start Time";
 "Stop Time" = "Stop Time";
-"Torrents can only be downloaded while the app is in the foreground. iOS terminates background sockets. HTTP/HTTPS downloads will run via background scheduling." = "Torrents can only be downloaded while the app is in the foreground. iOS terminates background sockets. HTTP/HTTPS downloads will run via background scheduling.";
 "When the app goes to the background outside the window, scheduled HTTP downloads are handed to URLSession and requested to start at the next window. iOS start times are approximate; stop times are requested via BGAppRefreshTask and reconciled when iOS wakes the app or on next foreground." = "When the app goes to the background outside the window, scheduled HTTP downloads are handed to URLSession and requested to start at the next window. iOS start times are approximate; stop times are requested via BGAppRefreshTask and reconciled when iOS wakes the app or on next foreground.";
 "OK" = "OK";
 "Multiple URL & Pattern Downloads" = "Multiple URL & Pattern Downloads";

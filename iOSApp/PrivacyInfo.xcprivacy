@@ -29,7 +29,7 @@
                 <string>3B52.1</string>
             </array>
         </dict>
-        <!-- Disk Space: Used to verify available storage capacity before starting segmented or torrent downloads -->
+        <!-- Disk Space: Used to verify available storage capacity before starting downloads -->
         <dict>
             <key>NSPrivacyAccessedAPIType</key>
             <string>NSPrivacyAccessedAPICategoryDiskSpace</string>

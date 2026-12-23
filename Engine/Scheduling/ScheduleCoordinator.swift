@@ -17,12 +17,8 @@ import UserNotifications
 /// 2. Creates background `URLSessionDownloadTask`s with `earliestBeginDate` before resume.
 /// 3. Registers local `UNCalendarNotificationTrigger` reminders for user awareness.
 /// 4. Handles overnight windows seamlessly (e.g. 23:00 to 06:00).
-/// 5. Clearly segregates foreground-only BitTorrent transfers from background HTTP transfers.
 @MainActor
 public final class ScheduleCoordinator: ObservableObject {
-    public static var torrentBackgroundLimitationMessage: String {
-        L10n.tr("Torrents can only be downloaded while the app is in the foreground. iOS terminates background sockets. HTTP/HTTPS downloads will run via background scheduling.")
-    }
     public static var scheduledBackgroundBehaviorMessage: String {
         L10n.tr("When the app goes to the background outside the window, scheduled HTTP downloads are handed to URLSession and requested to start at the next window. iOS start times are approximate; stop times are requested via BGAppRefreshTask and reconciled when iOS wakes the app or on next foreground.")
     }

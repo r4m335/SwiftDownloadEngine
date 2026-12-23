@@ -630,7 +630,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
                 if let host = URL(string: transfer.source)?.host, !host.isEmpty {
                     key = host
                 } else {
-                    key = "Local / Swarm"
+                    key = "Local / Direct"
                 }
             case .format:
                 let ext = transfer.destinationURL.pathExtension.uppercased()

@@ -176,7 +176,7 @@ public struct DownloaderSettingsView: View {
             // Section 3: Speed & Bandwidth Limit
             Section(
                 header: Text(L10n.tr("Speed & Bandwidth")),
-                footer: Text(L10n.tr("Applies a client-side pacing limit across all active HTTP and BitTorrent transfers."))
+                footer: Text(L10n.tr("Applies a client-side pacing limit across all active downloads."))
             ) {
                 Toggle(L10n.tr("Enable Global Speed Limit"), isOn: $enableGlobalSpeedLimit)
 
@@ -199,7 +199,7 @@ public struct DownloaderSettingsView: View {
             // Section 5: Storage, Categorization & Persistence
             Section(
                 header: Text(L10n.tr("Download Storage & Categorization")),
-                footer: Text(L10n.tr("Automatically classifies downloads into Videos, Music, Documents, Archives, Torrents, and Others subfolders inside the app sandbox."))
+                footer: Text(L10n.tr("Automatically classifies downloads into Videos, Music, Documents, Archives, and Others subfolders inside the app sandbox."))
             ) {
                 HStack {
                     Text(L10n.tr("Root Downloads Directory"))
@@ -307,7 +307,7 @@ public struct DownloaderSettingsView: View {
             // Section 7: Download Scheduler
             Section(
                 header: Text(L10n.tr("Download Scheduler")),
-                footer: Text("\(ScheduleCoordinator.scheduledBackgroundBehaviorMessage) \(ScheduleCoordinator.torrentBackgroundLimitationMessage)")
+                footer: Text(ScheduleCoordinator.scheduledBackgroundBehaviorMessage)
             ) {
                 Toggle(L10n.tr("Enable Scheduler"), isOn: $scheduleEnabled)
 
@@ -513,14 +513,13 @@ public struct DownloaderSettingsView: View {
 
                 Toggle(L10n.tr("Completed Downloads"), isOn: notificationPolicyBinding(\.notifyOnCompleted))
                 Toggle(L10n.tr("Failed Downloads"), isOn: notificationPolicyBinding(\.notifyOnFailed))
-                Toggle(L10n.tr("BitTorrent Transfers"), isOn: notificationPolicyBinding(\.notifyOnTorrentTransfers))
                 Toggle(L10n.tr("Lifecycle Transitions"), isOn: notificationPolicyBinding(\.postUserBannerForLifecycleTransitions))
             }
 
             // Section 11: Pipeline Diagnostics & Remote Debugging
             Section(
                 header: Text(L10n.tr("Diagnostics & Remote Debugging")),
-                footer: Text(L10n.tr("Inspect in-memory diagnostic logs for HLS, DASH, HTTP and BitTorrent transfers with sensitive tokens and cookies redacted."))
+                footer: Text(L10n.tr("Inspect in-memory diagnostic logs for HLS, DASH, and HTTP transfers with sensitive tokens and cookies redacted."))
             ) {
                 Button {
                     showingDiagnostics = true

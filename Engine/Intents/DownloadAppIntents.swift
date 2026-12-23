@@ -5,7 +5,7 @@ import Foundation
 @available(iOS 16.0, macOS 13.0, *)
 public struct AddDownloadIntent: AppIntent {
     public static var title: LocalizedStringResource = "Add Download"
-    public static var description = IntentDescription("Opens LID Download Manager with a URL or magnet link ready to download.")
+    public static var description = IntentDescription("Opens LID Download Manager with a URL ready to download.")
     public static var openAppWhenRun: Bool = true
 
     @Parameter(title: "URL")
@@ -27,7 +27,7 @@ public struct AddDownloadIntent: AppIntent {
 @available(iOS 16.0, macOS 13.0, *)
 public struct PauseAllDownloadsIntent: AppIntent {
     public static var title: LocalizedStringResource = "Pause All Downloads"
-    public static var description = IntentDescription("Pauses all active HTTP and BitTorrent downloads.")
+    public static var description = IntentDescription("Pauses all active downloads.")
     public static var openAppWhenRun: Bool = false
 
     public init() {}
@@ -42,7 +42,7 @@ public struct PauseAllDownloadsIntent: AppIntent {
 @available(iOS 16.0, macOS 13.0, *)
 public struct ResumeAllDownloadsIntent: AppIntent {
     public static var title: LocalizedStringResource = "Resume All Downloads"
-    public static var description = IntentDescription("Resumes all paused HTTP and BitTorrent downloads.")
+    public static var description = IntentDescription("Resumes all paused downloads.")
     public static var openAppWhenRun: Bool = false
 
     public init() {}

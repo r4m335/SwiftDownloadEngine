@@ -281,7 +281,7 @@ struct ActiveDownloadsWidget: Widget {
             }
         }
         .configurationDisplayName("Active Downloads")
-        .description("Monitor active HTTP and BitTorrent downloads from your Home Screen.")
+        .description("Monitor active downloads from your Home Screen.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
