@@ -16,6 +16,7 @@ import AppKit
 extension BrowserViewModel {
     public func inspectStreamCandidate(_ candidate: BrowserMediaCandidate) {
         guard candidate.kind == .mediaSource else { return }
+        #if !APP_STORE
         let support = BrowserMSECaptureSupportClassifier.evaluate(mimeType: candidate.mimeType)
         if support.status == .protectedMedia {
             mseCaptureErrorMessage = support.reason
@@ -24,6 +25,9 @@ extension BrowserViewModel {
         } else {
             mseCaptureErrorMessage = support.reason + " Prefer HLS/DASH manifest discovery when available."
         }
+        #else
+        mseCaptureErrorMessage = "MediaSource capture is unavailable in this build."
+        #endif
     }
 
     public func shouldSuppressDuplicatePrompt(for url: URL) -> Bool {

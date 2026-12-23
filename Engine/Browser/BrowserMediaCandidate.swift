@@ -311,6 +311,7 @@ public enum BrowserMediaCandidateClassifier {
                     availability = .metadataOnly
                     evidence = ["MediaSource streaming buffer observed (empty or generic MIME type; not a downloadable standalone Blob)"]
                 } else {
+                    #if !APP_STORE
                     let support = BrowserMSECaptureSupportClassifier.evaluate(
                         mimeType: mime,
                         isPotentiallyProtected: false
@@ -326,6 +327,10 @@ public enum BrowserMediaCandidateClassifier {
                         availability = .unsupported
                         evidence = [support.reason]
                     }
+                    #else
+                    availability = .unsupported
+                    evidence = ["MediaSource capture is not supported in this build"]
+                    #endif
                 }
                 blobKind = .mediaSource
             } else {
@@ -907,6 +912,7 @@ public struct BrowserMediaCandidateCatalog: Sendable, Equatable {
 
         let mergedAvailability: BrowserMediaCandidateAvailability = {
             if isMediaSource {
+                #if !APP_STORE
                 let effectiveMIME = existing.mimeType ?? candidate.mimeType
                 let support = BrowserMSECaptureSupportClassifier.evaluate(
                     mimeType: effectiveMIME,
@@ -920,6 +926,9 @@ public struct BrowserMediaCandidateCatalog: Sendable, Equatable {
                 case .unsupported:
                     return effectiveMIME == nil ? .metadataOnly : .unsupported
                 }
+                #else
+                return .unsupported
+                #endif
             }
             return preferredAvailability(existing.availability, candidate.availability)
         }()

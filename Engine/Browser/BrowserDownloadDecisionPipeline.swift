@@ -170,6 +170,7 @@ public enum BrowserDownloadDecisionPipeline {
             }
 
             // Fallback or explicit MSE capture
+            #if !APP_STORE
             let support = BrowserMSECaptureSupportClassifier.evaluate(
                 mimeType: candidate.mimeType,
                 isPotentiallyProtected: false
@@ -204,6 +205,13 @@ public enum BrowserDownloadDecisionPipeline {
                     reason: reason
                 )
             }
+            #else
+            return BrowserDownloadDecision(
+                action: .unsupported(reason: "MediaSource capture is not available in this build."),
+                candidate: candidate,
+                reason: "MediaSource capture excluded from App Store build"
+            )
+            #endif
         }
 
         // 4. Standalone Blob (.completeBlob)
