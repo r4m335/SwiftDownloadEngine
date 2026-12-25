@@ -337,6 +337,14 @@ public struct BrowserReadingListView: View {
                 nil,
                 nil
             )
+        default:
+            return (
+                "tray",
+                "No Matching Articles",
+                "No saved articles match the selected filter.",
+                "Show All Articles",
+                { selectedFilter = .all }
+            )
         }
     }
 
