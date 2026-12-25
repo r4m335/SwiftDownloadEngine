@@ -71,6 +71,17 @@ public final class BrowserFormAutofillManager: ObservableObject {
         recomputeMatches()
     }
 
+    public func renameProfile(_ id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = profiles.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        profiles[index].name = trimmed
+        profiles[index].updatedAt = Date()
+        profileStore.save(profiles: profiles, activeProfileID: activeProfileID)
+    }
+
     public func updateField(
         _ field: BrowserFormFieldItem,
         inProfile profileID: UUID
