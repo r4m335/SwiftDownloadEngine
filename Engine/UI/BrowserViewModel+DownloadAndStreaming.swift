@@ -1012,5 +1012,123 @@ extension BrowserViewModel {
 #endif
     }
 
+    // MARK: - Universal Download Preparation (Phase 4)
+
+    /// Builds a `DownloadPreparationRequest` from the current browser download handoff or media state,
+    /// preserving browser credentials, exact vs estimated size, MIME type, and conservative duplicate status.
+    public func makeDownloadPreparationRequest() -> DownloadPreparationRequest {
+        let effectiveURL = downloadCandidateURL ?? activeHandoff?.finalURL ?? activeDownloadResource?.url
+        let originalURL = activeHandoff?.originalURL ?? effectiveURL
+        let rawFilename = downloadCandidateFilename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedFilename: String = {
+            if !rawFilename.isEmpty { return rawFilename }
+            if let handoffName = activeHandoff?.suggestedFilename, !handoffName.isEmpty { return handoffName }
+            if let effectiveURL { return BrowserURLResolver.suggestedFilename(from: effectiveURL) }
+            return ""
+        }()
+        let ext = (resolvedFilename as NSString).pathExtension.lowercased()
+        let mime = activeHandoff?.mimeType ?? activeDownloadResource?.mimeType ?? activeDownloadCandidate?.mimeType
+
+        let mode: DownloadPreparationMode = {
+            if let targetID = resumeTargetTransferID {
+                return .updateLink(transferID: targetID)
+            }
+            if let url = effectiveURL {
+                let classification = StreamingManifestClassifier.classify(url: url, mimeType: mime)
+                if classification.kind == .hls { return .hls }
+                if classification.kind == .dash { return .dash }
+            }
+            if activeDownloadCandidate != nil {
+                return .media
+            }
+            if activeHandoff != nil {
+                return .browserHandoff
+            }
+            return .newHTTP
+        }()
+
+        let sizeEstimate: DownloadSizeEstimate = {
+            if let exact = activeHandoff?.expectedLength, exact > 0 {
+                return .exact(exact)
+            }
+            if let est = activeDownloadResource?.estimatedSize, est > 0 {
+                return .estimated(est)
+            }
+            if let est = activeDownloadCandidate?.toWebpageResource().estimatedSize, est > 0 {
+                return .estimated(est)
+            }
+            return .unknown
+        }()
+
+        let category = DownloadCategory.classify(url: effectiveURL, mimeType: mime)
+        let existingTransfers = downloadDelegate?.unifiedTransfersList ?? []
+        let match = DownloadPreparationMatcher.match(url: effectiveURL, existingTransfers: existingTransfers)
+        let context = downloadCandidateRequestContext ?? activeHandoff?.requestContext
+
+        return DownloadPreparationRequest(
+            mode: mode,
+            sourceURL: originalURL,
+            finalURL: effectiveURL,
+            originatingPageURL: currentURL,
+            suggestedFilename: resolvedFilename,
+            detectedExtension: ext,
+            mimeType: mime,
+            category: category,
+            sizeEstimate: sizeEstimate,
+            requestContext: context,
+            cachedManifestText: activeDownloadCandidate?.cachedManifestText,
+            existingMatch: match,
+            workerCount: max(1, downloadCandidateThreads),
+            speedLimitKBps: Int64(downloadCandidateSpeedLimitKBps.trimmingCharacters(in: .whitespacesAndNewlines)),
+            autoStart: true
+        )
+    }
+
+    /// Executes a confirmed `DownloadPreparationRequest` using the existing HTTP or recovery engines,
+    /// preserving cookies, User-Agent, Referer, and custom headers when present.
+    public func confirmPreparedDownload(_ request: DownloadPreparationRequest) async throws {
+        guard let url = request.effectiveURL else {
+            throw URLError(.badURL)
+        }
+        let finalFilename = request.suggestedFilename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let headers = request.requestContext?.effectiveHeaders(for: url) ?? [:]
+
+        if case .updateLink(let targetID) = request.mode, let rm = recoveryManager {
+            try await rm.updateDownloadLink(transferID: targetID, newURLText: url.absoluteString)
+            resumeTargetTransferID = nil
+            resumeTargetTransferName = nil
+            onDownloadInitiated?()
+            return
+        }
+
+        let speedLimitBps = request.speedLimitKBps.flatMap { $0 > 0 ? $0 * 1024 : nil }
+        guard let delegate = downloadDelegate else { return }
+        try await delegate.handleDownloadRequest(
+            url: url,
+            filename: finalFilename.isEmpty ? nil : finalFilename,
+            threadCount: max(1, request.workerCount),
+            speedLimitBytesPerSecond: speedLimitBps,
+            headers: headers
+        )
+        activeHandoff = nil
+        activeDownloadCandidate = nil
+        activeDownloadResource = nil
+        onDownloadInitiated?()
+    }
+
+    /// Handles the single contextual Preview button without creating a download or changing queue state.
+    public func previewPreparedDownload(route: DownloadPreviewRoute, request: DownloadPreparationRequest) {
+        switch route {
+        case .image(let url), .pdf(let url), .document(let url):
+            isShowingDownloadSheet = false
+            load(url: url)
+        case .video(let url, _), .audio(let url, _), .hls(let url, _), .dash(let url, _):
+            isShowingDownloadSheet = false
+            load(url: url)
+        case .archive, .unavailable:
+            break
+        }
+    }
+
 }
 #endif

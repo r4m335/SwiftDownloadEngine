@@ -1089,19 +1089,20 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 title: "Download Linked File",
                 image: UIImage(systemName: "arrow.down.circle")
             ) { _ in
+                let pageURL = webView.url
+                let userAgent = webView.customUserAgent
                 Task { @MainActor in
-                    do {
-                        try await vm.downloadDelegate?.handleDownloadRequest(
+                    let context = BrowserRequestContext(
                         url: linkURL,
-                        filename: nil,
-                        threadCount: vm.defaultDownloadThreadCount,
-                        speedLimitBytesPerSecond: nil,
-                        headers: [:]
+                        pageURL: pageURL,
+                        userAgent: userAgent,
+                        source: .directLink
                     )
-                    } catch is CancellationError {
-                    } catch {
-                        PipelineLogger.shared.log("[BrowserWebViewWrapper.swift] \(error.localizedDescription)")
-                    }
+                    vm.promptDownload(
+                        for: linkURL,
+                        suggestedFilename: nil,
+                        requestContext: context
+                    )
                 }
             }
 

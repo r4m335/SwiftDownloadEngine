@@ -234,7 +234,25 @@ public struct BrowserView: View {
 
         }
         .sheet(isPresented: $viewModel.isShowingDownloadSheet) {
-            BrowserDownloadSheet(viewModel: viewModel)
+            UniversalDownloadPreparationView(
+                request: viewModel.makeDownloadPreparationRequest(),
+                existingTransfers: viewModel.downloadDelegate?.unifiedTransfersList ?? [],
+                onPreview: { route, request in
+                    viewModel.previewPreparedDownload(route: route, request: request)
+                },
+                onConfirmDownload: { request in
+                    try await viewModel.confirmPreparedDownload(request)
+                },
+                onViewExistingDownload: { _ in
+                    viewModel.onOpenDownloads?()
+                },
+                onOpenExistingFile: { _ in
+                    viewModel.onOpenDownloads?()
+                },
+                onRetryExistingDownload: { _ in
+                    viewModel.onOpenDownloads?()
+                }
+            )
         }
         .sheet(isPresented: $viewModel.isShowingShieldSheet) {
             BrowserShieldSheet(viewModel: viewModel)
