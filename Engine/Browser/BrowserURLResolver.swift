@@ -286,7 +286,7 @@ public struct BrowserURLResolver {
         } else {
             template = BrowserSearchEngine.duckDuckGo.urlTemplate
         }
-        return buildURL(query: query, template: template)
+        return SearchURLBuilder.buildURL(query: query, template: template)
     }
 
     /// Verifies if a URL is permitted for normal in-app web navigation.

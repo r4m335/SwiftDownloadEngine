@@ -264,7 +264,7 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertNil(vm.searchSelectedTextInCurrentTab("   \n  "))
 
         // Custom search engine support
-        let custom = CustomSearchEngine(name: "Kagi", urlTemplate: "https://kagi.com/search?q={query}")
+        let custom = CustomSearchEngine(name: "Kagi", urlTemplate: "https://kagi.com/search?q=%s")
         vm.customSearchEngines = [custom]
         vm.activeSearchEngineID = custom.id
         let customSearchURL = vm.searchSelectedTextInCurrentTab("swift concurrency")
