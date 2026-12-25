@@ -471,29 +471,6 @@ public struct UnifiedTransferRowView: View {
         .onTapGesture {
             onTapContent?()
         }
-        .contextMenu {
-            UnifiedTransferMenuContent(
-                transfer: transfer,
-                isScheduled: viewModel.isScheduled(transferID: transfer.id),
-                onOpen: onOpen,
-                onStreamOnline: onStreamOnline,
-                onOpenInPlayer: onOpenInPlayer,
-                onExtractArchive: onExtractArchive,
-                onSaveToFiles: onSaveToFiles,
-                onShare: onShare,
-                onCopyLink: onCopyLink,
-                onShowDetails: onShowDetails,
-                onWhyIsItSlow: onWhyIsItSlow,
-                onPause: onPause,
-                onResume: onResume,
-                onRetry: onRetry,
-                onUpdateLink: onUpdateLink,
-                onRefreshFromBrowser: onRefreshFromBrowser,
-                onToggleSchedule: { viewModel.toggleScheduled(transferID: transfer.id) },
-                onRemoveQueue: onRemoveQueue,
-                onDeleteFile: onDeleteFile
-            )
-        }
     }
 
     @ViewBuilder
@@ -991,24 +968,6 @@ public struct DownloadRowView: View {
             onTapContent?()
         }
         .padding(.vertical, 4)
-        .contextMenu {
-            DownloadMenuContent(
-                download: download,
-                onOpen: onOpen,
-                onSaveToFiles: onSaveToFiles,
-                onShare: onShare,
-                onCopyLink: onCopyLink,
-                onVerifyIntegrity: onVerifyIntegrity,
-                onShowDetails: onShowDetails,
-                onPause: onPause,
-                onResume: onResume,
-                onRetry: onRetry,
-                onRestart: onRestart,
-                onCancel: onCancel,
-                onRemoveQueue: onRemoveQueue,
-                onDeleteFile: onDeleteFile
-            )
-        }
     }
 
     private var statusColor: Color {
