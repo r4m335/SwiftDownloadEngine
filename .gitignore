@@ -26,3 +26,7 @@ SwiftDownloadEngine-Simulator/
 *~
 Thumbs.db
 scratch/
+
+# Local Secrets (Never Commit)
+Config/Secrets.xcconfig
+*.secrets.xcconfig

@@ -61,6 +61,8 @@ jobs:
           xcodebuild -version
 
       - name: Build iOS Application Target (Device - Unsigned)
+        env:
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           set -o pipefail
           xcodebuild -version
@@ -74,6 +76,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            OPENSUBTITLES_API_KEY="${OPENSUBTITLES_API_KEY}" \
             build 2>&1 | tee device_build.log || {
               echo "::error::Device build failed. Printing failure details:"
               grep -E "error:|fatal error:|BUILD FAILED" device_build.log | while IFS= read -r line; do
@@ -183,6 +186,7 @@ jobs:
       - name: Build iOS App Store Release Configuration (Unsigned)
         env:
           APP_STORE: "1"
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           set -o pipefail
           xcodebuild \
@@ -195,6 +199,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            OPENSUBTITLES_API_KEY="${OPENSUBTITLES_API_KEY}" \
             build 2>&1 | tee appstore_device_build.log || {
               grep -E "error:|fatal error:|BUILD FAILED" appstore_device_build.log | head -n 15 | while IFS= read -r line; do
                 echo "::error::$line"
