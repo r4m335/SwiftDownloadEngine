@@ -786,7 +786,7 @@ public struct BrowserTabCardView: View {
 
     var cardContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header: Title & Dedicated Rename & Close Buttons
+            // Header: Title & Dedicated Rename Button
             HStack(spacing: 6) {
                 if tab.isIncognito {
                     Image(systemName: "eyeglasses")
@@ -811,39 +811,25 @@ public struct BrowserTabCardView: View {
 
                 Spacer(minLength: 4)
 
-                // Dedicated Rename Button
+                // Dedicated Rename Button with reliable hit target independent of swipe/context gestures
                 if let onRename = onRename {
-                    Button(action: onRename) {
-                        Image(systemName: "pencil")
-                            .scaledFont(size: 13)
-                            .foregroundColor(.secondary)
-                            .padding(4)
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(Rectangle())
-                    .accessibilityLabel("Rename \(tab.displayName)")
-                }
-
-                // Dedicated Close Button with explicit hit target
-                Button {
-                    triggerAnimatedClose()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .scaledFont(size: 18)
+                    Image(systemName: "pencil")
+                        .scaledFont(size: 14, weight: .medium)
                         .foregroundColor(.secondary)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
+                        .highPriorityGesture(
+                            TapGesture().onEnded {
+                                onRename()
+                            }
+                        )
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel("Rename \(tab.displayName)")
                 }
-                .buttonStyle(.plain)
-                .highPriorityGesture(
-                    TapGesture().onEnded {
-                        triggerAnimatedClose()
-                    }
-                )
-                .accessibilityLabel("Close \(tab.displayName)")
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            .padding(.leading, 10)
+            .padding(.trailing, 4)
+            .padding(.vertical, 6)
             #if canImport(UIKit)
             .background(Color(UIColor.secondarySystemBackground))
             #else
