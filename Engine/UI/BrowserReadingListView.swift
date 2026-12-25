@@ -29,6 +29,26 @@ public struct BrowserReadingListView: View {
         self.onShare = onShare
     }
 
+    private var selectedCollectionName: String {
+        guard let id = selectedCollectionID,
+              let col = manager.collections.first(where: { $0.id == id }) else {
+            return "All Collections"
+        }
+        return col.name
+    }
+
+    private var trimmedSearch: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var groupedBackgroundColor: Color {
+        #if os(iOS)
+        Color(uiColor: .systemGroupedBackground)
+        #else
+        Color(nsColor: .windowBackgroundColor)
+        #endif
+    }
+
     public var body: some View {
         let filtered = manager.filteredItems(
             searchText: searchText,
@@ -39,8 +59,7 @@ public struct BrowserReadingListView: View {
 
         NavigationView {
             VStack(spacing: 0) {
-                filterBar
-                collectionBar
+                compactControlsBar
 
                 if filtered.isEmpty {
                     emptyState
@@ -72,30 +91,42 @@ public struct BrowserReadingListView: View {
                     #endif
                 }
             }
+            .background(groupedBackgroundColor)
             .navigationTitle("Reading List")
             .searchable(text: $searchText, prompt: "Search articles, domains, or text")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
-                ToolbarItemGroup(placement: .primaryAction) {
+                ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Picker("Sort By", selection: $sortOrder) {
-                            ForEach(ReadingListSortOrder.allCases) { order in
-                                Text(order.rawValue).tag(order)
+                        Section {
+                            Picker("Sort By", selection: $sortOrder) {
+                                ForEach(ReadingListSortOrder.allCases) { order in
+                                    Text(order.rawValue).tag(order)
+                                }
+                            }
+                        }
+
+                        Section("Collections") {
+                            Button {
+                                isCreatingCollection = true
+                            } label: {
+                                Label("New Collection", systemImage: "folder.badge.plus")
+                            }
+                        }
+
+                        Section {
+                            Button {
+                                isShowingSettings = true
+                            } label: {
+                                Label("Reading List Settings", systemImage: "gearshape")
                             }
                         }
                     } label: {
-                        Image(systemName: "arrow.up.arrow.down")
+                        Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel("Sort Reading List")
-
-                    Button {
-                        isShowingSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Reading List Settings")
+                    .accessibilityLabel("Reading List Options")
                 }
             }
         }
@@ -129,85 +160,183 @@ public struct BrowserReadingListView: View {
         }
     }
 
-    private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach([ReadingListFilter.all, .unread, .reading, .completed, .offlineAvailable]) { filter in
-                    Button {
-                        selectedFilter = filter
-                    } label: {
-                        Text(filter.rawValue)
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(selectedFilter == filter ? Color.accentColor : Color.secondary.opacity(0.15))
-                            .foregroundColor(selectedFilter == filter ? .white : .primary)
-                            .cornerRadius(14)
+    private var compactControlsBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach([ReadingListFilter.all, .unread, .reading, .completed, .offlineAvailable]) { filter in
+                        let isSelected = selectedFilter == filter
+                        Button {
+                            selectedFilter = filter
+                        } label: {
+                            Text(filterLabel(for: filter))
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(
+                                    isSelected ? Color.accentColor : Color.secondary.opacity(0.14),
+                                    in: Capsule()
+                                )
+                                .foregroundColor(isSelected ? .white : .primary)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+
+            if !manager.collections.isEmpty || selectedCollectionID != nil {
+                HStack {
+                    Menu {
+                        Button {
+                            selectedCollectionID = nil
+                        } label: {
+                            Label("All Collections", systemImage: selectedCollectionID == nil ? "checkmark" : "")
+                        }
+
+                        if !manager.collections.isEmpty {
+                            Divider()
+                            ForEach(manager.collections) { col in
+                                Button {
+                                    selectedCollectionID = col.id
+                                } label: {
+                                    Label(col.name, systemImage: selectedCollectionID == col.id ? "checkmark" : "folder")
+                                }
+                            }
+                        }
+
+                        Divider()
+                        Button {
+                            isCreatingCollection = true
+                        } label: {
+                            Label("New Collection", systemImage: "folder.badge.plus")
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "folder")
+                                .font(.caption2)
+                            Text(selectedCollectionName)
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.caption2)
+                        }
+                        .foregroundColor(selectedCollectionID == nil ? .secondary : .accentColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.secondary.opacity(0.10), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Filter by collection")
+
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+            }
         }
+        .padding(.vertical, 8)
     }
 
-    private var collectionBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Button {
-                    selectedCollectionID = nil
-                } label: {
-                    Text("All Collections")
-                        .font(.caption2.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(selectedCollectionID == nil ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1))
-                        .cornerRadius(8)
-                }
-
-                ForEach(manager.collections) { col in
-                    Button {
-                        selectedCollectionID = col.id
-                    } label: {
-                        Text(col.name)
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(selectedCollectionID == col.id ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1))
-                            .cornerRadius(8)
-                    }
-                }
-
-                Button {
-                    isCreatingCollection = true
-                } label: {
-                    Label("New", systemImage: "plus")
-                        .font(.caption2.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.secondary.opacity(0.1))
-                        .cornerRadius(8)
-                }
-            }
-            .padding(.horizontal)
-            .padding(.bottom, 8)
+    private func filterLabel(for filter: ReadingListFilter) -> String {
+        switch filter {
+        case .offlineAvailable: return "Offline"
+        default: return filter.rawValue
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
+        let info = emptyStateContent
+        return VStack(spacing: 12) {
             Spacer()
-            Image(systemName: "eyeglasses")
-                .font(.system(size: 40))
+            Image(systemName: info.icon)
+                .font(.system(size: 38))
                 .foregroundColor(.secondary)
-            Text("No Reading List Articles")
+            Text(info.title)
                 .font(.headline)
-            Text("Tap Add to Reading List from the browser menu to save articles for later or offline reading.")
+            Text(info.message)
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
+            if let actionTitle = info.actionTitle, let action = info.action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.bordered)
+                    .padding(.top, 4)
+            }
             Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var emptyStateContent: (icon: String, title: String, message: String, actionTitle: String?, action: (() -> Void)?) {
+        if !trimmedSearch.isEmpty {
+            return (
+                "magnifyingglass",
+                "No Search Results",
+                "No saved articles match \"\(trimmedSearch)\". Try another keyword or domain.",
+                "Clear Search",
+                { searchText = "" }
+            )
+        }
+        if selectedCollectionID != nil {
+            return (
+                "folder",
+                "Empty Collection",
+                "No articles in \"\(selectedCollectionName)\" match the current filter.",
+                "Show All Collections",
+                { selectedCollectionID = nil }
+            )
+        }
+        if manager.items.isEmpty {
+            return (
+                "eyeglasses",
+                "No Saved Articles",
+                "Tap Add to Reading List from the browser menu to save articles for later or offline reading.",
+                nil,
+                nil
+            )
+        }
+        switch selectedFilter {
+        case .unread:
+            return (
+                "checkmark.circle",
+                "No Unread Articles",
+                "You're all caught up. Every saved article has been started or completed.",
+                "Show All Articles",
+                { selectedFilter = .all }
+            )
+        case .offlineAvailable:
+            return (
+                "arrow.down.circle",
+                "No Offline Articles",
+                "Saved articles with downloaded offline copies will appear here.",
+                "Show All Articles",
+                { selectedFilter = .all }
+            )
+        case .reading:
+            return (
+                "book",
+                "Nothing in Progress",
+                "Articles you've started reading will show up here with your progress.",
+                "Show All Articles",
+                { selectedFilter = .all }
+            )
+        case .completed:
+            return (
+                "checkmark.seal",
+                "No Completed Articles",
+                "Articles you finish reading will be listed here.",
+                "Show All Articles",
+                { selectedFilter = .all }
+            )
+        case .all:
+            return (
+                "eyeglasses",
+                "No Saved Articles",
+                "Tap Add to Reading List from the browser menu to save articles for later or offline reading.",
+                nil,
+                nil
+            )
         }
     }
 
@@ -231,53 +360,70 @@ private struct ReadingListRowCard: View {
     let onShare: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.accentColor.opacity(0.14))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: item.offlineStatus == .available ? "arrow.down.circle.fill" : "doc.richtext")
-                        .foregroundColor(.accentColor)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(item.title)
                         .font(.headline)
+                        .foregroundColor(.primary)
                         .lineLimit(2)
+
                     HStack(spacing: 6) {
                         Text(item.domain)
                             .font(.caption)
                             .foregroundColor(.secondary)
+                            .lineLimit(1)
                         if let mins = item.estimatedReadingTime {
-                            Text("• \(mins) min")
+                            Text("· \(mins) min")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
-                        Text("• \(item.status.rawValue)")
-                            .font(.caption.weight(.semibold))
+                    }
+
+                    HStack(spacing: 8) {
+                        Text(item.status.rawValue)
+                            .font(.caption2.weight(.semibold))
                             .foregroundColor(statusColor)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(statusColor.opacity(0.14), in: Capsule())
+
+                        if item.offlineStatus == .available {
+                            Label("Offline", systemImage: "arrow.down.circle.fill")
+                                .font(.caption2.weight(.medium))
+                                .foregroundColor(.green)
+                        }
                     }
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
-                Button(action: onShowDetails) {
-                    Image(systemName: "info.circle")
-                        .foregroundColor(.secondary)
+                if let thumbnailURL = item.thumbnailURL {
+                    AsyncImage(url: thumbnailURL) { phase in
+                        if case .success(let image) = phase {
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: 60, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .buttonStyle(.borderless)
             }
 
             if item.readingProgress > 0 {
                 HStack(spacing: 8) {
                     ProgressView(value: item.readingProgress)
+                        .tint(statusColor)
                     Text("\(item.progressPercent)%")
-                        .font(.caption2)
+                        .font(.caption2.weight(.medium))
                         .foregroundColor(.secondary)
                 }
             }
         }
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .contextMenu {
@@ -291,7 +437,7 @@ private struct ReadingListRowCard: View {
                 )
             }
             Button(action: onShowDetails) {
-                Label("Details & Collections", systemImage: "folder")
+                Label("Details & Collections", systemImage: "info.circle")
             }
             Button(action: onShare) {
                 Label("Share", systemImage: "square.and.arrow.up")
@@ -321,63 +467,116 @@ public struct BrowserReadingListDetailView: View {
         let current = manager.items.first(where: { $0.id == item.id }) ?? item
         NavigationView {
             Form {
-                Section("Article") {
-                    Text(current.title).font(.headline)
-                    Text(current.domain).font(.subheadline).foregroundColor(.secondary)
-                    if let desc = current.description, !desc.isEmpty {
-                        Text(desc).font(.caption).foregroundColor(.secondary)
+                Section("Article Information") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(current.title)
+                            .font(.headline)
+                        Text(current.domain)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        if let desc = current.description, !desc.isEmpty {
+                            Text(desc)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .padding(.top, 2)
+                        }
                     }
+                    .padding(.vertical, 2)
+
                     HStack {
                         Text("Added")
                         Spacer()
                         Text(current.dateAdded.formatted(date: .abbreviated, time: .shortened))
                             .foregroundColor(.secondary)
                     }
-                    HStack {
-                        Text("Progress")
-                        Spacer()
-                        Text("\(current.progressPercent)% (\(current.status.rawValue))")
-                            .foregroundColor(.secondary)
+
+                    if let mins = current.estimatedReadingTime {
+                        HStack {
+                            Text("Estimated Time")
+                            Spacer()
+                            Text("\(mins) min read")
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
 
-                Section("Actions") {
-                    Button("Open in Browser", action: onOpenOnline)
-                    if let offline = manager.loadOfflineReaderArticle(for: current) {
-                        Button("Read Offline Copy") {
-                            onOpenOffline(offline)
+                Section("Reading Progress") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(current.status.rawValue)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(statusColor(for: current.status))
+                            Spacer()
+                            Text("\(current.progressPercent)%")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
                         }
-                        Button("Remove Offline Copy", role: .destructive) {
-                            manager.removeOfflineCopy(for: current.id)
-                        }
+                        ProgressView(value: current.readingProgress)
+                            .tint(statusColor(for: current.status))
                     }
-                    Button(current.status == .completed ? "Mark as Unread" : "Mark as Completed") {
+                    .padding(.vertical, 2)
+
+                    Button {
                         if current.status == .completed {
                             manager.markAsUnread(id: current.id)
                         } else {
                             manager.markAsRead(id: current.id)
                         }
+                    } label: {
+                        Label(
+                            current.status == .completed ? "Mark as Unread" : "Mark as Completed",
+                            systemImage: current.status == .completed ? "circle" : "checkmark.circle"
+                        )
                     }
-                    Button("Share Article", action: onShare)
+                }
+
+                Section("Online & Offline") {
+                    Button(action: onOpenOnline) {
+                        Label("Open in Browser", systemImage: "safari")
+                    }
+
+                    if let offline = manager.loadOfflineReaderArticle(for: current) {
+                        Button {
+                            onOpenOffline(offline)
+                        } label: {
+                            Label("Read Offline Copy", systemImage: "arrow.down.circle.fill")
+                        }
+                        Button(role: .destructive) {
+                            manager.removeOfflineCopy(for: current.id)
+                        } label: {
+                            Label("Remove Offline Copy", systemImage: "trash")
+                        }
+                    }
+
+                    Button(action: onShare) {
+                        Label("Share Article", systemImage: "square.and.arrow.up")
+                    }
                 }
 
                 Section("Collections") {
-                    ForEach(manager.collections) { col in
-                        let assigned = current.collectionIDs.contains(col.id)
-                        Button {
-                            if assigned {
-                                manager.remove(articleID: current.id, fromCollection: col.id)
-                            } else {
-                                manager.assign(articleID: current.id, toCollection: col.id)
-                            }
-                        } label: {
-                            HStack {
-                                Text(col.name)
-                                    .foregroundColor(.primary)
-                                Spacer()
+                    if manager.collections.isEmpty {
+                        Text("No collections yet. Create one from the Reading List menu.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } else {
+                        ForEach(manager.collections) { col in
+                            let assigned = current.collectionIDs.contains(col.id)
+                            Button {
                                 if assigned {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(.accentColor)
+                                    manager.remove(articleID: current.id, fromCollection: col.id)
+                                } else {
+                                    manager.assign(articleID: current.id, toCollection: col.id)
+                                }
+                            } label: {
+                                HStack {
+                                    Label(col.name, systemImage: "folder")
+                                        .foregroundColor(.primary)
+                                    Spacer()
+                                    if assigned {
+                                        Image(systemName: "checkmark")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundColor(.accentColor)
+                                    }
                                 }
                             }
                         }
@@ -385,18 +584,32 @@ public struct BrowserReadingListDetailView: View {
                 }
 
                 Section {
-                    Button("Remove from Reading List", role: .destructive) {
+                    Button(role: .destructive) {
                         manager.removeArticle(id: current.id)
                         dismiss()
+                    } label: {
+                        Label("Remove from Reading List", systemImage: "trash")
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
             }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .navigationTitle("Article Details")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
             }
+        }
+    }
+
+    private func statusColor(for status: ReadingListStatus) -> Color {
+        switch status {
+        case .unread: return .blue
+        case .reading: return .orange
+        case .completed: return .green
         }
     }
 }
@@ -413,37 +626,53 @@ public struct BrowserReadingListSettingsView: View {
         let storageText = ByteCountFormatter.string(fromByteCount: manager.offlineStorageBytes(), countStyle: .file)
         NavigationView {
             Form {
-                Section("Reading Preferences") {
-                    Toggle("Automatically save offline copy", isOn: Binding(
+                Section {
+                    Toggle(isOn: Binding(
                         get: { manager.preferences.autoSaveOfflineOnAdd },
                         set: { val in
                             var copy = manager.preferences
                             copy.autoSaveOfflineOnAdd = val
                             manager.savePreferences(copy)
                         }
-                    ))
-                    Toggle("Suggest completion near end", isOn: Binding(
+                    )) {
+                        Label("Save offline copy automatically", systemImage: "arrow.down.doc")
+                    }
+
+                    Toggle(isOn: Binding(
                         get: { manager.preferences.suggestCompletionNearEnd },
                         set: { val in
                             var copy = manager.preferences
                             copy.suggestCompletionNearEnd = val
                             manager.savePreferences(copy)
                         }
-                    ))
+                    )) {
+                        Label("Suggest completion near end", systemImage: "checkmark.circle")
+                    }
+                } header: {
+                    Text("Reading Preferences")
+                } footer: {
+                    Text("Offline copies let you read saved articles without an internet connection.")
                 }
 
-                Section("Offline Storage") {
+                Section {
                     HStack {
-                        Text("Used Storage")
+                        Label("Used Storage", systemImage: "internaldrive")
                         Spacer()
                         Text(storageText)
                             .foregroundColor(.secondary)
                     }
-                    Button("Clear All Offline Copies", role: .destructive) {
+                    Button(role: .destructive) {
                         manager.clearAllOfflineCopies()
+                    } label: {
+                        Label("Clear All Offline Copies", systemImage: "trash")
                     }
+                } header: {
+                    Text("Offline Storage")
                 }
             }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .navigationTitle("Reading List Settings")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
