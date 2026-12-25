@@ -743,10 +743,15 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         let destURL = navigationAction.request.url
-        let isUserInitiated = navigationAction.navigationType == .linkActivated
         let isPopupBlockerEnabled = viewModel?.isPopupBlockerEnabled ?? true
         let redirectBlockedDomains = Array(viewModel?.redirectBlockedDomains ?? [])
         let redirectAllowedDomains = Array(viewModel?.redirectAllowedDomains ?? [])
+        let isUserInitiated = BrowserPopupPolicyEvaluator.isGenuineUserInitiatedPopup(
+            navigationType: navigationAction.navigationType.rawValue,
+            destinationURL: destURL,
+            currentURL: webView.url,
+            redirectAllowedDomains: redirectAllowedDomains
+        )
 
         let decision = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
             destinationURL: destURL,

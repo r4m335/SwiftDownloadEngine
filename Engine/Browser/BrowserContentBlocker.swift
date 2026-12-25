@@ -1178,6 +1178,31 @@ public enum BrowserPopupPolicyEvaluator {
         return url.absoluteString
     }
 
+    /// Determines whether a popup/new-tab request should be treated as genuinely user-initiated.
+    /// Does not treat WebKit's `navigationType == .linkActivated` (0) alone as proof of user intent
+    /// for cross-domain popups unless the target domain is explicitly allowed.
+    public static func isGenuineUserInitiatedPopup(
+        navigationType: Int,
+        destinationURL: URL?,
+        currentURL: URL?,
+        redirectAllowedDomains: [String] = []
+    ) -> Bool {
+        guard navigationType == 0, let destinationURL = destinationURL else {
+            return false
+        }
+
+        if isKnownAdOrPopunderDomain(host: destinationURL.host) {
+            return false
+        }
+
+        let target = redirectTargetIdentifier(for: destinationURL)
+        if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectAllowedDomains) {
+            return true
+        }
+
+        return isSameSite(currentURL: currentURL, destinationURL: destinationURL)
+    }
+
     /// Evaluates a `createWebViewWith` window.open or secondary window request.
     public static func evaluateWindowOpen(
         destinationURL: URL?,
@@ -1270,8 +1295,16 @@ public enum BrowserPopupPolicyEvaluator {
                 }
             }
             if isTargetFrameNil {
-                // User tapped a link with target="_blank" -> Open in a new tab
-                return .openInNewTab
+                if !isPopupBlockerEnabled ||
+                    BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectAllowedDomains) ||
+                    isSameSite(currentURL: currentURL, destinationURL: destinationURL) {
+                    return .openInNewTab
+                }
+                let isSuspicious = isSuspiciousExternalRedirect(url: destinationURL)
+                return .promptConfirmation(
+                    reason: isSuspicious ? .suspiciousExternalRedirect : .automaticWindowOpen,
+                    isSuspicious: isSuspicious
+                )
             }
             return .allowSameTab
         }

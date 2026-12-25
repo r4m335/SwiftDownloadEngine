@@ -293,14 +293,130 @@ final class BrowserContentBlockerTests: XCTestCase {
     }
 
     func testEvaluateNavigation_UserLinkTargetBlankOpensInNewTab() {
-        let decision = BrowserPopupPolicyEvaluator.evaluateNavigation(
+        // Same-site target="_blank" link opens directly in a new tab
+        let sameSite = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: URL(string: "https://origin.com/articles/read")!,
+            currentURL: URL(string: "https://origin.com")!,
+            navigationType: 0, // linkActivated
+            isTargetFrameNil: true,
+            isPopupBlockerEnabled: true
+        )
+        XCTAssertEqual(sameSite, .openInNewTab)
+
+        // Cross-domain target="_blank" / popup without allowlist must prompt confirmation
+        let crossDomain = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://articles.org/read")!,
             currentURL: URL(string: "https://origin.com")!,
             navigationType: 0, // linkActivated
             isTargetFrameNil: true,
             isPopupBlockerEnabled: true
         )
-        XCTAssertEqual(decision, .openInNewTab)
+        XCTAssertEqual(crossDomain, .promptConfirmation(reason: .automaticWindowOpen, isSuspicious: false))
+    }
+
+    func testGenuineUserInitiatedPopupClassification_RejectsCrossDomainLinkActivatedWithoutAllowlist() {
+        let origin = URL(string: "https://origin.com")!
+        let crossDomain = URL(string: "https://untrusted-popup.example/offer")!
+        let sameSite = URL(string: "https://origin.com/details")!
+        let adDomain = URL(string: "https://popads.net/serve")!
+
+        // Cross-domain .linkActivated must NOT be treated as unconditionally user-initiated
+        XCTAssertFalse(BrowserPopupPolicyEvaluator.isGenuineUserInitiatedPopup(
+            navigationType: 0,
+            destinationURL: crossDomain,
+            currentURL: origin
+        ))
+
+        // Same-site .linkActivated is permitted
+        XCTAssertTrue(BrowserPopupPolicyEvaluator.isGenuineUserInitiatedPopup(
+            navigationType: 0,
+            destinationURL: sameSite,
+            currentURL: origin
+        ))
+
+        // Allowlisted cross-domain .linkActivated is permitted
+        XCTAssertTrue(BrowserPopupPolicyEvaluator.isGenuineUserInitiatedPopup(
+            navigationType: 0,
+            destinationURL: crossDomain,
+            currentURL: origin,
+            redirectAllowedDomains: ["untrusted-popup.example"]
+        ))
+
+        // Known ad domain is never treated as genuine user-initiated popup
+        XCTAssertFalse(BrowserPopupPolicyEvaluator.isGenuineUserInitiatedPopup(
+            navigationType: 0,
+            destinationURL: adDomain,
+            currentURL: origin,
+            redirectAllowedDomains: ["popads.net"]
+        ))
+    }
+
+    func testBothPopupDelegatePathsPromptConsistentlyForCrossDomainLinkActivatedPopup() {
+        let origin = URL(string: "https://origin.com")!
+        let crossDomain = URL(string: "https://partner-popup.example/landing")!
+
+        // Path 1: createWebViewWith
+        let isUserInitiated = BrowserPopupPolicyEvaluator.isGenuineUserInitiatedPopup(
+            navigationType: 0,
+            destinationURL: crossDomain,
+            currentURL: origin
+        )
+        let windowDecision = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+            destinationURL: crossDomain,
+            currentURL: origin,
+            isUserInitiated: isUserInitiated,
+            isPopupBlockerEnabled: true
+        )
+
+        // Path 2: decidePolicyFor navigationAction
+        let navDecision = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: crossDomain,
+            currentURL: origin,
+            navigationType: 0,
+            isTargetFrameNil: true,
+            isPopupBlockerEnabled: true
+        )
+
+        XCTAssertEqual(windowDecision, .promptConfirmation(reason: .automaticWindowOpen, isSuspicious: false))
+        XCTAssertEqual(navDecision, .promptConfirmation(reason: .automaticWindowOpen, isSuspicious: false))
+
+        // Always Allow opens in new tab on both paths
+        let allowedWindow = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+            destinationURL: crossDomain,
+            currentURL: origin,
+            isUserInitiated: false,
+            isPopupBlockerEnabled: true,
+            redirectAllowedDomains: ["partner-popup.example"]
+        )
+        let allowedNav = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: crossDomain,
+            currentURL: origin,
+            navigationType: 0,
+            isTargetFrameNil: true,
+            isPopupBlockerEnabled: true,
+            redirectAllowedDomains: ["partner-popup.example"]
+        )
+        XCTAssertEqual(allowedWindow, .openInNewTab)
+        XCTAssertEqual(allowedNav, .openInNewTab)
+
+        // Always Block blocks on both paths
+        let blockedWindow = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+            destinationURL: crossDomain,
+            currentURL: origin,
+            isUserInitiated: false,
+            isPopupBlockerEnabled: true,
+            redirectBlockedDomains: ["partner-popup.example"]
+        )
+        let blockedNav = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: crossDomain,
+            currentURL: origin,
+            navigationType: 0,
+            isTargetFrameNil: true,
+            isPopupBlockerEnabled: true,
+            redirectBlockedDomains: ["partner-popup.example"]
+        )
+        XCTAssertEqual(blockedWindow, .blockPopunder)
+        XCTAssertEqual(blockedNav, .blockPopunder)
     }
 
     func testEvaluateNavigation_AutomaticCrossDomainPromptsConfirmation() {
