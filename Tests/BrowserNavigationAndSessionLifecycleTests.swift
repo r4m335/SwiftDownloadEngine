@@ -264,7 +264,12 @@ final class BrowserNavigationAndSessionLifecycleTests: XCTestCase {
         vm.continueInBrowser(link)
         XCTAssertTrue(
             vm.isURLAllowedInBrowser(youtubeURL),
-            "Choosing Continue in Browser must allow the site to load in the browser"
+            "Choosing Continue in Browser must allow that URL to load in the browser"
+        )
+        let anotherYoutubeURL = URL(string: "https://www.youtube.com/watch?v=otherVideo")!
+        XCTAssertFalse(
+            vm.isURLAllowedInBrowser(anotherYoutubeURL),
+            "Choosing Continue in Browser for one URL must not suppress prompts for other URLs on the same host"
         )
     }
     #endif

@@ -144,18 +144,81 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertNil(BrowserViewModel.externalAppService(for: normalWeb))
     }
 
+    func testExternalAppPromptDoesNotBypassSameServiceNavigation() {
+        let currentYouTube = URL(string: "https://www.youtube.com/watch?v=firstVideo")!
+        let nextYouTube = URL(string: "https://www.youtube.com/watch?v=secondVideo")!
+        let externalSource = URL(string: "https://example.com/article")!
+
+        // Link from another website prompts
+        let fromExternal = BrowserExternalAppResolver.externalAppPrompt(
+            for: nextYouTube,
+            currentURL: externalSource,
+            isExplicitlyAllowed: false
+        )
+        XCTAssertEqual(fromExternal?.serviceName, "YouTube")
+
+        // Link clicked within YouTube must ALSO prompt (no same-service bypass)
+        let fromSameService = BrowserExternalAppResolver.externalAppPrompt(
+            for: nextYouTube,
+            currentURL: currentYouTube,
+            isExplicitlyAllowed: false
+        )
+        XCTAssertEqual(fromSameService?.serviceName, "YouTube")
+
+        // Explicitly allowed exact URL skips the prompt
+        let allowed = BrowserExternalAppResolver.externalAppPrompt(
+            for: nextYouTube,
+            currentURL: currentYouTube,
+            isExplicitlyAllowed: true
+        )
+        XCTAssertNil(allowed)
+    }
+
     #if canImport(SwiftUI)
     @MainActor
     func testBrowserViewModelExternalAppPermissionTracking() {
         let vm = BrowserViewModel()
         let ytURL = URL(string: "https://www.youtube.com/watch?v=test123")!
+        let otherYTURL = URL(string: "https://www.youtube.com/feed/trending")!
 
         XCTAssertFalse(vm.isURLAllowedInBrowser(ytURL))
 
-        // Allowing the URL or its host allows browsing without prompts
+        // Allowing a specific URL must not suppress prompts for other URLs on the same host
         vm.allowURLInBrowser(ytURL)
         XCTAssertTrue(vm.isURLAllowedInBrowser(ytURL))
-        XCTAssertTrue(vm.isURLAllowedInBrowser(URL(string: "https://www.youtube.com/feed/trending")!))
+        XCTAssertFalse(vm.isURLAllowedInBrowser(otherYTURL))
+    }
+
+    @MainActor
+    func testExternalAppHandoffAndPopupPolicyRemainIndependent() {
+        let vm = BrowserViewModel()
+        let ytURL = URL(string: "https://www.youtube.com/watch?v=indep1")!
+        let otherYTURL = URL(string: "https://www.youtube.com/watch?v=indep2")!
+
+        // Approving external-app continuation in browser must not modify popup allow/block lists
+        let initialAllowed = vm.redirectAllowedDomains
+        let initialBlocked = vm.redirectBlockedDomains
+        let link = BrowserExternalAppLink(url: ytURL, webURL: ytURL, serviceName: "YouTube")
+        vm.continueInBrowser(link)
+
+        XCTAssertTrue(vm.isURLAllowedInBrowser(ytURL))
+        XCTAssertFalse(vm.isURLAllowedInBrowser(otherYTURL))
+        XCTAssertEqual(vm.redirectAllowedDomains, initialAllowed)
+        XCTAssertEqual(vm.redirectBlockedDomains, initialBlocked)
+
+        // Modifying popup allow/block lists must not affect external-app handoff permissions
+        let decision = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: URL(string: "https://partner.example.org")!,
+            currentURL: URL(string: "https://origin.example.com")!,
+            navigationType: 0,
+            isTargetFrameNil: true,
+            isPopupBlockerEnabled: true,
+            originChain: ["origin.example.com"],
+            redirectBlockedDomains: ["blocked.example.org"],
+            redirectAllowedDomains: ["partner.example.org"]
+        )
+        XCTAssertEqual(decision, .openInNewTab)
+        XCTAssertFalse(vm.isURLAllowedInBrowser(otherYTURL))
     }
 
     @MainActor

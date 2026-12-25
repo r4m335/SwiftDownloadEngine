@@ -1993,25 +1993,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     var allowedInBrowserURLs = Set<String>()
 
     public func isURLAllowedInBrowser(_ url: URL) -> Bool {
-        if allowedInBrowserURLs.contains(url.absoluteString) {
-            return true
-        }
-        if let host = url.host?.lowercased() {
-            let cleanHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-            if allowedInBrowserURLs.contains(cleanHost) || allowedInBrowserURLs.contains(host) {
-                return true
-            }
-        }
-        return false
+        allowedInBrowserURLs.contains(url.absoluteString)
     }
 
     public func allowURLInBrowser(_ url: URL) {
         allowedInBrowserURLs.insert(url.absoluteString)
-        if let host = url.host?.lowercased() {
-            allowedInBrowserURLs.insert(host)
-            let cleanHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-            allowedInBrowserURLs.insert(cleanHost)
-        }
     }
 
     #if canImport(WebKit)

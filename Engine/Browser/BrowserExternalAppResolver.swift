@@ -5,10 +5,8 @@ import WebKit
 
 /// Pure URL-scheme and host classifier for external app handoff prompts.
 public enum BrowserExternalAppResolver {
-    #if canImport(WebKit)
     public static func externalAppPrompt(
         for url: URL,
-        navigationAction: WKNavigationAction,
         currentURL: URL?,
         isExplicitlyAllowed: Bool
     ) -> BrowserExternalAppLink? {
@@ -20,19 +18,21 @@ public enum BrowserExternalAppResolver {
             return nil
         }
 
-        // Check if user is ALREADY navigating inside this same web service in the current tab
-        // (e.g. they are already browsing on m.youtube.com and clicking another video on youtube.com)
-        if let currentURL = currentURL,
-           let (currentService, _) = externalAppService(for: currentURL),
-           currentService == serviceName {
-            let scheme = url.scheme?.lowercased() ?? ""
-            if scheme == "http" || scheme == "https" {
-                // Keep browsing seamlessly inside the web service without prompt interruption
-                return nil
-            }
-        }
-
         return BrowserExternalAppLink(url: url, webURL: webURL, serviceName: serviceName)
+    }
+
+    #if canImport(WebKit)
+    public static func externalAppPrompt(
+        for url: URL,
+        navigationAction: WKNavigationAction,
+        currentURL: URL?,
+        isExplicitlyAllowed: Bool
+    ) -> BrowserExternalAppLink? {
+        externalAppPrompt(
+            for: url,
+            currentURL: currentURL,
+            isExplicitlyAllowed: isExplicitlyAllowed
+        )
     }
     #endif
 
