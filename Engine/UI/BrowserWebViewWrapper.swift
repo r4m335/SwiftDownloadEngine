@@ -3,6 +3,69 @@ import SwiftUI
 
 #if canImport(WebKit)
 import WebKit
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// WKWebView subclass that routes selected-text "Search Web" actions into the app's
+/// current browser tab using the user's configured search engine, without private APIs
+/// or method swizzling.
+final class LIDBrowserWKWebView: WKWebView {
+    var onSearchSelectedText: ((String) -> Void)?
+
+    #if os(iOS)
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(searchSelectedTextInApp) {
+            return true
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .main else { return }
+
+        let searchAction = UICommand(
+            title: "Search Web",
+            image: UIImage(systemName: "magnifyingglass"),
+            action: #selector(searchSelectedTextInApp)
+        )
+        let menu = UIMenu(
+            title: "",
+            identifier: UIMenu.Identifier("com.r4m335.SwiftDownloadEngine.searchWeb"),
+            options: .displayInline,
+            children: [searchAction]
+        )
+
+        // Place our Search Web action alongside the standard text-selection actions
+        // while preserving Copy, Select All, Look Up, Translate, and Share.
+        if builder.menu(for: .lookup) != nil {
+            builder.replaceChildren(ofMenu: .lookup) { existing in
+                let filtered = existing.filter { elem in
+                    if let action = elem as? UIAction {
+                        return action.title.caseInsensitiveCompare("Search Web") != .orderedSame
+                    }
+                    if let cmd = elem as? UICommand {
+                        return cmd.title.caseInsensitiveCompare("Search Web") != .orderedSame
+                    }
+                    return true
+                }
+                return [searchAction] + filtered
+            }
+        } else {
+            builder.insertSibling(menu, beforeMenu: .standardEdit)
+        }
+    }
+
+    @objc private func searchSelectedTextInApp() {
+        let script = "(window.getSelection ? String(window.getSelection()) : '').trim()"
+        evaluateJavaScript(script) { [weak self] result, _ in
+            guard let text = result as? String, !text.isEmpty else { return }
+            self?.onSearchSelectedText?(text)
+        }
+    }
+    #endif
+}
 #endif
 
 #if canImport(UIKit)
@@ -227,7 +290,12 @@ final class BrowserWebViewSession {
             config.upgradeKnownHostsToHTTPS = true
         }
 
-        let webView = WKWebView(frame: .zero, configuration: config)
+        let webView = LIDBrowserWKWebView(frame: .zero, configuration: config)
+        webView.onSearchSelectedText = { [weak viewModel] selectedText in
+            Task { @MainActor in
+                viewModel?.searchSelectedTextInCurrentTab(selectedText)
+            }
+        }
         #if os(iOS)
         if #available(iOS 16.0, *) {
             webView.isFindInteractionEnabled = true

@@ -2000,6 +2000,23 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         allowedInBrowserURLs.insert(url.absoluteString)
     }
 
+    /// Searches selected webpage text in the current browser tab using the active search engine,
+    /// keeping the search inside the app instead of handing off to Safari or another browser.
+    @discardableResult
+    public func searchSelectedTextInCurrentTab(_ selectedText: String) -> URL? {
+        let trimmed = selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let searchURL = BrowserURLResolver.searchURL(
+                  for: trimmed,
+                  engineID: activeSearchEngineID,
+                  customEngines: customSearchEngines
+              ) else {
+            return nil
+        }
+        load(url: searchURL)
+        return searchURL
+    }
+
     #if canImport(WebKit)
     nonisolated static func externalAppPrompt(
         for url: URL,

@@ -58,7 +58,7 @@ public struct AboutView: View {
                     .padding(.vertical, 4)
                 }
 
-                Link(destination: AppPrivacyInfo.privacyPolicyURL) {
+                InAppBrowserLink(destination: AppPrivacyInfo.privacyPolicyURL) {
                     HStack(spacing: 12) {
                         Image(systemName: "safari.fill")
                             .foregroundColor(.blue)

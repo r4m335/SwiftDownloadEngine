@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(SwiftUI)
+import SwiftUI
+#endif
 @testable import DownloadEngineKit
 
 final class BrowserNavigationTests: XCTestCase {
@@ -244,6 +247,36 @@ final class BrowserNavigationTests: XCTestCase {
         // Switch to second tab
         XCTAssertTrue(vm.selectTab(secondTabID))
         XCTAssertEqual(vm.activeTabID, secondTabID)
+    }
+
+    @MainActor
+    func testSearchSelectedTextUsesActiveEngineInCurrentTab() {
+        let vm = BrowserViewModel()
+        let initialTabCount = vm.tabs.count
+        let initialTabID = vm.activeTabID
+
+        // Even domain-like selected text must be searched rather than navigated directly
+        let searchURL = vm.searchSelectedTextInCurrentTab("  example.com  ")
+        XCTAssertNotNil(searchURL)
+        XCTAssertTrue(searchURL?.absoluteString.contains("example.com") == true)
+        XCTAssertEqual(vm.activeTabID, initialTabID, "Search Web must remain in the current tab")
+        XCTAssertEqual(vm.tabs.count, initialTabCount, "Search Web must not open a new tab")
+        XCTAssertNil(vm.searchSelectedTextInCurrentTab("   \n  "))
+
+        // Custom search engine support
+        let custom = CustomSearchEngine(name: "Kagi", urlTemplate: "https://kagi.com/search?q={query}")
+        vm.customSearchEngines = [custom]
+        vm.activeSearchEngineID = custom.id
+        let customSearchURL = vm.searchSelectedTextInCurrentTab("swift concurrency")
+        XCTAssertEqual(customSearchURL?.host, "kagi.com")
+        XCTAssertTrue(customSearchURL?.absoluteString.contains("swift%20concurrency") == true || customSearchURL?.absoluteString.contains("swift+concurrency") == true)
+    }
+
+    func testInAppBrowserLinkClassifiesWebVsSystemSchemes() {
+        XCTAssertTrue(InAppBrowserLink<EmptyView>.isWebURL(URL(string: "https://github.com/r4m335/SwiftDownloadEngine")!))
+        XCTAssertTrue(InAppBrowserLink<EmptyView>.isWebURL(URL(string: "http://example.com")!))
+        XCTAssertFalse(InAppBrowserLink<EmptyView>.isWebURL(URL(string: "mailto:support@example.com")!))
+        XCTAssertFalse(InAppBrowserLink<EmptyView>.isWebURL(URL(string: "tel:+1234567890")!))
     }
     #endif
 }

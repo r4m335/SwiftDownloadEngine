@@ -162,7 +162,7 @@ public struct OpenSourceLicenseDetailView: View {
 
             Section(header: Text(L10n.tr("Official References"))) {
                 if let licenseURL = URL(string: license.licenseURL) ?? URL(string: "https://opensource.org") {
-                    Link(destination: licenseURL) {
+                    InAppBrowserLink(destination: licenseURL) {
                         HStack {
                             Label(L10n.tr("View Standard License Text"), systemImage: "arrow.up.right.square")
                             Spacer()
@@ -171,7 +171,7 @@ public struct OpenSourceLicenseDetailView: View {
                 }
 
                 if let sourceStr = license.sourceURL, let url = URL(string: sourceStr) {
-                    Link(destination: url) {
+                    InAppBrowserLink(destination: url) {
                         HStack {
                             Label(L10n.tr("Upstream Source Repository"), systemImage: "safari")
                             Spacer()

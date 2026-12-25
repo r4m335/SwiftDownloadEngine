@@ -346,6 +346,13 @@ public struct DownloadManagerAppView: View {
             }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: isCompactTabBarHidden)
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("LIDNavigateBrowserToURL"))) { _ in
+            if viewModel.selectedTab != 0 {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                    viewModel.selectedTab = 0
+                }
+            }
+        }
         #if canImport(UIKit)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeOut(duration: 0.18)) {

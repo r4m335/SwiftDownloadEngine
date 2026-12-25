@@ -271,6 +271,24 @@ public struct BrowserURLResolver {
         return resolve(input: input, template: BrowserSearchEngine.duckDuckGo.urlTemplate)
     }
 
+    /// Always constructs a search query URL using the selected search engine,
+    /// without treating domain-like selected text as a direct navigation target.
+    public static func searchURL(
+        for query: String,
+        engineID: String,
+        customEngines: [CustomSearchEngine] = []
+    ) -> URL? {
+        let template: String
+        if let custom = customEngines.first(where: { $0.id == engineID }) {
+            template = custom.urlTemplate
+        } else if let builtIn = BrowserSearchEngine(rawValue: engineID) {
+            template = builtIn.urlTemplate
+        } else {
+            template = BrowserSearchEngine.duckDuckGo.urlTemplate
+        }
+        return buildURL(query: query, template: template)
+    }
+
     /// Verifies if a URL is permitted for normal in-app web navigation.
     ///
     /// Accepts HTTP, HTTPS, and internal browser pseudo-schemes (about:blank, about:srcdoc)

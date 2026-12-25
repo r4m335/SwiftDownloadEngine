@@ -110,7 +110,7 @@ public struct TakedownContactView: View {
                 }
 
                 if let repoURL = URL(string: "https://github.com/r4m335/SwiftDownloadEngine/issues") {
-                    Link(destination: repoURL) {
+                    InAppBrowserLink(destination: repoURL) {
                         HStack {
                             Label(L10n.tr("GitHub Project Issues"), systemImage: "link")
                             Spacer()

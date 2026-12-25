@@ -33,7 +33,7 @@ public struct AppPrivacyView: View {
             }
 
             Section(header: Text(L10n.tr("Privacy Policy"))) {
-                Link(destination: AppPrivacyInfo.privacyPolicyURL) {
+                InAppBrowserLink(destination: AppPrivacyInfo.privacyPolicyURL) {
                     HStack {
                         Label(L10n.tr("Read Official Privacy Policy"), systemImage: "safari.fill")
                         Spacer()
@@ -43,7 +43,7 @@ public struct AppPrivacyView: View {
                     }
                 }
 
-                Link(destination: AppPrivacyInfo.repositoryURL) {
+                InAppBrowserLink(destination: AppPrivacyInfo.repositoryURL) {
                     HStack {
                         Label(L10n.tr("Open Source Codebase (GitHub)"), systemImage: "chevron.left.forwardslash.chevron.right")
                         Spacer()
