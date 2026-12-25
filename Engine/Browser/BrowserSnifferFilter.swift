@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// User-configurable sniffer filter preferences for media grabber sniffing.
@@ -107,3 +108,4 @@ public struct BrowserSnifferFilter: Codable, Sendable, Equatable, SchemaVersione
         DurableStorage.saveToUserDefaults(self, forKey: BrowserSnifferFilter.userDefaultsKey)
     }
 }
+#endif

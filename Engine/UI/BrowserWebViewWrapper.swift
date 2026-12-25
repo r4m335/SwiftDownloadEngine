@@ -376,13 +376,17 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                     isLoading: true,
                     generation: capturedGen
                 )
+                #if !APP_STORE
                 vm.resetMediaDiscovery(for: tabID)
+                #endif
                 vm.errorMessage = nil
                 return
             }
+            #if !APP_STORE
             if let activeID = vm.activeTabID {
                 vm.resetMediaDiscovery(for: activeID)
             }
+            #endif
             vm.isLoading = true
             vm.errorMessage = nil
 #if !APP_STORE
@@ -490,9 +494,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                     isLoading: false,
                     generation: capturedGen
                 )
+                #if !APP_STORE
                 if tabID == vm.activeTabID {
                     vm.inspectCurrentPageResources()
                 }
+                #endif
                 return
             }
             vm.isLoading = false

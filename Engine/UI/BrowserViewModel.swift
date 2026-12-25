@@ -845,7 +845,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         self.isAnnoyanceBlockerEnabled = initialSettings.isAnnoyanceBlockerEnabled
         self.cookiePolicy = initialSettings.cookiePolicy
         self.isPopupBlockerEnabled = initialSettings.isPopupBlockerEnabled
+        #if !APP_STORE
         self.isResourceGrabberEnabled = initialSettings.enableResourceGrabber
+        #else
+        self.isResourceGrabberEnabled = false
+        #endif
         self.adBlockerWhitelistedDomains = Set(initialSettings.adBlockerWhitelistedDomains)
         self.redirectBlockedDomains = Set(initialSettings.redirectBlockedDomains)
         self.redirectAllowedDomains = Set(initialSettings.redirectAllowedDomains)
@@ -2193,12 +2197,14 @@ public final class BrowserViewModel: NSObject, ObservableObject {
                (prev.host?.lowercased() != current.host?.lowercased() ||
                 prev.path != current.path ||
                 prev.query != current.query) {
+                #if !APP_STORE
                 resetMediaDiscovery(for: tabID)
                 if tabID == activeTabID {
                     Task { @MainActor [weak self] in
                         self?.inspectCurrentPageResources()
                     }
                 }
+                #endif
             }
             tab.url = current
             changed = true

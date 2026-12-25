@@ -10,12 +10,6 @@ import UIKit
 public struct BrowserSettingsView: View {
     @ObservedObject public var viewModel: DownloadManagerViewModel
 
-    // Media Sniffer Filter Settings
-    @State private var enableResourceGrabber: Bool = true
-    @State private var enableSnifferFilter: Bool = true
-    @State private var snifferExtensions: String = ""
-    @State private var snifferMIMETypes: String = ""
-
     // Content Shields & Ad Blocking
     @State private var isAdBlockerEnabled: Bool = true
     @State private var isTrackerBlockerEnabled: Bool = true
@@ -198,11 +192,6 @@ public struct BrowserSettingsView: View {
 
     private func loadCurrentSettings() {
         let settings = viewModel.appSettings
-        self.enableResourceGrabber = settings.enableResourceGrabber
-        let sniffer = BrowserSnifferFilter.load()
-        self.enableSnifferFilter = sniffer.isFilterEnabled
-        self.snifferExtensions = sniffer.allowedExtensions.joined(separator: ", ")
-        self.snifferMIMETypes = sniffer.allowedMIMETypes.joined(separator: ", ")
 
         self.isAdBlockerEnabled = settings.isAdBlockerEnabled
         self.isTrackerBlockerEnabled = settings.isTrackerBlockerEnabled
@@ -222,7 +211,6 @@ public struct BrowserSettingsView: View {
 
     private func saveSettings() {
         var updated = viewModel.appSettings
-        updated.enableResourceGrabber = enableResourceGrabber
         updated.isAdBlockerEnabled = isAdBlockerEnabled
         updated.isTrackerBlockerEnabled = isTrackerBlockerEnabled
         updated.isAnnoyanceBlockerEnabled = isAnnoyanceBlockerEnabled
@@ -244,21 +232,6 @@ public struct BrowserSettingsView: View {
         updated.readerFontSize = readerFontSize
 
         Task { @MainActor in
-            let exts = snifferExtensions
-                .split(separator: ",")
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            let mimes = snifferMIMETypes
-                .split(separator: ",")
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            let filter = BrowserSnifferFilter(
-                allowedExtensions: exts.isEmpty ? BrowserSnifferFilter.defaultExtensions : exts,
-                allowedMIMETypes: mimes.isEmpty ? BrowserSnifferFilter.defaultMIMETypes : mimes,
-                isFilterEnabled: enableSnifferFilter
-            )
-            filter.save()
-
             do {
                 try await viewModel.applySettings(updated)
                 NotificationCenter.default.post(name: .sdeBrowserWebsiteDisplaySettingsChanged, object: nil)

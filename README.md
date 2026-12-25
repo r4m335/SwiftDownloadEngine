@@ -4,20 +4,20 @@
 [![Platform](https://img.shields.io/badge/Platforms-iOS%2015%2B%20%7C%20macOS%2012%2B-blue.svg)](https://swift.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A multi-protocol download engine, streaming media pipeline, BitTorrent client, integrated browser, and media player library for Apple platforms (**`DownloadEngineKit`**). Built on Swift Concurrency (`actor`, `async/await`, `AsyncStream`) with durable `SchemaVersioned` persistence.
+A multi-segment HTTP download engine, streaming media pipeline, integrated browser, PDF workspace, file manager, and media player library for Apple platforms (**`DownloadEngineKit`**). Built on Swift Concurrency (`actor`, `async/await`, `AsyncStream`) with durable `SchemaVersioned` persistence.
 
 ---
 
 ## Key Features
 
-* **Accelerated Multi-Segment HTTP Transfers:** Partitions range-capable files across parallel worker streams (`SegmentDownloader`, `AdaptiveSegmentWorkQueue`) with work stealing, token-bucket rate limiting (`BandwidthLimiter`), global/per-host concurrency caps, and HTTP/HTTPS proxy support (`ForegroundURLSession`, `BackgroundHTTPTransport`).
+* **Accelerated Multi-Segment HTTP Transfers:** Partitions range-capable files across parallel worker streams (`SegmentDownloader`, `AdaptiveSegmentWorkQueue`) with work stealing, token-bucket rate limiting (`BandwidthLimiter`), global/per-host concurrency caps, and HTTP/HTTPS/SOCKS5 proxy support (`ForegroundURLSession`, `BackgroundHTTPTransport`).
 * **Resilient Pause, Resume & Crash Recovery:** Atomic writes via `DurableStorage` (`SchemaVersioned`), HTTP validator checks (`ETag`, `Last-Modified`, `Accept-Ranges`), and `BGTaskScheduler` reconciliation (`ScheduleCoordinator`).
-* **Streaming Media Pipeline (HLS, DASH, Live, Blob, MSE):**
+* **Streaming Media Pipeline (HLS, DASH & Live):**
   * Parses HLS (`HLSManifestParser`) and DASH MPD (`DASHManifestParser`) manifests, decrypts AES-128 HLS segments (`HLSSegmentDecryptor`), and muxes/reconstructs outputs (`MediaAssembler`, `HLSVODReconstruction`, `DASHVODReconstruction`).
-  * Supports live stream recording (`LiveStreamRecorder`, `LiveRecordingStore`), bounded `blob:` export (`BrowserBlobCaptureService`), and MSE capture (`BrowserMSECaptureService`).
-* **BitTorrent Support:** Native `libtorrent` 2.0 bridge (`TorrentSessionBridge.mm` / `LibTorrent.xcframework`) on iOS with queue scheduling (`TorrentQueueScheduler`), sequential download mode, tracker management, seeding policies, and periodic fast-resume persistence (`TorrentPersistenceStore`). When `LibTorrent` is not linked, the engine surfaces an explicit error rather than silently pretending to transfer peers.
-* **Integrated Web Browser & Resource Grabber:** Multi-tab `WKWebView` browser (`BrowserView`, `BrowserViewModel`) with ad/tracker/popup blocking (`BrowserContentBlocker`), bookmarks/history/quick access, incognito tabs, reader mode, and unified per-tab/per-document resource discovery (`WebpageResource`, `BrowserMediaCandidate`, `BrowserResourceDiscoveryCoordinator`).
-* **Integrated Media Player (`LIDPlaybackEngine`):** Dual-backend playback (`LIDAVFoundationBackend` and `LIDVLCKitBackend`), subtitle search/storage (`LIDSubtitleStore`), library/history tracking, and deferred ready-state resume positioning.
+  * Supports live stream recording (`LiveStreamRecorder`, `LiveRecordingStore`) and quality selection.
+* **Integrated Web Browser:** Multi-tab `WKWebView` browser (`BrowserView`, `BrowserViewModel`) with ad/tracker/popup blocking (`BrowserContentBlocker`), local-network navigation warning & private-network fetch guard (`BrowserLocalNetworkGuard`), bookmarks/history/quick access, incognito tabs, reader mode, translation, QR scanner, password manager, form autofill, and PDF tabs/export.
+* **Integrated Media Player (`LIDPlaybackEngine`):** Dual-backend playback (`LIDAVFoundationBackend` and `LIDMPVBackend`), online subtitle search & optional account authentication (`LIDOpenSubtitlesProvider`, `LIDSubtitleSearchManager`), local subtitle storage (`LIDSubtitleStore`), library/history tracking, and deferred ready-state resume positioning.
+* **File Manager & PDFs:** Folder browsing, sorting/filtering, archive extraction (`.zip`, `.rar`, `.tar`, `.tar.gz`, `.tgz`, `.gz`), recycle bin, storage usage analyzer, PDF library, and webpage-to-PDF export.
 * **Localization, Accessibility & Dynamic Type:** `L10n` localization wrapper, VoiceOver accessibility labels across core controls, and `@ScaledMetric` Dynamic Type scaling (`L10nAndAccessibility.swift`).
 
 ---
@@ -29,14 +29,14 @@ A multi-protocol download engine, streaming media pipeline, BitTorrent client, i
                      │          AppCompositionRoot            │  ◄── Dependency Injection
                      └──────────────────┬─────────────────────┘
                                         │
-        ┌───────────────────────────────┼───────────────────────────────┐
-        ▼                               ▼                               ▼
-┌───────────────────┐         ┌───────────────────┐         ┌───────────────────────┐
-│  DownloadEngine   │         │  TorrentEngine    │         │ StreamingDownload     │
-│ (HTTP Queue/Coord)│         │ (libtorrent 2.0)  │         │ Orchestrator (HLS/DASH│
-└─────────┬─────────┘         └─────────┬─────────┘         └───────────┬───────────┘
-          │                             │                               │
-          └─────────────────────────────┼───────────────────────────────┘
+                    ┌───────────────────┴───────────────────┐
+                    ▼                                       ▼
+          ┌───────────────────┐                   ┌───────────────────────┐
+          │  DownloadEngine   │                   │ StreamingDownload     │
+          │ (HTTP Queue/Coord)│                   │ Orchestrator (HLS/DASH│
+          └─────────┬─────────┘                   └───────────┬───────────┘
+                    │                                         │
+                    └───────────────────┬─────────────────────┘
                                         ▼
                        ┌─────────────────────────────────┐
                        │   DurableStorage / Persistence  │

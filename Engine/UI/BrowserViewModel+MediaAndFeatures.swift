@@ -337,7 +337,11 @@ extension BrowserViewModel {
         self.isAnnoyanceBlockerEnabled = currentSettings.isAnnoyanceBlockerEnabled
         self.cookiePolicy = currentSettings.cookiePolicy
         self.isPopupBlockerEnabled = currentSettings.isPopupBlockerEnabled
+        #if !APP_STORE
         self.isResourceGrabberEnabled = currentSettings.enableResourceGrabber
+        #else
+        self.isResourceGrabberEnabled = false
+        #endif
         self.adBlockerWhitelistedDomains = Set(currentSettings.adBlockerWhitelistedDomains)
         self.redirectBlockedDomains = Set(currentSettings.redirectBlockedDomains)
         self.redirectAllowedDomains = Set(currentSettings.redirectAllowedDomains)
