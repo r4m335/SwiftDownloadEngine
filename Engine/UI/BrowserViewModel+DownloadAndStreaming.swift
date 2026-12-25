@@ -1096,8 +1096,15 @@ extension BrowserViewModel {
         )
         let headers = request.requestContext?.effectiveHeaders(for: url) ?? [:]
 
-        // 1. Expired-link recovery: forward refreshed headers into recovery manager
-        if case .updateLink(let targetID) = request.mode, let rm = recoveryManager {
+        // 1. Expired-link recovery: forward refreshed headers into recovery manager; never fall through to new download
+        if case .updateLink(let targetID) = request.mode {
+            guard let rm = recoveryManager else {
+                throw NSError(
+                    domain: "SwiftDownloadEngine.Recovery",
+                    code: -1,
+                    userInfo: [NSLocalizedDescriptionKey: "Download recovery is unavailable for this session."]
+                )
+            }
             try await rm.updateDownloadLink(
                 transferID: targetID,
                 newURLText: url.absoluteString,
@@ -1116,15 +1123,21 @@ extension BrowserViewModel {
         // 2. Streaming manifests (HLS / DASH): route through existing StreamingDownloadOrchestrator
         if request.executionEngine == .streamingHLS || request.executionEngine == .streamingDASH {
             let resolvedStreamName = finalFilename.isEmpty ? BrowserURLResolver.suggestedFilename(from: url) : finalFilename
-            let resource: WebpageResource = activeDownloadResource ?? WebpageResource(
-                url: url,
-                title: resolvedStreamName,
-                suggestedFilename: resolvedStreamName,
-                resourceType: .video,
-                mimeType: request.mimeType,
-                requestContext: request.requestContext,
-                manifestText: request.cachedManifestText
-            )
+            let resource: WebpageResource = {
+                if let existing = activeDownloadResource,
+                   DownloadPreparationMatcher.canonicalComparisonKey(for: existing.url) == DownloadPreparationMatcher.canonicalComparisonKey(for: url) {
+                    return existing
+                }
+                return WebpageResource(
+                    url: url,
+                    title: resolvedStreamName,
+                    suggestedFilename: resolvedStreamName,
+                    resourceType: .video,
+                    mimeType: request.mimeType,
+                    requestContext: request.requestContext,
+                    manifestText: activeDownloadResource == nil ? request.cachedManifestText : nil
+                )
+            }()
             startStreamingTransfer(
                 for: resource,
                 customFilename: finalFilename.isEmpty ? nil : finalFilename,
