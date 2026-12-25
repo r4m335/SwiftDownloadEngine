@@ -55,6 +55,7 @@ public struct LIDPlayerLibraryView: View {
 
     @State private var selectedSection: LIDLibrarySection = .files
     @State private var activeHomeSubpage: FilesHomeSubpage? = nil
+    @State private var isShowingFilesSettings: Bool = false
     @State private var mediaFilter: LIDMediaType = .all
     @State private var searchText: String = ""
     @FocusState private var isSearchFocused: Bool
@@ -516,6 +517,18 @@ public struct LIDPlayerLibraryView: View {
             .sheet(isPresented: $showOperationReport) {
                 if let operationReport {
                     FileOperationReportView(report: operationReport)
+                }
+            }
+            .sheet(isPresented: $isShowingFilesSettings) {
+                NavigationView {
+                    MediaPlayerSettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(L10n.tr("Done")) {
+                                    isShowingFilesSettings = false
+                                }
+                            }
+                        }
                 }
             }
             .alert(L10n.tr("Clear Leftover Partial Files"), isPresented: $showClearPartialAlert) {
@@ -2730,6 +2743,12 @@ public struct LIDPlayerLibraryView: View {
                             } label: {
                                 Label(sec.rawValue, systemImage: sec.icon)
                             }
+                        }
+                        Divider()
+                        Button {
+                            isShowingFilesSettings = true
+                        } label: {
+                            Label(L10n.tr("Files Settings"), systemImage: "gearshape")
                         }
                     } label: {
                         Image(systemName: "ellipsis")

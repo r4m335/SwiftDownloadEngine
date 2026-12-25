@@ -256,6 +256,7 @@ public struct LIDPlayerView: View {
     @State var showSubtitleDelayPanel: Bool = false
     @State var showSubtitleSearchSheet: Bool = false
     @State var showDiagnosticsSheet: Bool = false
+    @State var showPlayerSettingsSheet: Bool = false
     @State var externalSubtitlePathInput: String = ""
     @State var showExternalSubtitlePrompt: Bool = false
     @State var selectedTrackTab: Int = 0
@@ -639,6 +640,18 @@ public struct LIDPlayerView: View {
         }
         .sheet(isPresented: $showDiagnosticsSheet) {
             DiagnosticLogView()
+        }
+        .sheet(isPresented: $showPlayerSettingsSheet) {
+            NavigationView {
+                MediaPlayerSettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.tr("Done")) {
+                                showPlayerSettingsSheet = false
+                            }
+                        }
+                    }
+            }
         }
     }
 
@@ -1345,6 +1358,24 @@ public struct LIDPlayerView: View {
                                 .background(Color.black.opacity(0.4))
                                 .clipShape(Circle())
                         }
+
+                        // 10. More / Player Settings Menu
+                        Menu {
+                            Button {
+                                showPlayerSettingsSheet = true
+                                resetControlsTimer()
+                            } label: {
+                                Label(L10n.tr("Player Settings"), systemImage: "gearshape")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .scaledFont(size: 14, weight: .semibold)
+                                .foregroundColor(.white)
+                                .padding(6)
+                                .background(Color.black.opacity(0.4))
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel(L10n.tr("More Options"))
 
                         if let res = engine.metadata.naturalWidth, let h = engine.metadata.naturalHeight {
                             Text("\(Int(res))×\(Int(h))")

@@ -47,6 +47,7 @@ public enum ActiveSheet: Identifiable {
     case saveToFiles(URL)
     case shareFile(URL)
     case diagnostics
+    case settings
     case mediaLibrary
     case updateDownloadLink(UnifiedTransfer)
     case whyIsItSlow(UnifiedTransfer)
@@ -61,6 +62,8 @@ public enum ActiveSheet: Identifiable {
             return "shareFile_\(url.path)"
         case .diagnostics:
             return "diagnostics"
+        case .settings:
+            return "settings"
         case .mediaLibrary:
             return "mediaLibrary"
         case .updateDownloadLink(let transfer):
@@ -349,6 +352,17 @@ public struct DownloadsView: View {
                     #endif
                 case .diagnostics:
                     DiagnosticLogView(configuration: viewModel.activeEngineConfiguration)
+                case .settings:
+                    NavigationView {
+                        DownloaderSettingsView(viewModel: viewModel)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button(L10n.tr("Done")) {
+                                        activeSheet = nil
+                                    }
+                                }
+                            }
+                    }
                 case .mediaLibrary:
                     LIDPlayerLibraryView(
                         baseDirectory: viewModel.downloadsDirectoryURL,
@@ -616,6 +630,9 @@ public struct DownloadsView: View {
             onShowDiagnostics: {
                 activeSheet = .diagnostics
             },
+            onShowSettings: {
+                activeSheet = .settings
+            },
             onCancelAll: {
                 triggerHaptic(.heavy)
                 Task { @MainActor in await viewModel.cancelAll(deleteFiles: false) }
@@ -640,6 +657,7 @@ public struct DownloadsView: View {
         let onPauseAll: () -> Void
         let onResumeAll: () -> Void
         let onShowDiagnostics: () -> Void
+        let onShowSettings: () -> Void
         let onCancelAll: () -> Void
 
         static func == (lhs: Self, rhs: Self) -> Bool {
@@ -669,6 +687,10 @@ public struct DownloadsView: View {
 
                 Button(action: onShowDiagnostics) {
                     Label(L10n.tr("Pipeline Diagnostics"), systemImage: "doc.text.magnifyingglass")
+                }
+
+                Button(action: onShowSettings) {
+                    Label(L10n.tr("Downloader Settings"), systemImage: "gearshape")
                 }
 
                 Divider()

@@ -20,10 +20,13 @@ public struct BrowserView: View {
     @FocusState private var isAddressBarFocused: Bool
     @State private var isKeyboardVisible: Bool = false
     @State private var isShowingDiagnosticLogs: Bool = false
+    @State private var isShowingBrowserSettings: Bool = false
+    private let downloadManagerViewModel: DownloadManagerViewModel?
     public var onToolbarCollapsedChanged: ((Bool) -> Void)? = nil
 
     public init(viewModel: BrowserViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
+        self.downloadManagerViewModel = nil
     }
 
     public init(
@@ -40,6 +43,7 @@ public struct BrowserView: View {
             sessionStore: BrowserSessionStore(),
             openHomeTabOnLaunch: true
         ))
+        self.downloadManagerViewModel = downloadDelegate as? DownloadManagerViewModel
     }
 
     public init(
@@ -59,6 +63,7 @@ public struct BrowserView: View {
             sessionStore: BrowserSessionStore(),
             openHomeTabOnLaunch: true
         ))
+        self.downloadManagerViewModel = viewModel
         self.onToolbarCollapsedChanged = onToolbarCollapsedChanged
     }
 
@@ -289,6 +294,22 @@ public struct BrowserView: View {
         }
         .sheet(isPresented: $isShowingDiagnosticLogs) {
             DiagnosticLogView(configuration: viewModel.activeEngineConfiguration)
+        }
+        .sheet(isPresented: $isShowingBrowserSettings, onDismiss: {
+            viewModel.reloadSettings()
+        }) {
+            if let manager = downloadManagerViewModel {
+                NavigationView {
+                    BrowserSettingsView(viewModel: manager)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(L10n.tr("Done")) {
+                                    isShowingBrowserSettings = false
+                                }
+                            }
+                        }
+                }
+            }
         }
         .background {
             ZStack {
@@ -910,7 +931,8 @@ public struct BrowserView: View {
             onShowShieldSheet: { viewModel.isShowingShieldSheet = true },
             onToggleReaderMode: { viewModel.toggleReaderMode() },
             onOpenFindInPage: { viewModel.openFindInPage() },
-            onShareCurrentPage: { viewModel.shareCurrentPage() }
+            onShareCurrentPage: { viewModel.shareCurrentPage() },
+            onShowBrowserSettings: downloadManagerViewModel != nil ? { isShowingBrowserSettings = true } : nil
         )
         .equatable()
     }
@@ -939,6 +961,7 @@ struct BrowserOverflowMenu: View, Equatable {
     let onToggleReaderMode: () -> Void
     let onOpenFindInPage: () -> Void
     let onShareCurrentPage: () -> Void
+    var onShowBrowserSettings: (() -> Void)? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.isDesktopMode == rhs.isDesktopMode &&
@@ -1041,6 +1064,13 @@ struct BrowserOverflowMenu: View, Equatable {
                 Label(L10n.tr("Share Webpage..."), systemImage: "square.and.arrow.up")
             }
             .disabled(!hasURL)
+
+            if let onShowBrowserSettings {
+                Divider()
+                Button(action: onShowBrowserSettings) {
+                    Label(L10n.tr("Browser Settings"), systemImage: "gearshape")
+                }
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .rotationEffect(.degrees(90))
