@@ -1048,7 +1048,7 @@ extension BrowserViewModel {
         }()
 
         let sizeEstimate: DownloadSizeEstimate = {
-            if let exact = activeHandoff?.expectedLength, exact > 0 {
+            if let exact = activeHandoff?.expectedContentLength, exact > 0 {
                 return .exact(exact)
             }
             if let est = activeDownloadResource?.estimatedSize, est > 0 {
@@ -1060,7 +1060,7 @@ extension BrowserViewModel {
             return .unknown
         }()
 
-        let category = DownloadCategory.classify(url: effectiveURL, mimeType: mime)
+        let category = DownloadCategoryClassifier.classify(mimeType: mime, filename: resolvedFilename)
         let existingTransfers = downloadDelegate?.unifiedTransfersList ?? []
         let match = DownloadPreparationMatcher.match(url: effectiveURL, existingTransfers: existingTransfers)
         let context = downloadCandidateRequestContext ?? activeHandoff?.requestContext
