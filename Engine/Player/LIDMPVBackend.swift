@@ -133,6 +133,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     private let eventQueue = DispatchQueue(label: "com.swiftdownloadengine.mpv.events", qos: .userInitiated)
     private var lastNotifiedDrawableSize: CGSize = .zero
     private var resizeResyncWorkItem: DispatchWorkItem?
+    private var resyncRestoreWorkItem: DispatchWorkItem?
 
     private var currentLoadedSource: LIDPlayerSource?
     private var pendingResumePositionSeconds: Double?
@@ -456,34 +457,52 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     public func detachRenderingView() {
         self.resizeResyncWorkItem?.cancel()
         self.resizeResyncWorkItem = nil
+        self.resyncRestoreWorkItem?.cancel()
+        self.resyncRestoreWorkItem = nil
         self.lastNotifiedDrawableSize = .zero
         self.currentRenderingView = nil
         self.metalView?.removeFromSuperview()
         self.metalView = nil
     }
 
+    @discardableResult
+    private func applyMetalGeometry(to view: UIView) -> CGSize? {
+        guard view.bounds.width > 0 && view.bounds.height > 0, let mv = metalView else { return nil }
+        let scale = view.window?.screen.scale ?? UIScreen.main.scale
+        let targetDrawableSize = CGSize(
+            width: (view.bounds.width * scale).rounded(),
+            height: (view.bounds.height * scale).rounded()
+        )
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if mv.frame != view.bounds {
+            mv.frame = view.bounds
+        }
+        mv.metalLayer.contentsGravity = .resize
+        mv.metalLayer.contentsScale = scale
+        if targetDrawableSize.width > 0 && targetDrawableSize.height > 0 {
+            mv.metalLayer.drawableSize = targetDrawableSize
+        }
+        CATransaction.commit()
+        return targetDrawableSize
+    }
+
+    private func forceRenderResync() {
+        // Nudge panscan to a genuinely different value so mpv reconfigures and redraws even when paused.
+        setDoubleProperty("panscan", value: 0.001)
+        resyncRestoreWorkItem?.cancel()
+        let restore = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.setAspectRatio(self.currentAspectRatio)
+        }
+        resyncRestoreWorkItem = restore
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: restore)
+    }
+
     public func updateRenderingViewBounds(_ view: UIView) {
         guard view.bounds.width > 0 && view.bounds.height > 0 else { return }
-        if let mv = metalView {
-            let scale = view.window?.screen.scale ?? UIScreen.main.scale
-            let targetDrawableSize = CGSize(
-                width: (view.bounds.width * scale).rounded(),
-                height: (view.bounds.height * scale).rounded()
-            )
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            if mv.frame != view.bounds {
-                mv.frame = view.bounds
-            }
-            mv.metalLayer.bounds = mv.bounds
-            mv.metalLayer.position = CGPoint(x: mv.bounds.midX, y: mv.bounds.midY)
-            mv.metalLayer.contentsGravity = .resize
-            mv.metalLayer.contentsScale = scale
-            if targetDrawableSize.width > 0 && targetDrawableSize.height > 0 {
-                mv.metalLayer.drawableSize = targetDrawableSize
-            }
-            CATransaction.commit()
-
+        if metalView != nil {
+            guard let targetDrawableSize = applyMetalGeometry(to: view) else { return }
             let widthDelta = abs(targetDrawableSize.width - lastNotifiedDrawableSize.width)
             let heightDelta = abs(targetDrawableSize.height - lastNotifiedDrawableSize.height)
             if widthDelta >= 1 || heightDelta >= 1 {
@@ -496,20 +515,25 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     }
 
     private func notifyRenderingSurfaceResized(for view: UIView) {
-        let targetKeepAspect = (currentAspectRatio == .stretch) ? "no" : "yes"
-        let nudgedKeepAspect = (targetKeepAspect == "yes") ? "no" : "yes"
-        setStringProperty("keepaspect", value: nudgedKeepAspect)
-        setStringProperty("keepaspect", value: targetKeepAspect)
+        forceRenderResync()
 
         resizeResyncWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self, weak view] in
             guard let self, let view, view.window != nil else { return }
             view.setNeedsLayout()
             view.layoutIfNeeded()
-            self.updateRenderingViewBounds(view)
+            if let drawable = self.applyMetalGeometry(to: view) {
+                self.lastNotifiedDrawableSize = drawable
+                PipelineLogger.shared.logPlayer(
+                    session: LIDPlaybackEngine.activeSessionIdForLogging,
+                    category: "VideoRenderer",
+                    message: "Delayed rotation resync: bounds=\(Int(view.bounds.width))x\(Int(view.bounds.height)), drawable=\(Int(drawable.width))x\(Int(drawable.height))"
+                )
+            }
+            self.forceRenderResync()
         }
         resizeResyncWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
     }
 
     private func ensureMetalView(in container: UIView) -> LIDMPVMetalView {
