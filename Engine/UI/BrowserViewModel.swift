@@ -107,7 +107,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     // Download modal state
     @Published public var isShowingDownloadSheet: Bool = false
-    @Published public var previewPlayerSource: IdentifiableLIDPlayerSource? = nil
+    @Published public var previewPlayerSource: IdentifiablePlayerSource? = nil
     @Published public var downloadCandidateURL: URL? = nil
     @Published public var downloadCandidateFilename: String = ""
     @Published public var downloadCandidateRequestContext: BrowserRequestContext? = nil

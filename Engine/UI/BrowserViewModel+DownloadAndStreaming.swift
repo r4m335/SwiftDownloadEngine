@@ -1172,15 +1172,15 @@ extension BrowserViewModel {
         switch route {
         case .video(let url, let ctx), .audio(let url, let ctx):
             let headers = ctx?.effectiveHeaders(for: url) ?? [:]
-            previewPlayerSource = IdentifiableLIDPlayerSource(
+            previewPlayerSource = IdentifiablePlayerSource(
                 source: .networkStream(url: url, headers: headers, title: title)
             )
         case .hls(let url, let ctx):
-            previewPlayerSource = IdentifiableLIDPlayerSource(
+            previewPlayerSource = IdentifiablePlayerSource(
                 source: .hlsStream(url: url, variantPreferences: nil, title: title, requestContext: ctx)
             )
         case .dash(let url, let ctx):
-            previewPlayerSource = IdentifiableLIDPlayerSource(
+            previewPlayerSource = IdentifiablePlayerSource(
                 source: .dashStream(manifestURL: url, selectedRepresentationID: request.selectedQualityID, title: title, requestContext: ctx)
             )
         case .image(let url), .pdf(let url), .document(let url):
