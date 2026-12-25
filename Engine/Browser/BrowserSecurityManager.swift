@@ -212,32 +212,161 @@ public enum BrowserMediaPlaybackOptimization {
     public static let script: String = """
     (function() {
         "use strict";
+        if (window.__lidMediaPlaybackOptimized) return;
+        window.__lidMediaPlaybackOptimized = true;
+
+        function applyInlineAttributes(el) {
+            if (!el || el.tagName !== "VIDEO") return;
+            try {
+                if (el.playsInline !== true) el.playsInline = true;
+                if (!el.hasAttribute("playsinline")) el.setAttribute("playsinline", "");
+                if (!el.hasAttribute("webkit-playsinline")) el.setAttribute("webkit-playsinline", "");
+                if (el.disableRemotePlayback !== true) el.disableRemotePlayback = true;
+                if (el.getAttribute("x-webkit-airplay") !== "deny") el.setAttribute("x-webkit-airplay", "deny");
+            } catch (_) {}
+        }
+
+        function scanNode(root) {
+            if (!root) return;
+            if (root.tagName === "VIDEO") {
+                applyInlineAttributes(root);
+            }
+            if (root.querySelectorAll) {
+                var videos = root.querySelectorAll("video");
+                for (var i = 0; i < videos.length; i++) {
+                    applyInlineAttributes(videos[i]);
+                }
+            }
+        }
+
+        function findFullscreenContainer(video) {
+            if (!video) return null;
+            var parent = video.parentElement;
+            if (!parent || parent === document.body || parent === document.documentElement) {
+                return null;
+            }
+            return parent;
+        }
+
         try {
             var origPlay = HTMLMediaElement.prototype.play;
             if (origPlay) {
                 HTMLMediaElement.prototype.play = function() {
                     try {
-                        if (this.disableRemotePlayback !== true) {
+                        if (this.tagName === "VIDEO") {
+                            applyInlineAttributes(this);
+                        } else if (this.disableRemotePlayback !== true) {
                             this.disableRemotePlayback = true;
                         }
                     } catch (_) {}
                     return origPlay.apply(this, arguments);
                 };
             }
+
             var srcDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src");
             if (srcDesc && srcDesc.set) {
                 var prevSet = srcDesc.set;
+                var prevGet = srcDesc.get;
                 Object.defineProperty(HTMLMediaElement.prototype, "src", {
+                    configurable: true,
+                    enumerable: srcDesc.enumerable !== false,
+                    get: prevGet ? function() { return prevGet.call(this); } : undefined,
                     set: function(val) {
                         try {
-                            this.playsInline = true;
-                            this.setAttribute("playsinline", "");
-                            this.setAttribute("webkit-playsinline", "");
-                            this.disableRemotePlayback = true;
+                            if (this.tagName === "VIDEO") {
+                                applyInlineAttributes(this);
+                            } else {
+                                this.disableRemotePlayback = true;
+                            }
                         } catch (_) {}
                         return prevSet.call(this, val);
                     }
                 });
+            }
+
+            var origWebkitEnter = HTMLVideoElement.prototype.webkitEnterFullscreen;
+            var origWebkitEnterFS = HTMLVideoElement.prototype.webkitEnterFullScreen;
+            var origSetMode = HTMLVideoElement.prototype.webkitSetPresentationMode;
+            var origRequestFS = Element.prototype.requestFullscreen;
+            var origWebkitRequestFS = Element.prototype.webkitRequestFullscreen;
+
+            function requestContainerFullscreen(video) {
+                var container = findFullscreenContainer(video);
+                if (container) {
+                    if (origRequestFS) return origRequestFS.call(container);
+                    if (origWebkitRequestFS) return origWebkitRequestFS.call(container);
+                }
+                return Promise && Promise.resolve ? Promise.resolve() : undefined;
+            }
+
+            if (origWebkitEnter) {
+                HTMLVideoElement.prototype.webkitEnterFullscreen = function() {
+                    applyInlineAttributes(this);
+                    return requestContainerFullscreen(this);
+                };
+            }
+            if (origWebkitEnterFS) {
+                HTMLVideoElement.prototype.webkitEnterFullScreen = function() {
+                    applyInlineAttributes(this);
+                    return requestContainerFullscreen(this);
+                };
+            }
+            if (origSetMode) {
+                HTMLVideoElement.prototype.webkitSetPresentationMode = function(mode) {
+                    if (mode === "fullscreen") {
+                        applyInlineAttributes(this);
+                        return requestContainerFullscreen(this);
+                    }
+                    return origSetMode.apply(this, arguments);
+                };
+            }
+            if (origRequestFS) {
+                Element.prototype.requestFullscreen = function() {
+                    if (this && this.tagName === "VIDEO") {
+                        applyInlineAttributes(this);
+                        return requestContainerFullscreen(this);
+                    }
+                    return origRequestFS.apply(this, arguments);
+                };
+            }
+            if (origWebkitRequestFS) {
+                Element.prototype.webkitRequestFullscreen = function() {
+                    if (this && this.tagName === "VIDEO") {
+                        applyInlineAttributes(this);
+                        return requestContainerFullscreen(this);
+                    }
+                    return origWebkitRequestFS.apply(this, arguments);
+                };
+            }
+
+            var startObserver = function() {
+                scanNode(document);
+                if (typeof MutationObserver === "undefined") return;
+                var observer = new MutationObserver(function(mutations) {
+                    for (var i = 0; i < mutations.length; i++) {
+                        var m = mutations[i];
+                        if (m.type === "attributes" && m.target && m.target.tagName === "VIDEO") {
+                            applyInlineAttributes(m.target);
+                        } else if (m.type === "childList" && m.addedNodes) {
+                            for (var j = 0; j < m.addedNodes.length; j++) {
+                                scanNode(m.addedNodes[j]);
+                            }
+                        }
+                    }
+                });
+                var root = document.documentElement || document;
+                observer.observe(root, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ["playsinline", "webkit-playsinline", "src"]
+                });
+            };
+
+            if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", startObserver, { once: true });
+            } else {
+                startObserver();
             }
         } catch (_) {}
     })();

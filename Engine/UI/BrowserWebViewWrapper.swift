@@ -144,6 +144,11 @@ final class BrowserWebViewSession {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
 #endif
+        if #available(iOS 15.4, macOS 12.3, *) {
+            // Allow DOM element fullscreen so custom HTML players (e.g. YouTube)
+            // can expand inside the WebView instead of falling back to Apple's native video player.
+            config.preferences.isElementFullscreenEnabled = true
+        }
         if #available(iOS 13.0, macOS 10.15, *) {
             config.defaultWebpagePreferences.preferredContentMode = isDesktop ? .desktop : .mobile
         }
