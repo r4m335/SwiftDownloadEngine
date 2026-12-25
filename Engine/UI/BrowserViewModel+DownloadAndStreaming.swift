@@ -1054,7 +1054,7 @@ extension BrowserViewModel {
             if let est = activeDownloadResource?.estimatedSize, est > 0 {
                 return .estimated(est)
             }
-            if let est = activeDownloadCandidate?.toWebpageResource().estimatedSize, est > 0 {
+            if let est = activeDownloadCandidate?.toWebpageResource()?.estimatedSize, est > 0 {
                 return .estimated(est)
             }
             return .unknown
