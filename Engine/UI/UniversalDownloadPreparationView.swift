@@ -75,10 +75,16 @@ public struct UniversalDownloadPreparationView: View {
     }
 
     private var currentMatch: DownloadPreparationMatch? {
-        if let explicit = request.existingMatch { return explicit }
         let trimmed = editableURLText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed) else { return nil }
-        return DownloadPreparationMatcher.match(url: url, existingTransfers: existingTransfers)
+        if let liveMatch = DownloadPreparationMatcher.match(url: url, existingTransfers: existingTransfers) {
+            return liveMatch
+        }
+        if let originalURL = request.effectiveURL,
+           DownloadPreparationMatcher.canonicalComparisonKey(for: originalURL) == DownloadPreparationMatcher.canonicalComparisonKey(for: url) {
+            return request.existingMatch
+        }
+        return nil
     }
 
     private var selectedQuality: DownloadPreparationQualityOption? {

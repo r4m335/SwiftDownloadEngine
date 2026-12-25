@@ -1084,23 +1084,60 @@ extension BrowserViewModel {
         )
     }
 
-    /// Executes a confirmed `DownloadPreparationRequest` using the existing HTTP or recovery engines,
-    /// preserving cookies, User-Agent, Referer, and custom headers when present.
+    /// Executes a confirmed `DownloadPreparationRequest` using the existing HTTP, streaming, or recovery engines,
+    /// preserving cookies, User-Agent, Referer, custom headers, and explicit extension overrides.
     public func confirmPreparedDownload(_ request: DownloadPreparationRequest) async throws {
         guard let url = request.effectiveURL else {
             throw URLError(.badURL)
         }
-        let finalFilename = request.suggestedFilename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalFilename = Self.resolvedFilename(
+            base: request.suggestedFilename,
+            extensionOverride: request.detectedExtension
+        )
         let headers = request.requestContext?.effectiveHeaders(for: url) ?? [:]
 
+        // 1. Expired-link recovery: forward refreshed headers into recovery manager
         if case .updateLink(let targetID) = request.mode, let rm = recoveryManager {
-            try await rm.updateDownloadLink(transferID: targetID, newURLText: url.absoluteString)
+            try await rm.updateDownloadLink(
+                transferID: targetID,
+                newURLText: url.absoluteString,
+                newHeaders: headers.isEmpty ? nil : headers,
+                isHLS: request.executionEngine == .streamingHLS
+            )
             resumeTargetTransferID = nil
             resumeTargetTransferName = nil
+            activeHandoff = nil
+            activeDownloadCandidate = nil
+            activeDownloadResource = nil
             onDownloadInitiated?()
             return
         }
 
+        // 2. Streaming manifests (HLS / DASH): route through existing StreamingDownloadOrchestrator
+        if request.executionEngine == .streamingHLS || request.executionEngine == .streamingDASH {
+            let resolvedStreamName = finalFilename.isEmpty ? BrowserURLResolver.suggestedFilename(from: url) : finalFilename
+            let resource: WebpageResource = activeDownloadResource ?? WebpageResource(
+                url: url,
+                title: resolvedStreamName,
+                suggestedFilename: resolvedStreamName,
+                resourceType: .video,
+                mimeType: request.mimeType,
+                requestContext: request.requestContext,
+                manifestText: request.cachedManifestText
+            )
+            startStreamingTransfer(
+                for: resource,
+                customFilename: finalFilename.isEmpty ? nil : finalFilename,
+                sessionSnapshot: nil
+            )
+            activeHandoff = nil
+            activeDownloadCandidate = nil
+            activeDownloadResource = nil
+            onDownloadInitiated?()
+            return
+        }
+
+        // 3. Direct HTTP download: route through existing DownloadEngine
         let speedLimitBps = request.speedLimitKBps.flatMap { $0 > 0 ? $0 * 1024 : nil }
         guard let delegate = downloadDelegate else { return }
         try await delegate.handleDownloadRequest(
@@ -1116,18 +1153,58 @@ extension BrowserViewModel {
         onDownloadInitiated?()
     }
 
+    /// Retries a failed existing transfer through the recovery manager without leaving the page.
+    public func retryPreparedDownload(transferID: String) async throws {
+        guard let rm = recoveryManager else {
+            throw URLError(.cannotLoadFromNetwork)
+        }
+        try await rm.retry(transferID: transferID)
+        onDownloadInitiated?()
+    }
+
     /// Handles the single contextual Preview button without creating a download or changing queue state.
+    /// Audio, video, HLS, and DASH stream through `LIDPlayerView` with browser credentials preserved.
     public func previewPreparedDownload(route: DownloadPreviewRoute, request: DownloadPreparationRequest) {
+        let title = request.suggestedFilename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (request.effectiveURL?.lastPathComponent ?? "Preview")
+            : request.suggestedFilename
+
         switch route {
+        case .video(let url, let ctx), .audio(let url, let ctx):
+            let headers = ctx?.effectiveHeaders(for: url) ?? [:]
+            previewPlayerSource = IdentifiableLIDPlayerSource(
+                source: .networkStream(url: url, headers: headers, title: title)
+            )
+        case .hls(let url, let ctx):
+            previewPlayerSource = IdentifiableLIDPlayerSource(
+                source: .hlsStream(url: url, variantPreferences: nil, title: title, requestContext: ctx)
+            )
+        case .dash(let url, let ctx):
+            previewPlayerSource = IdentifiableLIDPlayerSource(
+                source: .dashStream(manifestURL: url, selectedRepresentationID: request.selectedQualityID, title: title, requestContext: ctx)
+            )
         case .image(let url), .pdf(let url), .document(let url):
-            isShowingDownloadSheet = false
-            load(url: url)
-        case .video(let url, _), .audio(let url, _), .hls(let url, _), .dash(let url, _):
             isShowingDownloadSheet = false
             load(url: url)
         case .archive, .unavailable:
             break
         }
+    }
+
+    static func resolvedFilename(base: String, extensionOverride: String) -> String {
+        let trimmedBase = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedExt = extensionOverride
+            .lowercased()
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        guard !trimmedBase.isEmpty else { return "" }
+        guard !trimmedExt.isEmpty else { return trimmedBase }
+        let currentExt = (trimmedBase as NSString).pathExtension.lowercased()
+        if currentExt == trimmedExt {
+            return trimmedBase
+        }
+        let stem = currentExt.isEmpty ? trimmedBase : (trimmedBase as NSString).deletingPathExtension
+        guard !stem.isEmpty else { return trimmedBase }
+        return "\(stem).\(trimmedExt)"
     }
 
 }

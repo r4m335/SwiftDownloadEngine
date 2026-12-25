@@ -249,10 +249,23 @@ public struct BrowserView: View {
                 onOpenExistingFile: { _ in
                     viewModel.onOpenDownloads?()
                 },
-                onRetryExistingDownload: { _ in
-                    viewModel.onOpenDownloads?()
+                onRetryExistingDownload: { transferID in
+                    try await viewModel.retryPreparedDownload(transferID: transferID)
                 }
             )
+            #if os(iOS)
+            .fullScreenCover(item: $viewModel.previewPlayerSource) { wrapped in
+                LIDPlayerView(source: wrapped.source) {
+                    viewModel.previewPlayerSource = nil
+                }
+            }
+            #else
+            .sheet(item: $viewModel.previewPlayerSource) { wrapped in
+                LIDPlayerView(source: wrapped.source) {
+                    viewModel.previewPlayerSource = nil
+                }
+            }
+            #endif
         }
         .sheet(isPresented: $viewModel.isShowingShieldSheet) {
             BrowserShieldSheet(viewModel: viewModel)
