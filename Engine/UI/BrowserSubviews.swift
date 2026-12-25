@@ -222,7 +222,6 @@ public struct BrowserTabSwitcherView: View {
 
     public var body: some View {
         NavigationView {
-            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 20) {
                     if viewModel.hasRecoverableBulkClosedTabs {
@@ -282,8 +281,7 @@ public struct BrowserTabSwitcherView: View {
                 .animation(.spring(response: 0.30, dampingFraction: 0.84), value: viewModel.tabs.map(\.id))
             }
             .onAppear {
-                focusActiveTab(using: proxy)
-            }
+                expandActiveTabGroupIfNeeded()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
@@ -483,28 +481,15 @@ public struct BrowserTabSwitcherView: View {
         .padding(.vertical, 4)
     }
 
-    private func focusActiveTab(using proxy: ScrollViewProxy) {
+    private func expandActiveTabGroupIfNeeded() {
         guard let activeID = viewModel.activeTabID,
-              let activeTab = viewModel.tabs.first(where: { $0.id == activeID }) else {
+              let activeTab = viewModel.tabs.first(where: { $0.id == activeID }),
+              let groupID = activeTab.groupID,
+              let group = viewModel.groups.first(where: { $0.id == groupID }),
+              group.isCollapsed else {
             return
         }
-
-        if let groupID = activeTab.groupID,
-           let group = viewModel.groups.first(where: { $0.id == groupID }),
-           group.isCollapsed {
-            viewModel.toggleGroupCollapse(groupID)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    proxy.scrollTo(activeID, anchor: .center)
-                }
-            }
-        } else {
-            DispatchQueue.main.async {
-                withAnimation(.easeInOut(duration: 0.22)) {
-                    proxy.scrollTo(activeID, anchor: .center)
-                }
-            }
-        }
+        viewModel.toggleGroupCollapse(groupID)
     }
 
     func tabCard(for tab: BrowserTabState) -> some View {
