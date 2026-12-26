@@ -1158,7 +1158,9 @@ extension BrowserViewModel {
             filename: finalFilename.isEmpty ? nil : finalFilename,
             threadCount: max(1, request.workerCount),
             speedLimitBytesPerSecond: speedLimitBps,
-            headers: headers
+            headers: headers,
+            category: request.category,
+            autoStart: request.autoStart
         )
         activeHandoff = nil
         activeDownloadCandidate = nil

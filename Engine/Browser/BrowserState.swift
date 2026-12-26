@@ -57,6 +57,16 @@ public protocol BrowserDownloadDelegate: AnyObject {
         headers: [String: String]?
     ) async throws
 
+    func handleDownloadRequest(
+        url: URL,
+        filename: String?,
+        threadCount: Int,
+        speedLimitBytesPerSecond: Int64?,
+        headers: [String: String]?,
+        category: DownloadCategory?,
+        autoStart: Bool
+    ) async throws
+
     var unifiedTransfersList: [UnifiedTransfer] { get }
     var downloadRecoveryManager: DownloadRecoveryManager? { get }
 
@@ -133,6 +143,24 @@ public extension BrowserDownloadDelegate {
             filename: filename,
             threadCount: threadCount,
             speedLimitBytesPerSecond: speedLimitBytesPerSecond
+        )
+    }
+
+    func handleDownloadRequest(
+        url: URL,
+        filename: String?,
+        threadCount: Int,
+        speedLimitBytesPerSecond: Int64?,
+        headers: [String: String]?,
+        category: DownloadCategory?,
+        autoStart: Bool
+    ) async throws {
+        try await handleDownloadRequest(
+            url: url,
+            filename: filename,
+            threadCount: threadCount,
+            speedLimitBytesPerSecond: speedLimitBytesPerSecond,
+            headers: headers
         )
     }
 }

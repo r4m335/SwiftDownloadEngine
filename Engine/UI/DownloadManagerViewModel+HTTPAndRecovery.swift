@@ -557,7 +557,8 @@ extension DownloadManagerViewModel {
             headers: headers,
             persistSensitiveHeaders: false,
             transportPolicy: .foreground,
-            autoStart: request.autoStart
+            autoStart: request.autoStart,
+            category: request.category
         )
     }
 

@@ -431,6 +431,26 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
         speedLimitBytesPerSecond: Int64?,
         headers: [String: String]?
     ) async throws {
+        try await handleDownloadRequest(
+            url: url,
+            filename: filename,
+            threadCount: threadCount,
+            speedLimitBytesPerSecond: speedLimitBytesPerSecond,
+            headers: headers,
+            category: nil,
+            autoStart: true
+        )
+    }
+
+    public func handleDownloadRequest(
+        url: URL,
+        filename: String?,
+        threadCount: Int,
+        speedLimitBytesPerSecond: Int64?,
+        headers: [String: String]?,
+        category: DownloadCategory?,
+        autoStart: Bool
+    ) async throws {
         _ = try await addDownload(
             urlText: url.absoluteString,
             filename: filename,
@@ -439,7 +459,8 @@ extension DownloadManagerViewModel: BrowserDownloadDelegate {
             headers: headers ?? [:],
             persistSensitiveHeaders: false,
             transportPolicy: .foreground,
-            autoStart: true
+            autoStart: autoStart,
+            category: category
         )
     }
 
