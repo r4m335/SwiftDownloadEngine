@@ -91,7 +91,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var detectedFormKind: BrowserDetectedFormKind? = nil
     @Published public var pendingCredentialSave: BrowserPendingCredentialSave? = nil
     @Published public var isToolbarCollapsed: Bool = false
-    @Published public var externalAppLinkPrompt: BrowserExternalAppLink?
+    @Published public var externalAppAlertMessage: String?
 
     private var pendingUndoExpirationTask: Task<Void, Never>?
     private var challengeActiveTabIDs: Set<UUID> = []
@@ -2010,25 +2010,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
     }
 
-    private var pendingOneTimeExternalAppBypassURL: String?
-
-    /// Registers a single-navigation bypass token for the exact URL loaded by "Continue in Browser".
-    /// Never persists as a domain-wide or session-wide permission.
-    public func registerOneTimeExternalAppBypass(for url: URL) {
-        pendingOneTimeExternalAppBypassURL = url.absoluteString
-    }
-
-    /// Consumes the pending one-time bypass token if it matches `url`, clearing it immediately.
-    @discardableResult
-    public func consumeOneTimeExternalAppBypass(for url: URL) -> Bool {
-        guard let pending = pendingOneTimeExternalAppBypassURL,
-              pending == url.absoluteString else {
-            return false
-        }
-        pendingOneTimeExternalAppBypassURL = nil
-        return true
-    }
-
     /// Searches selected webpage text in the current browser tab using the active search engine,
     /// keeping the search inside the app instead of handing off to Safari or another browser.
     @discardableResult
@@ -2046,50 +2027,32 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         return searchURL
     }
 
-    #if canImport(WebKit)
-    nonisolated static func externalAppPrompt(
-        for url: URL,
-        navigationAction: WKNavigationAction,
-        currentURL: URL?,
-        isExplicitlyAllowed: Bool
-    ) -> BrowserExternalAppLink? {
-        BrowserExternalAppResolver.externalAppPrompt(
-            for: url,
-            navigationAction: navigationAction,
-            currentURL: currentURL,
-            isExplicitlyAllowed: isExplicitlyAllowed
-        )
-    }
-    #endif
-
-    public func continueInBrowser(_ link: BrowserExternalAppLink) {
-        externalAppLinkPrompt = nil
-        let targetURL = link.webURL ?? link.url
-        registerOneTimeExternalAppBypass(for: targetURL)
-        #if canImport(WebKit)
-        guard let tabID = activeTabID, let webView = webView(for: tabID) else { return }
-        webView.load(URLRequest(url: targetURL))
-        #endif
-    }
-
-    public func openInAssociatedApp(_ link: BrowserExternalAppLink) {
-        externalAppLinkPrompt = nil
-        guard Self.isAllowedExternalScheme(link.url) else {
-            continueInBrowser(link)
+    /// Manually attempts to open the current website in its associated native iOS app.
+    /// Uses `.universalLinksOnly: true` so it never falls back to Safari or redirects to the App Store.
+    public func openCurrentPageInExternalApp() {
+        guard let url = currentURL else { return }
+        let targetURL: URL
+        if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            targetURL = url
+        } else if let service = Self.externalAppService(for: url) {
+            targetURL = service.webURL
+        } else {
+            externalAppAlertMessage = L10n.tr("This site's app is not installed on this device.")
             return
         }
+
         #if canImport(UIKit)
         UIApplication.shared.open(
-            link.url,
-            options: [:]
+            targetURL,
+            options: [.universalLinksOnly: true]
         ) { [weak self] opened in
             guard !opened else { return }
-            self?.continueInBrowser(link)
+            Task { @MainActor in
+                self?.externalAppAlertMessage = L10n.tr("This site's app is not installed on this device.")
+            }
         }
-        #elseif canImport(AppKit)
-        NSWorkspace.shared.open(link.url)
         #else
-        continueInBrowser(link)
+        externalAppAlertMessage = L10n.tr("This site's app is not installed on this device.")
         #endif
     }
 

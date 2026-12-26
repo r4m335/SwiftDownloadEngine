@@ -250,31 +250,14 @@ final class BrowserNavigationAndSessionLifecycleTests: XCTestCase {
     }
 
     @MainActor
-    func testLoadExternalAppURLDoesNotBypassAppHandoffPrompt() {
+    func testLoadExternalAppURLStaysInBrowserUntilManualOpen() {
         let vm = BrowserViewModel()
         let youtubeURL = URL(string: "https://www.youtube.com/watch?v=dQw4w9WgXcQ")!
 
         vm.load(url: youtubeURL)
-        XCTAssertFalse(
-            vm.consumeOneTimeExternalAppBypass(for: youtubeURL),
-            "Loading an external-app-capable site must still allow the Open in App / Continue in Browser prompt"
-        )
-
-        let link = BrowserExternalAppLink(url: youtubeURL, webURL: youtubeURL, serviceName: "YouTube")
-        vm.continueInBrowser(link)
-        let anotherYoutubeURL = URL(string: "https://www.youtube.com/watch?v=otherVideo")!
-        XCTAssertFalse(
-            vm.consumeOneTimeExternalAppBypass(for: anotherYoutubeURL),
-            "Choosing Continue in Browser for one URL must not suppress prompts for other URLs on the same host"
-        )
-        XCTAssertTrue(
-            vm.consumeOneTimeExternalAppBypass(for: youtubeURL),
-            "Choosing Continue in Browser must allow that single navigation to load in the browser"
-        )
-        XCTAssertFalse(
-            vm.consumeOneTimeExternalAppBypass(for: youtubeURL),
-            "The one-time bypass token must be cleared immediately so the next click prompts again"
-        )
+        XCTAssertEqual(vm.currentURL, youtubeURL)
+        XCTAssertNil(vm.externalAppAlertMessage)
+        XCTAssertEqual(BrowserViewModel.externalAppService(for: youtubeURL)?.serviceName, "YouTube")
     }
     #endif
 

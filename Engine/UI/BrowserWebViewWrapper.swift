@@ -1189,17 +1189,16 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             }
         }
 
-        let hasOneTimeBypass = viewModel?.consumeOneTimeExternalAppBypass(for: url) ?? false
-        if let link = BrowserViewModel.externalAppPrompt(
-            for: url,
-            navigationAction: navigationAction,
-            currentURL: webView.url,
-            isExplicitlyAllowed: hasOneTimeBypass
-        ) {
+        // Never automatically hand off websites to external iOS apps.
+        // If a page tries to navigate via an app-specific custom scheme that maps to an HTTPS web URL
+        // (e.g. youtube:// -> https://www.youtube.com), keep the user inside LID Browser.
+        if let scheme = url.scheme?.lowercased(),
+           scheme != "http" && scheme != "https" && scheme != "about" && scheme != "data" && scheme != "blob",
+           let service = BrowserViewModel.externalAppService(for: url),
+           let webScheme = service.webURL.scheme?.lowercased(),
+           webScheme == "http" || webScheme == "https" {
             decisionHandler(.cancel)
-            Task { @MainActor [weak self] in
-                self?.viewModel?.externalAppLinkPrompt = link
-            }
+            webView.load(URLRequest(url: service.webURL))
             return
         }
 
@@ -1255,12 +1254,10 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             }
             if isMainFrame,
                navigationAction.navigationType == .linkActivated,
-               BrowserViewModel.externalAppService(for: url) != nil,
                let scheme = url.scheme?.lowercased(),
                scheme == "http" || scheme == "https" {
-                // Cancel the user-activated universal-link policy and reload programmatically
-                // so iOS does not silently hand off to the external app after the user chose
-                // to browse inside the in-app browser.
+                // Cancel the user-activated navigation and reload programmatically so iOS
+                // Universal Links never hijack normal link taps away from LID Browser.
                 decisionHandler(.cancel)
                 webView.load(navigationAction.request)
             } else {

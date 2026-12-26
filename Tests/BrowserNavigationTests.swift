@@ -179,39 +179,16 @@ final class BrowserNavigationTests: XCTestCase {
 
     #if canImport(SwiftUI)
     @MainActor
-    func testBrowserViewModelExternalAppOneTimeBypassToken() {
-        let vm = BrowserViewModel()
-        let ytURL = URL(string: "https://www.youtube.com/watch?v=test123")!
-        let otherYTURL = URL(string: "https://www.youtube.com/feed/trending")!
-
-        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: ytURL))
-
-        // Registering a one-time bypass applies only to the exact URL and only once
-        vm.registerOneTimeExternalAppBypass(for: ytURL)
-        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: otherYTURL))
-        XCTAssertTrue(vm.consumeOneTimeExternalAppBypass(for: ytURL))
-        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: ytURL))
-    }
-
-    @MainActor
-    func testExternalAppHandoffAndPopupPolicyRemainIndependent() {
+    func testExternalAppHandoffIsManualAndPopupPolicyRemainsIndependent() {
         let vm = BrowserViewModel()
         let ytURL = URL(string: "https://www.youtube.com/watch?v=indep1")!
-        let otherYTURL = URL(string: "https://www.youtube.com/watch?v=indep2")!
 
-        // Approving external-app continuation in browser must not modify popup allow/block lists
+        // External app service detection remains available for manual handoff & custom-scheme web fallback
+        XCTAssertEqual(BrowserViewModel.externalAppService(for: ytURL)?.serviceName, "YouTube")
+
+        // Popup allow/block policy remains completely independent
         let initialAllowed = vm.redirectAllowedDomains
         let initialBlocked = vm.redirectBlockedDomains
-        let link = BrowserExternalAppLink(url: ytURL, webURL: ytURL, serviceName: "YouTube")
-        vm.continueInBrowser(link)
-
-        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: otherYTURL))
-        XCTAssertTrue(vm.consumeOneTimeExternalAppBypass(for: ytURL))
-        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: ytURL))
-        XCTAssertEqual(vm.redirectAllowedDomains, initialAllowed)
-        XCTAssertEqual(vm.redirectBlockedDomains, initialBlocked)
-
-        // Modifying popup allow/block lists must not affect external-app handoff permissions
         let decision = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://partner.example.org")!,
             currentURL: URL(string: "https://origin.example.com")!,
@@ -223,7 +200,9 @@ final class BrowserNavigationTests: XCTestCase {
             redirectAllowedDomains: ["partner.example.org"]
         )
         XCTAssertEqual(decision, .openInNewTab)
-        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: otherYTURL))
+        XCTAssertEqual(vm.redirectAllowedDomains, initialAllowed)
+        XCTAssertEqual(vm.redirectBlockedDomains, initialBlocked)
+        XCTAssertNil(vm.externalAppAlertMessage)
     }
 
     @MainActor

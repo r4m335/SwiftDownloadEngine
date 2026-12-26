@@ -393,17 +393,18 @@ public struct BrowserView: View {
                         )
                     }
                 Color.clear
-                    .alert(item: $viewModel.externalAppLinkPrompt) { link in
-                        Alert(
-                            title: Text(L10n.tr("Open in %@?", String(describing: link.serviceName))),
-                            message: Text(L10n.tr("Would you like to open this in the %@ app or continue browsing here?", String(describing: link.serviceName))),
-                            primaryButton: .default(Text(L10n.tr("Continue in Browser"))) {
-                                viewModel.continueInBrowser(link)
-                            },
-                            secondaryButton: .default(Text(L10n.tr("Open in App"))) {
-                                viewModel.openInAssociatedApp(link)
-                            }
+                    .alert(
+                        L10n.tr("External App"),
+                        isPresented: Binding(
+                            get: { viewModel.externalAppAlertMessage != nil },
+                            set: { if !$0 { viewModel.externalAppAlertMessage = nil } }
                         )
+                    ) {
+                        Button(L10n.tr("OK"), role: .cancel) {
+                            viewModel.externalAppAlertMessage = nil
+                        }
+                    } message: {
+                        Text(viewModel.externalAppAlertMessage ?? "")
                     }
             }
         }
@@ -991,6 +992,7 @@ public struct BrowserView: View {
             onToggleReaderMode: { viewModel.toggleReaderMode() },
             onOpenFindInPage: { viewModel.openFindInPage() },
             onShareCurrentPage: { viewModel.shareCurrentPage() },
+            onOpenInExternalApp: { viewModel.openCurrentPageInExternalApp() },
             onShowBrowserSettings: downloadManagerViewModel != nil ? { isShowingBrowserSettings = true } : nil
         )
         .equatable()
@@ -1020,6 +1022,7 @@ struct BrowserOverflowMenu: View, Equatable {
     let onToggleReaderMode: () -> Void
     let onOpenFindInPage: () -> Void
     let onShareCurrentPage: () -> Void
+    let onOpenInExternalApp: () -> Void
     var onShowBrowserSettings: (() -> Void)? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -1121,6 +1124,12 @@ struct BrowserOverflowMenu: View, Equatable {
             // Webpage Sharing (Milestone B.3)
             Button(action: onShareCurrentPage) {
                 Label(L10n.tr("Share Webpage..."), systemImage: "square.and.arrow.up")
+            }
+            .disabled(!hasURL)
+
+            // Manual External App Handoff
+            Button(action: onOpenInExternalApp) {
+                Label(L10n.tr("Open in External App"), systemImage: "arrow.up.forward.app")
             }
             .disabled(!hasURL)
 
