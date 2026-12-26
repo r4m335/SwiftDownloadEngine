@@ -2,6 +2,8 @@
 
 This document describes the high-level public API introduced in Phase 5 for the SwiftDownloadEngine framework. The API is designed for clean integration into modern Swift applications and future iOS/macOS user interfaces without exposing internal segment workers or breaking existing queue and persistence guarantees.
 
+> **Note:** The Swift Package Manager library target is `DownloadEngineKit` (see `Package.swift`). This document is retained as a historical Phase 5 reference; verify method signatures against the current `DownloadEngineKit` public API before integrating.
+
 ---
 
 ## 1. Constructing the Engine
@@ -13,7 +15,7 @@ Using default storage paths (`Application Support/DownloadsEngine/Metadata` or t
 
 ```swift
 import Foundation
-import SwiftDownloadEngine
+import DownloadEngineKit
 
 // Initialize with default or customized storage and limits
 let engine = try DownloadEngine(
