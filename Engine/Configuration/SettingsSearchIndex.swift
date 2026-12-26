@@ -229,7 +229,7 @@ public enum SettingsSearchIndex: Sendable {
             title: "Open Source Licenses",
             subtitle: "Third-party attributions, MIT, BSD, Boost, UnRAR & LGPL notices",
             icon: "doc.text.fill",
-            keywords: ["license", "mit", "bsd", "lgpl", "unrar", "mpvkit", "libmpv", "libtorrent"],
+            keywords: ["license", "mit", "bsd", "lgpl", "unrar", "mpvkit", "libmpv"],
             destination: .licenses
         ),
         SettingsSearchItem(

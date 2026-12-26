@@ -14,6 +14,7 @@ final class OpenSourceLicensesTests: XCTestCase {
         XCTAssertFalse(ids.contains("boost-cxx-libraries"), "Boost should not be bundled in App Store build")
     }
 
+    #if !APP_STORE
     func testLibTorrentMetadataAndObligations() {
         let libtorrent = OpenSourceLicensesRegistry.libtorrent
 
@@ -36,6 +37,7 @@ final class OpenSourceLicensesTests: XCTestCase {
         XCTAssertTrue(boost.isLinked)
         XCTAssertTrue(boost.complianceNotes?.contains("Header-only") ?? false)
     }
+    #endif
 
     func testMPVKitLGPLObligations() {
         let mpvkit = OpenSourceLicensesRegistry.mpvkit

@@ -65,6 +65,7 @@ public enum OpenSourceLicensesRegistry {
         complianceNotes: "Application source code released under the MIT License."
     )
 
+    #if !APP_STORE
     public static let libtorrent = OpenSourceLicense(
         id: "libtorrent-rasterbar",
         name: "libtorrent-rasterbar",
@@ -96,6 +97,7 @@ public enum OpenSourceLicensesRegistry {
         isLinked: true,
         complianceNotes: "Header-only template dependencies leveraged during the build phase of libtorrent-rasterbar."
     )
+    #endif
 
     public static let mpvkit = OpenSourceLicense(
         id: "mpvkit",
