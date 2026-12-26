@@ -212,6 +212,9 @@ public enum BrowserMediaPlaybackOptimization {
     public static let script: String = """
     (function() {
         "use strict";
+        if (/(^|\\.)cloudflare\\.com$/.test(location.hostname) ||
+            location.href.indexOf('__cf_chl') !== -1 ||
+            location.pathname.indexOf('/cdn-cgi/') === 0) { return; }
         if (window.__lidMediaPlaybackOptimized) return;
         window.__lidMediaPlaybackOptimized = true;
 

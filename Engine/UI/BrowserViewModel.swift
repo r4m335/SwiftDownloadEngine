@@ -94,6 +94,22 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     @Published public var externalAppLinkPrompt: BrowserExternalAppLink?
 
     private var pendingUndoExpirationTask: Task<Void, Never>?
+    private var challengeActiveTabIDs: Set<UUID> = []
+
+    public func markChallengeActive(_ tabID: UUID?) {
+        guard let tabID else { return }
+        challengeActiveTabIDs.insert(tabID)
+    }
+
+    public func clearChallenge(_ tabID: UUID?) {
+        guard let tabID else { return }
+        challengeActiveTabIDs.remove(tabID)
+    }
+
+    public func isChallengeActive(_ tabID: UUID?) -> Bool {
+        guard let tabID else { return false }
+        return challengeActiveTabIDs.contains(tabID)
+    }
 
     public var hasRecoverableBulkClosedTabs: Bool {
         recoverableBulkClosedTabOperations.contains { !$0.isEmpty }
@@ -1367,7 +1383,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
         #if canImport(WebKit)
         if let session = tabSessions[tabID] {
-            session.webView.customUserAgent = isDesktop ? Self.defaultDesktopUserAgent : nil
+            // Keep WebKit's native User-Agent consistent with its reported platform traits;
+            // rely solely on preferredContentMode for Desktop vs Mobile mode.
+            session.webView.customUserAgent = nil
             if #available(iOS 13.0, macOS 10.15, *) {
                 session.webView.configuration.defaultWebpagePreferences.preferredContentMode = isDesktop ? .desktop : .mobile
             }

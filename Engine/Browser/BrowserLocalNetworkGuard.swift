@@ -132,6 +132,9 @@ public enum BrowserLocalNetworkGuard {
     /// Pages served directly from a local-network origin are unaffected.
     public static let privateNetworkFetchGuardScript: String = """
     (function() {
+      if (/(^|\\.)cloudflare\\.com$/.test(location.hostname) ||
+          location.href.indexOf('__cf_chl') !== -1 ||
+          location.pathname.indexOf('/cdn-cgi/') === 0) { return; }
       if (window.__lidLocalNetworkGuardInstalled) return;
       window.__lidLocalNetworkGuardInstalled = true;
 

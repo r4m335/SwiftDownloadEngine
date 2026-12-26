@@ -301,11 +301,9 @@ final class BrowserWebViewSession {
             webView.isFindInteractionEnabled = true
         }
         #endif
-        // Use WKWebView's native User-Agent for mobile browsing so Cloudflare sees
-        // a genuine engine/UA match; keep custom desktop UA only for deliberate desktop mode.
-        webView.customUserAgent = isDesktop
-            ? BrowserViewModel.defaultDesktopUserAgent
-            : nil
+        // Use WKWebView's native User-Agent for both mobile and desktop modes so Cloudflare
+        // Turnstile sees a consistent engine/UA match; desktop mode is driven by preferredContentMode.
+        webView.customUserAgent = nil
         self.webView = webView
         let coordinator = BrowserWebViewCoordinator(viewModel: viewModel, tabID: tabID)
         self.coordinator = coordinator
@@ -1326,6 +1324,24 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
               let url = response.url ?? navigationResponse.response.url else {
             decisionHandler(.allow)
             return
+        }
+
+        // Native Cloudflare challenge detection via `cf-mitigated: challenge` header.
+        // Removes injected user scripts for this tab during the challenge and restores them
+        // on the next non-challenge main-frame response.
+        if navigationResponse.isForMainFrame {
+            let isChallenge = response.value(forHTTPHeaderField: "cf-mitigated")?.lowercased() == "challenge"
+            if isChallenge {
+                let controller = webView.configuration.userContentController
+                controller.removeAllUserScripts()
+                if let tabID {
+                    viewModel?.webViewSession(for: tabID).userScriptManager.clearInjectedTracking(for: controller)
+                    viewModel?.markChallengeActive(tabID)
+                }
+            } else if let tabID, viewModel?.isChallengeActive(tabID) == true {
+                viewModel?.webViewSession(for: tabID).userScriptManager.install(on: webView.configuration)
+                viewModel?.clearChallenge(tabID)
+            }
         }
 
         // Case-insensitive header lookup for Content-Disposition and Content-Type
