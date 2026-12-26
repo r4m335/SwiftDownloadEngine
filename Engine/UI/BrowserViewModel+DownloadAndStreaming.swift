@@ -1065,6 +1065,45 @@ extension BrowserViewModel {
         let match = DownloadPreparationMatcher.match(url: effectiveURL, existingTransfers: existingTransfers)
         let context = downloadCandidateRequestContext ?? activeHandoff?.requestContext
 
+        let qualityOptions: [DownloadPreparationQualityOption] = {
+            guard let effectiveURL else { return [] }
+            let targetKey = DownloadPreparationMatcher.canonicalComparisonKey(for: effectiveURL)
+            if mode == .hls {
+                let matchingVariants = variantStreamItems.filter { item in
+                    !item.isIFrameOnly &&
+                    DownloadPreparationMatcher.canonicalComparisonKey(for: item.masterURL) == targetKey
+                }
+                return matchingVariants.map { item in
+                    DownloadPreparationQualityOption(
+                        id: item.id,
+                        label: item.qualityLabel,
+                        resolution: item.resolutionText,
+                        bitrateBps: item.bandwidth > 0 ? Int64(item.bandwidth) : nil,
+                        estimatedBytes: item.estimatedSizeBytes,
+                        variantURL: item.variantURL
+                    )
+                }
+            }
+            if mode == .dash {
+                let matchingReps = discoveredResources.compactMap { res -> DownloadPreparationQualityOption? in
+                    guard let repID = res.dashVideoRepresentationID, !repID.isEmpty else { return nil }
+                    let manifestURL = res.associatedManifestURL ?? res.url
+                    guard DownloadPreparationMatcher.canonicalComparisonKey(for: manifestURL) == targetKey else { return nil }
+                    let label = res.resolutionText ?? repID
+                    return DownloadPreparationQualityOption(
+                        id: repID,
+                        label: label,
+                        resolution: res.resolutionText,
+                        bitrateBps: res.bitrate.map { Int64($0) },
+                        estimatedBytes: res.estimatedSize,
+                        variantURL: nil
+                    )
+                }
+                return matchingReps
+            }
+            return []
+        }()
+
         return DownloadPreparationRequest(
             mode: mode,
             sourceURL: originalURL,
@@ -1076,6 +1115,8 @@ extension BrowserViewModel {
             category: category,
             sizeEstimate: sizeEstimate,
             requestContext: context,
+            qualityOptions: qualityOptions,
+            selectedQualityID: qualityOptions.first?.id,
             cachedManifestText: activeDownloadCandidate?.cachedManifestText,
             existingMatch: match,
             workerCount: max(1, downloadCandidateThreads),
@@ -1123,19 +1164,32 @@ extension BrowserViewModel {
         // 2. Streaming manifests (HLS / DASH): route through existing StreamingDownloadOrchestrator
         if request.executionEngine == .streamingHLS || request.executionEngine == .streamingDASH {
             let resolvedStreamName = finalFilename.isEmpty ? BrowserURLResolver.suggestedFilename(from: url) : finalFilename
+            let selectedOption = request.qualityOptions.first { $0.id == request.selectedQualityID }
+            let targetStreamURL = (request.executionEngine == .streamingHLS ? selectedOption?.variantURL : nil) ?? url
+            let targetKey = DownloadPreparationMatcher.canonicalComparisonKey(for: targetStreamURL)
+            let selectedDASHRepID = (request.executionEngine == .streamingDASH) ? request.selectedQualityID : nil
+
             let resource: WebpageResource = {
-                if let existing = activeDownloadResource,
-                   DownloadPreparationMatcher.canonicalComparisonKey(for: existing.url) == DownloadPreparationMatcher.canonicalComparisonKey(for: url) {
+                if request.executionEngine == .streamingHLS,
+                   let existing = activeDownloadResource,
+                   DownloadPreparationMatcher.canonicalComparisonKey(for: existing.url) == targetKey {
+                    return existing
+                }
+                if request.executionEngine == .streamingDASH,
+                   let existing = activeDownloadResource,
+                   DownloadPreparationMatcher.canonicalComparisonKey(for: existing.url) == targetKey,
+                   existing.dashVideoRepresentationID == selectedDASHRepID {
                     return existing
                 }
                 return WebpageResource(
-                    url: url,
+                    url: targetStreamURL,
                     title: resolvedStreamName,
                     suggestedFilename: resolvedStreamName,
                     resourceType: .video,
                     mimeType: request.mimeType,
                     requestContext: request.requestContext,
-                    manifestText: activeDownloadResource == nil ? request.cachedManifestText : nil
+                    manifestText: (activeDownloadResource == nil && targetStreamURL == url) ? request.cachedManifestText : nil,
+                    dashVideoRepresentationID: selectedDASHRepID
                 )
             }()
             startStreamingTransfer(
