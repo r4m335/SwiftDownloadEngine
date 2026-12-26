@@ -193,9 +193,21 @@ extension BrowserTabGroup {
     }
 }
 
+private struct TabSwitcherScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 public struct BrowserTabSwitcherView: View {
     @ObservedObject public var viewModel: BrowserViewModel
     @Environment(\.dismiss) private var dismiss
+
+    @State private var searchText: String = ""
+    @FocusState private var isSearchFocused: Bool
+    @State private var isControlsHidden: Bool = false
+    @State private var lastScrollOffset: CGFloat = 0
 
     @State private var tabToRename: BrowserTabState? = nil
     @State private var renameText: String = ""
@@ -228,6 +240,14 @@ public struct BrowserTabSwitcherView: View {
 
                 ScrollView {
                     VStack(spacing: 20) {
+                        GeometryReader { proxy in
+                            Color.clear.preference(
+                                key: TabSwitcherScrollOffsetKey.self,
+                                value: proxy.frame(in: .named("tabSwitcherScroll")).minY
+                            )
+                        }
+                        .frame(height: 0)
+
                     if viewModel.tabs.isEmpty {
                         VStack(spacing: 12) {
                             Spacer(minLength: 40)
@@ -241,15 +261,18 @@ public struct BrowserTabSwitcherView: View {
                                 .foregroundColor(.secondary)
                             Spacer(minLength: 40)
                         }
-                    } else {
+                    } else if !isSearchActive || hasAnyMatchingTabs {
                         // Render Groups (if any)
                         ForEach(viewModel.groups) { group in
-                            groupSection(group)
-                                .id(group.id)
+                            let matching = viewModel.tabsInGroup(group.id).filter(matchesSearch)
+                            if !isSearchActive || !matching.isEmpty {
+                                groupSection(group)
+                                    .id(group.id)
+                            }
                         }
 
                         // Render Ungrouped Tabs
-                        let ungrouped = viewModel.ungroupedTabs()
+                        let ungrouped = viewModel.ungroupedTabs().filter(matchesSearch)
                         if !ungrouped.isEmpty {
                             if !viewModel.groups.isEmpty {
                                 HStack {
@@ -268,37 +291,94 @@ public struct BrowserTabSwitcherView: View {
                                 }
                             }
                         }
+                    } else {
+                        VStack(spacing: 12) {
+                            Spacer(minLength: 40)
+                            Image(systemName: "magnifyingglass")
+                                .scaledFont(size: 42)
+                                .foregroundColor(.secondary)
+                            Text(L10n.tr("No Matching Tabs"))
+                                .font(.headline)
+                            Text(L10n.tr("No tabs match \"%@\".", trimmedSearch))
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Text(L10n.tr("Clear Search"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 9)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundColor(.accentColor)
+                            .liquidGlassCapsule()
+                            .padding(.top, 4)
+                            Spacer(minLength: 40)
+                        }
                     }
                     }
                     .padding(16)
                     .animation(.spring(response: 0.30, dampingFraction: 0.84), value: viewModel.tabs.map(\.id))
+                }
+                .coordinateSpace(name: "tabSwitcherScroll")
+                .onPreferenceChange(TabSwitcherScrollOffsetKey.self) { offset in
+                    let delta = offset - lastScrollOffset
+                    if offset >= -10 {
+                        if isControlsHidden {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                isControlsHidden = false
+                            }
+                        }
+                    } else if delta < -12 && !isControlsHidden && !isSearchFocused && !isSearchActive {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            isControlsHidden = true
+                        }
+                    } else if delta > 12 && isControlsHidden {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            isControlsHidden = false
+                        }
+                    }
+                    lastScrollOffset = offset
                 }
             }
             .onAppear {
                 expandActiveTabGroupIfNeeded()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 10) {
-                    if viewModel.pendingUndoTab != nil {
-                        HStack(spacing: 12) {
-                            Text(L10n.tr("Tab closed"))
-                                .font(.subheadline)
-                            Spacer()
-                            Button(L10n.tr("Undo")) {
-                                viewModel.undoClosedTab()
+                if shouldShowBottomControls {
+                    VStack(spacing: 10) {
+                        if viewModel.pendingUndoTab != nil {
+                            HStack(spacing: 12) {
+                                Text(L10n.tr("Tab closed"))
+                                    .font(.subheadline)
+                                Spacer()
+                                Button(L10n.tr("Undo")) {
+                                    viewModel.undoClosedTab()
+                                }
+                                .font(.subheadline.weight(.semibold))
                             }
-                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            .liquidGlassCapsule()
+                            .padding(.horizontal, 16)
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .liquidGlassCapsule()
-                        .padding(.horizontal, 16)
+
+                        if !viewModel.tabs.isEmpty {
+                            tabSearchBar
+                                .padding(.horizontal, 16)
+                        }
+
+                        if !isSearchFocused {
+                            actionButtons
+                                .padding(.horizontal, 24)
+                        }
                     }
-                    actionButtons
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 10)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .padding(.top, 6)
             }
             .navigationTitle("Tabs (\(viewModel.tabs.count))")
             #if canImport(UIKit)
@@ -365,7 +445,7 @@ public struct BrowserTabSwitcherView: View {
     }
 
     func groupSection(_ group: BrowserTabGroup) -> some View {
-        let groupTabs = viewModel.tabsInGroup(group.id)
+        let groupTabs = viewModel.tabsInGroup(group.id).filter(matchesSearch)
         let isDropTarget = dropTargetGroupID == group.id
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -528,6 +608,62 @@ public struct BrowserTabSwitcherView: View {
                 }
             }
         )
+    }
+
+    private var trimmedSearch: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isSearchActive: Bool {
+        !trimmedSearch.isEmpty
+    }
+
+    private var shouldShowBottomControls: Bool {
+        !isControlsHidden || isSearchFocused || isSearchActive || viewModel.tabs.isEmpty || viewModel.pendingUndoTab != nil
+    }
+
+    private var hasAnyMatchingTabs: Bool {
+        viewModel.tabs.contains(where: matchesSearch)
+    }
+
+    private func matchesSearch(_ tab: BrowserTabState) -> Bool {
+        guard isSearchActive else { return true }
+        let query = trimmedSearch
+        if tab.displayName.localizedCaseInsensitiveContains(query) { return true }
+        if let custom = tab.customTitle, custom.localizedCaseInsensitiveContains(query) { return true }
+        if tab.title.localizedCaseInsensitiveContains(query) { return true }
+        if let host = tab.url?.host, host.localizedCaseInsensitiveContains(query) { return true }
+        return false
+    }
+
+    private var tabSearchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .scaledFont(size: 14, weight: .medium)
+                .foregroundColor(.secondary)
+
+            TextField(L10n.tr("Search tabs..."), text: $searchText)
+                .focused($isSearchFocused)
+                .submitLabel(.search)
+                .textFieldStyle(.plain)
+                .font(.subheadline)
+                .autocorrectionDisabled(true)
+
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .scaledFont(size: 14)
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.tr("Clear search"))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .liquidGlassCapsule()
     }
 
     var actionButtons: some View {
