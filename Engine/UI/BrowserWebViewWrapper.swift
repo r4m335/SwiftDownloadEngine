@@ -1328,19 +1328,64 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         // Native Cloudflare challenge detection via `cf-mitigated: challenge` header.
         // Removes injected user scripts for this tab during the challenge and restores them
-        // on the next non-challenge main-frame response.
+        // on the next non-challenge main-frame response. Logs redacted challenge lifecycle telemetry.
         if navigationResponse.isForMainFrame {
-            let isChallenge = response.value(forHTTPHeaderField: "cf-mitigated")?.lowercased() == "challenge"
+            let cfMitigated = response.value(forHTTPHeaderField: "cf-mitigated")?.lowercased()
+            let isChallenge = cfMitigated == "challenge"
+            let cfRay = response.value(forHTTPHeaderField: "cf-ray") ?? "none"
+            let setCookieHeader = response.value(forHTTPHeaderField: "set-cookie") ?? ""
+            let issuedClearance = setCookieHeader.lowercased().contains("cf_clearance=")
+
             if isChallenge {
                 let controller = webView.configuration.userContentController
+                let removedCount = controller.userScripts.count
                 controller.removeAllUserScripts()
                 if let tabID {
                     viewModel?.webViewSession(for: tabID).userScriptManager.clearInjectedTracking(for: controller)
                     viewModel?.markChallengeActive(tabID)
                 }
+                BrowserDiagnosticLogger.shared.log(
+                    category: .challenge,
+                    message: "Cloudflare challenge detected (HTTP \(response.statusCode)); removed \(removedCount) user script(s)",
+                    url: url,
+                    tabID: tabID,
+                    details: [
+                        "cfMitigated": cfMitigated ?? "none",
+                        "cfRay": cfRay,
+                        "issuedClearance": "\(issuedClearance)"
+                    ]
+                )
             } else if let tabID, viewModel?.isChallengeActive(tabID) == true {
                 viewModel?.webViewSession(for: tabID).userScriptManager.install(on: webView.configuration)
                 viewModel?.clearChallenge(tabID)
+                let host = url.host?.lowercased() ?? ""
+                let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
+                cookieStore.getAllCookies { cookies in
+                    let hasClearance = cookies.contains { cookie in
+                        cookie.name == "cf_clearance" &&
+                        (host == cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() ||
+                         host.hasSuffix("." + cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()))
+                    }
+                    BrowserDiagnosticLogger.shared.log(
+                        category: .challenge,
+                        message: "Cloudflare challenge ended (HTTP \(response.statusCode)); scripts restored",
+                        url: url,
+                        tabID: tabID,
+                        details: [
+                            "cfRay": cfRay,
+                            "issuedClearance": "\(issuedClearance)",
+                            "hasClearanceCookie": "\(hasClearance)"
+                        ]
+                    )
+                }
+            } else if issuedClearance {
+                BrowserDiagnosticLogger.shared.log(
+                    category: .challenge,
+                    message: "Cloudflare cf_clearance cookie issued (HTTP \(response.statusCode))",
+                    url: url,
+                    tabID: tabID,
+                    details: ["cfRay": cfRay]
+                )
             }
         }
 
