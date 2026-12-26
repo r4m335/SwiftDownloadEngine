@@ -222,18 +222,25 @@ public struct BrowserTabSwitcherView: View {
 
     public var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(spacing: 20) {
-                    if viewModel.hasRecoverableBulkClosedTabs {
-                        Button {
-                            viewModel.restoreBulkClosedTabs()
-                        } label: {
-                            Label(L10n.tr("Restore Closed Tabs"), systemImage: "arrow.uturn.backward")
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: 20) {
+                        if viewModel.hasRecoverableBulkClosedTabs {
+                            Button {
+                                viewModel.restoreBulkClosedTabs()
+                            } label: {
+                                Label(L10n.tr("Restore Closed Tabs"), systemImage: "arrow.uturn.backward")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundColor(.accentColor)
+                            .liquidGlassCapsule()
                         }
-                        .buttonStyle(.borderedProminent)
-                    }
 
                     if viewModel.tabs.isEmpty {
                         VStack(spacing: 12) {
@@ -276,15 +283,16 @@ public struct BrowserTabSwitcherView: View {
                             }
                         }
                     }
+                    }
+                    .padding(16)
+                    .animation(.spring(response: 0.30, dampingFraction: 0.84), value: viewModel.tabs.map(\.id))
                 }
-                .padding(16)
-                .animation(.spring(response: 0.30, dampingFraction: 0.84), value: viewModel.tabs.map(\.id))
             }
             .onAppear {
                 expandActiveTabGroupIfNeeded()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
+                VStack(spacing: 10) {
                     if viewModel.pendingUndoTab != nil {
                         HStack(spacing: 12) {
                             Text(L10n.tr("Tab closed"))
@@ -295,16 +303,16 @@ public struct BrowserTabSwitcherView: View {
                             }
                             .font(.subheadline.weight(.semibold))
                         }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 11)
+                        .liquidGlassCapsule()
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(.regularMaterial)
                     }
-                    Divider()
                     actionButtons
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 10)
                 }
-                .background(.ultraThinMaterial)
+                .padding(.top, 6)
             }
             .navigationTitle("Tabs (\(viewModel.tabs.count))")
             #if canImport(UIKit)
@@ -537,54 +545,70 @@ public struct BrowserTabSwitcherView: View {
     }
 
     var actionButtons: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Button {
-                    viewModel.createNewTab(isIncognito: false)
-                    dismiss()
-                } label: {
-                    Label(L10n.tr("New Tab"), systemImage: "plus")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
+        HStack {
+            // Left: Close All Tabs (trash icon circle)
+            Button(role: .destructive) {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    viewModel.closeAllTabs()
                 }
-                .buttonStyle(.borderedProminent)
-
-                Button {
-                    viewModel.createNewTab(isIncognito: true)
-                    dismiss()
-                } label: {
-                    Label(L10n.tr("Private Tab"), systemImage: "eyeglasses")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                }
-                .buttonStyle(.bordered)
-                .tint(.purple)
+            } label: {
+                Image(systemName: "trash")
+                    .scaledFont(size: 18, weight: .semibold)
+                    .foregroundColor(viewModel.tabs.isEmpty ? .secondary.opacity(0.4) : .red)
+                    .frame(width: 48, height: 48)
+                    .background(Color.red.opacity(viewModel.tabs.isEmpty ? 0.04 : 0.14), in: Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.primary.opacity(0.12), lineWidth: 0.75)
+                    )
             }
+            .buttonStyle(.plain)
+            .disabled(viewModel.tabs.isEmpty)
+            .accessibilityLabel(L10n.tr("Close All Tabs"))
 
-            if viewModel.tabs.contains(where: \.isIncognito) {
-                Button {
-                    viewModel.closeAllIncognitoTabs()
-                } label: {
-                    Label(L10n.tr("Close All Private Tabs"), systemImage: "trash")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.purple)
-                }
-                .padding(.top, 4)
-            }
+            Spacer()
 
-            if viewModel.tabs.count > 1 {
-                Button(role: .destructive) {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        viewModel.closeAllTabs()
-                    }
-                } label: {
-                    Label(L10n.tr("Close All Tabs"), systemImage: "xmark.circle")
-                        .font(.caption.weight(.semibold))
-                }
-                .padding(.top, 4)
+            // Middle: New Private / Incognito Tab (incognito icon circle)
+            Button {
+                viewModel.createNewTab(isIncognito: true)
+                dismiss()
+            } label: {
+                Image(systemName: "eyeglasses")
+                    .scaledFont(size: 19, weight: .semibold)
+                    .foregroundColor(.purple)
+                    .frame(width: 48, height: 48)
+                    .background(Color.purple.opacity(0.16), in: Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.purple.opacity(0.32), lineWidth: 0.75)
+                    )
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.tr("Private Tab"))
+
+            Spacer()
+
+            // Right: New Tab (plus icon circle)
+            Button {
+                viewModel.createNewTab(isIncognito: false)
+                dismiss()
+            } label: {
+                Image(systemName: "plus")
+                    .scaledFont(size: 20, weight: .bold)
+                    .foregroundColor(.white)
+                    .frame(width: 48, height: 48)
+                    .background(Color.blue, in: Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.28), lineWidth: 0.75)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.tr("New Tab"))
         }
-        .padding(.top, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .liquidGlassCapsule()
     }
 
     func close(_ tabID: UUID) {
@@ -833,11 +857,7 @@ public struct BrowserTabCardView: View {
             .padding(.leading, 10)
             .padding(.trailing, 2)
             .padding(.vertical, 2)
-            #if canImport(UIKit)
-            .background(Color(UIColor.secondarySystemBackground))
-            #else
-            .background(Color.secondary.opacity(0.12))
-            #endif
+            .background(.ultraThinMaterial)
 
             Divider()
 
@@ -893,25 +913,21 @@ public struct BrowserTabCardView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                #if canImport(UIKit)
-                .background(Color(UIColor.secondarySystemBackground))
-                #else
-                .background(Color.secondary.opacity(0.12))
-                #endif
+                .background(.ultraThinMaterial)
             }
             .buttonStyle(.plain)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(
                     isActive
                         ? (tab.isIncognito ? Color.purple : Color.blue)
-                        : (tab.isIncognito ? Color.purple.opacity(0.3) : Color.secondary.opacity(0.2)),
-                    lineWidth: isActive ? 2.5 : 1
+                        : (tab.isIncognito ? Color.purple.opacity(0.32) : Color.primary.opacity(0.14)),
+                    lineWidth: isActive ? 2.5 : 0.75
                 )
         )
-        .shadow(color: Color.black.opacity(0.06), radius: 4, x: 0, y: 2)
+        .shadow(color: Color.black.opacity(0.14), radius: 10, x: 0, y: 4)
     }
 
     var placeholderPreview: some View {
