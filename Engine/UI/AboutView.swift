@@ -133,6 +133,41 @@ public struct AboutView: View {
                 }
             }
 
+            Section(header: Text(L10n.tr("Developer & Contact"))) {
+                HStack {
+                    Text(L10n.tr("App"))
+                    Spacer()
+                    Text("LID Download Manager")
+                        .foregroundColor(.secondary)
+                }
+
+                HStack {
+                    Text(L10n.tr("Developer"))
+                    Spacer()
+                    Text("Muhammed Ramees")
+                        .foregroundColor(.secondary)
+                }
+
+                HStack {
+                    Text(L10n.tr("Developer Type"))
+                    Spacer()
+                    Text(L10n.tr("Independent Developer"))
+                        .foregroundColor(.secondary)
+                }
+
+                if let mailURL = URL(string: "mailto:lidbrowser@gmail.com") {
+                    Link(destination: mailURL) {
+                        HStack {
+                            Text(L10n.tr("Contact"))
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Text("lidbrowser@gmail.com")
+                                .foregroundColor(.accentColor)
+                        }
+                    }
+                }
+            }
+
             Section(header: Text(L10n.tr("Project Information"))) {
                 HStack {
                     Text(L10n.tr("License"))
@@ -144,7 +179,7 @@ public struct AboutView: View {
                 HStack {
                     Text(L10n.tr("Copyright"))
                     Spacer()
-                    Text(L10n.tr("© 2026 r4m335"))
+                    Text(L10n.tr("© 2026 Muhammed Ramees"))
                         .foregroundColor(.secondary)
                 }
             }

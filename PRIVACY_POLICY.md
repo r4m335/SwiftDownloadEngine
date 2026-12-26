@@ -1,6 +1,8 @@
 # Privacy Policy for LID Download Manager (SwiftDownloadEngine)
 
-**Last Updated:** November 24, 2026  
+**Developer:** Muhammed Ramees (Independent Developer)  
+**Contact Email:** [lidbrowser@gmail.com](mailto:lidbrowser@gmail.com)  
+**Last Updated:** December 26, 2026  
 **Effective Date:** November 24, 2026  
 **Official Repository & Source:** [https://github.com/r4m335/SwiftDownloadEngine](https://github.com/r4m335/SwiftDownloadEngine)
 
@@ -74,7 +76,9 @@ The application does not collect any personal information from anyone, including
 
 ## 7. Contact & Open Source Verification
 
-Because the project is open source under the MIT License, our implementation and security practices can be independently inspected and audited:
+For privacy enquiries or data-related questions, please contact the developer directly. Because the project is open source under the MIT License, our implementation and security practices can be independently inspected and audited:
 
+- **Developer:** Muhammed Ramees (Independent Developer)
+- **Privacy Contact:** [lidbrowser@gmail.com](mailto:lidbrowser@gmail.com)
 - **GitHub Repository:** [https://github.com/r4m335/SwiftDownloadEngine](https://github.com/r4m335/SwiftDownloadEngine)
 - **Issue Tracker & Inquiries:** [https://github.com/r4m335/SwiftDownloadEngine/issues](https://github.com/r4m335/SwiftDownloadEngine/issues)

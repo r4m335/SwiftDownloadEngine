@@ -59,7 +59,7 @@ public struct TermsOfUseView: View {
 
 /// Static Content Policy and Copyright / Abuse Takedown Contact screen.
 public struct TakedownContactView: View {
-    public static let contactEmail = "legal@swiftdownloadengine.org"
+    public static let contactEmail = "lidbrowser@gmail.com"
     @State private var copiedAddress: Bool = false
 
     public init() {}
