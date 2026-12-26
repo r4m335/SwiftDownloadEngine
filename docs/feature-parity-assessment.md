@@ -1,5 +1,10 @@
 # Feature Parity Assessment: LID Download Manager vs. Industry Baseline
 
+> **Historical Archive Notice:** This document reflects an earlier pre-App-Store assessment and does **not** accurately describe the current App Store-focused `main` branch of `SwiftDownloadEngine`. Specifically:
+> - BitTorrent/`libtorrent`, magnet/torrent handling, Blob/MSE capture, and the media sniffer/Resource Grabber are **not** part of the current App Store build (preserved in `r4m335/SwiftDownloadEngine-Full`).
+> - Historical percentage figures in this file (80.3%) differ from the older snapshot cited in `docs/feature-roadmap.md` (63.4%, 45/71) and should not be compared directly.
+> - Unit/CI test counts cover automated tests only; physical iPhone playback, rendering, and hardware behavior require on-device verification.
+
 **Repository:** `r4m335/SwiftDownloadEngine`  
 **Application:** LID Download Manager (iOS)  
 **Reference Application:** Multi-protocol Mobile Download Manager Baseline  
