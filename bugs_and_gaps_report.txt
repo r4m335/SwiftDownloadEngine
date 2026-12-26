@@ -1,3 +1,8 @@
+[HISTORICAL SNAPSHOT — DO NOT USE AS CURRENT SOURCE OF TRUTH]
+This report reflects an older pre-App-Store snapshot (2026-12-03, commit e81e1db).
+BitTorrent/libtorrent and Resource Grabber have since been removed from this App Store-focused
+main branch (preserved in r4m335/SwiftDownloadEngine-Full), and many items below have changed.
+
 SwiftDownloadEngine — Codebase Bugs & Gaps Report
 Generated: 2026-12-03 (Final Audit at commit e81e1db — 214 Swift files in Engine/)
 ================================================================================
