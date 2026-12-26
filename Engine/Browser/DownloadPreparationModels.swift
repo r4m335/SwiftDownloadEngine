@@ -391,9 +391,12 @@ public enum DownloadPreviewRouter {
             return .video(url, requestContext: request.requestContext)
         }
 
-        // Archives
+        // Archives: remote archives cannot be inspected without downloading first
         if archiveExtensions.contains(ext) || mime.contains("zip") || mime.contains("tar") || mime.contains("rar") || mime.contains("gzip") {
-            return .archive(url)
+            if url.isFileURL {
+                return .archive(url)
+            }
+            return .unavailable(reason: "Download the archive to inspect its contents.")
         }
 
         // Documents

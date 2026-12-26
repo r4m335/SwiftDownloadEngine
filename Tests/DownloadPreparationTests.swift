@@ -146,14 +146,23 @@ final class DownloadPreparationTests: XCTestCase {
             XCTFail("Expected DASH preview route")
         }
 
-        let zipReq = DownloadPreparationRequest(
+        let localZipReq = DownloadPreparationRequest(
+            mode: .browserHandoff,
+            sourceURL: URL(fileURLWithPath: "/tmp/archive.zip"),
+            detectedExtension: "zip"
+        )
+        if case .archive = DownloadPreviewRouter.route(for: localZipReq) { } else {
+            XCTFail("Expected archive preview route for local file")
+        }
+
+        let remoteZipReq = DownloadPreparationRequest(
             mode: .browserHandoff,
             sourceURL: URL(string: "https://example.com/archive.zip")!,
             detectedExtension: "zip"
         )
-        if case .archive = DownloadPreviewRouter.route(for: zipReq) { } else {
-            XCTFail("Expected archive preview route")
-        }
+        let remoteZipRoute = DownloadPreviewRouter.route(for: remoteZipReq)
+        XCTAssertFalse(remoteZipRoute.isAvailable)
+        XCTAssertEqual(remoteZipRoute.unavailableReason, "Download the archive to inspect its contents.")
 
         let docReq = DownloadPreparationRequest(
             mode: .browserHandoff,
