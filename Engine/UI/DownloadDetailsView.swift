@@ -356,10 +356,16 @@ public struct DownloadDetailsView: View {
         }
         .sheet(isPresented: $showingRefreshSheet) {
             #if canImport(SwiftUI)
-            UpdateDownloadLinkSheet(
-                viewModel: viewModel,
-                transfer: transfer,
-                onDismiss: { showingRefreshSheet = false }
+            UniversalDownloadPreparationView(
+                request: viewModel.makeUpdateLinkPreparationRequest(for: transfer),
+                existingTransfers: viewModel.unifiedTransfers,
+                onConfirmDownload: { req in
+                    try await viewModel.executePreparedDownload(req)
+                },
+                onRetryExistingDownload: { id in
+                    try await viewModel.recoveryManager.retry(transferID: id)
+                    await viewModel.refreshSnapshots()
+                }
             )
             #endif
         }

@@ -44,6 +44,7 @@ public enum UIFormatters {
 
 public enum ActiveSheet: Identifiable {
     case addDownload
+    case addBatchDownload
     case saveToFiles(URL)
     case shareFile(URL)
     case diagnostics
@@ -56,6 +57,8 @@ public enum ActiveSheet: Identifiable {
         switch self {
         case .addDownload:
             return "addDownload"
+        case .addBatchDownload:
+            return "addBatchDownload"
         case .saveToFiles(let url):
             return "saveToFiles_\(url.path)"
         case .shareFile(let url):
@@ -321,6 +324,33 @@ public struct DownloadsView: View {
             }) { sheet in
                 switch sheet {
                 case .addDownload:
+                    UniversalDownloadPreparationView(
+                        request: viewModel.makeNewDownloadPreparationRequest(prefilledURL: viewModel.addDownloadPrefilledURL),
+                        existingTransfers: viewModel.unifiedTransfers,
+                        onPreview: { route, req in
+                            handlePreparationPreview(route: route, request: req)
+                        },
+                        onConfirmDownload: { req in
+                            try await viewModel.executePreparedDownload(req)
+                            viewModel.showAddDownloadSheet = false
+                            viewModel.addDownloadPrefilledURL = nil
+                        },
+                        onViewExistingDownload: { id in
+                            if let found = viewModel.unifiedTransfers.first(where: { $0.id == id }) {
+                                showTransferDetails(found)
+                            }
+                        },
+                        onOpenExistingFile: { id in
+                            if let found = viewModel.unifiedTransfers.first(where: { $0.id == id }) {
+                                openTransferFile(found)
+                            }
+                        },
+                        onRetryExistingDownload: { id in
+                            try await viewModel.recoveryManager.retry(transferID: id)
+                            await viewModel.refreshSnapshots()
+                        }
+                    )
+                case .addBatchDownload:
                     AddDownloadView(
                         viewModel: viewModel,
                         onDownloadAdded: {
@@ -372,11 +402,28 @@ public struct DownloadsView: View {
                         }
                     )
                 case .updateDownloadLink(let transfer):
-                    UpdateDownloadLinkSheet(
-                        viewModel: viewModel,
-                        transfer: transfer,
-                        onDismiss: {
-                            activeSheet = nil
+                    UniversalDownloadPreparationView(
+                        request: viewModel.makeUpdateLinkPreparationRequest(for: transfer),
+                        existingTransfers: viewModel.unifiedTransfers,
+                        onPreview: { route, req in
+                            handlePreparationPreview(route: route, request: req)
+                        },
+                        onConfirmDownload: { req in
+                            try await viewModel.executePreparedDownload(req)
+                        },
+                        onViewExistingDownload: { id in
+                            if let found = viewModel.unifiedTransfers.first(where: { $0.id == id }) {
+                                showTransferDetails(found)
+                            }
+                        },
+                        onOpenExistingFile: { id in
+                            if let found = viewModel.unifiedTransfers.first(where: { $0.id == id }) {
+                                openTransferFile(found)
+                            }
+                        },
+                        onRetryExistingDownload: { id in
+                            try await viewModel.recoveryManager.retry(transferID: id)
+                            await viewModel.refreshSnapshots()
                         }
                     )
                 case .whyIsItSlow(let transfer):
@@ -633,6 +680,10 @@ public struct DownloadsView: View {
             onShowSettings: {
                 activeSheet = .settings
             },
+            onShowBatchImport: viewModel.appSettings.enableBatchAndPatternDownloads ? {
+                viewModel.addDownloadPrefilledURL = nil
+                activeSheet = .addBatchDownload
+            } : nil,
             onCancelAll: {
                 triggerHaptic(.heavy)
                 Task { @MainActor in await viewModel.cancelAll(deleteFiles: false) }
@@ -651,6 +702,31 @@ public struct DownloadsView: View {
         }
     }
 
+    private func handlePreparationPreview(route: DownloadPreviewRoute, request: DownloadPreparationRequest) {
+        let title = request.suggestedFilename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (request.effectiveURL?.lastPathComponent ?? "Preview")
+            : request.suggestedFilename
+        switch route {
+        case .video(let url, let ctx), .audio(let url, let ctx):
+            let headers = ctx?.effectiveHeaders(for: url) ?? [:]
+            playerSource = .networkStream(url: url, headers: headers, title: title)
+        case .hls(let url, let ctx):
+            playerSource = .hlsStream(url: url, variantPreferences: nil, title: title, requestContext: ctx)
+        case .dash(let url, let ctx):
+            playerSource = .dashStream(manifestURL: url, selectedRepresentationID: request.selectedQualityID, title: title, requestContext: ctx)
+        case .image(let url), .pdf(let url), .document(let url):
+            activeSheet = nil
+            viewModel.selectedTab = 0
+            NotificationCenter.default.post(
+                name: NSNotification.Name("LIDNavigateBrowserToURL"),
+                object: nil,
+                userInfo: ["url": url]
+            )
+        case .archive, .unavailable:
+            break
+        }
+    }
+
     private struct DownloadsToolbarOverflowMenu: View, Equatable {
         let isCompactMode: Bool
         let onToggleCompact: () -> Void
@@ -658,6 +734,7 @@ public struct DownloadsView: View {
         let onResumeAll: () -> Void
         let onShowDiagnostics: () -> Void
         let onShowSettings: () -> Void
+        var onShowBatchImport: (() -> Void)? = nil
         let onCancelAll: () -> Void
 
         static func == (lhs: Self, rhs: Self) -> Bool {
@@ -687,6 +764,12 @@ public struct DownloadsView: View {
 
                 Button(action: onShowDiagnostics) {
                     Label(L10n.tr("Pipeline Diagnostics"), systemImage: "doc.text.magnifyingglass")
+                }
+
+                if let onShowBatchImport {
+                    Button(action: onShowBatchImport) {
+                        Label(L10n.tr("Batch / Pattern Import"), systemImage: "list.bullet.rectangle")
+                    }
                 }
 
                 Button(action: onShowSettings) {

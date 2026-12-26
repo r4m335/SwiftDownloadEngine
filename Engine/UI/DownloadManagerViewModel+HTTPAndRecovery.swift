@@ -453,4 +453,112 @@ extension DownloadManagerViewModel {
         }
     }
 
+    // MARK: - Universal Download Preparation Helpers
+
+    /// Builds a `DownloadPreparationRequest` for a new single-URL download in the Downloader tab.
+    public func makeNewDownloadPreparationRequest(prefilledURL: String? = nil) -> DownloadPreparationRequest {
+        let trimmed = prefilledURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let parsedURL = trimmed.isEmpty ? nil : URL(string: trimmed)
+        let filename = parsedURL.map { BrowserURLResolver.suggestedFilename(from: $0) } ?? ""
+        let ext = (filename as NSString).pathExtension.lowercased()
+        let category = DownloadCategoryClassifier.classify(mimeType: nil, filename: filename.isEmpty ? nil : filename)
+        let match = DownloadPreparationMatcher.match(url: parsedURL, existingTransfers: unifiedTransfers)
+
+        let mode: DownloadPreparationMode = {
+            if let url = parsedURL {
+                let kind = StreamingManifestClassifier.classify(url: url).kind
+                if kind == .hls { return .hls }
+                if kind == .dash { return .dash }
+            }
+            return .newHTTP
+        }()
+
+        return DownloadPreparationRequest(
+            mode: mode,
+            sourceURL: parsedURL,
+            finalURL: parsedURL,
+            suggestedFilename: filename,
+            detectedExtension: ext,
+            category: category,
+            sizeEstimate: .unknown,
+            existingMatch: match,
+            workerCount: max(1, appSettings.defaultDownloadThreadCount),
+            autoStart: true
+        )
+    }
+
+    /// Builds a `DownloadPreparationRequest` for updating an expired or failed transfer's URL.
+    public func makeUpdateLinkPreparationRequest(for transfer: UnifiedTransfer) -> DownloadPreparationRequest {
+        let parsedURL = URL(string: transfer.source)
+        let ext = (transfer.name as NSString).pathExtension.lowercased()
+        let sizeEstimate: DownloadSizeEstimate = {
+            if let total = transfer.totalBytes, total > 0 { return .exact(total) }
+            return .unknown
+        }()
+        let matchStatus: DownloadPreparationMatchStatus = {
+            switch transfer.state {
+            case .completed, .seeding: return .completed
+            case .downloading: return .downloading
+            case .paused: return .paused
+            case .failed(let reason): return .failed(reason: reason)
+            case .queued, .preparing: return .queued
+            }
+        }()
+        return DownloadPreparationRequest(
+            mode: .updateLink(transferID: transfer.id),
+            sourceURL: parsedURL,
+            finalURL: parsedURL,
+            suggestedFilename: transfer.name,
+            detectedExtension: ext,
+            category: DownloadCategoryClassifier.classify(mimeType: nil, filename: transfer.name),
+            sizeEstimate: sizeEstimate,
+            existingMatch: DownloadPreparationMatch(
+                transferID: transfer.id,
+                name: transfer.name,
+                status: matchStatus,
+                progressFraction: transfer.progressFraction
+            ),
+            workerCount: max(1, appSettings.defaultDownloadThreadCount),
+            autoStart: true
+        )
+    }
+
+    /// Executes a confirmed `DownloadPreparationRequest` from Downloader or Details screens,
+    /// preserving recovery semantics for `.updateLink` and all HTTP options (`filename`, `workerCount`,
+    /// `speedLimitKBps`, `autoStart`, and extension override).
+    public func executePreparedDownload(_ request: DownloadPreparationRequest) async throws {
+        guard let url = request.effectiveURL else {
+            throw URLError(.badURL)
+        }
+        let finalFilename = BrowserViewModel.resolvedFilename(
+            base: request.suggestedFilename,
+            extensionOverride: request.detectedExtension
+        )
+        let headers = request.requestContext?.effectiveHeaders(for: url) ?? [:]
+
+        if case .updateLink(let transferID) = request.mode {
+            let isHLS = request.executionEngine == .streamingHLS
+            try await recoveryManager.updateDownloadLink(
+                transferID: transferID,
+                newURLText: url.absoluteString,
+                newHeaders: headers.isEmpty ? nil : headers,
+                isHLS: isHLS
+            )
+            await refreshSnapshots()
+            return
+        }
+
+        let speedLimitBps = request.speedLimitKBps.flatMap { $0 > 0 ? $0 * 1024 : nil }
+        _ = try await addDownload(
+            urlText: url.absoluteString,
+            filename: finalFilename.isEmpty ? nil : finalFilename,
+            threadCount: max(1, request.workerCount),
+            speedLimitBytesPerSecond: speedLimitBps,
+            headers: headers,
+            persistSensitiveHeaders: false,
+            transportPolicy: .foreground,
+            autoStart: request.autoStart
+        )
+    }
+
 }
