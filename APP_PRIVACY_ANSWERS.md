@@ -20,9 +20,10 @@ This guide contains the precise answers required when completing the **App Priva
 **Answer:** **No, we do not collect data from this app.**
 
 ### Rationale
-- The application does not collect, harvest, or transmit any user data to the developer or any third party.
-- All downloads, media playback, browsing history, cookies, credentials, and settings remain strictly on the user's physical device in the sandboxed container.
-- No analytics SDKs (such as Firebase, Mixpanel, AppsFlyer) or advertising networks are integrated.
+- The developer does not collect, harvest, or receive any user data. No analytics SDKs (such as Firebase, Mixpanel, AppsFlyer) or advertising networks are integrated.
+- Downloads, media playback, browsing history, cookies, credentials, and settings are stored locally on the user's device in the app sandbox (with credentials in the iOS Keychain).
+- **User-initiated third-party requests:** When the user browses websites, starts direct downloads, or searches the web via their chosen search engine, requests go directly to those destinations. When the user explicitly runs a subtitle search in the media player, search metadata is sent to **OpenSubtitles API v1** (`api.opensubtitles.com`)—specifically the filename/title query, IMDb identifier (when available), movie hash (when available), season/episode numbers, and selected language(s). Optional OpenSubtitles account sign-in credentials are stored in the iOS Keychain and sent only to OpenSubtitles.
+- Review whether OpenSubtitles search queries require any additional disclosure in App Store Connect if you change how subtitle search operates in future releases.
 
 ---
 

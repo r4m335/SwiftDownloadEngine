@@ -40,6 +40,14 @@ The application establishes network connections solely at your explicit directio
 - **Direct Download Connections:** When you start a download, the app connects directly to the server host hosting the file or stream. No intermediary proxy server is operated by the developer.
 - **Local Network Access:** Local Network permission (`NSLocalNetworkUsageDescription`) is requested only when accessing websites, files, or media hosted on devices on your local network that you choose to connect to.
 - **In-App Web Browser:** When browsing websites, requests are routed directly to the requested domains via WebKit (`WKWebView`). Ad-blocking and tracking-shield rules execute entirely locally on your device to block known tracking domains.
+- **Subtitle Search (OpenSubtitles API v1):** When you explicitly search for subtitles in the media player, the app sends search metadata to the OpenSubtitles API (`api.opensubtitles.com`). Depending on what is available for the media item, this may include the filename or parsed title query, IMDb identifier, OpenSubtitles movie hash, season and episode numbers, and selected subtitle language(s). No subtitle search request is sent unless you initiate a subtitle search. If you optionally sign in with an OpenSubtitles account, authentication credentials are stored locally in the iOS Keychain and sent only to OpenSubtitles.
+
+### How Data Categories Differ
+
+- **Stored locally on-device:** Downloads, media files, browser history, bookmarks, Reading List, Form AutoFill profiles, saved credentials, and preferences.
+- **Sent at your direction:** Direct download requests, browser navigation/search queries to your chosen search engine, and local-network connections you approve.
+- **Collected by the developer:** None. The developer operates no telemetry, analytics, or crash-reporting servers.
+- **Processed by integrated third-party providers:** OpenSubtitles API v1 receives subtitle search metadata solely when you run a subtitle search, subject to OpenSubtitles' own privacy policy.
 
 ---
 
