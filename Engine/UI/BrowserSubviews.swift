@@ -228,20 +228,6 @@ public struct BrowserTabSwitcherView: View {
 
                 ScrollView {
                     VStack(spacing: 20) {
-                        if viewModel.hasRecoverableBulkClosedTabs {
-                            Button {
-                                viewModel.restoreBulkClosedTabs()
-                            } label: {
-                                Label(L10n.tr("Restore Closed Tabs"), systemImage: "arrow.uturn.backward")
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundColor(.accentColor)
-                            .liquidGlassCapsule()
-                        }
-
                     if viewModel.tabs.isEmpty {
                         VStack(spacing: 12) {
                             Spacer(minLength: 40)
@@ -567,6 +553,29 @@ public struct BrowserTabSwitcherView: View {
             .accessibilityLabel(L10n.tr("Close All Tabs"))
 
             Spacer()
+
+            // Restore Closed Tabs (circular icon button matching the bar)
+            if viewModel.hasRecoverableBulkClosedTabs {
+                Button {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                        viewModel.restoreBulkClosedTabs()
+                    }
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .scaledFont(size: 18, weight: .semibold)
+                        .foregroundColor(.green)
+                        .frame(width: 48, height: 48)
+                        .background(Color.green.opacity(0.16), in: Circle())
+                        .overlay(
+                            Circle()
+                                .stroke(Color.green.opacity(0.32), lineWidth: 0.75)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.tr("Restore Closed Tabs"))
+
+                Spacer()
+            }
 
             // Middle: New Private / Incognito Tab (incognito icon circle)
             Button {
