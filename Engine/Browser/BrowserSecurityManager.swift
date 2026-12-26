@@ -245,15 +245,6 @@ public enum BrowserMediaPlaybackOptimization {
             }
         }
 
-        function findFullscreenContainer(video) {
-            if (!video) return null;
-            var parent = video.parentElement;
-            if (!parent || parent === document.body || parent === document.documentElement) {
-                return null;
-            }
-            return parent;
-        }
-
         try {
             var origPlay = HTMLMediaElement.prototype.play;
             if (origPlay) {
@@ -288,61 +279,6 @@ public enum BrowserMediaPlaybackOptimization {
                         return prevSet.call(this, val);
                     }
                 });
-            }
-
-            var origWebkitEnter = HTMLVideoElement.prototype.webkitEnterFullscreen;
-            var origWebkitEnterFS = HTMLVideoElement.prototype.webkitEnterFullScreen;
-            var origSetMode = HTMLVideoElement.prototype.webkitSetPresentationMode;
-            var origRequestFS = Element.prototype.requestFullscreen;
-            var origWebkitRequestFS = Element.prototype.webkitRequestFullscreen;
-
-            function requestContainerFullscreen(video) {
-                var container = findFullscreenContainer(video);
-                if (container) {
-                    if (origRequestFS) return origRequestFS.call(container);
-                    if (origWebkitRequestFS) return origWebkitRequestFS.call(container);
-                }
-                return Promise && Promise.resolve ? Promise.resolve() : undefined;
-            }
-
-            if (origWebkitEnter) {
-                HTMLVideoElement.prototype.webkitEnterFullscreen = function() {
-                    applyInlineAttributes(this);
-                    return requestContainerFullscreen(this);
-                };
-            }
-            if (origWebkitEnterFS) {
-                HTMLVideoElement.prototype.webkitEnterFullScreen = function() {
-                    applyInlineAttributes(this);
-                    return requestContainerFullscreen(this);
-                };
-            }
-            if (origSetMode) {
-                HTMLVideoElement.prototype.webkitSetPresentationMode = function(mode) {
-                    if (mode === "fullscreen") {
-                        applyInlineAttributes(this);
-                        return requestContainerFullscreen(this);
-                    }
-                    return origSetMode.apply(this, arguments);
-                };
-            }
-            if (origRequestFS) {
-                Element.prototype.requestFullscreen = function() {
-                    if (this && this.tagName === "VIDEO") {
-                        applyInlineAttributes(this);
-                        return requestContainerFullscreen(this);
-                    }
-                    return origRequestFS.apply(this, arguments);
-                };
-            }
-            if (origWebkitRequestFS) {
-                Element.prototype.webkitRequestFullscreen = function() {
-                    if (this && this.tagName === "VIDEO") {
-                        applyInlineAttributes(this);
-                        return requestContainerFullscreen(this);
-                    }
-                    return origWebkitRequestFS.apply(this, arguments);
-                };
             }
 
             var startObserver = function() {

@@ -237,10 +237,10 @@ final class BrowserHLSInlinePlaybackTests: XCTestCase {
         XCTAssertFalse(attachmentOutcome.shouldInterceptAsDownload)
     }
 
-    func testMediaPlaybackOptimizationHandlesDynamicVideosAndNativeFullscreen() {
+    func testMediaPlaybackOptimizationPreservesInlinePlaybackWithoutOverridingFullscreen() {
         let script = BrowserMediaPlaybackOptimization.script
 
-        // Inline playback enforcement and remote-playback opt-out
+        // Inline playback enforcement and remote-playback opt-out remain enabled
         XCTAssertTrue(script.contains("playsinline"))
         XCTAssertTrue(script.contains("webkit-playsinline"))
         XCTAssertTrue(script.contains("disableRemotePlayback"))
@@ -253,12 +253,14 @@ final class BrowserHLSInlinePlaybackTests: XCTestCase {
         XCTAssertTrue(script.contains("MutationObserver"))
         XCTAssertTrue(script.contains("attributeFilter"))
 
-        // Intercepts WebKit native-player fullscreen APIs and bare <video>.requestFullscreen
-        XCTAssertTrue(script.contains("webkitEnterFullscreen"))
-        XCTAssertTrue(script.contains("webkitEnterFullScreen"))
-        XCTAssertTrue(script.contains("webkitSetPresentationMode"))
-        XCTAssertTrue(script.contains("requestFullscreen"))
-        XCTAssertTrue(script.contains("requestContainerFullscreen"))
+        // Native WebKit fullscreen APIs must not be overridden
+        XCTAssertFalse(script.contains("webkitEnterFullscreen"))
+        XCTAssertFalse(script.contains("webkitEnterFullScreen"))
+        XCTAssertFalse(script.contains("webkitSetPresentationMode"))
+        XCTAssertFalse(script.contains("requestFullscreen"))
+        XCTAssertFalse(script.contains("webkitRequestFullscreen"))
+        XCTAssertFalse(script.contains("requestContainerFullscreen"))
+        XCTAssertFalse(script.contains("findFullscreenContainer"))
 
         #if canImport(WebKit)
         let userScript = BrowserMediaPlaybackOptimization.makeUserScript()
