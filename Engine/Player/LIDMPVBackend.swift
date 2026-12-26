@@ -55,19 +55,28 @@ public final class LIDMPVMetalView: UIView {
         ml.pixelFormat = .bgra8Unorm
         #endif
         ml.framebufferOnly = true
+        ml.isOpaque = true
+        ml.contentsGravity = .resize
+        ml.needsDisplayOnBoundsChange = true
         ml.contentsScale = UIScreen.main.scale
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
         let scale = window?.screen.scale ?? UIScreen.main.scale
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         metalLayer.contentsScale = scale
         if bounds.width > 0 && bounds.height > 0 {
-            metalLayer.drawableSize = CGSize(
-                width: bounds.width * scale,
-                height: bounds.height * scale
+            let target = CGSize(
+                width: (bounds.width * scale).rounded(),
+                height: (bounds.height * scale).rounded()
             )
+            if metalLayer.drawableSize != target {
+                metalLayer.drawableSize = target
+            }
         }
+        CATransaction.commit()
     }
 }
 #endif
@@ -483,20 +492,28 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         if targetDrawableSize.width > 0 && targetDrawableSize.height > 0 {
             mv.metalLayer.drawableSize = targetDrawableSize
         }
+        mv.metalLayer.setNeedsDisplay()
         CATransaction.commit()
+        // Flush Core Animation so MoltenVK observes the updated CAMetalLayer drawableSize immediately.
+        CATransaction.flush()
         return targetDrawableSize
     }
 
     private func forceRenderResync() {
-        // Nudge panscan to a genuinely different value so mpv reconfigures and redraws even when paused.
-        setDoubleProperty("panscan", value: 0.001)
+        // Nudge both video-aspect-override and panscan to values guaranteed distinct from the
+        // current aspect mode so libmpv/MoltenVK reconfigures the swapchain and redraws even when paused.
+        let nudgedAspect = (currentAspectRatio == .fit4x3) ? "16:9" : "4:3"
+        let nudgedPanscan = (currentAspectRatio == .fill) ? 0.95 : 0.05
+        setStringProperty("video-aspect-override", value: nudgedAspect)
+        setDoubleProperty("panscan", value: nudgedPanscan)
+
         resyncRestoreWorkItem?.cancel()
         let restore = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.setAspectRatio(self.currentAspectRatio)
         }
         resyncRestoreWorkItem = restore
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: restore)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: restore)
     }
 
     public func updateRenderingViewBounds(_ view: UIView) {
@@ -524,10 +541,11 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
             view.layoutIfNeeded()
             if let drawable = self.applyMetalGeometry(to: view) {
                 self.lastNotifiedDrawableSize = drawable
+                let mvFrame = self.metalView?.frame ?? .zero
                 PipelineLogger.shared.logPlayer(
                     session: LIDPlaybackEngine.activeSessionIdForLogging,
                     category: "VideoRenderer",
-                    message: "Delayed rotation resync: bounds=\(Int(view.bounds.width))x\(Int(view.bounds.height)), drawable=\(Int(drawable.width))x\(Int(drawable.height))"
+                    message: "Delayed rotation resync: containerBounds=\(Int(view.bounds.width))x\(Int(view.bounds.height)), metalFrame=\(Int(mvFrame.width))x\(Int(mvFrame.height)), drawable=\(Int(drawable.width))x\(Int(drawable.height)), aspect=\(self.currentAspectRatio)"
                 )
             }
             self.forceRenderResync()
