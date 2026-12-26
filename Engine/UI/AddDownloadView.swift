@@ -69,7 +69,6 @@ public struct AddDownloadView: View {
     @State private var isShowingTextFileImporter = false
     @State private var showRejectedEntriesModal = false
 
-    @State private var isSequentialDownload = false
     @State private var isShowingFileImporter = false
 
     private let urlInspector: URLInspector
