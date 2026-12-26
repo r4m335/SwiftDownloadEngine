@@ -21,6 +21,7 @@ public struct BrowserView: View {
     @State private var isKeyboardVisible: Bool = false
     @State private var isShowingDiagnosticLogs: Bool = false
     @State private var isShowingBrowserSettings: Bool = false
+    @State private var isShowingSitePermissionsSheet: Bool = false
     private let downloadManagerViewModel: DownloadManagerViewModel?
     public var onToolbarCollapsedChanged: ((Bool) -> Void)? = nil
 
@@ -274,6 +275,9 @@ public struct BrowserView: View {
         }
         .sheet(isPresented: $viewModel.isShowingShieldSheet) {
             BrowserShieldSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $isShowingSitePermissionsSheet) {
+            BrowserSitePermissionsSheet(viewModel: viewModel)
         }
         .sheet(item: $viewModel.redirectPrompt) { prompt in
             BrowserRedirectSheet(viewModel: viewModel, prompt: prompt)
@@ -605,10 +609,16 @@ public struct BrowserView: View {
     var isModalPresented: Bool {
         viewModel.isShowingDownloadSheet ||
         viewModel.isShowingShieldSheet ||
+        isShowingSitePermissionsSheet ||
         viewModel.isShowingReaderMode ||
         viewModel.isShowingShareSheet ||
         viewModel.redirectPrompt != nil ||
         viewModel.isShowingTabSwitcher
+    }
+
+    var hasCurrentSitePermissions: Bool {
+        guard viewModel.currentURL != nil else { return false }
+        return !viewModel.sitePermissionsStore.entries(for: viewModel.currentDomainDisplayName).isEmpty
     }
 
     var shieldIconName: String {
@@ -654,6 +664,19 @@ public struct BrowserView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Content Shields")
+
+                // Site Permissions / Customization Button
+                if viewModel.currentURL != nil && !isAddressBarFocused {
+                    Button {
+                        isShowingSitePermissionsSheet = true
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .scaledFont(size: 13, weight: .semibold)
+                            .foregroundColor(hasCurrentSitePermissions ? .accentColor : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Site Permissions")
+                }
 
                 // Incognito Private Indicator (Phase 3 Milestone 3.4)
                 if viewModel.isCurrentTabIncognito {
