@@ -205,6 +205,84 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertNil(vm.externalAppAlertMessage)
     }
 
+    func testUniversalLinkGuardHandlesDirectLinksServerRedirectsAndCustomSchemes() {
+        let googleRedirect = URL(string: "https://www.google.com/url?q=https://www.youtube.com/watch?v=abc")!
+        let youtubeDest = URL(string: "https://www.youtube.com/watch?v=abc")!
+
+        // 1. Direct user-activated link tap reloads programmatically once
+        XCTAssertTrue(BrowserUniversalLinkGuard.shouldReloadProgrammatically(
+            url: googleRedirect,
+            currentURL: URL(string: "https://www.google.com/search?q=test")!,
+            httpMethod: "GET",
+            isMainFrame: true,
+            navigationTypeRawValue: 0,
+            hasPendingServerRedirect: false,
+            lastProgrammaticReloadURL: nil
+        ))
+
+        // 2. The programmatic reload itself is allowed (no infinite loop)
+        XCTAssertFalse(BrowserUniversalLinkGuard.shouldReloadProgrammatically(
+            url: googleRedirect,
+            currentURL: URL(string: "https://www.google.com/search?q=test")!,
+            httpMethod: "GET",
+            isMainFrame: true,
+            navigationTypeRawValue: -1,
+            hasPendingServerRedirect: false,
+            lastProgrammaticReloadURL: googleRedirect.absoluteString
+        ))
+
+        // 3. Server-side HTTP 301/302/307/308 redirect (e.g. Google -> 302 -> YouTube)
+        //    is intercepted and reloaded programmatically
+        XCTAssertTrue(BrowserUniversalLinkGuard.shouldReloadProgrammatically(
+            url: youtubeDest,
+            currentURL: googleRedirect,
+            httpMethod: "GET",
+            isMainFrame: true,
+            navigationTypeRawValue: -1,
+            hasPendingServerRedirect: true,
+            lastProgrammaticReloadURL: nil
+        ))
+
+        // 4. Subsequent programmatic reload of the redirect target is allowed
+        XCTAssertFalse(BrowserUniversalLinkGuard.shouldReloadProgrammatically(
+            url: youtubeDest,
+            currentURL: googleRedirect,
+            httpMethod: "GET",
+            isMainFrame: true,
+            navigationTypeRawValue: -1,
+            hasPendingServerRedirect: false,
+            lastProgrammaticReloadURL: youtubeDest.absoluteString
+        ))
+
+        // 5. Same-page fragment anchors and POST requests are never reloaded
+        let article = URL(string: "https://example.com/post")!
+        let anchor = URL(string: "https://example.com/post#comments")!
+        XCTAssertFalse(BrowserUniversalLinkGuard.shouldReloadProgrammatically(
+            url: anchor,
+            currentURL: article,
+            httpMethod: "GET",
+            isMainFrame: true,
+            navigationTypeRawValue: 0,
+            hasPendingServerRedirect: false,
+            lastProgrammaticReloadURL: nil
+        ))
+        XCTAssertFalse(BrowserUniversalLinkGuard.shouldReloadProgrammatically(
+            url: youtubeDest,
+            currentURL: article,
+            httpMethod: "POST",
+            isMainFrame: true,
+            navigationTypeRawValue: 0,
+            hasPendingServerRedirect: true,
+            lastProgrammaticReloadURL: nil
+        ))
+
+        // 6. Custom app schemes resolve to HTTPS web URLs for both same-tab and new-tab paths
+        let resolvedYouTube = BrowserUniversalLinkGuard.resolveInAppURL(for: URL(string: "youtube://www.youtube.com/watch?v=abc")!)
+        XCTAssertEqual(resolvedYouTube.scheme, "https")
+        let resolvedReddit = BrowserUniversalLinkGuard.resolveInAppURL(for: URL(string: "reddit://r/swift")!)
+        XCTAssertEqual(resolvedReddit.scheme, "https")
+    }
+
     @MainActor
     func testTabSwitchingSwapsActiveTabState() {
         let vm = BrowserViewModel()

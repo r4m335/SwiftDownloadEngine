@@ -354,6 +354,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     var navigationObservers: [NSKeyValueObservation] = []
     let redirectLoopDetector = BrowserRedirectLoopDetector()
     private var hasPendingServerRedirect: Bool = false
+    private var lastProgrammaticReloadURL: String?
     var lastScrollOffsetY: CGFloat = 0
 
     // Navigation generation to drop late/stale callbacks from superseded navigations
@@ -493,6 +494,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         hasPendingServerRedirect = false
+        lastProgrammaticReloadURL = nil
         let capturedGen = self.navigationGeneration
         BrowserDiagnosticLogger.shared.log(
             category: .navigation,
@@ -676,6 +678,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
     public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         hasPendingServerRedirect = false
+        lastProgrammaticReloadURL = nil
         let nsError = error as NSError
         let failedURL = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
         if let failedURL,
@@ -851,9 +854,10 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         switch decision {
         case .openInNewTab:
             if let destURL = destURL {
+                let inAppURL = BrowserUniversalLinkGuard.resolveInAppURL(for: destURL)
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.viewModel?.createNewTab(with: destURL, parentTabID: self.tabID)
+                    self.viewModel?.createNewTab(with: inAppURL, parentTabID: self.tabID)
                 }
             }
             return nil
@@ -1192,13 +1196,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         // Never automatically hand off websites to external iOS apps.
         // If a page tries to navigate via an app-specific custom scheme that maps to an HTTPS web URL
         // (e.g. youtube:// -> https://www.youtube.com), keep the user inside LID Browser.
-        if let scheme = url.scheme?.lowercased(),
-           scheme != "http" && scheme != "https" && scheme != "about" && scheme != "data" && scheme != "blob",
-           let service = BrowserViewModel.externalAppService(for: url),
-           let webScheme = service.webURL.scheme?.lowercased(),
-           webScheme == "http" || webScheme == "https" {
+        let resolvedURL = BrowserUniversalLinkGuard.resolveInAppURL(for: url)
+        if resolvedURL != url {
             decisionHandler(.cancel)
-            webView.load(URLRequest(url: service.webURL))
+            lastProgrammaticReloadURL = resolvedURL.absoluteString
+            webView.load(URLRequest(url: resolvedURL))
             return
         }
 
@@ -1252,23 +1254,35 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             if let host = url.host {
                 viewModel?.recordTabOrigin(host, for: tabID)
             }
-            if isMainFrame,
-               navigationAction.navigationType == .linkActivated,
-               let scheme = url.scheme?.lowercased(),
-               scheme == "http" || scheme == "https" {
-                // Cancel the user-activated navigation and reload programmatically so iOS
-                // Universal Links never hijack normal link taps away from LID Browser.
+            if BrowserUniversalLinkGuard.shouldReloadProgrammatically(
+                url: url,
+                currentURL: webView.url,
+                httpMethod: navigationAction.request.httpMethod,
+                isMainFrame: isMainFrame,
+                navigationTypeRawValue: navigationAction.navigationType.rawValue,
+                hasPendingServerRedirect: hasPendingServerRedirect,
+                lastProgrammaticReloadURL: lastProgrammaticReloadURL
+            ) {
+                // Cancel the user-activated link or server-redirect chain (301/302/303/307/308)
+                // and reload programmatically so iOS Universal Links never hijack navigation
+                // away from LID Browser.
+                hasPendingServerRedirect = false
+                lastProgrammaticReloadURL = url.absoluteString
                 decisionHandler(.cancel)
                 webView.load(navigationAction.request)
             } else {
+                if lastProgrammaticReloadURL == url.absoluteString {
+                    lastProgrammaticReloadURL = nil
+                }
                 decisionHandler(.allow)
             }
 
         case .openInNewTab:
             decisionHandler(.cancel)
+            let inAppURL = BrowserUniversalLinkGuard.resolveInAppURL(for: url)
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.viewModel?.createNewTab(with: url, parentTabID: self.tabID)
+                self.viewModel?.createNewTab(with: inAppURL, parentTabID: self.tabID)
             }
 
         case .blockPopunder:
