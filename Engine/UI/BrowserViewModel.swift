@@ -1534,6 +1534,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         recoverableBulkClosedTabOperations = []
         guard !operations.isEmpty else { return }
 
+        let hadActiveTabBeforeRestore = tabManager.activeTabID != nil
         var activeTabToRestore: UUID?
         for operation in operations.reversed() {
             for snapshot in operation.sorted(by: { $0.originalPosition < $1.originalPosition }) {
@@ -1544,7 +1545,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             }
         }
         applyResolvedDisplayModes(to: operations.flatMap { $0 })
-        restoreActiveTabAfterRecovery(activeTabToRestore)
+        restoreActiveTabAfterRecovery(hadActiveTabBeforeRestore ? nil : activeTabToRestore)
     }
 
     @discardableResult
@@ -1681,11 +1682,12 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     private func restoreClosedTabs(_ snapshots: [BrowserClosedTabSnapshot]) {
+        let hadActiveTabBeforeRestore = tabManager.activeTabID != nil
         for snapshot in snapshots.sorted(by: { $0.originalPosition < $1.originalPosition }) {
             _ = tabManager.restoreTab(snapshot)
         }
         applyResolvedDisplayModes(to: snapshots)
-        restoreActiveTabAfterRecovery(snapshots.first(where: { $0.wasActive })?.tab.id)
+        restoreActiveTabAfterRecovery(hadActiveTabBeforeRestore ? nil : snapshots.first(where: { $0.wasActive })?.tab.id)
     }
 
     private func applyResolvedDisplayModes(to snapshots: [BrowserClosedTabSnapshot]) {
@@ -1698,7 +1700,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     private func restoreActiveTabAfterRecovery(_ preferredTabID: UUID?) {
-        if let preferredTabID, tabManager.activeTabID == nil {
+        if let preferredTabID {
             _ = tabManager.selectTab(preferredTabID)
         }
         publishTabState()
