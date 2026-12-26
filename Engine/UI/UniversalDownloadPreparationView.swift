@@ -541,10 +541,10 @@ public struct UniversalDownloadPreparationView: View {
                                 .keyboardType(.numberPad)
                                 #endif
                         }
-                    }
 
-                    Toggle(L10n.tr("Start Immediately"), isOn: $request.autoStart)
-                        .font(.subheadline)
+                        Toggle(L10n.tr("Start Immediately"), isOn: $request.autoStart)
+                            .font(.subheadline)
+                    }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.tr("File Extension Override"))
