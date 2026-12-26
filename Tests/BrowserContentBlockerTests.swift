@@ -730,6 +730,14 @@ final class BrowserContentBlockerTests: XCTestCase {
         XCTAssertTrue(adShieldScript.contains("/cdn-cgi/"))
         XCTAssertTrue(BrowserFrameBustingDefense.antiHijackScript.contains("challenges.cloudflare.com"))
         XCTAssertTrue(BrowserFrameBustingDefense.antiHijackScript.contains("writable: false"))
+        XCTAssertTrue(BrowserLoginDetector.detectionScript.contains("cloudflare\\.com"))
+        XCTAssertTrue(BrowserLoginDetector.detectionScript.contains("__cf_chl"))
+        XCTAssertTrue(BrowserLoginDetector.detectionScript.contains("/cdn-cgi/"))
+        #if !APP_STORE
+        XCTAssertTrue(BrowserMSECaptureBridge.script.contains("cloudflare\\.com"))
+        XCTAssertTrue(BrowserMSECaptureBridge.script.contains("__cf_chl"))
+        XCTAssertTrue(BrowserMSECaptureBridge.script.contains("/cdn-cgi/"))
+        #endif
     }
 }
 

@@ -12,6 +12,15 @@ public enum BrowserMSECaptureBridge {
         "use strict";
         if (window.__lidMSECapture) { return; }
 
+        // Never patch MediaSource/SourceBuffer inside Cloudflare Turnstile / Managed Challenge pages or frames
+        try {
+            if (/(^|\.)cloudflare\.com$/.test(location.hostname) ||
+                location.href.indexOf("__cf_chl") !== -1 ||
+                location.pathname.indexOf("/cdn-cgi/") !== -1) {
+                return;
+            }
+        } catch (_) {}
+
         var captures = Object.create(null);
         var mediaSourceURLs = typeof WeakMap === "function" ? new WeakMap() : null;
         var sourceBufferInfo = typeof WeakMap === "function" ? new WeakMap() : null;

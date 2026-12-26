@@ -62,6 +62,15 @@ public enum BrowserLoginDetector {
         if (window.__lidLoginDetectorInstalled) { return; }
         window.__lidLoginDetectorInstalled = true;
 
+        // Never inspect or observe Cloudflare Turnstile / Managed Challenge pages or frames
+        try {
+            if (/(^|\\.)cloudflare\\.com$/.test(location.hostname) ||
+                location.href.indexOf('__cf_chl') !== -1 ||
+                location.pathname.indexOf('/cdn-cgi/') !== -1) {
+                return;
+            }
+        } catch (_) {}
+
         var lastReportKey = '';
         var scanTimer = null;
 
