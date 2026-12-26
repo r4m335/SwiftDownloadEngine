@@ -371,17 +371,18 @@ final class BrowserTabGroupingAndRenameTests: XCTestCase {
         XCTAssertEqual(manager.groups.count, 1)
         XCTAssertEqual(manager.activeTabID, tab1)
 
-        // Simulate swipe-to-close on tab1
+        // Simulate swipe-to-close on active tab1 — must not auto-select tab2
         let replacementID = manager.closeTab(tab1)
-        XCTAssertEqual(replacementID, tab2)
-        XCTAssertEqual(manager.activeTabID, tab2)
+        XCTAssertNil(replacementID)
+        XCTAssertNil(manager.activeTabID)
         XCTAssertEqual(manager.tabsInGroup(groupID).count, 1)
         XCTAssertEqual(manager.groups.count, 1)
 
-        // Close last remaining tab in group -> group is automatically cleaned up
+        // Close last remaining tab in group -> group is automatically cleaned up, no active tab auto-selected
         let nextActiveID = manager.closeTab(tab2)
-        XCTAssertEqual(nextActiveID, initialTab)
-        XCTAssertEqual(manager.tabs.count, 1)
+        XCTAssertNil(nextActiveID)
+        XCTAssertNil(manager.activeTabID)
+        XCTAssertEqual(manager.tabs.map(\.id), [initialTab])
         XCTAssertEqual(manager.groups.count, 0)
     }
 

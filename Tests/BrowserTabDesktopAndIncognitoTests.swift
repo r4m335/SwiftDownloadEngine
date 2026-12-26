@@ -57,10 +57,11 @@ final class BrowserTabDesktopAndIncognitoTests: XCTestCase {
         XCTAssertEqual(manager.activeTabID, incognitoID)
         XCTAssertTrue(manager.activeTab?.isIncognito ?? false)
 
-        // Close incognito tab
+        // Close active incognito tab — must not auto-activate another tab
         let replacement = manager.closeTab(incognitoID)
         XCTAssertEqual(manager.tabs.count, 2)
-        XCTAssertNotNil(replacement)
+        XCTAssertNil(replacement)
+        XCTAssertNil(manager.activeTabID)
     }
 
     func testTabManagerDesktopModeUpdating() {

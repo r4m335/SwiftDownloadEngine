@@ -170,10 +170,10 @@ final class BrowserNavigationAndSessionLifecycleTests: XCTestCase {
         XCTAssertEqual(vm.activeTabID, tabID)
         let _ = vm.nextNavigationGeneration(for: tabID, target: URL(string: "https://in-flight.org")!)
 
-        // Close the tab while navigation is pending
+        // Close the tab while navigation is pending — must not auto-select another tab
         let replacementID = vm.closeTab(tabID)
-        XCTAssertNotNil(replacementID)
-        XCTAssertNotEqual(replacementID, tabID)
+        XCTAssertNil(replacementID)
+        XCTAssertNil(vm.activeTabID)
         XCTAssertNil(vm.tabManager.tab(withID: tabID))
         XCTAssertEqual(vm.currentNavigationGeneration(for: tabID), 0)
     }

@@ -19,9 +19,11 @@ final class BrowserNavigationTests: XCTestCase {
         first.title = "First"
         _ = manager.updateTab(first)
 
-        XCTAssertEqual(manager.closeTab(firstID), secondID)
-        XCTAssertEqual(manager.activeTabID, secondID)
+        // Closing the active tab must never auto-select its neighbor
+        XCTAssertNil(manager.closeTab(firstID))
+        XCTAssertNil(manager.activeTabID)
         XCTAssertEqual(manager.tabs.count, 1)
+        XCTAssertEqual(manager.tabs.first?.id, secondID)
 
         XCTAssertNil(manager.closeTab(secondID))
         XCTAssertTrue(manager.tabs.isEmpty)

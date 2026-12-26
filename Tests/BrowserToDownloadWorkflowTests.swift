@@ -1151,9 +1151,13 @@ extension BrowserToDownloadWorkflowTests {
         XCTAssertNil(vm.variantStreamItems["resA1"])
         XCTAssertTrue(vm.selectedResourceIDs.contains("resB2"))
 
-        // Close Tab B - Tab A should become active with all its resources and selections restored
+        // Close active Tab B — must not auto-activate Tab A until user explicitly selects it
         let replacement = vm.closeTab(tabB)
-        XCTAssertEqual(replacement, tabA)
+        XCTAssertNil(replacement)
+        XCTAssertNil(vm.activeTabID)
+
+        // Explicitly select Tab A — all its resources and selections should restore cleanly
+        vm.selectTab(tabA)
         XCTAssertEqual(vm.activeTabID, tabA)
         XCTAssertEqual(vm.discoveredResources.count, 1)
         XCTAssertEqual(vm.discoveredResources.first?.id, "resA1")

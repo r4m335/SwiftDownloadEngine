@@ -1574,7 +1574,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     @discardableResult
     public func closeTab(_ id: UUID) -> UUID? {
-        closeTab(id, captureUndo: true, preserveTabSwitcher: false)
+        closeTab(id, captureUndo: true, preserveTabSwitcher: true)
     }
 
     @discardableResult
@@ -1698,7 +1698,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     private func restoreActiveTabAfterRecovery(_ preferredTabID: UUID?) {
-        if let preferredTabID {
+        if let preferredTabID, tabManager.activeTabID == nil {
             _ = tabManager.selectTab(preferredTabID)
         }
         publishTabState()

@@ -375,8 +375,9 @@ public struct BrowserTabManager: Sendable, Equatable {
         }
     }
 
-    /// Closes a tab and returns the tab that should become active. The manager
-    /// permits zero tabs so the browser can present its home screen naturally.
+    /// Closes a tab without automatically activating a neighboring tab.
+    /// When the active tab is closed, `activeTabID` becomes `nil` so the browser
+    /// shows its home screen behind the tab switcher until the user explicitly selects another tab.
     @discardableResult
     public mutating func closeTab(_ id: UUID) -> UUID? {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return activeTabID }
@@ -388,13 +389,8 @@ public struct BrowserTabManager: Sendable, Equatable {
         }
         guard wasActive else { return activeTabID }
 
-        if tabs.isEmpty {
-            activeTabID = nil
-        } else {
-            let replacementIndex = min(index, tabs.count - 1)
-            activeTabID = tabs[replacementIndex].id
-        }
-        return activeTabID
+        activeTabID = nil
+        return nil
     }
 }
 
