@@ -34,22 +34,24 @@ public struct DownloadWebPreviewSheet: View {
 
     public var body: some View {
         NavigationView {
-            #if canImport(WebKit)
-            DownloadPreviewWebViewRepresentable(url: item.url, headers: item.headers)
-                .ignoresSafeArea(edges: .bottom)
-            #else
-            VStack(spacing: 12) {
-                Image(systemName: "doc")
-                    .font(.largeTitle)
-                    .foregroundColor(.secondary)
-                Text(item.title)
-                    .font(.headline)
-                Text(item.url.absoluteString)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+            Group {
+                #if canImport(WebKit)
+                DownloadPreviewWebViewRepresentable(url: item.url, headers: item.headers)
+                    .ignoresSafeArea(edges: .bottom)
+                #else
+                VStack(spacing: 12) {
+                    Image(systemName: "doc")
+                        .font(.largeTitle)
+                        .foregroundColor(.secondary)
+                    Text(item.title)
+                        .font(.headline)
+                    Text(item.url.absoluteString)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding()
+                #endif
             }
-            .padding()
-            #endif
             .navigationTitle(item.title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
