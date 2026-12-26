@@ -476,6 +476,17 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         }
     }
 
+    private func navDiagLabel(for url: URL?) -> String {
+        guard let url else { return "nil" }
+        let scheme = url.scheme ?? ""
+        let host = url.host ?? ""
+        let path = url.path.isEmpty ? "/" : url.path
+        if scheme == "http" || scheme == "https" {
+            return "\(scheme)://\(host)\(path)"
+        }
+        return "\(scheme):\(host)\(path)"
+    }
+
     public func webView(
         _ webView: WKWebView,
         didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!
@@ -484,6 +495,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         if let url = webView.url {
             _ = redirectLoopDetector.recordNavigation(url: url)
         }
+        PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] serverRedirect url=\(navDiagLabel(for: webView.url)) lastReload=\(lastProgrammaticReloadURL != nil)")
         BrowserDiagnosticLogger.shared.log(
             category: .redirect,
             message: "Server redirect received",
@@ -839,6 +851,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             redirectAllowedDomains: redirectAllowedDomains
         )
 
+        PipelineLogger.shared.log(
+            stage: .browser,
+            message: "[NavDiag] createWebViewWith url=\(navDiagLabel(for: destURL)) navType=\(navigationAction.navigationType.rawValue) targetFrame=\(navigationAction.targetFrame == nil ? "nil" : "non-nil") userInit=\(isUserInitiated) decision=\(decision)"
+        )
+
         BrowserDiagnosticLogger.shared.log(
             category: .navigation,
             message: "createWebViewWith decision: \(decision)",
@@ -1154,6 +1171,24 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             ]
         )
 
+        if navigationAction.targetFrame?.isMainFrame != false {
+            let reloadMatch = lastProgrammaticReloadURL == url.absoluteString
+            let kind: String
+            if reloadMatch {
+                kind = "programmaticReload"
+            } else if hasPendingServerRedirect {
+                kind = "serverRedirect"
+            } else if navigationAction.navigationType == .linkActivated {
+                kind = "linkTap"
+            } else {
+                kind = "other"
+            }
+            PipelineLogger.shared.log(
+                stage: .browser,
+                message: "[NavDiag] decidePolicy url=\(navDiagLabel(for: url)) kind=\(kind) navType=\(navigationAction.navigationType.rawValue) targetFrame=\(navigationAction.targetFrame == nil ? "nil" : (navigationAction.targetFrame!.isMainFrame ? "main" : "sub")) method=\(navigationAction.request.httpMethod ?? "GET") hasRedirect=\(hasPendingServerRedirect) reloadMatch=\(reloadMatch)"
+            )
+        }
+
         // Prompt before navigating from a public site to an unapproved local-network address.
         if navigationAction.targetFrame?.isMainFrame == true,
            BrowserLocalNetworkGuard.shouldWarnOnNavigation(
@@ -1179,6 +1214,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                let mode = viewModel?.prepareWebsiteDisplayMode(for: upgradedURL, tabID: resolvedTabID) {
                 preferences.preferredContentMode = mode == .desktop ? .desktop : .mobile
             }
+            PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] branch=httpsUpgrade from=\(navDiagLabel(for: url)) to=\(navDiagLabel(for: upgradedURL)) action=cancel+load")
             decisionHandler(.cancel)
             webView.load(URLRequest(url: upgradedURL))
             return
@@ -1198,6 +1234,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         // (e.g. youtube:// -> https://www.youtube.com), keep the user inside LID Browser.
         let resolvedURL = BrowserUniversalLinkGuard.resolveInAppURL(for: url)
         if resolvedURL != url {
+            PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] branch=customScheme from=\(navDiagLabel(for: url)) to=\(navDiagLabel(for: resolvedURL)) action=cancel+load")
             decisionHandler(.cancel)
             lastProgrammaticReloadURL = resolvedURL.absoluteString
             webView.load(URLRequest(url: resolvedURL))
@@ -1244,6 +1281,10 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             redirectAllowedDomains: redirectAllowedDomains
         )
 
+        if isMainFrame {
+            PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] evaluator url=\(navDiagLabel(for: url)) decision=\(decision)")
+        }
+
         switch decision {
         case .allowSameTab:
             if isMainFrame, url.host != nil,
@@ -1268,11 +1309,15 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 // away from LID Browser.
                 hasPendingServerRedirect = false
                 lastProgrammaticReloadURL = url.absoluteString
+                PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] allowSameTab action=cancel+reload url=\(navDiagLabel(for: url))")
                 decisionHandler(.cancel)
                 webView.load(navigationAction.request)
             } else {
                 if lastProgrammaticReloadURL == url.absoluteString {
                     lastProgrammaticReloadURL = nil
+                }
+                if isMainFrame {
+                    PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] allowSameTab action=allow url=\(navDiagLabel(for: url))")
                 }
                 decisionHandler(.allow)
             }

@@ -1913,6 +1913,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     func openExternalScheme(_ url: URL) {
         guard Self.isAllowedExternalScheme(url) else { return }
         #if canImport(UIKit)
+        PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] openExternalScheme UIApplication.shared.open scheme=\(url.scheme ?? "") host=\(url.host ?? "")")
         UIApplication.shared.open(url, options: [:], completionHandler: nil)
         #elseif canImport(AppKit)
         NSWorkspace.shared.open(url)
@@ -2042,10 +2043,12 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
 
         #if canImport(UIKit)
+        PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] manual UIApplication.shared.open universalLinksOnly=true host=\(targetURL.host ?? "")")
         UIApplication.shared.open(
             targetURL,
             options: [.universalLinksOnly: true]
         ) { [weak self] opened in
+            PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] manual UIApplication.shared.open result opened=\(opened) host=\(targetURL.host ?? "")")
             guard !opened else { return }
             Task { @MainActor in
                 self?.externalAppAlertMessage = L10n.tr("This site's app is not installed on this device.")
