@@ -811,12 +811,15 @@ public struct BrowserTabCardView: View {
 
                 Spacer(minLength: 4)
 
-                // Dedicated Rename Button with reliable hit target independent of swipe/context gestures
+                // Dedicated Rename Button with Apple HIG 44x44pt hit target independent of swipe/context gestures
                 if let onRename = onRename {
                     Image(systemName: "pencil")
-                        .scaledFont(size: 14, weight: .medium)
-                        .foregroundColor(.secondary)
-                        .frame(width: 32, height: 32)
+                        .scaledFont(size: 15, weight: .semibold)
+                        .foregroundColor(.primary.opacity(0.8))
+                        .frame(width: 30, height: 30)
+                        .background(Color.primary.opacity(0.08))
+                        .clipShape(Circle())
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                         .highPriorityGesture(
                             TapGesture().onEnded {
@@ -828,8 +831,8 @@ public struct BrowserTabCardView: View {
                 }
             }
             .padding(.leading, 10)
-            .padding(.trailing, 4)
-            .padding(.vertical, 6)
+            .padding(.trailing, 2)
+            .padding(.vertical, 2)
             #if canImport(UIKit)
             .background(Color(UIColor.secondarySystemBackground))
             #else
