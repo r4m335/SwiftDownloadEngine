@@ -146,9 +146,7 @@ extension BrowserViewModel {
         return rm.matcher.match(resource: resource, transfers: transfers)
     }
 
-    /// Synchronizes all media candidates captured dynamically during video playback
-    /// directly into discoveredResources, ensuring the resource grabber can display
-    /// grabbed links immediately without waiting for DOM evaluation or showing a blocking spinner.
+    /// Synchronizes discovered media candidates into `discoveredResources` (non-App-Store builds only).
     public func syncMediaCandidatesToDiscoveredResources(for tabID: UUID? = nil) {
 #if !APP_STORE
         discoveryCoordinator.discoveredResources = discoveredResources

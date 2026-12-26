@@ -24,7 +24,7 @@ This Privacy Policy explains how our application functions and confirms that **w
 
 ## 3. On-Device Data Storage & Security
 
-All application data is retained exclusively on your local device within the secure iOS application sandbox:
+Your stored application data is kept locally on your device within the secure iOS application sandbox (external network requests occur only when you browse websites, download files, or run optional third-party features such as subtitle search as described in Section 4):
 
 - **Downloaded Files & Media:** Saved directly into your device's sandbox `Documents` directory (or user-selected files/folders via Document Picker). You retain full control to view, export, or delete these files at any time.
 - **Application Preferences & Settings:** User preferences (e.g., download concurrency limits, browser search engine choice, player aspect ratio) are stored locally in `UserDefaults` and local JSON storage.
