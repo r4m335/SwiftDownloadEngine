@@ -1328,7 +1328,8 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         // Native Cloudflare challenge detection via `cf-mitigated: challenge` header.
         // Removes injected user scripts for this tab during the challenge and restores them
-        // on the next non-challenge main-frame response. Logs redacted challenge lifecycle telemetry.
+        // on the next non-challenge main-frame response. Logs redacted challenge lifecycle telemetry
+        // to both BrowserDiagnosticLogger and PipelineLogger so it appears in exported diagnostic logs.
         if navigationResponse.isForMainFrame {
             let cfMitigated = response.value(forHTTPHeaderField: "cf-mitigated")?.lowercased()
             let isChallenge = cfMitigated == "challenge"
@@ -1344,9 +1345,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                     viewModel?.webViewSession(for: tabID).userScriptManager.clearInjectedTracking(for: controller)
                     viewModel?.markChallengeActive(tabID)
                 }
+                let msg = "Cloudflare challenge detected (HTTP \(response.statusCode), cf-ray=\(cfRay), removedScripts=\(removedCount), issuedClearance=\(issuedClearance)) for \(url.host ?? "")"
+                PipelineLogger.shared.log("[Cloudflare] \(msg)")
                 BrowserDiagnosticLogger.shared.log(
                     category: .challenge,
-                    message: "Cloudflare challenge detected (HTTP \(response.statusCode)); removed \(removedCount) user script(s)",
+                    message: msg,
                     url: url,
                     tabID: tabID,
                     details: [
@@ -1366,9 +1369,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                         (host == cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() ||
                          host.hasSuffix("." + cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()))
                     }
+                    let msg = "Cloudflare challenge ended (HTTP \(response.statusCode), cf-ray=\(cfRay), issuedClearance=\(issuedClearance), hasClearanceCookie=\(hasClearance)) for \(host)"
+                    PipelineLogger.shared.log("[Cloudflare] \(msg)")
                     BrowserDiagnosticLogger.shared.log(
                         category: .challenge,
-                        message: "Cloudflare challenge ended (HTTP \(response.statusCode)); scripts restored",
+                        message: msg,
                         url: url,
                         tabID: tabID,
                         details: [
@@ -1379,13 +1384,18 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                     )
                 }
             } else if issuedClearance {
+                let msg = "Cloudflare cf_clearance cookie issued (HTTP \(response.statusCode), cf-ray=\(cfRay)) for \(url.host ?? "")"
+                PipelineLogger.shared.log("[Cloudflare] \(msg)")
                 BrowserDiagnosticLogger.shared.log(
                     category: .challenge,
-                    message: "Cloudflare cf_clearance cookie issued (HTTP \(response.statusCode))",
+                    message: msg,
                     url: url,
                     tabID: tabID,
                     details: ["cfRay": cfRay]
                 )
+            } else if cfRay != "none" || (url.host?.lowercased().contains("cloudflare.com") == true) {
+                let scriptCount = webView.configuration.userContentController.userScripts.count
+                PipelineLogger.shared.log("[Cloudflare] Main-frame response HTTP \(response.statusCode) host=\(url.host ?? "") cf-mitigated=\(cfMitigated ?? "none") cf-ray=\(cfRay) activeScripts=\(scriptCount)")
             }
         }
 
