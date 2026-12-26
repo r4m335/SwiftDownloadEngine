@@ -1,5 +1,7 @@
 # Implementation Roadmap: LID Download Manager
 
+> **Historical Archive Notice:** This document reflects an earlier pre-App-Store development roadmap. In the current App Store-focused `main` branch of `SwiftDownloadEngine`, BitTorrent/`libtorrent` and the Resource Grabber have been removed (preserved in the separate private repository `r4m335/SwiftDownloadEngine-Full`). Downloads use category-based subfolders, `AddDownloadView` supports single/batch/pattern HTTP workflows alongside `UniversalDownloadPreparationView`, and media playback uses AVFoundation + `MPVKit`.
+
 **Repository:** `r4m335/SwiftDownloadEngine`  
 **Application:** LID Download Manager (iOS)  
 **Reference Application:** Industry Baseline Reference  

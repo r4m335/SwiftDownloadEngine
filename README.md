@@ -96,8 +96,8 @@ swift test
 
 GitHub Actions (`.github/workflows/ios-build.yml`) runs:
 1. **Swift Package Tests** (`swift test`)
-2. **Milestone 1-3** (libtorrent 2.0 iOS native build, bridge & transfer engine tests)
-3. **iOS Device Build** (`xcodebuild` arm64 device build)
+2. **iOS Device Build** (`xcodebuild` arm64 device build)
+3. **App Store Build & Binary Audit** (`APP_STORE=1` Release build and symbol verification)
 
 ---
 
@@ -111,12 +111,10 @@ GitHub Actions (`.github/workflows/ios-build.yml`) runs:
 │   ├── DownloadQueueManager.swift          # Persistent priority queue & per-host caps
 │   ├── DownloadPersistence.swift           # Durable download & schedule persistence
 │   ├── DurableStorage.swift                # Atomic writes, SchemaVersioned & quarantine
-│   ├── TorrentEngine.swift                 # BitTorrent facade & periodic fast-resume
-│   ├── TorrentQueueScheduler.swift         # Torrent queue, priority & seeding policies
 │   ├── Configuration/                      # AppSettings & EngineConfiguration
-│   ├── Browser/                            # Tab manager, content blocker, resource grabber
+│   ├── Browser/                            # Tab manager, content blocker, shields & features
 │   ├── Streaming/                          # HLS, DASH, live recording & MediaAssembler
-│   ├── Player/                             # LIDPlaybackEngine, AVFoundation/VLCKit, subtitles
+│   ├── Player/                             # LIDPlaybackEngine, AVFoundation/MPVKit, subtitles
 │   ├── Scheduling/                         # ScheduleCoordinator & BGTaskScheduler hooks
 │   ├── Notifications/                      # DownloadNotificationManager (grouped/actionable)
 │   ├── Recovery/                           # DownloadRecoveryManager & BrowserDownloadMatcher

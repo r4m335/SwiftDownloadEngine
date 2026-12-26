@@ -30,8 +30,7 @@ import AppKit
 import UniformTypeIdentifiers
 #endif
 
-/// Screen 2: Add Download Screen enabling users to input HTTP URLs (Single URL, Batch Multi-Link, URL Pattern)
-/// or BitTorrent transfers (Magnet URIs and .torrent files).
+/// Add Download Screen enabling users to input HTTP URLs (Single URL, Batch Multi-Link, and URL Pattern).
 public struct AddDownloadView: View {
     @ObservedObject public var viewModel: DownloadManagerViewModel
     @Environment(\.presentationMode) private var presentationMode

@@ -12,14 +12,14 @@ import FoundationNetworking
 import Combine
 #endif
 
-/// Main-actor isolated view model bridging `DownloadEngine` and `TorrentEngine` to UI layers (SwiftUI / UIKit).
+/// Main-actor isolated view model bridging `DownloadEngine` to UI layers (SwiftUI / UIKit).
 ///
 /// Features:
 /// - Real-Time Observation: Conforms directly to `ObservableObject` with `@Published` state properties for automatic SwiftUI view redraws.
 /// - Event Stream Subscription: Subscribes to `engine.events()` via an `AsyncStream<DownloadEvent>` and updates UI state.
-/// - Unified Presentation: Merges HTTP snapshots and BitTorrent tasks into `unifiedTransfers` for consistent presentation.
+/// - Unified Presentation: Publishes HTTP and streaming snapshots into `unifiedTransfers` for consistent presentation.
 /// - Authoritative Snapshot Sync: Keeps live snapshots without diverging from underlying queue/persistence.
-/// - Action Dispatching: Exposes pause, resume, cancel, retry, remove, and add operations for both HTTP and BitTorrent.
+/// - Action Dispatching: Exposes pause, resume, cancel, retry, remove, and add operations for managed transfers.
 /// - Configurable Settings & Persistence: Manages concurrency limits, request budgets, and bandwidth throttling, persisted via `UserDefaults`.
 /// - Robust Edge-Case Handling: Validates input domains, sanitizes limits, manages stream lifecycle restarts, and surfaces user-facing errors.
 @MainActor
@@ -326,7 +326,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
 
     // MARK: - Event Subscription & Synchronization
 
-    /// Starts observing asynchronous events from `DownloadEngine` and `TorrentEngine`.
+    /// Starts observing asynchronous events from `DownloadEngine`.
     public func startObserving() async {
         guard !isObserving else { return }
         isObserving = true
@@ -887,7 +887,7 @@ public final class DownloadManagerViewModel: ObservableObject, AppIntentCommandH
         }
     }
 
-    /// Dynamically calculated status counts from unifiedTransfers covering both HTTP and BitTorrent transfers.
+    /// Dynamically calculated status counts from unifiedTransfers covering all managed transfers.
     /// Live counts automatically update when transfers are added, paused, resumed, completed, failed, or deleted.
     public var statusCounts: DownloadStatusCounts {
         var allCount = 0

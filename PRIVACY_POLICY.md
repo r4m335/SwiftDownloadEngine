@@ -38,7 +38,7 @@ All application data is retained exclusively on your local device within the sec
 The application establishes network connections solely at your explicit direction:
 
 - **Direct Download Connections:** When you start a download, the app connects directly to the server host hosting the file or stream. No intermediary proxy server is operated by the developer.
-- **BitTorrent Swarm Connections:** When downloading via BitTorrent, the integrated `libtorrent-rasterbar` engine connects directly to peer addresses within the decentralized swarm and configured trackers. Local Network permission (`NSLocalNetworkUsageDescription`) is requested to discover peers on your local Wi-Fi network.
+- **Local Network Access:** Local Network permission (`NSLocalNetworkUsageDescription`) is requested only when accessing websites, files, or media hosted on devices on your local network that you choose to connect to.
 - **In-App Web Browser:** When browsing websites, requests are routed directly to the requested domains via WebKit (`WKWebView`). Ad-blocking and tracking-shield rules execute entirely locally on your device to block known tracking domains.
 
 ---
