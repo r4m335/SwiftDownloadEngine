@@ -267,7 +267,19 @@ public struct DownloadPreparationRequest: Identifiable, Sendable, Equatable {
     }
 
     public var hasBrowserCredentials: Bool {
-        requestContext != nil
+        guard let ctx = requestContext, let url = effectiveURL else { return false }
+        let headers = ctx.effectiveHeaders(for: url)
+        let hasCookieOrAuth = headers.contains { key, value in
+            let lower = key.lowercased()
+            let nonEmpty = !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return nonEmpty && (lower == "cookie" || lower == "authorization" || lower == "proxy-authorization")
+        }
+        if hasCookieOrAuth { return true }
+        return ctx.customHeaders.contains { key, value in
+            let lower = key.lowercased()
+            let nonEmpty = !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return nonEmpty && lower != "user-agent" && lower != "referer" && lower != "accept" && lower != "accept-language"
+        }
     }
 
     public var showsQualitySelector: Bool {

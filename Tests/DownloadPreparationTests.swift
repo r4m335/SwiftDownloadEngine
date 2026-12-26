@@ -191,4 +191,38 @@ final class DownloadPreparationTests: XCTestCase {
         XCTAssertFalse(drmRoute.isAvailable)
         XCTAssertEqual(drmRoute.unavailableReason, "Preview is unavailable for DRM-protected media.")
     }
+
+    // MARK: - Credential Availability Indicator
+
+    func testHasBrowserCredentialsRequiresUsableCookiesOrAuthHeaders() {
+        let url = URL(string: "https://example.com/private/file.mp4")!
+
+        // Empty context (e.g. UA/pageURL only) must NOT claim credentials are available
+        let emptyCtx = BrowserRequestContext(url: url, userAgent: "Mozilla/5.0")
+        let emptyReq = DownloadPreparationRequest(
+            mode: .browserHandoff,
+            sourceURL: url,
+            requestContext: emptyCtx
+        )
+        XCTAssertFalse(emptyReq.hasBrowserCredentials)
+
+        // Matching cookie counts as usable credentials
+        let cookie = BrowserCookie(name: "session", value: "secret123", domain: "example.com")
+        let cookieCtx = BrowserRequestContext(url: url, cookies: [cookie])
+        let cookieReq = DownloadPreparationRequest(
+            mode: .browserHandoff,
+            sourceURL: url,
+            requestContext: cookieCtx
+        )
+        XCTAssertTrue(cookieReq.hasBrowserCredentials)
+
+        // Custom auth header counts as usable credentials
+        let authCtx = BrowserRequestContext(url: url, customHeaders: ["Authorization": "Bearer token"])
+        let authReq = DownloadPreparationRequest(
+            mode: .browserHandoff,
+            sourceURL: url,
+            requestContext: authCtx
+        )
+        XCTAssertTrue(authReq.hasBrowserCredentials)
+    }
 }
