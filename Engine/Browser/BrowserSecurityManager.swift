@@ -175,7 +175,10 @@ public enum BrowserFrameBustingDefense {
     (function() {
         try {
             var host = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
-            if (host === 'challenges.cloudflare.com' || host.slice(-26) === '.challenges.cloudflare.com') {
+            // Never interfere with challenges.cloudflare.com or any Cloudflare challenge page/frame
+            if (/(^|\\.)cloudflare\\.com$/.test(location.hostname) ||
+                location.href.indexOf('__cf_chl') !== -1 ||
+                location.pathname.indexOf('/cdn-cgi/') === 0) {
                 return;
             }
             // Guard against unauthorized frame-busting lockouts
