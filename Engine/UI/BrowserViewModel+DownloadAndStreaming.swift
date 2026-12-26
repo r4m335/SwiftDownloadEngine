@@ -1069,11 +1069,13 @@ extension BrowserViewModel {
             guard let effectiveURL else { return [] }
             let targetKey = DownloadPreparationMatcher.canonicalComparisonKey(for: effectiveURL)
             if mode == .hls {
-                let matchingVariants = variantStreamItems.filter { item in
+                let matchingVariants = variantStreamItems.values.filter { item in
                     !item.isIFrameOnly &&
                     DownloadPreparationMatcher.canonicalComparisonKey(for: item.masterURL) == targetKey
                 }
-                return matchingVariants.map { item in
+                return matchingVariants
+                    .sorted { $0.bandwidth > $1.bandwidth }
+                    .map { item in
                     DownloadPreparationQualityOption(
                         id: item.id,
                         label: item.qualityLabel,
