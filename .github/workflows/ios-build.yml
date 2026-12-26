@@ -175,12 +175,15 @@ jobs:
         run: |
           BIN=$(find .build -type f -name "DownloadEngineKit.o" -o -name "libDownloadEngineKit.a" | head -n 1)
           echo "Checking binary: ${BIN:-none}"
+          PATTERN="BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserResourceDiscoveryCoordinator|BrowserResourceInspectorView|BrowserBlobCaptureService|BrowserMSECaptureBridge|BrowserMSECaptureService|BrowserMSECaptureWriter|BrowserSnifferFilter|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler|TorrentEngine|TorrentQueueScheduler|LibTorrent|using the Grabber tool|Enable Resource Grabber|Media Sniffer Filters|The grabber captured"
           if [ -n "$BIN" ]; then
-            if strings "$BIN" | grep -E "BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserBlobCaptureService|BrowserMSECaptureService|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler"; then
-              echo "::error::Found excluded Media Grabber symbols in APP_STORE binary!"
+            MATCHES=$(strings "$BIN" | grep -E "$PATTERN" || true)
+            if [ -n "$MATCHES" ]; then
+              echo "::error::Found excluded legacy symbols/strings in APP_STORE binary!"
+              echo "$MATCHES" | head -n 20
               exit 1
             fi
-            echo "PASS: Zero excluded Media Grabber symbols/scripts found."
+            echo "PASS: Zero excluded legacy symbols/strings found."
           fi
 
       - name: Build iOS App Store Release Configuration (Unsigned)
@@ -214,10 +217,11 @@ jobs:
             echo "::error::App Store executable not found at $APP_BIN"
             exit 1
           fi
-          MATCHES=$(strings "$APP_BIN" | grep -E "BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserBlobCaptureService|BrowserMSECaptureService|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler" || true)
+          PATTERN="BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserResourceDiscoveryCoordinator|BrowserResourceInspectorView|BrowserBlobCaptureService|BrowserMSECaptureBridge|BrowserMSECaptureService|BrowserMSECaptureWriter|BrowserSnifferFilter|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler|TorrentEngine|TorrentQueueScheduler|LibTorrent|using the Grabber tool|Enable Resource Grabber|Media Sniffer Filters|The grabber captured"
+          MATCHES=$(strings "$APP_BIN" | grep -E "$PATTERN" || true)
           if [ -n "$MATCHES" ]; then
-            echo "::error::Found excluded Media Grabber symbols in App Store iOS executable:"
+            echo "::error::Found excluded legacy symbols/strings in App Store iOS executable:"
             echo "$MATCHES" | head -n 20
             exit 1
           fi
-          echo "PASS: App Store iOS executable contains zero excluded Media Grabber symbols/scripts."
+          echo "PASS: App Store iOS executable contains zero excluded legacy symbols/strings."
