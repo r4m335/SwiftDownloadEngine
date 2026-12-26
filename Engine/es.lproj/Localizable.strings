@@ -107,7 +107,6 @@
 "Archives" = "Archivos";
 "Documents" = "Documentos";
 "Images" = "Imágenes";
-"Enable Resource Grabber" = "Habilitar capturador de recursos";
 "Clear Browsing Data Now" = "Borrar datos de navegación ahora";
 "Close" = "Cerrar";
 "Close Player" = "Cerrar reproductor";
@@ -188,7 +187,6 @@
 "File Properties" = "Propiedades del archivo";
 "Filename" = "Nombre de archivo";
 "Files & Selective Download" = "Archivos y descarga selectiva";
-"Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes." = "Filtra los candidatos multimedia del capturador por extensiones separadas por comas y prefijos MIME.";
 "Filter downloads by %@" = "Filtrar descargas por %@";
 "Forward" = "Adelante";
 "Found: %@\nImported: %@ bookmarks, %@ folders\nSkipped: %@ (%@ duplicates)" = "Encontrados: %@\nImportados: %@ marcadores, %@ carpetas\nOmitidos: %@ (%@ duplicados)";
@@ -243,7 +241,6 @@
 "Media Library Grid Layout" = "Diseño en cuadrícula de la biblioteca";
 "Media Player" = "Reproductor multimedia";
 "Media Player Settings" = "Ajustes del reproductor";
-"Media Sniffer Filters" = "Filtros del detector de medios";
 "Metadata pending from peers..." = "Metadatos pendientes de pares...";
 "Multi-File Folder" = "Carpeta multiarchivo";
 "Multi-Link Text Import" = "Importación de texto multienlace";
@@ -391,7 +388,6 @@
 "This will permanently remove the selected browsing data for the '%@' time range. This action cannot be undone." = "Esto eliminará permanentemente los datos de navegación para el rango '%@'. Esta acción no se puede deshacer.";
 "Tier %@" = "Nivel %@";
 "Time Range" = "Intervalo de tiempo";
-"To download media from this page, open it in LID Browser and inspect resources using the Grabber tool." = "Para descargar medios de esta página, ábrela en el Navegador LID e inspecciona con la herramienta Capturador.";
 "Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport." = "Activa o desactiva gestos estilo VLC de deslizamiento, doble toque y pellizco.";
 "Top Level / Root" = "Nivel superior / Raíz";
 "Tracker URL" = "URL del rastreador";

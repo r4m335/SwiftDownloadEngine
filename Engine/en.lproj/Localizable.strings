@@ -107,7 +107,6 @@
 "Archives" = "Archives";
 "Documents" = "Documents";
 "Images" = "Images";
-"Enable Resource Grabber" = "Enable Resource Grabber";
 "Clear Browsing Data Now" = "Clear Browsing Data Now";
 "Close" = "Close";
 "Close Player" = "Close Player";
@@ -188,7 +187,6 @@
 "File Properties" = "File Properties";
 "Filename" = "Filename";
 "Files & Selective Download" = "Files & Selective Download";
-"Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes." = "Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes.";
 "Filter downloads by %@" = "Filter downloads by %@";
 "Forward" = "Forward";
 "Found: %@\nImported: %@ bookmarks, %@ folders\nSkipped: %@ (%@ duplicates)" = "Found: %@\nImported: %@ bookmarks, %@ folders\nSkipped: %@ (%@ duplicates)";
@@ -243,7 +241,6 @@
 "Media Library Grid Layout" = "Media Library Grid Layout";
 "Media Player" = "Media Player";
 "Media Player Settings" = "Media Player Settings";
-"Media Sniffer Filters" = "Media Sniffer Filters";
 "Metadata pending from peers..." = "Metadata pending from peers...";
 "Multi-File Folder" = "Multi-File Folder";
 "Multi-Link Text Import" = "Multi-Link Text Import";
@@ -391,7 +388,6 @@
 "This will permanently remove the selected browsing data for the '%@' time range. This action cannot be undone." = "This will permanently remove the selected browsing data for the '%@' time range. This action cannot be undone.";
 "Tier %@" = "Tier %@";
 "Time Range" = "Time Range";
-"To download media from this page, open it in LID Browser and inspect resources using the Grabber tool." = "To download media from this page, open it in LID Browser and inspect resources using the Grabber tool.";
 "Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport." = "Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport.";
 "Top Level / Root" = "Top Level / Root";
 "Tracker URL" = "Tracker URL";

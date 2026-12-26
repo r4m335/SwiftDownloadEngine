@@ -107,7 +107,6 @@
 "Archives" = "Archives";
 "Documents" = "Documents";
 "Images" = "Images";
-"Enable Resource Grabber" = "Activer l'extracteur de ressources";
 "Clear Browsing Data Now" = "Effacer les données de navigation";
 "Close" = "Fermer";
 "Close Player" = "Fermer le lecteur";
@@ -188,7 +187,6 @@
 "File Properties" = "Propriétés du fichier";
 "Filename" = "Nom du fichier";
 "Files & Selective Download" = "Fichiers et téléchargement sélectif";
-"Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes." = "Filtrez les candidats média par extensions séparées par des virgules et préfixes de type MIME.";
 "Filter downloads by %@" = "Filtrer les téléchargements par %@";
 "Forward" = "Suivant";
 "Found: %@\nImported: %@ bookmarks, %@ folders\nSkipped: %@ (%@ duplicates)" = "Trouvés : %@\nImportés : %@ signets, %@ dossiers\nIgnorés : %@ (%@ doublons)";
@@ -243,7 +241,6 @@
 "Media Library Grid Layout" = "Disposition en grille de la médiathèque";
 "Media Player" = "Lecteur multimédia";
 "Media Player Settings" = "Paramètres du lecteur multimédia";
-"Media Sniffer Filters" = "Filtres du détecteur de médias";
 "Metadata pending from peers..." = "Métadonnées en attente des pairs...";
 "Multi-File Folder" = "Dossier multifichier";
 "Multi-Link Text Import" = "Importation de texte multiliens";
@@ -391,7 +388,6 @@
 "This will permanently remove the selected browsing data for the '%@' time range. This action cannot be undone." = "Cela supprimera définitivement les données de navigation pour la période '%@'. Action irréversible.";
 "Tier %@" = "Niveau %@";
 "Time Range" = "Plage temporelle";
-"To download media from this page, open it in LID Browser and inspect resources using the Grabber tool." = "Pour télécharger les médias de cette page, ouvrez-la dans le navigateur LID et utilisez l'outil Grabber.";
 "Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport." = "Active ou désactive les gestes de balayage, double-tap et pincement de style VLC.";
 "Top Level / Root" = "Niveau supérieur / Racine";
 "Tracker URL" = "URL du traceur";

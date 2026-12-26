@@ -162,7 +162,6 @@
 "File Properties" = "Dateieigenschaften";
 "Filename" = "Dateiname";
 "Files & Selective Download" = "Dateien & selektiver Download";
-"Filter browser Resource Grabber media candidates by comma-separated file extensions and MIME type prefixes." = "Filtert erkannte Medienkandidaten nach kommagetrennten Dateiendungen und MIME-Typ-Präfixen.";
 "Filter downloads by %@" = "Downloads nach %@ filtern";
 "Forward" = "Vorwärts";
 "Found: %@\nImported: %@ bookmarks, %@ folders\nSkipped: %@ (%@ duplicates)" = "Gefunden: %@\nImportiert: %@ Lesezeichen, %@ Ordner\nÜbersprungen: %@ (%@ Duplikate)";
@@ -217,7 +216,6 @@
 "Media Library Grid Layout" = "Rasterlayout der Medienbibliothek";
 "Media Player" = "Medienplayer";
 "Media Player Settings" = "Medienplayer-Einstellungen";
-"Media Sniffer Filters" = "Medien-Sniffer-Filter";
 "Metadata pending from peers..." = "Metadaten von Peers ausstehend...";
 "Multi-File Folder" = "Ordner mit mehreren Dateien";
 "Multi-Link Text Import" = "Mehrfach-Link-Textimport";
@@ -366,7 +364,6 @@
 "This will permanently remove the selected browsing data for the '%@' time range. This action cannot be undone." = "Dadurch werden die ausgewählten Browserdaten für '%@' dauerhaft gelöscht. Nicht rückgängig machbar.";
 "Tier %@" = "Stufe %@";
 "Time Range" = "Zeitraum";
-"To download media from this page, open it in LID Browser and inspect resources using the Grabber tool." = "Öffnen Sie diese Seite im LID-Browser und nutzen Sie das Grabber-Tool, um Medien herunterzuladen.";
 "Toggle VLC-style swipe, double-tap, and pinch gestures active on the media viewport." = "VLC-ähnliche Wisch-, Doppeltipp- und Pinch-Gesten im Medienbereich umschalten.";
 "Top Level / Root" = "Oberste Ebene / Stamm";
 "Tracker URL" = "Tracker-URL";
@@ -484,7 +481,6 @@
 "Archives" = "Archive";
 "Documents" = "Dokumente";
 "Images" = "Bilder";
-"Enable Resource Grabber" = "Ressourcen-Grabber aktivieren";
 "Cleanup" = "Bereinigung";
 "Clear Leftover Partial Files" = "Übrige Teildateien löschen";
 "Removes orphaned .part and .tmp files without affecting active or paused transfers." = "Entfernt verwaiste .part- und .tmp-Dateien, ohne aktive oder pausierte Übertragungen zu beeinträchtigen.";

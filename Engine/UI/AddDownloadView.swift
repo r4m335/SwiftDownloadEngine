@@ -437,7 +437,7 @@ public struct AddDownloadView: View {
                     .buttonStyle(.borderedProminent)
                     .padding(.top, 4)
 
-                    Text(L10n.tr("To download media from this page, open it in LID Browser and inspect resources using the Grabber tool."))
+                    Text(L10n.tr("To open this webpage, use LID Browser."))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
