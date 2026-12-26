@@ -725,7 +725,9 @@ final class BrowserContentBlockerTests: XCTestCase {
         }
 
         let adShieldScript = BrowserAdShieldScriptlets.makeScriptSource()
-        XCTAssertTrue(adShieldScript.contains("challenges.cloudflare.com"))
+        XCTAssertTrue(adShieldScript.contains("cloudflare\\.com"))
+        XCTAssertTrue(adShieldScript.contains("__cf_chl"))
+        XCTAssertTrue(adShieldScript.contains("/cdn-cgi/"))
         XCTAssertTrue(BrowserFrameBustingDefense.antiHijackScript.contains("challenges.cloudflare.com"))
         XCTAssertTrue(BrowserFrameBustingDefense.antiHijackScript.contains("writable: false"))
     }
