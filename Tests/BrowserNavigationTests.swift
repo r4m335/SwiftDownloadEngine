@@ -179,17 +179,18 @@ final class BrowserNavigationTests: XCTestCase {
 
     #if canImport(SwiftUI)
     @MainActor
-    func testBrowserViewModelExternalAppPermissionTracking() {
+    func testBrowserViewModelExternalAppOneTimeBypassToken() {
         let vm = BrowserViewModel()
         let ytURL = URL(string: "https://www.youtube.com/watch?v=test123")!
         let otherYTURL = URL(string: "https://www.youtube.com/feed/trending")!
 
-        XCTAssertFalse(vm.isURLAllowedInBrowser(ytURL))
+        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: ytURL))
 
-        // Allowing a specific URL must not suppress prompts for other URLs on the same host
-        vm.allowURLInBrowser(ytURL)
-        XCTAssertTrue(vm.isURLAllowedInBrowser(ytURL))
-        XCTAssertFalse(vm.isURLAllowedInBrowser(otherYTURL))
+        // Registering a one-time bypass applies only to the exact URL and only once
+        vm.registerOneTimeExternalAppBypass(for: ytURL)
+        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: otherYTURL))
+        XCTAssertTrue(vm.consumeOneTimeExternalAppBypass(for: ytURL))
+        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: ytURL))
     }
 
     @MainActor
@@ -204,8 +205,9 @@ final class BrowserNavigationTests: XCTestCase {
         let link = BrowserExternalAppLink(url: ytURL, webURL: ytURL, serviceName: "YouTube")
         vm.continueInBrowser(link)
 
-        XCTAssertTrue(vm.isURLAllowedInBrowser(ytURL))
-        XCTAssertFalse(vm.isURLAllowedInBrowser(otherYTURL))
+        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: otherYTURL))
+        XCTAssertTrue(vm.consumeOneTimeExternalAppBypass(for: ytURL))
+        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: ytURL))
         XCTAssertEqual(vm.redirectAllowedDomains, initialAllowed)
         XCTAssertEqual(vm.redirectBlockedDomains, initialBlocked)
 
@@ -221,7 +223,7 @@ final class BrowserNavigationTests: XCTestCase {
             redirectAllowedDomains: ["partner.example.org"]
         )
         XCTAssertEqual(decision, .openInNewTab)
-        XCTAssertFalse(vm.isURLAllowedInBrowser(otherYTURL))
+        XCTAssertFalse(vm.consumeOneTimeExternalAppBypass(for: otherYTURL))
     }
 
     @MainActor

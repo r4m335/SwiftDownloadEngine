@@ -1189,12 +1189,12 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             }
         }
 
-        let isAllowedInBrowser = viewModel?.isURLAllowedInBrowser(url) ?? false
+        let hasOneTimeBypass = viewModel?.consumeOneTimeExternalAppBypass(for: url) ?? false
         if let link = BrowserViewModel.externalAppPrompt(
             for: url,
             navigationAction: navigationAction,
             currentURL: webView.url,
-            isExplicitlyAllowed: isAllowedInBrowser
+            isExplicitlyAllowed: hasOneTimeBypass
         ) {
             decisionHandler(.cancel)
             Task { @MainActor [weak self] in

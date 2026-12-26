@@ -2010,14 +2010,23 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
     }
 
-    var allowedInBrowserURLs = Set<String>()
+    private var pendingOneTimeExternalAppBypassURL: String?
 
-    public func isURLAllowedInBrowser(_ url: URL) -> Bool {
-        allowedInBrowserURLs.contains(url.absoluteString)
+    /// Registers a single-navigation bypass token for the exact URL loaded by "Continue in Browser".
+    /// Never persists as a domain-wide or session-wide permission.
+    public func registerOneTimeExternalAppBypass(for url: URL) {
+        pendingOneTimeExternalAppBypassURL = url.absoluteString
     }
 
-    public func allowURLInBrowser(_ url: URL) {
-        allowedInBrowserURLs.insert(url.absoluteString)
+    /// Consumes the pending one-time bypass token if it matches `url`, clearing it immediately.
+    @discardableResult
+    public func consumeOneTimeExternalAppBypass(for url: URL) -> Bool {
+        guard let pending = pendingOneTimeExternalAppBypassURL,
+              pending == url.absoluteString else {
+            return false
+        }
+        pendingOneTimeExternalAppBypassURL = nil
+        return true
     }
 
     /// Searches selected webpage text in the current browser tab using the active search engine,
@@ -2056,8 +2065,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public func continueInBrowser(_ link: BrowserExternalAppLink) {
         externalAppLinkPrompt = nil
         let targetURL = link.webURL ?? link.url
-        allowURLInBrowser(targetURL)
-        allowURLInBrowser(link.url)
+        registerOneTimeExternalAppBypass(for: targetURL)
         #if canImport(WebKit)
         guard let tabID = activeTabID, let webView = webView(for: tabID) else { return }
         webView.load(URLRequest(url: targetURL))

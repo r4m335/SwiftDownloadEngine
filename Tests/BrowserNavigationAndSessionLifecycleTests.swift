@@ -256,20 +256,24 @@ final class BrowserNavigationAndSessionLifecycleTests: XCTestCase {
 
         vm.load(url: youtubeURL)
         XCTAssertFalse(
-            vm.isURLAllowedInBrowser(youtubeURL),
+            vm.consumeOneTimeExternalAppBypass(for: youtubeURL),
             "Loading an external-app-capable site must still allow the Open in App / Continue in Browser prompt"
         )
 
         let link = BrowserExternalAppLink(url: youtubeURL, webURL: youtubeURL, serviceName: "YouTube")
         vm.continueInBrowser(link)
-        XCTAssertTrue(
-            vm.isURLAllowedInBrowser(youtubeURL),
-            "Choosing Continue in Browser must allow that URL to load in the browser"
-        )
         let anotherYoutubeURL = URL(string: "https://www.youtube.com/watch?v=otherVideo")!
         XCTAssertFalse(
-            vm.isURLAllowedInBrowser(anotherYoutubeURL),
+            vm.consumeOneTimeExternalAppBypass(for: anotherYoutubeURL),
             "Choosing Continue in Browser for one URL must not suppress prompts for other URLs on the same host"
+        )
+        XCTAssertTrue(
+            vm.consumeOneTimeExternalAppBypass(for: youtubeURL),
+            "Choosing Continue in Browser must allow that single navigation to load in the browser"
+        )
+        XCTAssertFalse(
+            vm.consumeOneTimeExternalAppBypass(for: youtubeURL),
+            "The one-time bypass token must be cleared immediately so the next click prompts again"
         )
     }
     #endif
