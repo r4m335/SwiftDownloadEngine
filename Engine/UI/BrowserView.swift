@@ -266,6 +266,11 @@ public struct BrowserView: View {
                 }
             }
             #endif
+            .sheet(item: $viewModel.previewWebItem) { item in
+                DownloadWebPreviewSheet(item: item) {
+                    viewModel.previewWebItem = nil
+                }
+            }
         }
         .sheet(isPresented: $viewModel.isShowingShieldSheet) {
             BrowserShieldSheet(viewModel: viewModel)

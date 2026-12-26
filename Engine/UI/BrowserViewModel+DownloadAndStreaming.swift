@@ -1255,8 +1255,8 @@ extension BrowserViewModel {
                 source: .dashStream(manifestURL: url, selectedRepresentationID: request.selectedQualityID, title: title, requestContext: ctx)
             )
         case .image(let url), .pdf(let url), .document(let url):
-            isShowingDownloadSheet = false
-            load(url: url)
+            let headers = request.requestContext?.effectiveHeaders(for: url) ?? [:]
+            previewWebItem = DownloadWebPreviewItem(url: url, title: title, headers: headers)
         case .archive, .unavailable:
             break
         }
