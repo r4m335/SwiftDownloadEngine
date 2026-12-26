@@ -1151,10 +1151,10 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
         preferences: WKWebpagePreferences,
-        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void
     ) {
         guard let url = navigationAction.request.url else {
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             return
         }
 
@@ -1196,7 +1196,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                to: url,
                approvedHosts: approvedLocalNetworkHosts
            ) {
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             presentLocalNetworkWarning(for: url, in: webView)
             return
         }
@@ -1215,7 +1215,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 preferences.preferredContentMode = mode == .desktop ? .desktop : .mobile
             }
             PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] branch=httpsUpgrade from=\(navDiagLabel(for: url)) to=\(navDiagLabel(for: upgradedURL)) action=cancel+load")
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             webView.load(URLRequest(url: upgradedURL))
             return
         }
@@ -1224,7 +1224,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
         if !isMainFrame {
             if BrowserURLResolver.isValidWebNavigationURL(url) {
-                decisionHandler(.allow)
+                decisionHandler(.allow, preferences)
                 return
             }
         }
@@ -1235,7 +1235,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         let resolvedURL = BrowserUniversalLinkGuard.resolveInAppURL(for: url)
         if resolvedURL != url {
             PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] branch=customScheme from=\(navDiagLabel(for: url)) to=\(navDiagLabel(for: resolvedURL)) action=cancel+load")
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             lastProgrammaticReloadURL = resolvedURL.absoluteString
             webView.load(URLRequest(url: resolvedURL))
             return
@@ -1244,7 +1244,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         // Native download request via HTML5 <a download> attribute
         if #available(iOS 14.5, macOS 11.3, *) {
             if navigationAction.shouldPerformDownload {
-                decisionHandler(.download)
+                decisionHandler(.download, preferences)
                 return
             }
         }
@@ -1254,7 +1254,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             let loopEvaluation = redirectLoopDetector.recordNavigation(url: url)
             if loopEvaluation.isLoopDetected {
                 hasPendingServerRedirect = false
-                decisionHandler(.cancel)
+                decisionHandler(.cancel, preferences)
                 Task { @MainActor [weak self] in
                     self?.viewModel?.errorMessage = loopEvaluation.reason
                     self?.viewModel?.isLoading = false
@@ -1310,7 +1310,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 hasPendingServerRedirect = false
                 lastProgrammaticReloadURL = url.absoluteString
                 PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] allowSameTab action=cancel+reload url=\(navDiagLabel(for: url))")
-                decisionHandler(.cancel)
+                decisionHandler(.cancel, preferences)
                 webView.load(navigationAction.request)
             } else {
                 if lastProgrammaticReloadURL == url.absoluteString {
@@ -1319,11 +1319,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 if isMainFrame {
                     PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] allowSameTab action=allow url=\(navDiagLabel(for: url))")
                 }
-                decisionHandler(.allow)
+                decisionHandler(.allow, preferences)
             }
 
         case .openInNewTab:
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             let inAppURL = BrowserUniversalLinkGuard.resolveInAppURL(for: url)
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -1331,7 +1331,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             }
 
         case .blockPopunder:
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             BrowserDiagnosticLogger.shared.log(
                 category: .policy,
                 message: "Blocked advertisement redirect or popunder to: \(url.host ?? "")",
@@ -1340,7 +1340,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             )
 
         case .promptConfirmation(let reason, let isSuspicious):
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             Task { @MainActor [weak self] in
                 self?.viewModel?.promptRedirectConfirmation(
                     destinationURL: url,
@@ -1352,7 +1352,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             }
 
         case .promptExternalScheme(let isSuspicious):
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
             Task { @MainActor [weak self] in
                 self?.viewModel?.promptRedirectConfirmation(
                     destinationURL: url,
