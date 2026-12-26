@@ -29,6 +29,20 @@ public struct BrowserUserAgentHelper: Sendable {
         #endif
     }
 
+    /// Standard Safari `applicationNameForUserAgent` suffix derived from the host OS version.
+    /// Letting WebKit append this to its native base UA preserves the real device/platform token
+    /// (`iPhone`, `iPad`, or `Macintosh` under `preferredContentMode = .desktop`) while exposing
+    /// standard `Version/` and `Safari/` tokens to challenge scripts such as Cloudflare Turnstile.
+    public static var safariApplicationNameForUserAgent: String {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let versionString = "\(os.majorVersion).\(os.minorVersion)"
+        #if os(iOS)
+        return "Version/\(versionString) Safari/604.1"
+        #else
+        return "Version/\(versionString) Safari/605.1.15"
+        #endif
+    }
+
     /// Standard Safari User-Agent matching the host platform and operating system version.
     public static var standardSafariUserAgent: String {
         #if os(iOS)

@@ -122,6 +122,14 @@ public final class BrowserDiagnosticLogger {
         if (window.__lidDiagnosticsInstalled) { return; }
         window.__lidDiagnosticsInstalled = true;
 
+        // Avoid running error capture or DOM observers inside Cloudflare Turnstile subframes.
+        try {
+            if (window !== window.top &&
+                /(^|\.)cloudflare\.com$/.test(location.hostname)) {
+                return;
+            }
+        } catch (_) {}
+
         var handler = window.webkit && window.webkit.messageHandlers &&
             window.webkit.messageHandlers.browserDiagnostics;
         if (!handler) { return; }

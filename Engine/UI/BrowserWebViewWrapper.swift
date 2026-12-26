@@ -215,6 +215,9 @@ final class BrowserWebViewSession {
         if #available(iOS 13.0, macOS 10.15, *) {
             config.defaultWebpagePreferences.preferredContentMode = isDesktop ? .desktop : .mobile
         }
+        // Append standard Safari Version/ and Safari/ tokens while keeping WebKit's native
+        // device/platform token and preferredContentMode consistent for Turnstile/Cloudflare.
+        config.applicationNameForUserAgent = BrowserUserAgentHelper.safariApplicationNameForUserAgent
 
         // Native Content Blocking & Privacy Shields (Granular Multi-List Configuration)
         viewModel.contentBlocker.apply(
