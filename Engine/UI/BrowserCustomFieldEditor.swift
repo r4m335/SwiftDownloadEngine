@@ -16,7 +16,10 @@ public struct BrowserCustomFieldListView: View {
     public var body: some View {
         let items = manager.filteredCustomFields(searchText: searchText, category: selectedCategory)
         NavigationView {
-            List {
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
                 if items.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "square.grid.2x2")
@@ -28,64 +31,91 @@ public struct BrowserCustomFieldListView: View {
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
-                            .padding(.horizontal, 12)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 28)
+                    .padding(24)
+                    .modifier(CustomFieldGlassCardModifier())
+                    .padding(.horizontal, 24)
                 } else {
-                    ForEach(items) { field in
-                        HStack(spacing: 12) {
-                            Image(systemName: field.isSensitive ? "lock.fill" : "text.alignleft")
-                                .font(.subheadline)
-                                .foregroundColor(field.isSensitive ? .orange : .accentColor)
-                                .frame(width: 22)
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(field.displayName)
-                                        .font(.subheadline.weight(.semibold))
-                                    if !field.isAutofillEnabled {
-                                        Text("Disabled")
-                                            .font(.caption2.weight(.medium))
-                                            .foregroundColor(.secondary)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 1)
-                                            .background(Color.secondary.opacity(0.14), in: Capsule())
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { index, field in
+                                HStack(spacing: 12) {
+                                    ZStack {
+                                        Circle()
+                                            .fill((field.isSensitive ? Color.orange : Color.accentColor).opacity(0.14))
+                                            .frame(width: 34, height: 34)
+                                        Image(systemName: field.isSensitive ? "lock.fill" : "text.alignleft")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(field.isSensitive ? .orange : .accentColor)
                                     }
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(field.displayName)
+                                                .font(.subheadline.weight(.semibold))
+                                            if !field.isAutofillEnabled {
+                                                Text("Disabled")
+                                                    .font(.caption2.weight(.medium))
+                                                    .foregroundColor(.secondary)
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 1)
+                                                    .background(Color.primary.opacity(0.08), in: Capsule())
+                                            }
+                                        }
+                                        Text(field.isSensitive ? "••••••" : (field.value.isEmpty ? "Empty" : field.value))
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
+
+                                    Spacer()
+
+                                    Button {
+                                        editingField = field
+                                    } label: {
+                                        Image(systemName: "pencil")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(.accentColor)
+                                            .frame(width: 30, height: 30)
+                                            .background(Color.accentColor.opacity(0.12), in: Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Edit \(field.displayName)")
+
+                                    Button(role: .destructive) {
+                                        manager.deleteCustomField(id: field.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(.red)
+                                            .frame(width: 30, height: 30)
+                                            .background(Color.red.opacity(0.10), in: Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Delete \(field.displayName)")
                                 }
-                                Text(field.isSensitive ? "••••••" : (field.value.isEmpty ? "Empty" : field.value))
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                            }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 11)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    editingField = field
+                                }
 
-                            Spacer()
-
-                            Button {
-                                editingField = field
-                            } label: {
-                                Image(systemName: "pencil")
-                                    .font(.caption)
-                                    .foregroundColor(.accentColor)
-                                    .padding(7)
-                                    .background(Color.secondary.opacity(0.12), in: Circle())
+                                if index < items.count - 1 {
+                                    Divider().opacity(0.5).padding(.leading, 60)
+                                }
                             }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Edit \(field.displayName)")
                         }
-                        .padding(.vertical, 2)
-                    }
-                    .onDelete { offsets in
-                        for idx in offsets {
-                            manager.deleteCustomField(id: items[idx].id)
-                        }
+                        .modifier(CustomFieldGlassCardModifier())
+                        .padding(16)
                     }
                 }
             }
-            #if os(iOS)
-            .listStyle(.insetGrouped)
-            #endif
             .navigationTitle("Custom Fields")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .searchable(text: $searchText, prompt: "Search custom fields")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -134,97 +164,161 @@ public struct BrowserCustomFieldEditor: View {
 
     public var body: some View {
         NavigationView {
-            Form {
-                Section("Field Information") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Field Name")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TextField("e.g. Student ID", text: $displayName)
-                    }
-                    .padding(.vertical, 2)
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Value")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        HStack {
-                            if isSensitive && !isValueRevealed {
-                                SecureField("Enter value", text: $value)
-                            } else {
-                                TextField("Enter value", text: $value)
+                ScrollView {
+                    VStack(spacing: 14) {
+                        // Field Information Card
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("FIELD INFORMATION")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.accentColor)
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Field Name")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                TextField("e.g. Student ID", text: $displayName)
+                                    .font(.subheadline)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
-                            if isSensitive {
-                                Button {
-                                    isValueRevealed.toggle()
-                                } label: {
-                                    Image(systemName: isValueRevealed ? "eye.slash" : "eye")
-                                        .foregroundColor(.secondary)
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Value")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                HStack(spacing: 8) {
+                                    Group {
+                                        if isSensitive && !isValueRevealed {
+                                            SecureField("Enter value", text: $value)
+                                        } else {
+                                            TextField("Enter value", text: $value)
+                                        }
+                                    }
+                                    .font(.subheadline)
+
+                                    if isSensitive {
+                                        Button {
+                                            isValueRevealed.toggle()
+                                        } label: {
+                                            Image(systemName: isValueRevealed ? "eye.slash" : "eye")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundColor(.secondary)
+                                                .frame(width: 30, height: 30)
+                                                .background(Color.primary.opacity(0.06), in: Circle())
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(isValueRevealed ? "Hide value" : "Reveal value")
+                                    }
                                 }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel(isValueRevealed ? "Hide value" : "Reveal value")
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, isSensitive ? 6 : 10)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+
+                            Divider().opacity(0.5)
+
+                            HStack {
+                                Text("Category")
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Picker("Category", selection: $category) {
+                                    ForEach(BrowserFormCategory.allCases) { cat in
+                                        Text(cat.rawValue).tag(cat)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                            }
+
+                            Divider().opacity(0.5)
+
+                            HStack {
+                                Text("Field Type")
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Picker("Field Type", selection: $fieldType) {
+                                    ForEach(BrowserFormFieldKind.allCases) { kind in
+                                        Text(kind.rawValue.capitalized).tag(kind)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
                             }
                         }
-                    }
-                    .padding(.vertical, 2)
+                        .padding(16)
+                        .modifier(CustomFieldGlassCardModifier())
 
-                    Picker("Category", selection: $category) {
-                        ForEach(BrowserFormCategory.allCases) { cat in
-                            Text(cat.rawValue).tag(cat)
+                        // Privacy Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("PRIVACY")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.orange)
+
+                            Toggle(isOn: $isSensitive) {
+                                Label("Sensitive Field (Keychain)", systemImage: "lock.fill")
+                                    .font(.subheadline.weight(.medium))
+                            }
+
+                            Text("Sensitive values are masked by default and protected with Keychain and biometric authentication.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
-                    }
+                        .padding(16)
+                        .modifier(CustomFieldGlassCardModifier())
 
-                    Picker("Field Type", selection: $fieldType) {
-                        ForEach(BrowserFormFieldKind.allCases) { kind in
-                            Text(kind.rawValue.capitalized).tag(kind)
+                        // AutoFill Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("AUTOFILL")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.green)
+
+                            Toggle(isOn: $isAutofillEnabled) {
+                                Label("Enable for AutoFill", systemImage: "checkmark.shield")
+                                    .font(.subheadline.weight(.medium))
+                            }
+
+                            Text("When turned off, this field stays saved but won't be suggested during form scans.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
-                    }
-                }
+                        .padding(16)
+                        .modifier(CustomFieldGlassCardModifier())
 
-                Section {
-                    Toggle(isOn: $isSensitive) {
-                        Label("Sensitive Field (Keychain)", systemImage: "lock.fill")
-                    }
-                } header: {
-                    Text("Privacy")
-                } footer: {
-                    Text("Sensitive values are masked by default and protected with Keychain and biometric authentication.")
-                }
-
-                Section {
-                    Toggle(isOn: $isAutofillEnabled) {
-                        Label("Enable for AutoFill", systemImage: "checkmark.shield")
-                    }
-                } header: {
-                    Text("AutoFill")
-                } footer: {
-                    Text("When turned off, this field stays saved but won't be suggested during form scans.")
-                }
-
-                Section {
-                    Button {
-                        saveField()
-                    } label: {
-                        Text(existing == nil ? "Save Custom Field" : "Save Changes")
-                            .fontWeight(.semibold)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canSave)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-
-                if let existing {
-                    Section {
-                        Button(role: .destructive) {
-                            manager.deleteCustomField(id: existing.id)
-                            dismiss()
+                        // Save Button
+                        Button {
+                            saveField()
                         } label: {
-                            Label("Delete Custom Field", systemImage: "trash")
-                                .frame(maxWidth: .infinity, alignment: .center)
+                            Text(existing == nil ? "Save Custom Field" : "Save Changes")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .background(canSave ? Color.accentColor : Color.accentColor.opacity(0.45), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canSave)
+
+                        if let existing {
+                            Button(role: .destructive) {
+                                manager.deleteCustomField(id: existing.id)
+                                dismiss()
+                            } label: {
+                                Label("Delete Custom Field", systemImage: "trash")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.red)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(Color.red.opacity(0.10), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(16)
                 }
             }
             #if os(iOS)
@@ -278,6 +372,19 @@ public struct BrowserCustomFieldEditor: View {
             )
         }
         dismiss()
+    }
+}
+
+private struct CustomFieldGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif
