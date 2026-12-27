@@ -157,10 +157,10 @@ public enum SettingsSearchIndex: Sendable {
         SettingsSearchItem(
             id: "br.reader",
             section: "Browser",
-            title: "Reader Mode & Media Sniffer",
-            subtitle: "Reader theme, font size & sniffed media extensions",
+            title: "Reader Mode",
+            subtitle: "Reader theme, font family & font size",
             icon: "doc.plaintext",
-            keywords: ["reader", "theme", "font", "sniffer", "grabber"],
+            keywords: ["reader", "theme", "font"],
             destination: .browser
         ),
 
@@ -198,9 +198,9 @@ public enum SettingsSearchIndex: Sendable {
             id: "ui.notifications",
             section: "Downloader",
             title: "Transfer Notifications",
-            subtitle: "Completed, failed, BitTorrent & lifecycle transition alerts",
+            subtitle: "Completed, failed & lifecycle transition alerts",
             icon: "bell.badge",
-            keywords: ["notification", "alert", "banner", "completed", "failed", "bittorrent", "lifecycle"],
+            keywords: ["notification", "alert", "banner", "completed", "failed", "lifecycle"],
             destination: .downloader
         ),
 

@@ -175,7 +175,7 @@ jobs:
         run: |
           BIN=$(find .build -type f -name "DownloadEngineKit.o" -o -name "libDownloadEngineKit.a" | head -n 1)
           echo "Checking binary: ${BIN:-none}"
-          PATTERN="BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserResourceDiscoveryCoordinator|BrowserResourceInspectorView|BrowserBlobCaptureService|BrowserMSECaptureBridge|BrowserMSECaptureService|BrowserMSECaptureWriter|BrowserSnifferFilter|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler|TorrentEngine|TorrentQueueScheduler|LibTorrent|using the Grabber tool|Enable Resource Grabber|Media Sniffer Filters|The grabber captured"
+          PATTERN="BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserResourceDiscoveryCoordinator|BrowserResourceInspectorView|BrowserBlobCaptureService|BrowserMSECaptureBridge|BrowserMSECaptureService|BrowserMSECaptureWriter|BrowserSnifferFilter|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler|TorrentEngine|TorrentQueueScheduler|LibTorrent|using the Grabber tool|Enable Resource Grabber|Media Sniffer|The grabber captured|BitTorrent|bittorrent|magnet:|magnet link"
           if [ -n "$BIN" ]; then
             MATCHES=$(strings "$BIN" | grep -E "$PATTERN" || true)
             if [ -n "$MATCHES" ]; then
@@ -212,12 +212,13 @@ jobs:
 
       - name: Verify Zero Grabber Symbols in App Store iOS Executable
         run: |
-          APP_BIN="build-appstore/Build/Products/Release-iphoneos/SwiftDownloadEngine.app/SwiftDownloadEngine"
+          APP_BUNDLE="build-appstore/Build/Products/Release-iphoneos/SwiftDownloadEngine.app"
+          APP_BIN="$APP_BUNDLE/SwiftDownloadEngine"
           if [ ! -f "$APP_BIN" ]; then
             echo "::error::App Store executable not found at $APP_BIN"
             exit 1
           fi
-          PATTERN="BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserResourceDiscoveryCoordinator|BrowserResourceInspectorView|BrowserBlobCaptureService|BrowserMSECaptureBridge|BrowserMSECaptureService|BrowserMSECaptureWriter|BrowserSnifferFilter|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler|TorrentEngine|TorrentQueueScheduler|LibTorrent|using the Grabber tool|Enable Resource Grabber|Media Sniffer Filters|The grabber captured"
+          PATTERN="BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserResourceDiscoveryCoordinator|BrowserResourceInspectorView|BrowserBlobCaptureService|BrowserMSECaptureBridge|BrowserMSECaptureService|BrowserMSECaptureWriter|BrowserSnifferFilter|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler|TorrentEngine|TorrentQueueScheduler|LibTorrent|using the Grabber tool|Enable Resource Grabber|Media Sniffer|The grabber captured|BitTorrent|bittorrent|magnet:|magnet link"
           MATCHES=$(strings "$APP_BIN" | grep -E "$PATTERN" || true)
           if [ -n "$MATCHES" ]; then
             echo "::error::Found excluded legacy symbols/strings in App Store iOS executable:"
@@ -225,3 +226,15 @@ jobs:
             exit 1
           fi
           echo "PASS: App Store iOS executable contains zero excluded legacy symbols/strings."
+
+          echo "=== Verifying Privacy Manifests in App Store Bundle & Extensions ==="
+          for MANIFEST in \
+            "$APP_BUNDLE/PrivacyInfo.xcprivacy" \
+            "$APP_BUNDLE/PlugIns/SwiftDownloadEngineShareExtension.appex/PrivacyInfo.xcprivacy" \
+            "$APP_BUNDLE/PlugIns/SwiftDownloadEngineWidgetExtension.appex/PrivacyInfo.xcprivacy"; do
+            if [ ! -f "$MANIFEST" ]; then
+              echo "::error::Missing required PrivacyInfo.xcprivacy at $MANIFEST"
+              exit 1
+            fi
+            echo "OK: $MANIFEST"
+          done

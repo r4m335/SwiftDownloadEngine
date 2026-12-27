@@ -35,6 +35,8 @@
     </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>UIFileSharingEnabled</key>
@@ -52,11 +54,11 @@
         <string>fetch</string>
     </array>
     <key>NSCameraUsageDescription</key>
-    <string>LID Browser requires camera access when websites request photo or video capture.</string>
+    <string>LID Download Manager requires camera access when websites request photo or video capture.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>LID Browser requires microphone access when websites request audio recording or voice search.</string>
+    <string>LID Download Manager requires microphone access when websites request audio recording or voice search.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>LID Browser requires location access when websites request your geographic location.</string>
+    <string>LID Download Manager requires location access when websites request your geographic location.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>LID Download Manager requires photo library access to save downloaded images and videos to your Camera Roll.</string>
     <key>NSLocalNetworkUsageDescription</key>

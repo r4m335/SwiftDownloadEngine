@@ -13,8 +13,10 @@
 		A10000000000000000000023 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* PrivacyInfo.xcprivacy */; };
 		B10000000000000000000020 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* ShareViewController.swift */; };
 		B10000000000000000000021 /* SwiftDownloadEngineShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* SwiftDownloadEngineShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B10000000000000000000024 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* PrivacyInfo.xcprivacy */; };
 		C10000000000000000000020 /* ActiveDownloadsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000010 /* ActiveDownloadsWidget.swift */; };
 		C10000000000000000000021 /* SwiftDownloadEngineWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000012 /* SwiftDownloadEngineWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C10000000000000000000024 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000014 /* PrivacyInfo.xcprivacy */; };
 		C10000000000000000000022 /* DownloadLiveActivityKit in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000031 /* DownloadLiveActivityKit */; };
 /* End PBXBuildFile section */
 
@@ -59,9 +61,11 @@
 		B10000000000000000000010 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		B10000000000000000000011 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000000000000000000012 /* SwiftDownloadEngineShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SwiftDownloadEngineShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000000000000000000014 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C10000000000000000000010 /* ActiveDownloadsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveDownloadsWidget.swift; sourceTree = "<group>"; };
 		C10000000000000000000011 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C10000000000000000000012 /* SwiftDownloadEngineWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SwiftDownloadEngineWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000014 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -107,6 +111,7 @@
 			children = (
 				B10000000000000000000010 /* ShareViewController.swift */,
 				B10000000000000000000011 /* Info.plist */,
+				B10000000000000000000014 /* PrivacyInfo.xcprivacy */,
 			);
 			path = iOSAppShareExtension;
 			sourceTree = "<group>";
@@ -116,6 +121,7 @@
 			children = (
 				C10000000000000000000010 /* ActiveDownloadsWidget.swift */,
 				C10000000000000000000011 /* Info.plist */,
+				C10000000000000000000014 /* PrivacyInfo.xcprivacy */,
 			);
 			path = iOSAppWidgetExtension;
 			sourceTree = "<group>";
@@ -266,6 +272,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B10000000000000000000024 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -273,6 +280,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C10000000000000000000024 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
