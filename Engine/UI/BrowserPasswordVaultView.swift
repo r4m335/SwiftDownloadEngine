@@ -24,6 +24,9 @@ public struct BrowserPasswordVaultView: View {
     public var body: some View {
         NavigationView {
             ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
                 if passwordManager.isAppInBackground {
                     backgroundPrivacyOverlay
                 } else if !passwordManager.isUnlocked {
@@ -33,6 +36,9 @@ public struct BrowserPasswordVaultView: View {
                 }
             }
             .navigationTitle("Passwords")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -85,148 +91,223 @@ public struct BrowserPasswordVaultView: View {
 
     private var lockedVaultView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 48))
-                .foregroundColor(.accentColor)
-            Text("Passwords Locked")
-                .font(.title2.bold())
-            Text("Authenticate with Face ID or Touch ID to view your saved credentials.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            if let error = passwordManager.lastAuthError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundColor(.red)
-            }
-            Button {
-                Task {
-                    _ = await passwordManager.authenticate(reason: "Unlock saved passwords")
+            VStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .fill(Color.accentColor.opacity(0.14))
+                        .frame(width: 76, height: 76)
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 36))
+                        .foregroundColor(.accentColor)
                 }
-            } label: {
-                Label("Unlock with Biometrics", systemImage: "faceid")
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
+
+                VStack(spacing: 6) {
+                    Text("Passwords Locked")
+                        .font(.title3.weight(.bold))
+                    Text("Authenticate with Face ID or Touch ID to view your saved credentials.")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+
+                if let error = passwordManager.lastAuthError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundColor(.red)
+                        .multilineTextAlignment(.center)
+                }
+
+                Button {
+                    Task {
+                        _ = await passwordManager.authenticate(reason: "Unlock saved passwords")
+                    }
+                } label: {
+                    Label("Unlock with Biometrics", systemImage: "faceid")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 11)
+                        .background(Color.accentColor, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.borderedProminent)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+            .modifier(PasswordVaultGlassCardModifier())
+            .padding(.horizontal, 24)
         }
     }
 
     private var backgroundPrivacyOverlay: some View {
         VStack(spacing: 12) {
             Image(systemName: "eye.slash.fill")
-                .font(.system(size: 44))
+                .font(.system(size: 38))
                 .foregroundColor(.secondary)
             Text("Passwords Hidden")
                 .font(.headline)
                 .foregroundColor(.secondary)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(28)
+        .modifier(PasswordVaultGlassCardModifier())
+        .padding(.horizontal, 32)
     }
 
     private var vaultContent: some View {
         let items = passwordManager.filteredCredentials(searchText: searchText, filter: selectedFilter)
-        return VStack(spacing: 0) {
-            Picker("Filter", selection: $selectedFilter) {
-                ForEach(BrowserVaultFilter.allCases) { filter in
-                    Text(filter.rawValue).tag(filter)
+        return ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                Picker("Filter", selection: $selectedFilter) {
+                    ForEach(BrowserVaultFilter.allCases) { filter in
+                        Text(filter.rawValue).tag(filter)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+
+                if items.isEmpty {
+                    Spacer()
+                    VStack(spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.primary.opacity(0.06))
+                                .frame(width: 64, height: 64)
+                            Image(systemName: "key.fill")
+                                .font(.system(size: 28))
+                                .foregroundColor(.secondary)
+                        }
+                        Text(searchText.isEmpty ? "No Saved Passwords" : "No Matching Passwords")
+                            .font(.headline)
+                        Text("Save logins from the browser or tap + to add a credential.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity)
+                    .modifier(PasswordVaultGlassCardModifier())
+                    .padding(.horizontal, 24)
+                    Spacer()
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(items) { cred in
+                                credentialCard(cred)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .padding(.bottom, 32)
+                    }
                 }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.vertical, 8)
 
             if let copiedBanner {
-                Text(copiedBanner)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.bottom, 4)
-            }
-
-            if items.isEmpty {
-                VStack(spacing: 12) {
-                    Spacer()
-                    Image(systemName: "key.fill")
-                        .font(.system(size: 36))
-                        .foregroundColor(.secondary)
-                    Text(searchText.isEmpty ? "No Saved Passwords" : "No Matching Passwords")
-                        .font(.headline)
-                    Text("Save logins from the browser or tap + to add a credential.")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
-                    Spacer()
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
+                    Text(copiedBanner)
+                        .font(.caption.weight(.semibold))
                 }
-            } else {
-                List {
-                    ForEach(items) { cred in
-                        HStack(spacing: 12) {
-                            ZStack {
-                                Circle()
-                                    .fill(Color.accentColor.opacity(0.15))
-                                    .frame(width: 36, height: 36)
-                                Text(String(cred.websiteName.prefix(1)).uppercased())
-                                    .font(.headline)
-                                    .foregroundColor(.accentColor)
-                            }
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(cred.websiteName)
-                                    .font(.headline)
-                                Text(cred.username)
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                                Text("••••••••")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-
-                            Spacer()
-
-                            Button {
-                                passwordManager.copyToClipboard(cred.password, isSensitive: true)
-                                showCopied("Password copied (clears in \(Int(passwordManager.clipboardClearDelaySeconds))s)")
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Copy Password")
-
-                            Button {
-                                editingCredential = cred
-                            } label: {
-                                Image(systemName: "pencil.circle")
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Edit Credential")
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            editingCredential = cred
-                        }
-                    }
-                    .onDelete { offsets in
-                        for index in offsets {
-                            _ = passwordManager.deleteCredential(id: items[index].id)
-                        }
-                    }
-                }
-                #if os(iOS)
-                .listStyle(.insetGrouped)
-                #endif
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .liquidGlassCapsule()
+                .padding(.bottom, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .searchable(text: $searchText, prompt: "Search websites or usernames")
     }
 
+    private func credentialCard(_ cred: BrowserSavedCredential) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(Color.accentColor.opacity(0.16))
+                    .frame(width: 42, height: 42)
+                Text(String(cred.websiteName.prefix(1)).uppercased())
+                    .font(.headline.weight(.bold))
+                    .foregroundColor(.accentColor)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(cred.websiteName)
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                Text(cred.username)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                Text("••••••••")
+                    .font(.caption2)
+                    .foregroundColor(.secondary.opacity(0.8))
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                passwordManager.copyToClipboard(cred.password, isSensitive: true)
+                showCopied("Password copied (clears in \(Int(passwordManager.clipboardClearDelaySeconds))s)")
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.primary)
+                    .frame(width: 34, height: 34)
+                    .background(Color.primary.opacity(0.07), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Copy Password")
+
+            Button {
+                editingCredential = cred
+            } label: {
+                Image(systemName: "pencil")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.accentColor)
+                    .frame(width: 34, height: 34)
+                    .background(Color.accentColor.opacity(0.12), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Edit Credential")
+        }
+        .padding(14)
+        .modifier(PasswordVaultGlassCardModifier())
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onTapGesture {
+            editingCredential = cred
+        }
+        .contextMenu {
+            Button {
+                passwordManager.copyToClipboard(cred.password, isSensitive: true)
+                showCopied("Password copied (clears in \(Int(passwordManager.clipboardClearDelaySeconds))s)")
+            } label: {
+                Label("Copy Password", systemImage: "doc.on.doc")
+            }
+            Button {
+                editingCredential = cred
+            } label: {
+                Label("Edit Credential", systemImage: "pencil")
+            }
+            Divider()
+            Button(role: .destructive) {
+                _ = passwordManager.deleteCredential(id: cred.id)
+            } label: {
+                Label("Delete Password", systemImage: "trash")
+            }
+        }
+    }
+
     private func showCopied(_ message: String) {
-        copiedBanner = message
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+            copiedBanner = message
+        }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if copiedBanner == message {
-                copiedBanner = nil
+                withAnimation(.easeOut(duration: 0.2)) {
+                    copiedBanner = nil
+                }
             }
         }
     }
@@ -258,81 +339,149 @@ public struct BrowserCredentialEditorSheet: View {
 
     public var body: some View {
         NavigationView {
-            Form {
-                Section("Website") {
-                    TextField("Website Name", text: $websiteName)
-                    TextField("https://example.com", text: $urlString)
-                        #if os(iOS)
-                        .keyboardType(.URL)
-                        .autocapitalization(.none)
-                        #endif
-                }
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                Section("Credentials") {
-                    TextField("Username or Email", text: $username)
-                        #if os(iOS)
-                        .autocapitalization(.none)
-                        #endif
-
-                    HStack {
-                        if isPasswordVisible {
-                            TextField("Password", text: $password)
-                        } else {
-                            SecureField("Password", text: $password)
+                ScrollView {
+                    VStack(spacing: 14) {
+                        // Website Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            cardHeader("Website", systemImage: "globe", tint: .blue)
+                            styledField("Website Name", text: $websiteName)
+                            TextField("https://example.com", text: $urlString)
+                                .font(.subheadline)
+                                #if os(iOS)
+                                .keyboardType(.URL)
+                                .autocapitalization(.none)
+                                #endif
+                                .disableAutocorrection(true)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
-                        Button {
-                            isPasswordVisible.toggle()
-                        } label: {
-                            Image(systemName: isPasswordVisible ? "eye.slash" : "eye")
-                        }
-                        .buttonStyle(.borderless)
-                    }
+                        .padding(16)
+                        .modifier(PasswordVaultGlassCardModifier())
 
-                    Button {
-                        isShowingGenerator = true
-                    } label: {
-                        Label("Generate Strong Password", systemImage: "wand.and.stars")
-                    }
-                }
+                        // Credentials Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            cardHeader("Credentials", systemImage: "key.fill", tint: .accentColor)
+                            TextField("Username or Email", text: $username)
+                                .font(.subheadline)
+                                #if os(iOS)
+                                .autocapitalization(.none)
+                                #endif
+                                .disableAutocorrection(true)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                Section("Notes") {
-                    TextField("Optional notes", text: $notes)
-                }
+                            HStack(spacing: 8) {
+                                Group {
+                                    if isPasswordVisible {
+                                        TextField("Password", text: $password)
+                                    } else {
+                                        SecureField("Password", text: $password)
+                                    }
+                                }
+                                .font(.subheadline)
 
-                if let existing {
-                    Section("Metadata") {
-                        HStack {
-                            Text("Created")
-                            Spacer()
-                            Text(existing.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                .foregroundColor(.secondary)
-                        }
-                        HStack {
-                            Text("Updated")
-                            Spacer()
-                            Text(existing.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                .foregroundColor(.secondary)
-                        }
-                        if let url = URL(string: existing.origin), let onOpenWebsite {
-                            Button {
-                                onOpenWebsite(url)
-                            } label: {
-                                Label("Open Website", systemImage: "safari")
+                                Button {
+                                    isPasswordVisible.toggle()
+                                } label: {
+                                    Image(systemName: isPasswordVisible ? "eye.slash" : "eye")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.secondary)
+                                        .frame(width: 30, height: 30)
+                                        .background(Color.primary.opacity(0.06), in: Circle())
+                                }
+                                .buttonStyle(.plain)
                             }
-                        }
-                    }
+                            .padding(.leading, 12)
+                            .padding(.trailing, 6)
+                            .padding(.vertical, 6)
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                    Section {
-                        Button(role: .destructive) {
-                            _ = passwordManager.deleteCredential(id: existing.id)
-                            dismiss()
-                        } label: {
-                            Text("Delete Password")
+                            Button {
+                                isShowingGenerator = true
+                            } label: {
+                                Label("Generate Strong Password", systemImage: "wand.and.stars")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.accentColor)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(16)
+                        .modifier(PasswordVaultGlassCardModifier())
+
+                        // Notes Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            cardHeader("Notes", systemImage: "note.text", tint: .orange)
+                            styledField("Optional notes", text: $notes)
+                        }
+                        .padding(16)
+                        .modifier(PasswordVaultGlassCardModifier())
+
+                        if let existing {
+                            VStack(alignment: .leading, spacing: 10) {
+                                cardHeader("Metadata", systemImage: "info.circle", tint: .secondary)
+                                HStack {
+                                    Text("Created")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                    Spacer()
+                                    Text(existing.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption.weight(.medium))
+                                        .foregroundColor(.secondary)
+                                }
+                                HStack {
+                                    Text("Updated")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                    Spacer()
+                                    Text(existing.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption.weight(.medium))
+                                        .foregroundColor(.secondary)
+                                }
+                                if let url = URL(string: existing.origin), let onOpenWebsite {
+                                    Divider().opacity(0.5)
+                                    Button {
+                                        onOpenWebsite(url)
+                                    } label: {
+                                        Label("Open Website", systemImage: "safari")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.accentColor)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(16)
+                            .modifier(PasswordVaultGlassCardModifier())
+
+                            Button(role: .destructive) {
+                                _ = passwordManager.deleteCredential(id: existing.id)
+                                dismiss()
+                            } label: {
+                                Label("Delete Password", systemImage: "trash")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.red)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(Color.red.opacity(0.10), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
+                    .padding(16)
                 }
             }
             .navigationTitle(existing == nil ? "New Password" : "Edit Password")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -358,6 +507,25 @@ public struct BrowserCredentialEditorSheet: View {
                 }
             }
         }
+    }
+
+    private func cardHeader(_ title: String, systemImage: String, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.caption2.weight(.bold))
+                .foregroundColor(tint)
+            Text(title.uppercased())
+                .font(.caption2.weight(.bold))
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func styledField(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func save() {
@@ -403,75 +571,138 @@ public struct BrowserPasswordGeneratorView: View {
     public var body: some View {
         let strength = BrowserPasswordGenerator.estimateStrength(generatedPassword)
         NavigationView {
-            Form {
-                Section("Generated Password") {
-                    Text(generatedPassword)
-                        .font(.system(.body, design: .monospaced))
-                        .textSelection(.enabled)
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                    HStack {
-                        Text("Strength: \(strength.label)")
-                            .font(.subheadline)
-                            .foregroundColor(strengthColor(strength.strength))
-                        Spacer()
-                        Text("\(Int(strength.entropyBits)) bits")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
+                ScrollView {
+                    VStack(spacing: 14) {
+                        // Generated Password Card
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("GENERATED PASSWORD")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.secondary)
 
-                    HStack(spacing: 16) {
-                        Button {
-                            regenerate()
-                        } label: {
-                            Label("Regenerate", systemImage: "arrow.clockwise")
+                            Text(generatedPassword)
+                                .font(.system(.body, design: .monospaced).weight(.medium))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                            HStack {
+                                Text("Strength: \(strength.label)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(strengthColor(strength.strength))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 3)
+                                    .background(strengthColor(strength.strength).opacity(0.14), in: Capsule())
+                                Spacer()
+                                Text("\(Int(strength.entropyBits)) bits")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundColor(.secondary)
+                            }
+
+                            HStack(spacing: 10) {
+                                Button {
+                                    regenerate()
+                                } label: {
+                                    Label("Regenerate", systemImage: "arrow.clockwise")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 9)
+                                        .background(Color.primary.opacity(0.07), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    passwordManager.copyToClipboard(generatedPassword, isSensitive: true)
+                                    copied = true
+                                } label: {
+                                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                        .font(.subheadline.weight(.semibold))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 9)
+                                        .background(Color.primary.opacity(0.07), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            if let onUsePassword {
+                                Button {
+                                    onUsePassword(generatedPassword)
+                                    dismiss()
+                                } label: {
+                                    Label("Use Password", systemImage: "checkmark.circle.fill")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 12)
+                                        .background(Color.accentColor, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        Spacer()
-                        Button {
-                            passwordManager.copyToClipboard(generatedPassword, isSensitive: true)
-                            copied = true
-                        } label: {
-                            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        }
-                    }
+                        .padding(16)
+                        .modifier(PasswordVaultGlassCardModifier())
 
-                    if let onUsePassword {
-                        Button {
-                            onUsePassword(generatedPassword)
-                            dismiss()
-                        } label: {
-                            Label("Use Password", systemImage: "checkmark.circle.fill")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                }
+                        // Options Card
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("OPTIONS")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.secondary)
 
-                Section("Options") {
-                    Toggle("Passphrase (words)", isOn: $options.usePassphrase)
+                            Toggle("Passphrase (words)", isOn: $options.usePassphrase)
+                                .font(.subheadline)
 
-                    if options.usePassphrase {
-                        Stepper("Words: \(options.passphraseWordCount)", value: $options.passphraseWordCount, in: 3...8)
-                    } else {
-                        VStack(alignment: .leading) {
-                            Text("Length: \(options.length) characters")
-                            Slider(
-                                value: Binding(
-                                    get: { Double(options.length) },
-                                    set: { options.length = Int($0) }
-                                ),
-                                in: Double(BrowserPasswordGeneratorOptions.minimumLength)...Double(BrowserPasswordGeneratorOptions.maximumLength),
-                                step: 1
-                            )
+                            Divider().opacity(0.5)
+
+                            if options.usePassphrase {
+                                Stepper("Words: \(options.passphraseWordCount)", value: $options.passphraseWordCount, in: 3...8)
+                                    .font(.subheadline)
+                            } else {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text("Length")
+                                            .font(.subheadline)
+                                        Spacer()
+                                        Text("\(options.length) chars")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.accentColor)
+                                            .monospacedDigit()
+                                    }
+                                    Slider(
+                                        value: Binding(
+                                            get: { Double(options.length) },
+                                            set: { options.length = Int($0) }
+                                        ),
+                                        in: Double(BrowserPasswordGeneratorOptions.minimumLength)...Double(BrowserPasswordGeneratorOptions.maximumLength),
+                                        step: 1
+                                    )
+                                }
+                                Divider().opacity(0.5)
+                                Toggle("Uppercase (A-Z)", isOn: $options.includeUppercase)
+                                    .font(.subheadline)
+                                Toggle("Lowercase (a-z)", isOn: $options.includeLowercase)
+                                    .font(.subheadline)
+                                Toggle("Numbers (0-9)", isOn: $options.includeNumbers)
+                                    .font(.subheadline)
+                                Toggle("Special Characters (!@#$...)", isOn: $options.includeSpecialCharacters)
+                                    .font(.subheadline)
+                                Toggle("Exclude Ambiguous (0, O, 1, l, I)", isOn: $options.excludeAmbiguousCharacters)
+                                    .font(.subheadline)
+                            }
                         }
-                        Toggle("Uppercase (A-Z)", isOn: $options.includeUppercase)
-                        Toggle("Lowercase (a-z)", isOn: $options.includeLowercase)
-                        Toggle("Numbers (0-9)", isOn: $options.includeNumbers)
-                        Toggle("Special Characters (!@#$...)", isOn: $options.includeSpecialCharacters)
-                        Toggle("Exclude Ambiguous (0, O, 1, l, I)", isOn: $options.excludeAmbiguousCharacters)
+                        .padding(16)
+                        .modifier(PasswordVaultGlassCardModifier())
                     }
+                    .padding(16)
                 }
             }
             .navigationTitle("Password Generator")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -495,6 +726,19 @@ public struct BrowserPasswordGeneratorView: View {
         case .strong: return .green
         case .veryStrong: return .mint
         }
+    }
+}
+
+private struct PasswordVaultGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif
