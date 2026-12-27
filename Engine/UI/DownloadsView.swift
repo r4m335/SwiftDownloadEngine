@@ -184,6 +184,14 @@ public struct DownloadsView: View {
                 }
                 .hidden()
 
+                // Compact Top Bar: Search Bar (left) + Sort/Group/Menu/Add Controls (right)
+                if !isSelectingMultiple {
+                    downloadsCompactTopBar
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
+                        .padding(.bottom, 6)
+                }
+
                 // Bandwidth Dashboard (Milestone 4.3)
                 BandwidthDashboardSection(viewModel: viewModel)
 
@@ -254,8 +262,11 @@ public struct DownloadsView: View {
             }
             .navigationTitle(isSelectingMultiple
                 ? (selectedIDs.isEmpty ? "Select Items" : "\(selectedIDs.count) Selected")
-                : "Downloads")
-            .searchable(text: $viewModel.filterText, prompt: "Search downloads...")
+                : "")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarHidden(!isSelectingMultiple)
+            #endif
             .overlay(alignment: .top) {
                 VStack(spacing: 6) {
                     if let error = viewModel.errorMessage {
@@ -575,11 +586,49 @@ public struct DownloadsView: View {
             }
             #endif
         } else {
-            content.toolbar {
-                ToolbarItemGroup(placement: trailingToolbarPlacement) {
-                    normalToolbarContent
+            content
+        }
+    }
+
+    private var downloadsCompactTopBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+
+                TextField(L10n.tr("Search downloads..."), text: $viewModel.filterText)
+                    .font(.subheadline)
+                    .disableAutocorrection(true)
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.search)
+                    #endif
+
+                if !viewModel.filterText.isEmpty {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            viewModel.filterText = ""
+                        }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .liquidGlassCapsule()
+
+            HStack(spacing: 10) {
+                normalToolbarContent
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .liquidGlassCapsule()
         }
     }
 
