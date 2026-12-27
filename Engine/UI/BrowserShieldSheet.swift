@@ -14,143 +14,199 @@ public struct BrowserShieldSheet: View {
 
     public var body: some View {
         NavigationView {
-            Form {
-                // Section 1: Status Banner
-                Section {
-                    statusBanner
-                        .listRowInsets(EdgeInsets())
-                }
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                // Section 2: Per-Site Protection
-                Section(
-                    header: Text(L10n.tr("Current Website")),
-                    footer: Text(L10n.tr("Whitelisting a website pauses content shields if layout or video streams break."))
-                ) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(viewModel.currentDomainDisplayName)
-                                .font(.headline)
-                            Text(viewModel.isCurrentSiteWhitelisted ? "Shields paused for this site" : "Full shield protection enabled")
-                                .font(.caption)
-                                .foregroundColor(viewModel.isCurrentSiteWhitelisted ? .orange : .secondary)
-                        }
-                        Spacer()
-                        Toggle("", isOn: Binding(
-                            get: { !viewModel.isCurrentSiteWhitelisted },
-                            set: { _ in viewModel.toggleShieldForCurrentSite() }
-                        ))
-                        .labelsHidden()
-                    }
-                }
+                ScrollView {
+                    VStack(spacing: 14) {
+                        statusBanner
 
-                // Section 3: Global Protection Shields (Milestone B.2 Multi-List)
-                Section(
-                    header: Text(L10n.tr("Content Blocker Rule Lists")),
-                    footer: Text(L10n.tr("Runs inside Apple's WebKit engine with hardware-accelerated zero JavaScript overhead."))
-                ) {
-                    Toggle(L10n.tr("Block Invasive Ads (EasyList)"), isOn: Binding(
-                        get: { viewModel.isAdBlockerEnabled },
-                        set: { viewModel.setAdBlockerEnabled($0) }
-                    ))
-
-                    Toggle(L10n.tr("Block Trackers & Telemetry (EasyPrivacy)"), isOn: Binding(
-                        get: { viewModel.isTrackerBlockerEnabled },
-                        set: { viewModel.setTrackerBlockerEnabled($0) }
-                    ))
-
-                    Toggle(L10n.tr("Block Annoyances & Cookie Notices"), isOn: Binding(
-                        get: { viewModel.isAnnoyanceBlockerEnabled },
-                        set: { viewModel.setAnnoyanceBlockerEnabled($0) }
-                    ))
-
-                    Toggle(L10n.tr("Block Popups & Redirects"), isOn: Binding(
-                        get: { viewModel.isPopupBlockerEnabled },
-                        set: { viewModel.setPopupBlockerEnabled($0) }
-                    ))
-                }
-
-                // Section 4: Cookie Management
-                Section(header: Text(L10n.tr("Cookie Policy"))) {
-                    Picker(L10n.tr("Cookies"), selection: Binding(
-                        get: { viewModel.cookiePolicy },
-                        set: { viewModel.setCookiePolicy($0) }
-                    )) {
-                        ForEach(BrowserCookiePolicy.allCases) { policy in
-                            Text(policy.displayName).tag(policy)
-                        }
-                    }
-                }
-
-                // Section 5: Current Site Hardware Permissions
-                let sitePermissions = viewModel.sitePermissionsStore.entries(for: viewModel.currentDomainDisplayName)
-                if !sitePermissions.isEmpty {
-                    Section(header: Text(L10n.tr("Site Permissions for %@", String(describing: viewModel.currentDomainDisplayName)))) {
-                        ForEach(sitePermissions) { perm in
+                        // Current Website Card
+                        ShieldGlassCard(
+                            eyebrow: L10n.tr("Current Website"),
+                            title: viewModel.currentDomainDisplayName,
+                            systemImage: "globe",
+                            tint: viewModel.isCurrentSiteWhitelisted ? .orange : .blue
+                        ) {
                             HStack {
-                                Label(perm.permissionType.rawValue.capitalized, systemImage: iconForPermission(perm.permissionType))
-                                Spacer()
-                                Text(perm.decision.rawValue.capitalized)
-                                    .font(.caption)
-                                    .foregroundColor(perm.decision == .grant ? .green : .red)
-                                Button {
-                                    viewModel.sitePermissionsStore.removePermission(for: viewModel.currentDomainDisplayName, type: perm.permissionType)
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .foregroundColor(.red)
-                                        .font(.caption)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-
-                // Section 6: Whitelisted Sites Summary
-                if !viewModel.adBlockerWhitelistedDomains.isEmpty {
-                    Section(header: Text(L10n.tr("Whitelisted Domains (%@)", String(describing: viewModel.adBlockerWhitelistedDomains.count)))) {
-                        ForEach(Array(viewModel.adBlockerWhitelistedDomains).sorted(), id: \.self) { domain in
-                            HStack {
-                                Image(systemName: "shield.slash")
-                                    .foregroundColor(.orange)
-                                    .font(.caption)
-                                Text(domain)
+                                Text(viewModel.isCurrentSiteWhitelisted ? "Shields paused for this site" : "Full shield protection enabled")
                                     .font(.subheadline)
+                                    .foregroundColor(viewModel.isCurrentSiteWhitelisted ? .orange : .secondary)
                                 Spacer()
-                                Button {
-                                    viewModel.adBlockerWhitelistedDomains.remove(domain)
-                                    viewModel.persistShieldSettings()
-                                    viewModel.updateActiveTabBlocker()
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .foregroundColor(.red)
-                                        .font(.caption)
+                                Toggle("", isOn: Binding(
+                                    get: { !viewModel.isCurrentSiteWhitelisted },
+                                    set: { _ in viewModel.toggleShieldForCurrentSite() }
+                                ))
+                                .labelsHidden()
+                            }
+                            Text(L10n.tr("Whitelisting a website pauses content shields if layout or video streams break."))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        // Content Blocker Rule Lists Card
+                        ShieldGlassCard(
+                            eyebrow: L10n.tr("Shields"),
+                            title: L10n.tr("Content Blocker Rule Lists"),
+                            systemImage: "shield.checkered",
+                            tint: .green
+                        ) {
+                            Toggle(L10n.tr("Block Invasive Ads (EasyList)"), isOn: Binding(
+                                get: { viewModel.isAdBlockerEnabled },
+                                set: { viewModel.setAdBlockerEnabled($0) }
+                            ))
+                            .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle(L10n.tr("Block Trackers & Telemetry (EasyPrivacy)"), isOn: Binding(
+                                get: { viewModel.isTrackerBlockerEnabled },
+                                set: { viewModel.setTrackerBlockerEnabled($0) }
+                            ))
+                            .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle(L10n.tr("Block Annoyances & Cookie Notices"), isOn: Binding(
+                                get: { viewModel.isAnnoyanceBlockerEnabled },
+                                set: { viewModel.setAnnoyanceBlockerEnabled($0) }
+                            ))
+                            .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle(L10n.tr("Block Popups & Redirects"), isOn: Binding(
+                                get: { viewModel.isPopupBlockerEnabled },
+                                set: { viewModel.setPopupBlockerEnabled($0) }
+                            ))
+                            .font(.subheadline.weight(.medium))
+                            Text(L10n.tr("Runs inside Apple's WebKit engine with hardware-accelerated zero JavaScript overhead."))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        // Cookie Policy Card
+                        ShieldGlassCard(
+                            eyebrow: L10n.tr("Privacy"),
+                            title: L10n.tr("Cookie Policy"),
+                            systemImage: "lock.shield.fill",
+                            tint: .purple
+                        ) {
+                            HStack {
+                                Text(L10n.tr("Cookies"))
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Picker(L10n.tr("Cookies"), selection: Binding(
+                                    get: { viewModel.cookiePolicy },
+                                    set: { viewModel.setCookiePolicy($0) }
+                                )) {
+                                    ForEach(BrowserCookiePolicy.allCases) { policy in
+                                        Text(policy.displayName).tag(policy)
+                                    }
                                 }
-                                .buttonStyle(.plain)
+                                .pickerStyle(.menu)
+                                .labelsHidden()
                             }
                         }
-                    }
-                }
 
-                // Section 7: Data & Actions
-                Section {
-                    Button {
-                        isShowingClearData = true
-                    } label: {
-                        Label(L10n.tr("Clear Browsing Data..."), systemImage: "trash")
-                            .foregroundColor(.red)
-                    }
-
-                    Button {
-                        viewModel.reload()
-                        presentationMode.wrappedValue.dismiss()
-                    } label: {
-                        HStack {
-                            Spacer()
-                            Label(L10n.tr("Reload Page"), systemImage: "arrow.clockwise")
-                                .font(.subheadline.bold())
-                            Spacer()
+                        // Current Site Hardware Permissions Card
+                        let sitePermissions = viewModel.sitePermissionsStore.entries(for: viewModel.currentDomainDisplayName)
+                        if !sitePermissions.isEmpty {
+                            ShieldGlassCard(
+                                eyebrow: L10n.tr("Permissions"),
+                                title: L10n.tr("Site Permissions for %@", String(describing: viewModel.currentDomainDisplayName)),
+                                systemImage: "slider.horizontal.3",
+                                tint: .teal
+                            ) {
+                                ForEach(Array(sitePermissions.enumerated()), id: \.element.id) { index, perm in
+                                    HStack {
+                                        Label(perm.permissionType.rawValue.capitalized, systemImage: iconForPermission(perm.permissionType))
+                                            .font(.subheadline)
+                                        Spacer()
+                                        Text(perm.decision.rawValue.capitalized)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(perm.decision == .grant ? .green : .red)
+                                        Button {
+                                            viewModel.sitePermissionsStore.removePermission(for: viewModel.currentDomainDisplayName, type: perm.permissionType)
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundColor(.red)
+                                                .frame(width: 28, height: 28)
+                                                .background(Color.red.opacity(0.10), in: Circle())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    if index < sitePermissions.count - 1 {
+                                        Divider().opacity(0.5)
+                                    }
+                                }
+                            }
                         }
+
+                        // Whitelisted Domains Card
+                        if !viewModel.adBlockerWhitelistedDomains.isEmpty {
+                            let sortedDomains = Array(viewModel.adBlockerWhitelistedDomains).sorted()
+                            ShieldGlassCard(
+                                eyebrow: L10n.tr("Exceptions"),
+                                title: L10n.tr("Whitelisted Domains (%@)", String(describing: sortedDomains.count)),
+                                systemImage: "shield.slash",
+                                tint: .orange
+                            ) {
+                                ForEach(Array(sortedDomains.enumerated()), id: \.element) { index, domain in
+                                    HStack {
+                                        Image(systemName: "shield.slash")
+                                            .foregroundColor(.orange)
+                                            .font(.caption)
+                                        Text(domain)
+                                            .font(.subheadline)
+                                        Spacer()
+                                        Button {
+                                            viewModel.adBlockerWhitelistedDomains.remove(domain)
+                                            viewModel.persistShieldSettings()
+                                            viewModel.updateActiveTabBlocker()
+                                        } label: {
+                                            Image(systemName: "trash")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundColor(.red)
+                                                .frame(width: 28, height: 28)
+                                                .background(Color.red.opacity(0.10), in: Circle())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    if index < sortedDomains.count - 1 {
+                                        Divider().opacity(0.5)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Actions Card
+                        VStack(spacing: 10) {
+                            Button {
+                                viewModel.reload()
+                                presentationMode.wrappedValue.dismiss()
+                            } label: {
+                                Label(L10n.tr("Reload Page"), systemImage: "arrow.clockwise")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(Color.accentColor, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button(role: .destructive) {
+                                isShowingClearData = true
+                            } label: {
+                                Label(L10n.tr("Clear Browsing Data..."), systemImage: "trash")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.red)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 11)
+                                    .background(Color.red.opacity(0.10), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(16)
+                        .modifier(ShieldGlassCardModifier())
                     }
+                    .padding(16)
                 }
             }
             .navigationTitle(L10n.tr("Content Shields"))
@@ -184,9 +240,14 @@ public struct BrowserShieldSheet: View {
     private var statusBanner: some View {
         VStack(spacing: 12) {
             if !viewModel.isAdBlockerEnabled && !viewModel.isTrackerBlockerEnabled && !viewModel.isAnnoyanceBlockerEnabled {
-                Image(systemName: "shield.slash")
-                    .scaledFont(size: 42)
-                    .foregroundColor(.secondary)
+                ZStack {
+                    Circle()
+                        .fill(Color.secondary.opacity(0.14))
+                        .frame(width: 68, height: 68)
+                    Image(systemName: "shield.slash")
+                        .scaledFont(size: 32)
+                        .foregroundColor(.secondary)
+                }
                 Text(L10n.tr("Shields Disabled"))
                     .font(.headline)
                 Text(L10n.tr("Content rules are currently inactive."))
@@ -194,9 +255,14 @@ public struct BrowserShieldSheet: View {
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
             } else if viewModel.isCurrentSiteWhitelisted {
-                Image(systemName: "shield.slash.fill")
-                    .scaledFont(size: 42)
-                    .foregroundColor(.orange)
+                ZStack {
+                    Circle()
+                        .fill(Color.orange.opacity(0.16))
+                        .frame(width: 68, height: 68)
+                    Image(systemName: "shield.slash.fill")
+                        .scaledFont(size: 32)
+                        .foregroundColor(.orange)
+                }
                 Text(L10n.tr("Shields Paused for This Site"))
                     .font(.headline)
                 Text(L10n.tr("Content rules are paused on %@.", String(describing: viewModel.currentDomainDisplayName)))
@@ -204,9 +270,14 @@ public struct BrowserShieldSheet: View {
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
             } else {
-                Image(systemName: "shield.checkered")
-                    .scaledFont(size: 42)
-                    .foregroundColor(.blue)
+                ZStack {
+                    Circle()
+                        .fill(Color.blue.opacity(0.16))
+                        .frame(width: 68, height: 68)
+                    Image(systemName: "shield.checkered")
+                        .scaledFont(size: 32)
+                        .foregroundColor(.blue)
+                }
                 Text(L10n.tr("Shields Active"))
                     .font(.headline)
                 Text(L10n.tr("Blocking intrusive ads, trackers, and annoyance overlays on %@.", String(describing: viewModel.currentDomainDisplayName)))
@@ -216,13 +287,55 @@ public struct BrowserShieldSheet: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
+        .padding(.vertical, 22)
         .padding(.horizontal, 16)
-        #if canImport(UIKit)
-        .background(Color(UIColor.secondarySystemBackground))
-        #else
-        .background(Color.secondary.opacity(0.12))
-        #endif
+        .modifier(ShieldGlassCardModifier())
+    }
+}
+
+private struct ShieldGlassCard<Content: View>: View {
+    let eyebrow: String
+    let title: String
+    let systemImage: String
+    let tint: Color
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Image(systemName: systemImage)
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(tint)
+                    Text(eyebrow.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(tint)
+                }
+                Text(title)
+                    .font(.headline)
+                    .foregroundColor(.primary)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                content()
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(ShieldGlassCardModifier())
+    }
+}
+
+private struct ShieldGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif
