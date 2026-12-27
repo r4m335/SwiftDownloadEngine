@@ -387,9 +387,14 @@ public struct BrowserTabSwitcherView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.tr("Done")) {
-                        viewModel.isShowingTabSwitcher = false
+                        viewModel.dismissTabSwitcher()
                         dismiss()
                     }
+                }
+            }
+            .onDisappear {
+                if viewModel.tabs.isEmpty {
+                    viewModel.dismissTabSwitcher()
                 }
             }
             .alert(L10n.tr("Rename Tab"), isPresented: $isShowingRenameAlert) {

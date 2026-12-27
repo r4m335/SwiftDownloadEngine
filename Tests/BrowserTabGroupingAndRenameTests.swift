@@ -468,4 +468,30 @@ final class BrowserTabGroupingAndRenameTests: XCTestCase {
         XCTAssertEqual(vm.activeTabID, parent1)
         XCTAssertNil(vm.tabManager.tab(withID: child1))
     }
+
+    @MainActor
+    func testDismissEmptyTabSwitcherCreatesNormalTabOnlyWhenEmpty() {
+        let vm = BrowserViewModel()
+        vm.isShowingTabSwitcher = true
+        vm.closeAllTabs()
+
+        // Closing the last tab keeps the tab switcher open with no replacement tab created
+        XCTAssertTrue(vm.tabs.isEmpty)
+        XCTAssertNil(vm.activeTabID)
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+
+        // Exiting the empty tab switcher creates exactly one normal tab on the default start page
+        vm.dismissTabSwitcher()
+        XCTAssertEqual(vm.tabs.count, 1)
+        XCTAssertNotNil(vm.activeTabID)
+        XCTAssertEqual(vm.tabs.first?.isIncognito, false)
+        XCTAssertNil(vm.tabs.first?.url)
+        XCTAssertFalse(vm.isShowingTabSwitcher)
+
+        // Exiting when tabs already exist does not create another tab
+        vm.isShowingTabSwitcher = true
+        vm.dismissTabSwitcher()
+        XCTAssertEqual(vm.tabs.count, 1)
+        XCTAssertFalse(vm.isShowingTabSwitcher)
+    }
 }

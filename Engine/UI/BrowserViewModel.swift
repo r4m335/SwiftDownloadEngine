@@ -1507,7 +1507,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         guard !uniqueIDs.isEmpty else { return }
 
         let snapshots = uniqueIDs.compactMap { closedTabSnapshot(for: $0) }
-        let preservesTabSwitcher = !snapshots.isEmpty
         if uniqueIDs.count == 1 {
             if let snapshot = snapshots.first {
                 showUndoNotification(for: snapshot)
@@ -1517,7 +1516,17 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
 
         for id in uniqueIDs {
-            _ = closeTab(id, captureUndo: false, preserveTabSwitcher: preservesTabSwitcher)
+            _ = closeTab(id, captureUndo: false, preserveTabSwitcher: true)
+        }
+    }
+
+    /// Dismisses the tab switcher. Creates a single new normal tab showing the default
+    /// start page only when exiting an empty tab switcher.
+    public func dismissTabSwitcher() {
+        if tabManager.tabs.isEmpty {
+            _ = createNewTab(with: nil, isIncognito: false)
+        } else {
+            isShowingTabSwitcher = false
         }
     }
 
@@ -1628,9 +1637,6 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         restoreTabResourceState(for: replacement)
 
         publishMediaCandidates()
-        if replacement == nil, snapshot == nil, !preserveTabSwitcher {
-            isShowingTabSwitcher = false
-        }
         return replacement
     }
 
