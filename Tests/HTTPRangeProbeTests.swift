@@ -490,6 +490,5 @@ final class HTTPRangeProbeTests: XCTestCase {
 
         XCTAssertEqual(HTTPRangeProbe.fileExtension(forMimeType: "application/json; charset=utf-8"), "json")
         XCTAssertEqual(HTTPRangeProbe.fileExtension(forMimeType: "audio/ogg"), "ogg")
-        XCTAssertEqual(HTTPRangeProbe.fileExtension(forMimeType: "application/x-bittorrent"), "torrent")
     }
 }

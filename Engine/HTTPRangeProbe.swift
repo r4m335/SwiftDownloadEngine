@@ -578,7 +578,6 @@ final class HTTPRangeProbe: Sendable {
             "application/x-tar": "tar",
             "application/gzip": "gz",
             "application/x-gzip": "gz",
-            "application/x-bittorrent": "torrent",
             "application/vnd.apple.mpegurl": "m3u8",
             "application/x-mpegurl": "m3u8",
             "application/dash+xml": "mpd",

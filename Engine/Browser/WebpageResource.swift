@@ -592,7 +592,7 @@ public struct WebpageResourceExtractor {
 
     public static let archiveExtensions: Set<String> = [
         "zip", "7z", "rar", "tar", "gz", "bz2", "xz", "tgz", "tbz2", "dmg", "pkg",
-        "iso", "img", "exe", "msi", "apk", "ipa", "deb", "rpm", "torrent", "bin"
+        "iso", "img", "exe", "msi", "apk", "ipa", "deb", "rpm", "bin"
     ]
 
     public static let imageExtensions: Set<String> = [
@@ -619,7 +619,7 @@ public struct WebpageResourceExtractor {
             if m == "application/pdf" || m.contains("word") || m.contains("excel") || m.contains("powerpoint") {
                 return .document
             }
-            if m.contains("zip") || m.contains("tar") || m.contains("compressed") || m.contains("diskimage") || m == "application/x-bittorrent" {
+            if m.contains("zip") || m.contains("tar") || m.contains("compressed") || m.contains("diskimage") {
                 return .archive
             }
         }

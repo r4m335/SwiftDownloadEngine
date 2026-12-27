@@ -48,8 +48,6 @@ public struct BrowserDownloadClassifier {
         "mp3", "m4a", "wav", "flac", "aac", "ogg", "oga", "opus", "wma", "aiff",
         // Video
         "mp4", "mkv", "avi", "mov", "webm", "m4v", "flv", "wmv", "3gp", "ts",
-        // Torrents
-        "torrent",
         // Binary payloads
         "bin", "dat", "cue"
     ]
@@ -57,8 +55,7 @@ public struct BrowserDownloadClassifier {
     /// Extensions that represent high-priority binary archives or system installers.
     public static let highPriorityBinaryExtensions: Set<String> = [
         "zip", "7z", "rar", "tar", "gz", "bz2", "xz", "tgz", "tbz2",
-        "dmg", "pkg", "iso", "img", "exe", "msi", "apk", "ipa", "deb", "rpm",
-        "torrent"
+        "dmg", "pkg", "iso", "img", "exe", "msi", "apk", "ipa", "deb", "rpm"
     ]
 
     /// MIME types that signify downloadable files/archives.
@@ -81,7 +78,6 @@ public struct BrowserDownloadClassifier {
         "application/x-apple-diskimage",
         "application/x-msdownload",
         "application/x-msdos-program",
-        "application/x-bittorrent",
         "application/x-iso9660-image"
     ]
 
@@ -216,7 +212,7 @@ public struct BrowserDownloadClassifier {
                 // If it's an archive or installer, it is definitely a download
                 if mime.contains("zip") || mime.contains("tar") || mime.contains("gzip") ||
                    mime.contains("rar") || mime.contains("7z") || mime.contains("diskimage") ||
-                   mime == "application/x-bittorrent" || mime.contains("package") || mime.contains("executable") {
+                   mime.contains("package") || mime.contains("executable") {
                     return DownloadClassification(
                         isDownload: true,
                         confidence: .medium,
@@ -426,7 +422,6 @@ public struct BrowserDownloadClassifier {
             "application/x-apple-diskimage": "dmg",
             "application/x-msdownload": "exe",
             "application/x-msdos-program": "exe",
-            "application/x-bittorrent": "torrent",
             "application/x-iso9660-image": "iso",
             "video/mp4": "mp4",
             "video/x-matroska": "mkv",

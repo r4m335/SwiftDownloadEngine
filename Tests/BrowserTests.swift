@@ -1363,14 +1363,6 @@ final class BrowserTests: XCTestCase {
         )
         XCTAssertTrue(dmgClassification.isDownload)
         XCTAssertEqual(dmgClassification.suggestedFilename, "file.dmg")
-
-        let torrentClassification = BrowserDownloadClassifier.classify(
-            url: url,
-            statusCode: 200,
-            mimeType: "application/x-bittorrent"
-        )
-        XCTAssertTrue(torrentClassification.isDownload)
-        XCTAssertEqual(torrentClassification.suggestedFilename, "file.torrent")
     }
 
     func testFilenameSanitizationAndTraversalPrevention() {
