@@ -110,4 +110,90 @@ final class BergamotTranslationTests: XCTestCase {
         let manager = BrowserTranslationManager()
         XCTAssertEqual(manager.currentProviderID, "bergamot-ondevice-v1")
     }
+
+    @MainActor
+    func testDownloadPipelineDecompressesAndDeduplicatesConcurrentRequests() async throws {
+        let tempDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let suiteName = "BergamotTestDownload-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Minimal valid gzip payload containing "hello bergamot"
+        let validGzipBase64 = "H4sIAAAAAAAEAMtIzcnJV0hKLUpPzM0vAQD2sEj4DgAAAA=="
+        let validGzipData = try XCTUnwrap(Data(base64Encoded: validGzipBase64))
+
+        MockBergamotURLProtocol.reset(responseData: validGzipData)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockBergamotURLProtocol.self]
+        let session = URLSession(configuration: config)
+
+        let manager = BergamotModelManager(
+            modelsDirectory: tempDir,
+            userDefaults: defaults,
+            session: session
+        )
+
+        async let first = manager.downloadModel(for: "es")
+        async let second = manager.downloadModel(for: "es")
+        let (files1, files2) = try await (first, second)
+
+        XCTAssertEqual(files1, files2)
+        XCTAssertTrue(manager.isModelInstalled(for: "es"))
+        XCTAssertEqual(manager.downloadProgress["es"], 1.0)
+        XCTAssertEqual(try String(contentsOf: files1.modelURL, encoding: .utf8), "hello bergamot")
+        XCTAssertEqual(MockBergamotURLProtocol.requestCount, 3, "Concurrent callers must share one 3-file download")
+    }
+
+    func testGzipDecompressionRejectsCorruptData() throws {
+        let tempDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let corruptURL = tempDir.appendingPathComponent("corrupt.bin.gz")
+        let outURL = tempDir.appendingPathComponent("out.bin")
+        try Data([0xDE, 0xAD, 0xBE, 0xEF]).write(to: corruptURL)
+
+        XCTAssertThrowsError(try BergamotModelManager.decompressGzipFile(from: corruptURL, to: outURL))
+    }
+}
+
+private final class MockBergamotURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var _responseData = Data()
+    private static var _requestCount = 0
+
+    static var requestCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return _requestCount
+    }
+
+    static func reset(responseData: Data) {
+        lock.lock(); defer { lock.unlock() }
+        _responseData = responseData
+        _requestCount = 0
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let data: Data
+        Self.lock.lock()
+        Self._requestCount += 1
+        data = Self._responseData
+        Self.lock.unlock()
+
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Length": "\(data.count)"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

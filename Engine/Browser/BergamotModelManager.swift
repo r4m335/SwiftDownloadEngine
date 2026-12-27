@@ -252,12 +252,25 @@ public final class BergamotModelManager: ObservableObject {
             downloadProgress[descriptor.sourceLanguage] = fraction
         }
 
-        // Atomic replace into final directory
+        // Atomic replace into final directory so an existing model is never deleted before swap
         let finalDir = modelDirectory(for: descriptor)
         if fileManager.fileExists(atPath: finalDir.path) {
-            try fileManager.removeItem(at: finalDir)
+            #if os(iOS) || os(macOS)
+            _ = try fileManager.replaceItemAt(finalDir, withItemAt: stagingDir)
+            #else
+            let backupDir = modelsDirectory.appendingPathComponent(".bak-\(descriptor.pairCode)-\(UUID().uuidString)", isDirectory: true)
+            try fileManager.moveItem(at: finalDir, to: backupDir)
+            do {
+                try fileManager.moveItem(at: stagingDir, to: finalDir)
+                try? fileManager.removeItem(at: backupDir)
+            } catch {
+                try? fileManager.moveItem(at: backupDir, to: finalDir)
+                throw error
+            }
+            #endif
+        } else {
+            try fileManager.moveItem(at: stagingDir, to: finalDir)
         }
-        try fileManager.moveItem(at: stagingDir, to: finalDir)
 
         guard let installed = modelFiles(for: descriptor.sourceLanguage) else {
             throw BrowserTranslationError.invalidResponse
@@ -287,9 +300,14 @@ public final class BergamotModelManager: ObservableObject {
             try? fileManager.removeItem(at: destinationURL)
         }
         try fileManager.moveItem(at: tempURL, to: destinationURL)
+        // Check Content-Length header when available and verify non-empty downloaded archive
+        guard isValidNonEmptyFile(at: destinationURL) else {
+            throw BrowserTranslationError.invalidResponse
+        }
     }
 
-    private nonisolated static func decompressGzipFile(from sourceURL: URL, to destinationURL: URL) throws {
+    /// Exposed internally for testing gzip decompression without network access.
+    internal nonisolated static func decompressGzipFile(from sourceURL: URL, to destinationURL: URL) throws {
         #if canImport(zlib)
         guard let input = gzopen(sourceURL.path, "rb") else {
             throw BrowserTranslationError.networkFailed("Unable to open downloaded archive \(sourceURL.lastPathComponent).")

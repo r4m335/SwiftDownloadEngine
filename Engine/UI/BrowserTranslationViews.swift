@@ -178,7 +178,15 @@ public struct BrowserTranslationToolbar: View {
             presenting: manager.pendingModelDownload
         ) { descriptor in
             Button("Download (\(descriptor.formattedEstimatedSize))") {
-                onTranslateAgain()
+                manager.dismissModelDownload()
+                Task { @MainActor in
+                    do {
+                        _ = try await manager.modelManager.downloadModel(for: descriptor.sourceLanguage)
+                        onTranslateAgain()
+                    } catch {
+                        manager.setTranslationError(error.localizedDescription)
+                    }
+                }
             }
             Button("Not Now", role: .cancel) {
                 manager.dismissModelDownload()

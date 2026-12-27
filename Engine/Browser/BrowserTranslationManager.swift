@@ -36,23 +36,28 @@ public final class BrowserTranslationManager: ObservableObject {
     public init(
         preferencesStore: BrowserTranslationPreferencesStore = BrowserTranslationPreferencesStore(),
         cache: BrowserTranslationCache = BrowserTranslationCache(),
-        modelManager: BergamotModelManager = BergamotModelManager(),
+        modelManager: BergamotModelManager? = nil,
         provider: (any BrowserTranslationProvider)? = nil
     ) {
+        let resolvedModelManager = modelManager ?? BergamotModelManager()
         self.preferencesStore = preferencesStore
         self.cache = cache
-        self.modelManager = modelManager
+        self.modelManager = resolvedModelManager
         if let provider {
             self.provider = provider
             self.usesCustomProvider = true
         } else {
-            let modelsDir = modelManager.modelsDirectory
+            let modelsDir = resolvedModelManager.modelsDirectory
             self.provider = BergamotTranslationProvider { sourceLang in
                 Self.resolveInstalledModelFiles(for: sourceLang, in: modelsDir)
             }
             self.usesCustomProvider = false
         }
         self.preferences = preferencesStore.load()
+    }
+
+    public func setTranslationError(_ message: String?) {
+        translationError = message
     }
 
     public var currentProviderID: String {
