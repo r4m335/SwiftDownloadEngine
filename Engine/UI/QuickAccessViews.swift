@@ -283,7 +283,7 @@ public struct QuickAccessEditSheet: View {
 
                 if editingShortcut == nil {
                     Section(header: Text(L10n.tr("Suggestions"))) {
-                        suggestionRow("YouTube", "https://youtube.com")
+                        suggestionRow("Wikipedia", "https://wikipedia.org")
                         suggestionRow("Reddit", "https://reddit.com")
                         suggestionRow("Hacker News", "https://news.ycombinator.com")
                         suggestionRow("Internet Archive", "https://archive.org")
