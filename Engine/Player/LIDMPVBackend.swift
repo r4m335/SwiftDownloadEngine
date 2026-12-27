@@ -142,6 +142,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     private let eventQueue = DispatchQueue(label: "com.swiftdownloadengine.mpv.events", qos: .userInitiated)
     private var lastNotifiedDrawableSize: CGSize = .zero
     private var resizeResyncWorkItem: DispatchWorkItem?
+    private var pausedSafetyResyncWorkItem: DispatchWorkItem?
     private var resyncRestoreWorkItem: DispatchWorkItem?
 
     private var currentLoadedSource: LIDPlayerSource?
@@ -466,6 +467,8 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     public func detachRenderingView() {
         self.resizeResyncWorkItem?.cancel()
         self.resizeResyncWorkItem = nil
+        self.pausedSafetyResyncWorkItem?.cancel()
+        self.pausedSafetyResyncWorkItem = nil
         self.resyncRestoreWorkItem?.cancel()
         self.resyncRestoreWorkItem = nil
         self.lastNotifiedDrawableSize = .zero
@@ -489,7 +492,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
         }
         mv.metalLayer.contentsGravity = .resize
         mv.metalLayer.contentsScale = scale
-        if targetDrawableSize.width > 0 && targetDrawableSize.height > 0 {
+        if targetDrawableSize.width > 0 && targetDrawableSize.height > 0 && mv.metalLayer.drawableSize != targetDrawableSize {
             mv.metalLayer.drawableSize = targetDrawableSize
         }
         mv.metalLayer.setNeedsDisplay()
@@ -500,10 +503,12 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
     }
 
     private func forceRenderResync() {
-        // Nudge both video-aspect-override and panscan to values guaranteed distinct from the
-        // current aspect mode so libmpv/MoltenVK reconfigures the swapchain and redraws even when paused.
+        // Nudge panscan (imperceptible 0.2%) and video-aspect-override to values guaranteed distinct
+        // from the current aspect mode so libmpv/MoltenVK recreates the Vulkan swapchain and redraws
+        // even when playback is paused. Use a 0.12s restore delay so libmpv consumes the change before
+        // reverting (a shorter delay can coalesce back to the old values mid-rotation).
         let nudgedAspect = (currentAspectRatio == .fit4x3) ? "16:9" : "4:3"
-        let nudgedPanscan = (currentAspectRatio == .fill) ? 0.95 : 0.05
+        let nudgedPanscan = (currentAspectRatio == .fill) ? 0.998 : 0.002
         setStringProperty("video-aspect-override", value: nudgedAspect)
         setDoubleProperty("panscan", value: nudgedPanscan)
 
@@ -513,7 +518,7 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
             self.setAspectRatio(self.currentAspectRatio)
         }
         resyncRestoreWorkItem = restore
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: restore)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: restore)
     }
 
     public func updateRenderingViewBounds(_ view: UIView) {
@@ -545,13 +550,28 @@ public final class LIDMPVBackend: NSObject, LIDMediaEngineProtocol {
                 PipelineLogger.shared.logPlayer(
                     session: LIDPlaybackEngine.activeSessionIdForLogging,
                     category: "VideoRenderer",
-                    message: "Delayed rotation resync: containerBounds=\(Int(view.bounds.width))x\(Int(view.bounds.height)), metalFrame=\(Int(mvFrame.width))x\(Int(mvFrame.height)), drawable=\(Int(drawable.width))x\(Int(drawable.height)), aspect=\(self.currentAspectRatio)"
+                    message: "Delayed rotation resync: containerBounds=\(Int(view.bounds.width))x\(Int(view.bounds.height)), metalFrame=\(Int(mvFrame.width))x\(Int(mvFrame.height)), drawable=\(Int(drawable.width))x\(Int(drawable.height)), aspect=\(self.currentAspectRatio), paused=\(self.isPausedByEngine)"
                 )
             }
             self.forceRenderResync()
         }
         resizeResyncWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+
+        // When paused, libmpv stops presenting frames so MoltenVK won't organically hit
+        // VK_ERROR_OUT_OF_DATE_KHR. Run one final safety pass after rotation settles completely.
+        pausedSafetyResyncWorkItem?.cancel()
+        let safetyWork = DispatchWorkItem { [weak self, weak view] in
+            guard let self, let view, view.window != nil, self.isPausedByEngine else { return }
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+            if let drawable = self.applyMetalGeometry(to: view) {
+                self.lastNotifiedDrawableSize = drawable
+            }
+            self.forceRenderResync()
+        }
+        pausedSafetyResyncWorkItem = safetyWork
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.85, execute: safetyWork)
     }
 
     private func ensureMetalView(in container: UIView) -> LIDMPVMetalView {
