@@ -30,19 +30,165 @@ public struct BrowserSettingsView: View {
     @State private var readerFontSize: Double = 18.0
 
     // UI Feedback
-    @State private var showingSavedAlert: Bool = false
+    @State private var isEditingHomepage: Bool = false
+    @State private var showSavedToast: Bool = false
+    @State private var savedToastTask: Task<Void, Never>? = nil
 
     public init(viewModel: DownloadManagerViewModel) {
         self.viewModel = viewModel
     }
 
     public var body: some View {
-        Form {
-            // Section 1: Browser Navigation Experience
-            Section(
-                header: Text(L10n.tr("Browser & Navigation Experience")),
-                footer: Text(L10n.tr("Configure search, homepage, tab restoration, website display defaults, and Safari-style Reader Mode appearance. Website-specific choices override this default."))
-            ) {
+        ZStack(alignment: .bottom) {
+            FilesGlassBackdrop()
+                .ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    // Compact Header
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(L10n.tr("Browser Settings"))
+                            .font(.title2.weight(.bold))
+                            .foregroundColor(.primary)
+                        Text(L10n.tr("Customize your browsing experience."))
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 4)
+
+                    browsingExperienceCard
+                    privacyProtectionCard
+                    readingExperienceCard
+                    dataManagementCard
+
+                    // Apply Settings Action
+                    Button {
+                        saveSettings()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Spacer()
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                            Text(L10n.tr("Apply Browser Settings"))
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                        }
+                        .foregroundColor(.white)
+                        .padding(.vertical, 13)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(Color.accentColor)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+            }
+
+            if showSavedToast {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
+                    Text(L10n.tr("Settings Saved"))
+                        .font(.subheadline.weight(.semibold))
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .liquidGlassCapsule()
+                .padding(.bottom, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .navigationTitle(L10n.tr("Browser Settings"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .sheet(isPresented: $isShowingClearDataSheet) {
+            BrowserClearDataSheet(viewModel: BrowserViewModel(downloadDelegate: viewModel))
+        }
+        .onAppear {
+            loadCurrentSettings()
+        }
+        .onDisappear {
+            savedToastTask?.cancel()
+        }
+    }
+
+    // MARK: - Browsing Experience Card
+
+    private var browsingExperienceCard: some View {
+        BrowserSettingsGlassCard(
+            eyebrow: L10n.tr("Browsing"),
+            title: L10n.tr("Browsing Experience"),
+            systemImage: "globe",
+            tint: .blue
+        ) {
+            // Homepage
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.tr("Homepage"))
+                            .font(.subheadline.weight(.medium))
+                        Text(browserHomepage.isEmpty ? "https://duckduckgo.com" : browserHomepage)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                    Button(isEditingHomepage ? L10n.tr("Done") : L10n.tr("Edit")) {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isEditingHomepage.toggle()
+                        }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.accentColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    .buttonStyle(.plain)
+                }
+
+                if isEditingHomepage {
+                    TextField("https://...", text: $browserHomepage)
+                        .font(.subheadline)
+                        #if canImport(UIKit)
+                        .autocapitalization(.none)
+                        .keyboardType(.URL)
+                        #endif
+                        .disableAutocorrection(true)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color.primary.opacity(0.05))
+                        )
+                        .onSubmit {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isEditingHomepage = false
+                            }
+                        }
+                }
+            }
+
+            settingsDivider
+
+            // Search Engine
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.blue)
+                    .frame(width: 22)
+
+                Text(L10n.tr("Search Engine"))
+                    .font(.subheadline.weight(.medium))
+
+                Spacer()
+
                 Picker(L10n.tr("Default Search Engine"), selection: $activeSearchEngineID) {
                     Section(L10n.tr("Built-in")) {
                         ForEach(BrowserSearchEngine.allCases) { engine in
@@ -57,136 +203,321 @@ public struct BrowserSettingsView: View {
                         }
                     }
                 }
+                .pickerStyle(.menu)
+                .labelsHidden()
                 .onChange(of: activeSearchEngineID) { newID in
                     if let builtIn = BrowserSearchEngine(rawValue: newID) {
                         selectedSearchEngine = builtIn
                     }
                 }
-
-                NavigationLink {
-                    SearchEngineManagementView {
-                        loadCurrentSettings()
-                    }
-                } label: {
-                    Label(L10n.tr("Manage Search Engines..."), systemImage: "magnifyingglass.circle")
-                }
-
-                HStack {
-                    Text(L10n.tr("Homepage"))
-                    Spacer()
-                    TextField("https://...", text: $browserHomepage)
-                        .multilineTextAlignment(.trailing)
-                        #if canImport(UIKit)
-                        .autocapitalization(.none)
-                        #endif
-                        .disableAutocorrection(true)
-                }
-
-                Toggle(L10n.tr("Restore Tabs on App Startup"), isOn: $restoreTabsOnLaunch)
-
-                Picker(L10n.tr("Default Website Display Mode"), selection: $defaultWebsiteDisplayMode) {
-                    Text(L10n.tr("Automatic / Mobile")).tag(BrowserWebsiteDisplayMode.mobile)
-                    Text(L10n.tr("Desktop")).tag(BrowserWebsiteDisplayMode.desktop)
-                }
             }
 
-            // Section 2: Content Shields & Privacy
-            Section(
-                header: Text(L10n.tr("Content Shields & Privacy")),
-                footer: Text(L10n.tr("Apple WKContentRuleListStore provides hardware-accelerated ad, tracker, and annoyance blocking with zero JavaScript overhead."))
-            ) {
-                Toggle(L10n.tr("Block Invasive Ads (EasyList)"), isOn: $isAdBlockerEnabled)
-                Toggle(L10n.tr("Block Trackers & Telemetry (EasyPrivacy)"), isOn: $isTrackerBlockerEnabled)
-                Toggle(L10n.tr("Block Annoyances & Cookie Notices"), isOn: $isAnnoyanceBlockerEnabled)
-                Toggle(L10n.tr("Block Popups & Hijack Redirects"), isOn: $isPopupBlockerEnabled)
+            settingsDivider
 
-                NavigationLink {
-                    RedirectRulesSettingsView(viewModel: viewModel)
-                } label: {
-                    HStack {
-                        Label(L10n.tr("Redirect Blocklist & Allowlist"), systemImage: "arrow.triangle.branch")
-                        Spacer()
-                        let blockedCount = viewModel.appSettings.redirectBlockedDomains.count
-                        let allowedCount = viewModel.appSettings.redirectAllowedDomains.count
-                        if blockedCount > 0 || allowedCount > 0 {
-                            Text("\(blockedCount) / \(allowedCount)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
+            // Website Display
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.tr("Website Display"))
+                    .font(.subheadline.weight(.medium))
+
+                Picker(L10n.tr("Default Website Display Mode"), selection: $defaultWebsiteDisplayMode) {
+                    Text(L10n.tr("Mobile")).tag(BrowserWebsiteDisplayMode.mobile)
+                    Text(L10n.tr("Desktop")).tag(BrowserWebsiteDisplayMode.desktop)
                 }
+                .pickerStyle(.segmented)
+            }
 
+            settingsDivider
+
+            // Restore Tabs
+            Toggle(L10n.tr("Restore Tabs on Startup"), isOn: $restoreTabsOnLaunch)
+                .font(.subheadline.weight(.medium))
+        }
+    }
+
+    // MARK: - Privacy & Protection Card
+
+    private var privacyProtectionCard: some View {
+        BrowserSettingsGlassCard(
+            eyebrow: L10n.tr("Shield"),
+            title: L10n.tr("Privacy & Protection"),
+            systemImage: "shield.checkered",
+            tint: .green
+        ) {
+            Toggle(L10n.tr("Ad Blocker"), isOn: $isAdBlockerEnabled)
+                .font(.subheadline.weight(.medium))
+            settingsDivider
+            Toggle(L10n.tr("Tracker Blocker"), isOn: $isTrackerBlockerEnabled)
+                .font(.subheadline.weight(.medium))
+            settingsDivider
+            Toggle(L10n.tr("Annoyance Blocker"), isOn: $isAnnoyanceBlockerEnabled)
+                .font(.subheadline.weight(.medium))
+            settingsDivider
+            Toggle(L10n.tr("Popup Blocker"), isOn: $isPopupBlockerEnabled)
+                .font(.subheadline.weight(.medium))
+            settingsDivider
+
+            // Cookie Policy
+            HStack(spacing: 10) {
+                Text(L10n.tr("Third-party Cookies"))
+                    .font(.subheadline.weight(.medium))
+                Spacer()
                 Picker(L10n.tr("Cookie Policy"), selection: $cookiePolicy) {
                     ForEach(BrowserCookiePolicy.allCases) { policy in
                         Text(policy.displayName).tag(policy)
                     }
                 }
+                .pickerStyle(.menu)
+                .labelsHidden()
+            }
 
-                if !viewModel.appSettings.adBlockerWhitelistedDomains.isEmpty {
-                    HStack {
-                        Text(L10n.tr("Whitelisted Domains"))
-                        Spacer()
-                        Text(L10n.tr("%@ active", String(describing: viewModel.appSettings.adBlockerWhitelistedDomains.count)))
+            settingsDivider
+
+            // Redirect Rules Navigation Row
+            NavigationLink {
+                RedirectRulesSettingsView(viewModel: viewModel)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.triangle.branch")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.green)
+                        .frame(width: 22)
+                    Text(L10n.tr("Redirect Blocklist & Allowlist"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.primary)
+                    Spacer()
+                    let blockedCount = viewModel.appSettings.redirectBlockedDomains.count
+                    let allowedCount = viewModel.appSettings.redirectAllowedDomains.count
+                    if blockedCount > 0 || allowedCount > 0 {
+                        Text("\(blockedCount) / \(allowedCount)")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary.opacity(0.6))
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
 
-                Button {
-                    isShowingClearDataSheet = true
-                } label: {
-                    Label(L10n.tr("Clear Browsing Data..."), systemImage: "trash")
-                        .foregroundColor(.red)
+            if !viewModel.appSettings.adBlockerWhitelistedDomains.isEmpty {
+                settingsDivider
+                HStack {
+                    Text(L10n.tr("Whitelisted Domains"))
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                    Text(L10n.tr("%@ active", String(describing: viewModel.appSettings.adBlockerWhitelistedDomains.count)))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
             }
+        }
+    }
 
-    // Section 3 (Media Grabber / Sniffer) removed for App Store build
+    // MARK: - Reading Experience Card
 
-            // Section 4: Reader Mode Appearance
-            Section(
-                header: Text(L10n.tr("Reader Mode Appearance")),
-                footer: Text(L10n.tr("Customizes typography and color themes for distractive-free reader articles."))
-            ) {
-                Picker(L10n.tr("Reader Theme"), selection: $readerTheme) {
+    private var readingExperienceCard: some View {
+        BrowserSettingsGlassCard(
+            eyebrow: L10n.tr("Reader"),
+            title: L10n.tr("Reading Experience"),
+            systemImage: "book.closed",
+            tint: .orange
+        ) {
+            // Visual Reader Theme Selector
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.tr("Reader Theme"))
+                    .font(.subheadline.weight(.medium))
+
+                HStack(spacing: 10) {
                     ForEach(BrowserReaderTheme.allCases) { theme in
-                        Text(theme.displayName).tag(theme)
+                        let isSelected = readerTheme == theme
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                readerTheme = theme
+                            }
+                        } label: {
+                            VStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(themeSwatchColor(theme))
+                                    .frame(height: 34)
+                                    .overlay(
+                                        Text("Aa")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(themeTextColor(theme))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(
+                                                isSelected ? Color.accentColor : Color.primary.opacity(0.12),
+                                                lineWidth: isSelected ? 2 : 0.75
+                                            )
+                                    )
+                                Text(theme.displayName)
+                                    .font(.caption2.weight(isSelected ? .semibold : .regular))
+                                    .foregroundColor(isSelected ? .accentColor : .secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+            }
 
-                Picker(L10n.tr("Reader Font"), selection: $readerFontFamily) {
+            settingsDivider
+
+            // Font Family Preview Selector
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.tr("Font Family"))
+                    .font(.subheadline.weight(.medium))
+
+                HStack(spacing: 10) {
                     ForEach(BrowserReaderFontFamily.allCases) { font in
-                        Text(font.displayName).tag(font)
+                        let isSelected = readerFontFamily == font
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                readerFontFamily = font
+                            }
+                        } label: {
+                            VStack(spacing: 3) {
+                                Text("Aa")
+                                    .font(.system(size: 18, weight: .semibold, design: fontDesign(for: font)))
+                                    .foregroundColor(isSelected ? .accentColor : .primary)
+                                Text(shortFontLabel(for: font))
+                                    .font(.caption2.weight(isSelected ? .semibold : .regular))
+                                    .foregroundColor(isSelected ? .accentColor : .secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(
+                                        isSelected ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.06),
+                                        lineWidth: isSelected ? 1.25 : 0.75
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-
-                Stepper("Reader Font Size: \(Int(readerFontSize)) pt", value: $readerFontSize, in: 12...32, step: 1)
             }
 
-            // Section 5: Apply Settings Action
-            Section {
-                Button {
-                    saveSettings()
-                } label: {
-                    HStack {
-                        Spacer()
-                        Text(L10n.tr("Apply Browser Settings"))
-                            .bold()
-                        Spacer()
-                    }
+            settingsDivider
+
+            // Font Size Slider
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(L10n.tr("Font Size"))
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                    Text("\(Int(readerFontSize)) pt")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.accentColor)
+                        .monospacedDigit()
                 }
+
+                Slider(value: $readerFontSize, in: 12...32, step: 1)
             }
         }
-        .navigationTitle(L10n.tr("Browser Settings"))
-        .sheet(isPresented: $isShowingClearDataSheet) {
-            BrowserClearDataSheet(viewModel: BrowserViewModel(downloadDelegate: viewModel))
+    }
+
+    // MARK: - Data Management Card
+
+    private var dataManagementCard: some View {
+        BrowserSettingsGlassCard(
+            eyebrow: L10n.tr("Data"),
+            title: L10n.tr("Data Management"),
+            systemImage: "externaldrive",
+            tint: .purple
+        ) {
+            NavigationLink {
+                SearchEngineManagementView {
+                    loadCurrentSettings()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass.circle")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.purple)
+                        .frame(width: 22)
+                    Text(L10n.tr("Custom Search Engines"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.primary)
+                    Spacer()
+                    if !customSearchEngines.isEmpty {
+                        Text("\(customSearchEngines.count)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary.opacity(0.6))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            settingsDivider
+
+            Button(role: .destructive) {
+                isShowingClearDataSheet = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "trash")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.red)
+                        .frame(width: 22)
+                    Text(L10n.tr("Clear Browsing Data"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.red)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.red.opacity(0.55))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
-        .onAppear {
-            loadCurrentSettings()
+    }
+
+    private var settingsDivider: some View {
+        Divider()
+            .opacity(0.5)
+    }
+
+    private func themeSwatchColor(_ theme: BrowserReaderTheme) -> Color {
+        switch theme {
+        case .light: return Color(red: 0.99, green: 0.99, blue: 0.98)
+        case .sepia: return Color(red: 0.95, green: 0.90, blue: 0.80)
+        case .gray: return Color(red: 0.32, green: 0.33, blue: 0.35)
+        case .dark: return Color(red: 0.11, green: 0.12, blue: 0.14)
         }
-        .alert(L10n.tr("Browser Settings Applied"), isPresented: $showingSavedAlert) {
-            Button(L10n.tr("OK"), role: .cancel) {}
-        } message: {
-            Text(L10n.tr("Browser settings, including the default website display mode, have been updated."))
+    }
+
+    private func themeTextColor(_ theme: BrowserReaderTheme) -> Color {
+        switch theme {
+        case .light, .sepia: return Color(red: 0.15, green: 0.15, blue: 0.17)
+        case .gray, .dark: return .white
+        }
+    }
+
+    private func fontDesign(for family: BrowserReaderFontFamily) -> Font.Design {
+        switch family {
+        case .serif: return .serif
+        case .sansSerif: return .default
+        case .monospace: return .monospaced
+        }
+    }
+
+    private func shortFontLabel(for family: BrowserReaderFontFamily) -> String {
+        switch family {
+        case .serif: return L10n.tr("Serif")
+        case .sansSerif: return L10n.tr("Sans")
+        case .monospace: return L10n.tr("Mono")
         }
     }
 
@@ -235,12 +566,62 @@ public struct BrowserSettingsView: View {
             do {
                 try await viewModel.applySettings(updated)
                 NotificationCenter.default.post(name: .sdeBrowserWebsiteDisplaySettingsChanged, object: nil)
-                showingSavedAlert = true
+                savedToastTask?.cancel()
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    showSavedToast = true
+                }
+                savedToastTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_800_000_000)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeOut(duration: 0.22)) {
+                        showSavedToast = false
+                    }
+                }
             } catch {
                 NotificationCenter.default.post(name: .sdeBrowserWebsiteDisplaySettingsChanged, object: nil)
                 PipelineLogger.shared.log("[BrowserSettingsView] Failed to apply settings: \(error.localizedDescription)")
             }
         }
+    }
+}
+
+/// Rounded glass card container used by `BrowserSettingsView` for each setting category.
+private struct BrowserSettingsGlassCard<Content: View>: View {
+    let eyebrow: String
+    let title: String
+    let systemImage: String
+    let tint: Color
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Image(systemName: systemImage)
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(tint)
+                    Text(eyebrow.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(tint)
+                }
+                Text(title)
+                    .font(.headline)
+                    .foregroundColor(.primary)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                content()
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.ultraThinMaterial, in: shape)
+        .overlay(
+            shape
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 
