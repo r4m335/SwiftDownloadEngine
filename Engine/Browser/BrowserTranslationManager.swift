@@ -60,6 +60,20 @@ public final class BrowserTranslationManager: ObservableObject {
         translationError = message
     }
 
+    /// Resolves and stores the page's source language from a sample when manual translation
+    /// is invoked before automatic detection has run.
+    @discardableResult
+    public func resolveSourceLanguage(from sample: BrowserLanguageSample) -> String? {
+        if let existing = detectedLanguage?.languageCode, existing != "und" {
+            return existing
+        }
+        guard let detected = BrowserLanguageDetector.detect(from: sample) else {
+            return nil
+        }
+        detectedLanguage = detected
+        return detected.languageCode == "und" ? nil : detected.languageCode
+    }
+
     public var currentProviderID: String {
         provider.providerID
     }
@@ -300,15 +314,28 @@ public final class BrowserTranslationManager: ObservableObject {
                 return
             }
 
-            if let sourceCode = detectedLanguage?.languageCode {
-                guard let descriptor = BergamotModelCatalog.descriptor(for: sourceCode) else {
-                    translationError = BrowserTranslationError.unsupportedLanguage(sourceCode).localizedDescription
-                    return
-                }
-                if !modelManager.isModelInstalled(for: descriptor.sourceLanguage) {
-                    pendingModelDownload = descriptor
-                    return
-                }
+            if detectedLanguage == nil {
+                await detectLanguage(in: webView, isIncognito: isIncognito)
+                promptState = nil
+            }
+
+            guard let sourceCode = detectedLanguage?.languageCode, sourceCode != "und" else {
+                translationError = BrowserTranslationError.languageUndetermined.localizedDescription
+                return
+            }
+
+            if detectedLanguage?.isEnglish == true {
+                translationError = "This webpage appears to already be in English."
+                return
+            }
+
+            guard let descriptor = BergamotModelCatalog.descriptor(for: sourceCode) else {
+                translationError = BrowserTranslationError.unsupportedLanguage(sourceCode).localizedDescription
+                return
+            }
+            if !modelManager.isModelInstalled(for: descriptor.sourceLanguage) {
+                pendingModelDownload = descriptor
+                return
             }
         }
 

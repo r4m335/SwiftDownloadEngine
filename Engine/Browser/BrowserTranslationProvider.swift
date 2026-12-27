@@ -6,6 +6,8 @@ import FoundationNetworking
 public enum BrowserTranslationError: Error, LocalizedError, Sendable, Equatable {
     case providerNotConfigured
     case engineUnavailable
+    case languageUndetermined
+    case engineFailed(String)
     case unsupportedLanguage(String)
     case modelNotInstalled(String)
     case firstUseNoticeRequired
@@ -21,6 +23,10 @@ public enum BrowserTranslationError: Error, LocalizedError, Sendable, Equatable 
             return "No translation service endpoint is configured."
         case .engineUnavailable:
             return "The on-device translation engine is unavailable in this build."
+        case .languageUndetermined:
+            return "Could not determine this webpage's language."
+        case .engineFailed(let message):
+            return "On-device translation failed: \(message)"
         case .unsupportedLanguage(let code):
             return "On-device translation to English is not yet available for \(BrowserLanguageDetector.displayName(for: code))."
         case .modelNotInstalled(let code):

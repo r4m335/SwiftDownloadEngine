@@ -1643,6 +1643,10 @@ extension BrowserViewModel {
         let isIncognito = isCurrentTabIncognito
         translationPrompt = nil
         isTranslatingPage = true
+        if translationManager.detectedLanguage == nil {
+            await translationManager.detectLanguage(in: webView, isIncognito: isIncognito)
+            translationManager.dismissPrompt()
+        }
         await translationManager.translatePage(in: webView, isIncognito: isIncognito)
         syncTranslationState()
         #endif

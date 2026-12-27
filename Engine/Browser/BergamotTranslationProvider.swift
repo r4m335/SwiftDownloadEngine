@@ -60,8 +60,9 @@ public final class BergamotTranslationProvider: BrowserTranslationProvider, @unc
 
     public func translateBatch(_ texts: [String], from sourceLanguage: String?) async throws -> [String] {
         guard !texts.isEmpty else { return [] }
-        guard let normalizedCode = BergamotModelCatalog.normalizeLanguageCode(sourceLanguage) else {
-            throw BrowserTranslationError.unsupportedLanguage("und")
+        guard let normalizedCode = BergamotModelCatalog.normalizeLanguageCode(sourceLanguage),
+              normalizedCode != "und" else {
+            throw BrowserTranslationError.languageUndetermined
         }
         guard BergamotModelCatalog.isSupported(normalizedCode) else {
             throw BrowserTranslationError.unsupportedLanguage(normalizedCode)
@@ -101,7 +102,7 @@ public final class BergamotTranslationProvider: BrowserTranslationProvider, @unc
                 } catch let error as BrowserTranslationError {
                     continuation.resume(throwing: error)
                 } catch {
-                    continuation.resume(throwing: BrowserTranslationError.networkFailed(error.localizedDescription))
+                    continuation.resume(throwing: BrowserTranslationError.engineFailed(error.localizedDescription))
                 }
             }
         }

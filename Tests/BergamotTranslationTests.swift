@@ -105,6 +105,41 @@ final class BergamotTranslationTests: XCTestCase {
         }
     }
 
+    func testBergamotProviderRejectsUndeterminedLanguage() async {
+        let provider = BergamotTranslationProvider { _ in nil }
+        for code in [nil, "", "und"] {
+            do {
+                _ = try await provider.translateBatch(["Hola"], from: code)
+                XCTFail("Expected languageUndetermined error for \(String(describing: code))")
+            } catch let error as BrowserTranslationError {
+                XCTAssertEqual(error, .languageUndetermined)
+            } catch {
+                XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testEngineFailedErrorDoesNotReportNetworkFailure() {
+        let description = BrowserTranslationError.engineFailed("Failed to mmap model").localizedDescription
+        XCTAssertTrue(description.contains("On-device translation failed"))
+        XCTAssertFalse(description.lowercased().contains("network"))
+    }
+
+    @MainActor
+    func testResolveSourceLanguageBeforeManualTranslation() {
+        let manager = BrowserTranslationManager()
+        XCTAssertNil(manager.detectedLanguage)
+
+        let sample = BrowserLanguageSample(
+            htmlLang: "es",
+            httpContentLanguage: nil,
+            visibleText: "Hola, bienvenido a nuestro sitio web con mucha información útil para todos."
+        )
+        let resolved = manager.resolveSourceLanguage(from: sample)
+        XCTAssertEqual(resolved, "es")
+        XCTAssertEqual(manager.detectedLanguage?.languageCode, "es")
+    }
+
     @MainActor
     func testBrowserTranslationManagerDefaultsToBergamotNotCloudHTTP() {
         let manager = BrowserTranslationManager()
