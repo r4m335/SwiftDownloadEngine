@@ -41,58 +41,111 @@ public struct BrowserPDFLibraryView: View {
 
     public var body: some View {
         NavigationView {
-            VStack(spacing: 0) {
-                Picker("PDF Library", selection: $section) {
-                    ForEach(BrowserPDFLibrarySection.allCases) { value in
-                        Text(value.rawValue.capitalized).tag(value)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding()
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                List {
-                    if !folders.isEmpty {
-                        Section("Folders") {
-                            ForEach(folders) { folder in
-                                NavigationLink {
-                                    folderContents(folder)
-                                } label: {
-                                    Label(folder.name, systemImage: "folder")
+                VStack(spacing: 0) {
+                    Picker("PDF Library", selection: $section) {
+                        ForEach(BrowserPDFLibrarySection.allCases) { value in
+                            Text(value.rawValue.capitalized).tag(value)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if !folders.isEmpty {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("FOLDERS")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundColor(.secondary)
+                                        .padding(.horizontal, 4)
+
+                                    VStack(spacing: 0) {
+                                        ForEach(Array(folders.enumerated()), id: \.element.id) { index, folder in
+                                            NavigationLink {
+                                                folderContents(folder)
+                                            } label: {
+                                                HStack(spacing: 12) {
+                                                    Image(systemName: "folder.fill")
+                                                        .foregroundColor(.accentColor)
+                                                    Text(folder.name)
+                                                        .font(.subheadline.weight(.medium))
+                                                        .foregroundColor(.primary)
+                                                    Spacer()
+                                                    Image(systemName: "chevron.right")
+                                                        .font(.caption.weight(.semibold))
+                                                        .foregroundColor(.secondary.opacity(0.6))
+                                                }
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 12)
+                                                .contentShape(Rectangle())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .contextMenu {
+                                                Button("Rename") {
+                                                    renameEntry = nil
+                                                    renameText = folder.name
+                                                    renameFolderTarget = folder
+                                                }
+                                                Button("Delete Folder", role: .destructive) {
+                                                    perform { try store.deleteFolder(id: folder.id) }
+                                                }
+                                            }
+
+                                            if index < folders.count - 1 {
+                                                Divider().opacity(0.5).padding(.leading, 44)
+                                            }
+                                        }
+                                    }
+                                    .modifier(PDFLibraryGlassCardModifier())
                                 }
-                                .contextMenu {
-                                    Button("Rename") {
-                                        renameEntry = nil
-                                        renameText = folder.name
-                                        renameFolderTarget = folder
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(section.rawValue.uppercased())
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 4)
+
+                                if entries.isEmpty {
+                                    VStack(spacing: 10) {
+                                        Image(systemName: "doc.richtext")
+                                            .font(.system(size: 32))
+                                            .foregroundColor(.secondary)
+                                        Text("No PDFs in this section.")
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundColor(.secondary)
                                     }
-                                    Button("Delete Folder", role: .destructive) {
-                                        perform { try store.deleteFolder(id: folder.id) }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(28)
+                                    .modifier(PDFLibraryGlassCardModifier())
+                                } else {
+                                    VStack(spacing: 0) {
+                                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                                            entryRow(entry)
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 10)
+                                            if index < entries.count - 1 {
+                                                Divider().opacity(0.5).padding(.leading, 68)
+                                            }
+                                        }
                                     }
+                                    .modifier(PDFLibraryGlassCardModifier())
                                 }
                             }
                         }
-                    }
-
-                    Section(section.rawValue.capitalized) {
-                        if entries.isEmpty {
-                            Text("No PDFs in this section.")
-                                .foregroundColor(.secondary)
-                        } else {
-                            ForEach(entries) { entry in
-                                entryRow(entry)
-                            }
-                            .onDelete { offsets in
-                                let ids = Set(offsets.map { entries[$0].id })
-                                perform { try store.removeFromLibrary(entryIDs: ids) }
-                            }
-                        }
+                        .padding(16)
                     }
                 }
-                #if os(iOS)
-                .listStyle(.insetGrouped)
-                #endif
             }
             .navigationTitle("PDF Library")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -205,10 +258,45 @@ public struct BrowserPDFLibraryView: View {
 
     @ViewBuilder
     private func folderContents(_ folder: BrowserPDFLibraryFolder) -> some View {
-        List(store.loadEntries().filter { $0.folderID == folder.id }) { entry in
-            entryRow(entry)
+        let folderEntries = store.loadEntries().filter { $0.folderID == folder.id }
+        ZStack {
+            FilesGlassBackdrop()
+                .ignoresSafeArea()
+
+            ScrollView {
+                if folderEntries.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 32))
+                            .foregroundColor(.secondary)
+                        Text("No PDFs in this folder.")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(28)
+                    .modifier(PDFLibraryGlassCardModifier())
+                    .padding(16)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(folderEntries.enumerated()), id: \.element.id) { index, entry in
+                            entryRow(entry)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                            if index < folderEntries.count - 1 {
+                                Divider().opacity(0.5).padding(.leading, 68)
+                            }
+                        }
+                    }
+                    .modifier(PDFLibraryGlassCardModifier())
+                    .padding(16)
+                }
+            }
         }
         .navigationTitle(folder.name)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 
     private func entryRow(_ entry: BrowserPDFLibraryEntry) -> some View {
@@ -319,29 +407,65 @@ private struct BrowserPDFInfoView: View {
 
     var body: some View {
         NavigationView {
-            List {
-                infoRow("Name", entry.title)
-                infoRow("Pages", "\(entry.pageCount)")
-                infoRow("Size", ByteCountFormatter.string(fromByteCount: entry.fileSizeBytes, countStyle: .file))
-                infoRow("Added", entry.addedAt.formatted(date: .abbreviated, time: .shortened))
-                infoRow("Source", entry.source.rawValue.capitalized)
-                if let author = entry.author, !author.isEmpty {
-                    infoRow("Author", author)
-                }
-                if let subject = entry.subject, !subject.isEmpty {
-                    infoRow("Subject", subject)
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: 12) {
+                        infoRow("Name", entry.title)
+                        Divider().opacity(0.5)
+                        infoRow("Pages", "\(entry.pageCount)")
+                        Divider().opacity(0.5)
+                        infoRow("Size", ByteCountFormatter.string(fromByteCount: entry.fileSizeBytes, countStyle: .file))
+                        Divider().opacity(0.5)
+                        infoRow("Added", entry.addedAt.formatted(date: .abbreviated, time: .shortened))
+                        Divider().opacity(0.5)
+                        infoRow("Source", entry.source.rawValue.capitalized)
+                        if let author = entry.author, !author.isEmpty {
+                            Divider().opacity(0.5)
+                            infoRow("Author", author)
+                        }
+                        if let subject = entry.subject, !subject.isEmpty {
+                            Divider().opacity(0.5)
+                            infoRow("Subject", subject)
+                        }
+                    }
+                    .padding(16)
+                    .modifier(PDFLibraryGlassCardModifier())
+                    .padding(16)
                 }
             }
             .navigationTitle("Document Info")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
         }
     }
 
     private func infoRow(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title)
+                .font(.subheadline)
             Spacer()
-            Text(value).foregroundColor(.secondary).multilineTextAlignment(.trailing)
+            Text(value)
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.trailing)
         }
+    }
+}
+
+private struct PDFLibraryGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 
