@@ -9,29 +9,49 @@ import WebKit
 /// Detects infinite or malicious redirect loops within provisional browser navigations.
 @MainActor
 public final class BrowserRedirectLoopDetector {
-    private var history: [(url: URL, timestamp: Date)] = []
+    private var history: [(url: URL, canonicalKey: String, timestamp: Date)] = []
     public let maxHops: Int
     public let timeWindowSeconds: TimeInterval
 
-    public init(maxHops: Int = 6, timeWindowSeconds: TimeInterval = 4.0) {
+    public init(maxHops: Int = 10, timeWindowSeconds: TimeInterval = 4.0) {
         self.maxHops = maxHops
         self.timeWindowSeconds = timeWindowSeconds
+    }
+
+    /// Normalizes a URL to scheme + host + path + query (ignoring fragment and non-root trailing slash)
+    /// so distinct pages on the same domain are not mistaken for the same redirect target.
+    private static func canonicalKey(for url: URL) -> String {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url.absoluteString.lowercased()
+        }
+        components.scheme = components.scheme?.lowercased()
+        components.host = components.host?.lowercased()
+        components.fragment = nil
+        if components.path.count > 1 && components.path.hasSuffix("/") {
+            components.path.removeLast()
+        }
+        return components.string ?? url.absoluteString.lowercased()
     }
 
     /// Records a navigation attempt. Returns `(isLoopDetected: Bool, reason: String?)`.
     public func recordNavigation(url: URL) -> (isLoopDetected: Bool, reason: String?) {
         let now = Date()
-        history.append((url: url, timestamp: now))
+        let currentKey = Self.canonicalKey(for: url)
 
         // Prune entries older than the evaluation window
         let cutoff = now.addingTimeInterval(-timeWindowSeconds)
         history.removeAll { $0.timestamp < cutoff }
 
-        // Condition A: Ping-pong / cyclical redirect loop (e.g. A -> B -> A -> B -> A)
-        let normalizedHistory = history.map { BrowserDomainMatcher.normalizeDomain($0.url.absoluteString) }
-        let currentNormalized = BrowserDomainMatcher.normalizeDomain(url.absoluteString)
-        let occurrences = normalizedHistory.filter { $0 == currentNormalized }.count
+        // Deduplicate back-to-back reports of the exact same URL within 100ms
+        // (e.g. overlapping WebKit provisional/policy callbacks for one redirect hop).
+        if let last = history.last, last.canonicalKey == currentKey, now.timeIntervalSince(last.timestamp) < 0.1 {
+            return (false, nil)
+        }
 
+        history.append((url: url, canonicalKey: currentKey, timestamp: now))
+
+        // Condition A: Ping-pong / cyclical redirect loop to the exact same URL (e.g. A -> B -> A -> B -> A)
+        let occurrences = history.filter { $0.canonicalKey == currentKey }.count
         if occurrences >= 3 {
             let host = url.host ?? url.absoluteString
             return (

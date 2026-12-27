@@ -492,9 +492,6 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!
     ) {
         hasPendingServerRedirect = true
-        if let url = webView.url {
-            _ = redirectLoopDetector.recordNavigation(url: url)
-        }
         PipelineLogger.shared.log(stage: .browser, message: "[NavDiag] serverRedirect url=\(navDiagLabel(for: webView.url)) lastReload=\(lastProgrammaticReloadURL != nil)")
         BrowserDiagnosticLogger.shared.log(
             category: .redirect,

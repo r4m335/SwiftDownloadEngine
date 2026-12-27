@@ -130,6 +130,21 @@ final class BrowserPrivacyAndSecurityTests: XCTestCase {
         XCTAssertTrue(loopAttempt.reason?.contains("Cyclical redirect loop") == true)
     }
 
+    func testRedirectLoopDetectorAllowsDifferentPathsOnSameDomain() {
+        let detector = BrowserRedirectLoopDetector(maxHops: 10, timeWindowSeconds: 4.0)
+
+        let steps = [
+            "https://asiaflix.net/",
+            "https://asiaflix.net/login",
+            "https://asiaflix.net/home",
+            "https://asiaflix.net/browse?page=1"
+        ]
+        for raw in steps {
+            let result = detector.recordNavigation(url: URL(string: raw)!)
+            XCTAssertFalse(result.isLoopDetected, "Distinct path \(raw) on same domain must not trigger loop detection")
+        }
+    }
+
     // MARK: - 5. Suspicious Download Security Inspector Tests
 
     func testSuspiciousDownloadEvaluation() {
