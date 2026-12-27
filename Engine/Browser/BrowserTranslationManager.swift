@@ -19,11 +19,15 @@ public final class BrowserTranslationManager: ObservableObject {
     @Published public private(set) var isTranslating: Bool = false
     @Published public private(set) var translationProgress: Double = 0
     @Published public private(set) var translationError: String?
+    @Published public var isShowingFirstUseNotice: Bool = false
+    @Published public var pendingModelDownload: BergamotModelDescriptor?
     @Published public var preferences: BrowserTranslationPreferences
 
+    public let modelManager: BergamotModelManager
     private let preferencesStore: BrowserTranslationPreferencesStore
     private let cache: BrowserTranslationCache
     private var provider: any BrowserTranslationProvider
+    private let usesCustomProvider: Bool
     private var promptedURLs: Set<String> = []
     private var activeTranslationTask: Task<Void, Never>?
 
@@ -32,16 +36,82 @@ public final class BrowserTranslationManager: ObservableObject {
     public init(
         preferencesStore: BrowserTranslationPreferencesStore = BrowserTranslationPreferencesStore(),
         cache: BrowserTranslationCache = BrowserTranslationCache(),
-        provider: any BrowserTranslationProvider = BrowserTranslationService()
+        modelManager: BergamotModelManager = BergamotModelManager(),
+        provider: (any BrowserTranslationProvider)? = nil
     ) {
         self.preferencesStore = preferencesStore
         self.cache = cache
-        self.provider = provider
+        self.modelManager = modelManager
+        if let provider {
+            self.provider = provider
+            self.usesCustomProvider = true
+        } else {
+            let modelsDir = modelManager.modelsDirectory
+            self.provider = BergamotTranslationProvider { sourceLang in
+                Self.resolveInstalledModelFiles(for: sourceLang, in: modelsDir)
+            }
+            self.usesCustomProvider = false
+        }
         self.preferences = preferencesStore.load()
+    }
+
+    public var currentProviderID: String {
+        provider.providerID
     }
 
     public func setProvider(_ provider: any BrowserTranslationProvider) {
         self.provider = provider
+    }
+
+    public func acceptFirstUseNotice() {
+        modelManager.acceptFirstUseNotice()
+        isShowingFirstUseNotice = false
+    }
+
+    public func dismissFirstUseNotice() {
+        isShowingFirstUseNotice = false
+    }
+
+    public func dismissModelDownload() {
+        pendingModelDownload = nil
+    }
+
+    public func unloadTranslationModel() {
+        if let bergamot = provider as? BergamotTranslationProvider {
+            bergamot.unloadModel()
+        }
+    }
+
+    private nonisolated static func resolveInstalledModelFiles(
+        for sourceLanguage: String,
+        in modelsDirectory: URL
+    ) -> BergamotModelFiles? {
+        guard let descriptor = BergamotModelCatalog.descriptor(for: sourceLanguage) else {
+            return nil
+        }
+        let fm = FileManager.default
+        let dir = modelsDirectory.appendingPathComponent(descriptor.pairCode, isDirectory: true)
+        let modelURL = dir.appendingPathComponent(descriptor.modelFileName)
+        let vocabURL = dir.appendingPathComponent(descriptor.vocabFileName)
+        let shortlistURL = dir.appendingPathComponent(descriptor.shortlistFileName)
+
+        for url in [modelURL, vocabURL, shortlistURL] {
+            guard fm.fileExists(atPath: url.path),
+                  let attrs = try? fm.attributesOfItem(atPath: url.path),
+                  let size = attrs[.size] as? NSNumber,
+                  size.int64Value > 0 else {
+                return nil
+            }
+        }
+
+        return BergamotModelFiles(
+            sourceLanguage: descriptor.sourceLanguage,
+            targetLanguage: descriptor.targetLanguage,
+            directoryURL: dir,
+            modelURL: modelURL,
+            vocabURL: vocabURL,
+            shortlistURL: shortlistURL
+        )
     }
 
     public func resetForNavigation() {
@@ -218,6 +288,25 @@ public final class BrowserTranslationManager: ObservableObject {
         activeTranslationTask?.cancel()
         promptState = nil
         translationError = nil
+
+        if !usesCustomProvider {
+            if !modelManager.hasAcceptedFirstUseNotice {
+                isShowingFirstUseNotice = true
+                return
+            }
+
+            if let sourceCode = detectedLanguage?.languageCode {
+                guard let descriptor = BergamotModelCatalog.descriptor(for: sourceCode) else {
+                    translationError = BrowserTranslationError.unsupportedLanguage(sourceCode).localizedDescription
+                    return
+                }
+                if !modelManager.isModelInstalled(for: descriptor.sourceLanguage) {
+                    pendingModelDownload = descriptor
+                    return
+                }
+            }
+        }
+
         isTranslating = true
         translationProgress = 0
 
@@ -245,6 +334,18 @@ public final class BrowserTranslationManager: ObservableObject {
             translationError = BrowserTranslationError.cancelled.localizedDescription
         } catch {
             // Keep original webpage intact on error
+            translationError = error.localizedDescription
+        }
+    }
+
+    public func confirmModelDownloadAndTranslate(in webView: WKWebView, isIncognito: Bool) async {
+        guard let descriptor = pendingModelDownload else { return }
+        pendingModelDownload = nil
+        translationError = nil
+        do {
+            _ = try await modelManager.downloadModel(for: descriptor.sourceLanguage)
+            await translatePage(in: webView, isIncognito: isIncognito)
+        } catch {
             translationError = error.localizedDescription
         }
     }

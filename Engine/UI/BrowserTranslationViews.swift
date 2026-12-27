@@ -158,16 +158,134 @@ public struct BrowserTranslationToolbar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.ultraThinMaterial)
+        .sheet(isPresented: $manager.isShowingFirstUseNotice) {
+            BergamotFirstUseNoticeSheet(
+                onContinue: {
+                    manager.acceptFirstUseNotice()
+                    onTranslateAgain()
+                },
+                onNotNow: {
+                    manager.dismissFirstUseNotice()
+                }
+            )
+        }
+        .alert(
+            "Download Translation Model?",
+            isPresented: Binding(
+                get: { manager.pendingModelDownload != nil },
+                set: { if !$0 { manager.dismissModelDownload() } }
+            ),
+            presenting: manager.pendingModelDownload
+        ) { descriptor in
+            Button("Download (\(descriptor.formattedEstimatedSize))") {
+                onTranslateAgain()
+            }
+            Button("Not Now", role: .cancel) {
+                manager.dismissModelDownload()
+            }
+        } message: { descriptor in
+            Text("To translate \(descriptor.displayName) webpages offline, download the \(descriptor.displayName) → English model (approximately \(descriptor.formattedEstimatedSize)). Webpage content stays on your device.")
+        }
+    }
+}
+
+public struct BergamotFirstUseNoticeSheet: View {
+    let onContinue: () -> Void
+    let onNotNow: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    public init(onContinue: @escaping () -> Void, onNotNow: @escaping () -> Void) {
+        self.onContinue = onContinue
+        self.onNotNow = onNotNow
+    }
+
+    public var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("SwiftDownloadEngine uses an on-device translation engine to translate webpages into English.")
+                        .font(.body)
+
+                    Text("Please be aware:")
+                        .font(.subheadline.weight(.semibold))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        noticeBullet("Translation models must be downloaded before use.")
+                        noticeBullet("Model downloads require an internet connection.")
+                        noticeBullet("Downloaded models occupy storage space on your device.")
+                        noticeBullet("Translation happens locally. Webpage content is not sent to an external translation service.")
+                        noticeBullet("Translation quality may vary depending on the language and webpage.")
+                        noticeBullet("Translation can temporarily increase memory usage and battery consumption.")
+                        noticeBullet("Some languages and webpage content may not be supported.")
+                    }
+
+                    Text("You can manage or remove downloaded translation models in Browser Settings.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    Text("By continuing, you acknowledge these limitations and agree to use the offline translation feature.")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.top, 4)
+
+                    HStack(spacing: 12) {
+                        Button {
+                            onNotNow()
+                            dismiss()
+                        } label: {
+                            Text("Not Now")
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(Color.secondary.opacity(0.15))
+                                .foregroundColor(.primary)
+                                .cornerRadius(10)
+                        }
+
+                        Button {
+                            onContinue()
+                            dismiss()
+                        } label: {
+                            Text("Continue")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(Color.accentColor)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                        }
+                    }
+                    .padding(.top, 8)
+                }
+                .padding(20)
+            }
+            .navigationTitle("Before You Translate")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
+    }
+
+    private func noticeBullet(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text("•")
+                .font(.subheadline.weight(.bold))
+                .foregroundColor(.accentColor)
+            Text(text)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+        }
     }
 }
 
 public struct BrowserTranslationSettingsSheet: View {
     @ObservedObject var manager: BrowserTranslationManager
+    @ObservedObject private var modelManager: BergamotModelManager
     let isIncognito: Bool
     @Environment(\.dismiss) private var dismiss
+    @State private var showingNoticeReview: Bool = false
 
     public init(manager: BrowserTranslationManager, isIncognito: Bool) {
         self.manager = manager
+        self.modelManager = manager.modelManager
         self.isIncognito = isIncognito
     }
 
@@ -191,6 +309,71 @@ public struct BrowserTranslationSettingsSheet: View {
                             manager.savePreferences(copy, isIncognito: isIncognito)
                         }
                     ))
+                    Button("Review Offline Translation Notice") {
+                        showingNoticeReview = true
+                    }
+                }
+
+                Section {
+                    HStack {
+                        Text("Downloaded Storage")
+                        Spacer()
+                        Text(modelManager.formattedTotalStorage)
+                            .foregroundColor(.secondary)
+                    }
+
+                    ForEach(BergamotModelCatalog.models) { descriptor in
+                        let isInstalled = modelManager.installedLanguageCodes.contains(descriptor.sourceLanguage)
+                        let isDownloading = modelManager.activeDownloads.contains(descriptor.sourceLanguage)
+                        let progress = modelManager.downloadProgress[descriptor.sourceLanguage] ?? 0
+
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(descriptor.displayName) → English")
+                                    .font(.subheadline)
+                                if let error = modelManager.downloadErrors[descriptor.sourceLanguage] {
+                                    Text(error)
+                                        .font(.caption2)
+                                        .foregroundColor(.red)
+                                        .lineLimit(2)
+                                } else {
+                                    Text(isInstalled ? "Installed • Offline ready" : "~\(descriptor.formattedEstimatedSize) • \(descriptor.license)")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if isDownloading {
+                                ProgressView(value: progress)
+                                    .frame(width: 48)
+                                Button("Cancel") {
+                                    modelManager.cancelDownload(for: descriptor.sourceLanguage)
+                                }
+                                .font(.caption)
+                                .foregroundColor(.red)
+                            } else if isInstalled {
+                                Button(role: .destructive) {
+                                    manager.unloadTranslationModel()
+                                    modelManager.removeModel(for: descriptor.sourceLanguage)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
+                            } else {
+                                Button("Download") {
+                                    Task {
+                                        _ = try? await modelManager.downloadModel(for: descriptor.sourceLanguage)
+                                    }
+                                }
+                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Offline Models (Bergamot)")
+                } footer: {
+                    Text("Models are downloaded on demand and stored locally. Webpage text is translated on-device and never sent to an external translation service.")
                 }
 
                 Section("Never Translate Languages") {
@@ -236,6 +419,17 @@ public struct BrowserTranslationSettingsSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showingNoticeReview) {
+                BergamotFirstUseNoticeSheet(
+                    onContinue: {
+                        modelManager.acceptFirstUseNotice()
+                        showingNoticeReview = false
+                    },
+                    onNotNow: {
+                        showingNoticeReview = false
+                    }
+                )
             }
         }
     }

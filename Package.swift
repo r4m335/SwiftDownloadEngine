@@ -24,7 +24,8 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/mtgto/Unrar.swift.git", from: "0.5.4"),
-        .package(url: "https://github.com/mpvkit/MPVKit.git", from: "1.0.0")
+        .package(url: "https://github.com/mpvkit/MPVKit.git", from: "1.0.0"),
+        .package(url: "https://github.com/marcosholgado/translate-kit.git", from: "0.1.0")
     ],
     targets: [
         .target(
@@ -36,7 +37,8 @@ let package = Package(
             dependencies: [
                 "DownloadLiveActivityKit",
                 .product(name: "Unrar", package: "Unrar.swift"),
-                .product(name: "MPVKit", package: "MPVKit")
+                .product(name: "MPVKit", package: "MPVKit"),
+                .product(name: "TranslateKit", package: "translate-kit")
             ],
             path: "Engine",
             swiftSettings: engineSwiftSettings

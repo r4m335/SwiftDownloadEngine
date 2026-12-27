@@ -5,6 +5,11 @@ import FoundationNetworking
 
 public enum BrowserTranslationError: Error, LocalizedError, Sendable, Equatable {
     case providerNotConfigured
+    case engineUnavailable
+    case unsupportedLanguage(String)
+    case modelNotInstalled(String)
+    case firstUseNoticeRequired
+    case insufficientStorage(requiredBytes: Int64, availableBytes: Int64)
     case noTranslatableContent
     case networkFailed(String)
     case invalidResponse
@@ -14,6 +19,19 @@ public enum BrowserTranslationError: Error, LocalizedError, Sendable, Equatable 
         switch self {
         case .providerNotConfigured:
             return "No translation service endpoint is configured."
+        case .engineUnavailable:
+            return "The on-device translation engine is unavailable in this build."
+        case .unsupportedLanguage(let code):
+            return "On-device translation to English is not yet available for \(BrowserLanguageDetector.displayName(for: code))."
+        case .modelNotInstalled(let code):
+            return "Download the \(BrowserLanguageDetector.displayName(for: code)) translation model to translate this page offline."
+        case .firstUseNoticeRequired:
+            return "Please review and accept the offline translation notice before translating."
+        case .insufficientStorage(let required, let available):
+            let fmt = ByteCountFormatter()
+            fmt.allowedUnits = [.useMB, .useGB]
+            fmt.countStyle = .file
+            return "Not enough storage space to download this model (need \(fmt.string(fromByteCount: required)), \(fmt.string(fromByteCount: available)) available)."
         case .noTranslatableContent:
             return "No translatable text was found on this webpage."
         case .networkFailed(let message):
