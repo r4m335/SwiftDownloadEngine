@@ -755,6 +755,26 @@ public struct BrowserTabSwitcherView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.tr("New Tab"))
+
+            Spacer()
+
+            // Far Right: Done / Close Tab Switcher (checkmark icon circle)
+            Button {
+                viewModel.dismissTabSwitcher()
+                dismiss()
+            } label: {
+                Image(systemName: "checkmark")
+                    .scaledFont(size: 18, weight: .bold)
+                    .foregroundColor(.primary)
+                    .frame(width: 48, height: 48)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.primary.opacity(0.16), lineWidth: 0.75)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.tr("Done"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
