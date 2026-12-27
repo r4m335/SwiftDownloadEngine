@@ -309,16 +309,35 @@ public final class BergamotModelManager: ObservableObject {
     /// Exposed internally for testing gzip decompression without network access.
     internal nonisolated static func decompressGzipFile(from sourceURL: URL, to destinationURL: URL) throws {
         #if canImport(zlib)
+        // Verify gzip magic bytes (1F 8B) first because gzopen() otherwise passes
+        // non-gzip data straight through as uncompressed bytes.
+        let headerHandle = try FileHandle(forReadingFrom: sourceURL)
+        let magic = (try? headerHandle.read(upToCount: 2)) ?? Data()
+        try? headerHandle.close()
+        guard magic.count == 2, magic[magic.startIndex] == 0x1F, magic[magic.startIndex + 1] == 0x8B else {
+            throw BrowserTranslationError.invalidResponse
+        }
+
         guard let input = gzopen(sourceURL.path, "rb") else {
             throw BrowserTranslationError.networkFailed("Unable to open downloaded archive \(sourceURL.lastPathComponent).")
         }
         defer { gzclose(input) }
 
+        guard gzdirect(input) == 0 else {
+            throw BrowserTranslationError.invalidResponse
+        }
+
         FileManager.default.createFile(atPath: destinationURL.path, contents: nil)
         guard let output = try? FileHandle(forWritingTo: destinationURL) else {
             throw BrowserTranslationError.networkFailed("Unable to write model file \(destinationURL.lastPathComponent).")
         }
-        defer { try? output.close() }
+        var succeeded = false
+        defer {
+            try? output.close()
+            if !succeeded {
+                try? FileManager.default.removeItem(at: destinationURL)
+            }
+        }
 
         let bufferSize = 64 * 1024
         var buffer = [UInt8](repeating: 0, count: bufferSize)
@@ -330,11 +349,17 @@ public final class BergamotModelManager: ObservableObject {
             if bytesRead > 0 {
                 output.write(Data(buffer[0..<Int(bytesRead)]))
             } else if bytesRead == 0 {
+                var errNum: Int32 = Z_OK
+                _ = gzerror(input, &errNum)
+                guard gzeof(input) != 0, (errNum == Z_OK || errNum == Z_STREAM_END) else {
+                    throw BrowserTranslationError.invalidResponse
+                }
                 break
             } else {
                 throw BrowserTranslationError.invalidResponse
             }
         }
+        succeeded = true
         #else
         throw BrowserTranslationError.engineUnavailable
         #endif

@@ -150,11 +150,28 @@ final class BergamotTranslationTests: XCTestCase {
         let tempDir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
+        // 1. Non-gzip bytes (no 1F 8B header)
         let corruptURL = tempDir.appendingPathComponent("corrupt.bin.gz")
         let outURL = tempDir.appendingPathComponent("out.bin")
         try Data([0xDE, 0xAD, 0xBE, 0xEF]).write(to: corruptURL)
-
         XCTAssertThrowsError(try BergamotModelManager.decompressGzipFile(from: corruptURL, to: outURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outURL.path))
+
+        // 2. Truncated valid gzip stream
+        let validGzip = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAAEAMtIzcnJV0hKLUpPzM0vAQD2sEj4DgAAAA=="))
+        let truncatedURL = tempDir.appendingPathComponent("truncated.bin.gz")
+        try validGzip.prefix(validGzip.count - 6).write(to: truncatedURL)
+        XCTAssertThrowsError(try BergamotModelManager.decompressGzipFile(from: truncatedURL, to: outURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outURL.path))
+
+        // 3. Corrupted compressed payload with valid 1F 8B header
+        var mutated = validGzip
+        mutated[12] ^= 0xFF
+        mutated[13] ^= 0xFF
+        let mutatedURL = tempDir.appendingPathComponent("mutated.bin.gz")
+        try mutated.write(to: mutatedURL)
+        XCTAssertThrowsError(try BergamotModelManager.decompressGzipFile(from: mutatedURL, to: outURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outURL.path))
     }
 }
 
