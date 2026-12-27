@@ -190,46 +190,49 @@ public struct BrowserView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .coordinateSpace(name: "browserContent")
             .overlay {
-                GeometryReader { geometry in
-                    HStack(spacing: 0) {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .frame(width: 32)
-                            .highPriorityGesture(
-                                DragGesture(
-                                    minimumDistance: 12,
-                                    coordinateSpace: .named("browserContent")
-                                )
-                                .onEnded { value in
-                                    viewModel.handleEdgeGesture(
-                                        startX: value.startLocation.x,
-                                        translationX: value.translation.width,
-                                        containerWidth: geometry.size.width,
-                                        modalPresented: isModalPresented
+                if !isModalPresented {
+                    GeometryReader { geometry in
+                        HStack(spacing: 0) {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .frame(width: 32)
+                                .highPriorityGesture(
+                                    DragGesture(
+                                        minimumDistance: 12,
+                                        coordinateSpace: .named("browserContent")
                                     )
-                                }
-                            )
-
-                        Spacer(minLength: 0)
-
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .frame(width: 32)
-                            .highPriorityGesture(
-                                DragGesture(
-                                    minimumDistance: 12,
-                                    coordinateSpace: .named("browserContent")
+                                    .onEnded { value in
+                                        viewModel.handleEdgeGesture(
+                                            startX: value.startLocation.x,
+                                            translationX: value.translation.width,
+                                            containerWidth: geometry.size.width,
+                                            modalPresented: isModalPresented
+                                        )
+                                    }
                                 )
-                                .onEnded { value in
-                                    viewModel.handleEdgeGesture(
-                                        startX: value.startLocation.x,
-                                        translationX: value.translation.width,
-                                        containerWidth: geometry.size.width,
-                                        modalPresented: isModalPresented
+
+                            Spacer(minLength: 0)
+
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .frame(width: 32)
+                                .highPriorityGesture(
+                                    DragGesture(
+                                        minimumDistance: 12,
+                                        coordinateSpace: .named("browserContent")
                                     )
-                                }
-                            )
+                                    .onEnded { value in
+                                        viewModel.handleEdgeGesture(
+                                            startX: value.startLocation.x,
+                                            translationX: value.translation.width,
+                                            containerWidth: geometry.size.width,
+                                            modalPresented: isModalPresented
+                                        )
+                                    }
+                                )
+                        }
                     }
+                    .allowsHitTesting(!isModalPresented)
                 }
             }
 

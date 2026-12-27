@@ -1982,6 +1982,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         containerWidth: Double,
         modalPresented: Bool
     ) {
+        guard !isShowingTabSwitcher && !modalPresented else { return }
         let liveCanGoBack: Bool = {
             #if canImport(WebKit)
             if let id = activeTabID, let session = tabSessions[id] {
