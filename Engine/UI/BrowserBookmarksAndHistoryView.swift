@@ -78,20 +78,25 @@ public struct BrowserBookmarksAndHistoryView: View {
     public var body: some View {
         let _ = changeToken
         NavigationView {
-            VStack(spacing: 0) {
-                Picker(L10n.tr("View"), selection: $selectedMode) {
-                    ForEach(DisplayMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                if selectedMode == .bookmarks {
-                    bookmarksView
-                } else {
-                    historyView
+                VStack(spacing: 0) {
+                    Picker(L10n.tr("View"), selection: $selectedMode) {
+                        ForEach(DisplayMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+
+                    if selectedMode == .bookmarks {
+                        bookmarksView
+                    } else {
+                        historyView
+                    }
                 }
             }
             .navigationTitle(navigationTitle)
@@ -320,17 +325,20 @@ public struct BrowserBookmarksAndHistoryView: View {
             if results.isEmpty {
                 emptyState(icon: "star.slash", title: "No Bookmarks Found", message: "No bookmarks matched '\(searchQuery)'.")
             } else {
-                List {
-                    ForEach(results) { item in
-                        bookmarkRow(item)
-                    }
-                    .onDelete { indexSet in
-                        for i in indexSet {
-                            store.deleteBookmark(id: results[i].id)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
+                            bookmarkRow(item)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                            if index < results.count - 1 {
+                                Divider().opacity(0.5).padding(.leading, 50)
+                            }
                         }
                     }
+                    .modifier(BookmarksGlassCardModifier())
+                    .padding(16)
                 }
-                .listStyle(.plain)
             }
         } else {
             let subfolders = store.subfolders(in: currentFolderID)
@@ -343,50 +351,71 @@ public struct BrowserBookmarksAndHistoryView: View {
                     message: "Tap the options menu at the top to bookmark the active page, create a folder, or import bookmarks."
                 )
             } else {
-                List {
-                    if !folderPath.isEmpty {
-                        Button {
-                            _ = folderPath.popLast()
-                            currentFolderID = folderPath.last?.id
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "chevron.backward")
-                                    .font(.caption.bold())
-                                Text(L10n.tr("Back to %@", String(describing: folderPath.dropLast().last?.title ?? "Bookmarks")))
-                                    .font(.subheadline)
-                            }
-                            .foregroundColor(.blue)
-                        }
-                    }
-
-                    if !subfolders.isEmpty {
-                        Section(L10n.tr("Folders")) {
-                            ForEach(subfolders) { folder in
-                                folderRow(folder)
-                            }
-                            .onDelete { indexSet in
-                                for i in indexSet {
-                                    folderToDelete = subfolders[i]
-                                    isShowingDeleteFolderAlert = true
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if !folderPath.isEmpty {
+                            Button {
+                                _ = folderPath.popLast()
+                                currentFolderID = folderPath.last?.id
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "chevron.backward")
+                                        .font(.caption.bold())
+                                    Text(L10n.tr("Back to %@", String(describing: folderPath.dropLast().last?.title ?? "Bookmarks")))
+                                        .font(.subheadline.weight(.medium))
                                 }
+                                .foregroundColor(.accentColor)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .liquidGlassCapsule()
                             }
+                            .buttonStyle(.plain)
                         }
-                    }
 
-                    if !items.isEmpty {
-                        Section(L10n.tr("Bookmarks")) {
-                            ForEach(items) { item in
-                                bookmarkRow(item)
-                            }
-                            .onDelete { indexSet in
-                                for i in indexSet {
-                                    store.deleteBookmark(id: items[i].id)
+                        if !subfolders.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(L10n.tr("FOLDERS"))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 4)
+
+                                VStack(spacing: 0) {
+                                    ForEach(Array(subfolders.enumerated()), id: \.element.id) { index, folder in
+                                        folderRow(folder)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 11)
+                                        if index < subfolders.count - 1 {
+                                            Divider().opacity(0.5).padding(.leading, 46)
+                                        }
+                                    }
                                 }
+                                .modifier(BookmarksGlassCardModifier())
+                            }
+                        }
+
+                        if !items.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(L10n.tr("BOOKMARKS"))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 4)
+
+                                VStack(spacing: 0) {
+                                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                                        bookmarkRow(item)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 10)
+                                        if index < items.count - 1 {
+                                            Divider().opacity(0.5).padding(.leading, 50)
+                                        }
+                                    }
+                                }
+                                .modifier(BookmarksGlassCardModifier())
                             }
                         }
                     }
+                    .padding(16)
                 }
-                .listStyle(.plain)
             }
         }
     }
@@ -561,38 +590,51 @@ public struct BrowserBookmarksAndHistoryView: View {
             if results.isEmpty {
                 emptyState(icon: "clock.badge.xmark", title: "No History Found", message: "No entries matched '\(searchQuery)'.")
             } else {
-                List {
-                    ForEach(results) { entry in
-                        historyRow(entry)
-                    }
-                    .onDelete { indexSet in
-                        for i in indexSet {
-                            store.deleteEntry(id: results[i].id)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(results.enumerated()), id: \.element.id) { index, entry in
+                            historyRow(entry)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                            if index < results.count - 1 {
+                                Divider().opacity(0.5).padding(.leading, 46)
+                            }
                         }
                     }
+                    .modifier(BookmarksGlassCardModifier())
+                    .padding(16)
                 }
-                .listStyle(.plain)
             }
         } else {
             let groups = store.groupedChronologically()
             if groups.isEmpty {
                 emptyState(icon: "clock", title: "No Browsing History", message: "Webpages you visit in standard tabs will appear here.")
             } else {
-                List {
-                    ForEach(groups) { group in
-                        Section(group.sectionTitle) {
-                            ForEach(group.entries) { entry in
-                                historyRow(entry)
-                            }
-                            .onDelete { indexSet in
-                                for i in indexSet {
-                                    store.deleteEntry(id: group.entries[i].id)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(groups) { group in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(group.sectionTitle.uppercased())
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.secondary)
+                                    .padding(.horizontal, 4)
+
+                                VStack(spacing: 0) {
+                                    ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, entry in
+                                        historyRow(entry)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 10)
+                                        if index < group.entries.count - 1 {
+                                            Divider().opacity(0.5).padding(.leading, 46)
+                                        }
+                                    }
                                 }
+                                .modifier(BookmarksGlassCardModifier())
                             }
                         }
                     }
+                    .padding(16)
                 }
-                .listStyle(.plain)
             }
         }
     }
@@ -683,27 +725,32 @@ public struct BrowserBookmarksAndHistoryView: View {
     private func emptyState(icon: String, title: String, message: String) -> some View {
         VStack(spacing: 14) {
             Spacer()
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.blue.opacity(0.16), Color.indigo.opacity(0.10)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.blue.opacity(0.16), Color.indigo.opacity(0.10)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                    )
-                    .frame(width: 82, height: 82)
-                Image(systemName: icon)
-                    .scaledFont(size: 36, weight: .semibold)
-                    .foregroundColor(.blue)
+                        .frame(width: 74, height: 74)
+                    Image(systemName: icon)
+                        .scaledFont(size: 32, weight: .semibold)
+                        .foregroundColor(.blue)
+                }
+                Text(title)
+                    .font(.headline)
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
             }
-            Text(title)
-                .font(.headline)
-            Text(message)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+            .padding(24)
+            .frame(maxWidth: .infinity)
+            .modifier(BookmarksGlassCardModifier())
+            .padding(.horizontal, 24)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -714,24 +761,57 @@ public struct BrowserBookmarksAndHistoryView: View {
     @ViewBuilder
     private var editBookmarkSheetView: some View {
         NavigationView {
-            Form {
-                Section(L10n.tr("Bookmark Details")) {
-                    TextField(L10n.tr("Title"), text: $editBookmarkTitle)
-                    TextField("URL", text: $editBookmarkURLString)
-                        #if canImport(UIKit)
-                        .autocapitalization(.none)
-                        .keyboardType(.URL)
-                        #endif
-                        .disableAutocorrection(true)
-                }
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                Section(L10n.tr("Folder")) {
-                    Picker(L10n.tr("Folder"), selection: $editBookmarkFolderID) {
-                        Text(L10n.tr("Root / Bookmarks")).tag(UUID?.none)
-                        ForEach(bookmarkStore.allFolders) { folder in
-                            Text(folder.title).tag(UUID?.some(folder.id))
+                ScrollView {
+                    VStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(L10n.tr("BOOKMARK DETAILS"))
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.secondary)
+                            TextField(L10n.tr("Title"), text: $editBookmarkTitle)
+                                .font(.subheadline)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            TextField("URL", text: $editBookmarkURLString)
+                                .font(.subheadline)
+                                #if canImport(UIKit)
+                                .autocapitalization(.none)
+                                .keyboardType(.URL)
+                                #endif
+                                .disableAutocorrection(true)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
+                        .padding(16)
+                        .modifier(BookmarksGlassCardModifier())
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(L10n.tr("FOLDER"))
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.secondary)
+                            HStack {
+                                Text(L10n.tr("Location"))
+                                    .font(.subheadline)
+                                Spacer()
+                                Picker(L10n.tr("Folder"), selection: $editBookmarkFolderID) {
+                                    Text(L10n.tr("Root / Bookmarks")).tag(UUID?.none)
+                                    ForEach(bookmarkStore.allFolders) { folder in
+                                        Text(folder.title).tag(UUID?.some(folder.id))
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                            }
+                        }
+                        .padding(16)
+                        .modifier(BookmarksGlassCardModifier())
                     }
+                    .padding(16)
                 }
             }
             .navigationTitle(L10n.tr("Edit Bookmark"))
@@ -778,14 +858,32 @@ public struct BrowserBookmarksAndHistoryView: View {
         }
 
         NavigationView {
-            Form {
-                Section(L10n.tr("Target Location")) {
-                    Picker(L10n.tr("Move To"), selection: $moveTargetParentID) {
-                        Text(L10n.tr("Top Level / Root")).tag(UUID?.none)
-                        ForEach(candidateFolders) { folder in
-                            Text(folder.title).tag(UUID?.some(folder.id))
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L10n.tr("TARGET LOCATION"))
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(.secondary)
+                        HStack {
+                            Text(L10n.tr("Move To"))
+                                .font(.subheadline)
+                            Spacer()
+                            Picker(L10n.tr("Move To"), selection: $moveTargetParentID) {
+                                Text(L10n.tr("Top Level / Root")).tag(UUID?.none)
+                                ForEach(candidateFolders) { folder in
+                                    Text(folder.title).tag(UUID?.some(folder.id))
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
                         }
                     }
+                    .padding(16)
+                    .modifier(BookmarksGlassCardModifier())
+                    .padding(16)
                 }
             }
             .navigationTitle(L10n.tr("Move Folder"))
@@ -814,33 +912,42 @@ public struct BrowserBookmarksAndHistoryView: View {
     @ViewBuilder
     private var importBookmarksSheetView: some View {
         NavigationView {
-            VStack(spacing: 16) {
-                Text(L10n.tr("Paste Netscape Bookmark HTML below or tap 'Paste from Clipboard'."))
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal)
-                    .padding(.top, 8)
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                #if canImport(UIKit)
-                Button {
-                    if let string = UIPasteboard.general.string {
-                        importHTMLText = string
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L10n.tr("Paste Netscape Bookmark HTML below or tap 'Paste from Clipboard'."))
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+
+                        #if canImport(UIKit)
+                        Button {
+                            if let string = UIPasteboard.general.string {
+                                importHTMLText = string
+                            }
+                        } label: {
+                            Label(L10n.tr("Paste from Clipboard"), systemImage: "doc.on.clipboard")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        #endif
+
+                        TextEditor(text: $importHTMLText)
+                            .frame(minHeight: 220)
+                            .padding(6)
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                } label: {
-                    Label(L10n.tr("Paste from Clipboard"), systemImage: "doc.on.clipboard")
+                    .padding(16)
+                    .modifier(BookmarksGlassCardModifier())
+
+                    Spacer()
                 }
-                .buttonStyle(.bordered)
-                #endif
-
-                TextEditor(text: $importHTMLText)
-                    .padding(4)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
-                    )
-                    .padding(.horizontal)
-
-                Spacer()
+                .padding(16)
             }
             .navigationTitle(L10n.tr("Import Bookmarks"))
             #if canImport(UIKit)
@@ -870,6 +977,19 @@ public struct BrowserBookmarksAndHistoryView: View {
             }
         }
         .modernStackNavigation()
+    }
+}
+
+private struct BookmarksGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif
