@@ -47,46 +47,91 @@ public struct BrowserClearDataSheet: View {
 
     public var body: some View {
         NavigationView {
-            Form {
-                // Section 1: Time Range
-                Section(header: Text(L10n.tr("Time Range"))) {
-                    Picker(L10n.tr("Time Range"), selection: $timeRange) {
-                        ForEach(BrowserClearDataTimeRange.allCases) { range in
-                            Text(range.rawValue).tag(range)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                // Section 2: Data Types
-                Section(
-                    header: Text(L10n.tr("Data Types to Clear")),
-                    footer: Text(L10n.tr("Cookies & cached files apply to standard browsing (active Private tabs are isolated). Visual tab previews are cleared across all tabs."))
-                ) {
-                    Toggle(L10n.tr("Browsing History"), isOn: $clearHistory)
-                    Toggle(L10n.tr("Cookies & Cached Website Files"), isOn: $clearCookiesAndCache)
-                    Toggle(L10n.tr("Saved Site Permissions"), isOn: $clearSitePermissions)
-                    Toggle(L10n.tr("Visual Tab Previews"), isOn: $clearTabPreviews)
-                }
-
-                // Section 3: Action
-                Section {
-                    Button(role: .destructive) {
-                        isShowingConfirmationAlert = true
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if isClearing {
-                                ProgressView()
-                                    .padding(.trailing, 8)
+                ScrollView {
+                    VStack(spacing: 14) {
+                        // Time Range Card
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "clock.fill")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.accentColor)
+                                Text(L10n.tr("TIME RANGE"))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.accentColor)
                             }
-                            Text(L10n.tr("Clear Browsing Data Now"))
-                                .font(.headline)
-                                .foregroundColor(isSelectionEmpty ? .secondary : .red)
-                            Spacer()
+                            Picker(L10n.tr("Time Range"), selection: $timeRange) {
+                                ForEach(BrowserClearDataTimeRange.allCases) { range in
+                                    Text(range.rawValue).tag(range)
+                                }
+                            }
+                            .pickerStyle(.segmented)
                         }
+                        .padding(16)
+                        .modifier(ClearDataGlassCardModifier())
+
+                        // Data Types Card
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "trash.fill")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.red)
+                                Text(L10n.tr("DATA TYPES TO CLEAR"))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.red)
+                            }
+
+                            Toggle(L10n.tr("Browsing History"), isOn: $clearHistory)
+                                .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle(L10n.tr("Cookies & Cached Website Files"), isOn: $clearCookiesAndCache)
+                                .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle(L10n.tr("Saved Site Permissions"), isOn: $clearSitePermissions)
+                                .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle(L10n.tr("Visual Tab Previews"), isOn: $clearTabPreviews)
+                                .font(.subheadline.weight(.medium))
+
+                            Text(L10n.tr("Cookies & cached files apply to standard browsing (active Private tabs are isolated). Visual tab previews are cleared across all tabs."))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(16)
+                        .modifier(ClearDataGlassCardModifier())
+
+                        // Destructive Action Capsule
+                        Button(role: .destructive) {
+                            isShowingConfirmationAlert = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Spacer()
+                                if isClearing {
+                                    ProgressView()
+                                        .tint(.red)
+                                }
+                                Text(L10n.tr("Clear Browsing Data Now"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(isSelectionEmpty ? .secondary.opacity(0.5) : .red)
+                                Spacer()
+                            }
+                            .padding(.vertical, 13)
+                            .background(
+                                Color.red.opacity(isSelectionEmpty ? 0.04 : 0.12),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color.red.opacity(isSelectionEmpty ? 0.10 : 0.28), lineWidth: 0.75)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isSelectionEmpty || isClearing)
                     }
-                    .disabled(isSelectionEmpty || isClearing)
+                    .padding(16)
                 }
             }
             .navigationTitle(L10n.tr("Clear Browsing Data"))
@@ -149,6 +194,19 @@ public struct BrowserClearDataSheet: View {
 
         isClearing = false
         presentationMode.wrappedValue.dismiss()
+    }
+}
+
+private struct ClearDataGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif
