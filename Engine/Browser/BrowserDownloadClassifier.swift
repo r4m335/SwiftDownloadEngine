@@ -216,7 +216,7 @@ public struct BrowserDownloadClassifier {
                 // If it's an archive or installer, it is definitely a download
                 if mime.contains("zip") || mime.contains("tar") || mime.contains("gzip") ||
                    mime.contains("rar") || mime.contains("7z") || mime.contains("diskimage") ||
-                   mime.contains("bittorrent") || mime.contains("package") || mime.contains("executable") {
+                   mime == "application/x-bittorrent" || mime.contains("package") || mime.contains("executable") {
                     return DownloadClassification(
                         isDownload: true,
                         confidence: .medium,

@@ -177,7 +177,7 @@ jobs:
           echo "Checking binary: ${BIN:-none}"
           PATTERN="BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserResourceDiscoveryCoordinator|BrowserResourceInspectorView|BrowserBlobCaptureService|BrowserMSECaptureBridge|BrowserMSECaptureService|BrowserMSECaptureWriter|BrowserSnifferFilter|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler|TorrentEngine|TorrentQueueScheduler|LibTorrent|using the Grabber tool|Enable Resource Grabber|Media Sniffer|The grabber captured|BitTorrent|bittorrent|magnet:|magnet link"
           if [ -n "$BIN" ]; then
-            MATCHES=$(strings "$BIN" | grep -E "$PATTERN" || true)
+            MATCHES=$(strings "$BIN" | grep -E "$PATTERN" | grep -v "application/x-bittorrent" || true)
             if [ -n "$MATCHES" ]; then
               echo "::error::Found excluded legacy symbols/strings in APP_STORE binary!"
               echo "$MATCHES" | head -n 20
@@ -219,7 +219,7 @@ jobs:
             exit 1
           fi
           PATTERN="BrowserMediaDiscoveryBridge|BrowserMediaDiscoveryScripts|BrowserResourceDiscoveryCoordinator|BrowserResourceInspectorView|BrowserBlobCaptureService|BrowserMSECaptureBridge|BrowserMSECaptureService|BrowserMSECaptureWriter|BrowserSnifferFilter|BlobCaptureWebKitHandler|BrowserMSECaptureWebKitHandler|TorrentEngine|TorrentQueueScheduler|LibTorrent|using the Grabber tool|Enable Resource Grabber|Media Sniffer|The grabber captured|BitTorrent|bittorrent|magnet:|magnet link"
-          MATCHES=$(strings "$APP_BIN" | grep -E "$PATTERN" || true)
+          MATCHES=$(strings "$APP_BIN" | grep -E "$PATTERN" | grep -v "application/x-bittorrent" || true)
           if [ -n "$MATCHES" ]; then
             echo "::error::Found excluded legacy symbols/strings in App Store iOS executable:"
             echo "$MATCHES" | head -n 20

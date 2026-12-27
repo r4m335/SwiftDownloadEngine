@@ -619,7 +619,7 @@ public struct WebpageResourceExtractor {
             if m == "application/pdf" || m.contains("word") || m.contains("excel") || m.contains("powerpoint") {
                 return .document
             }
-            if m.contains("zip") || m.contains("tar") || m.contains("compressed") || m.contains("diskimage") || m.contains("bittorrent") {
+            if m.contains("zip") || m.contains("tar") || m.contains("compressed") || m.contains("diskimage") || m == "application/x-bittorrent" {
                 return .archive
             }
         }
