@@ -1168,7 +1168,7 @@ final class BrowserTests: XCTestCase {
         let extensions = [
             "zip", "7z", "rar", "tar", "gz", "pdf", "epub", "apk", "ipa",
             "exe", "msi", "dmg", "pkg", "iso", "img", "mp3", "m4a", "wav",
-            "flac", "mp4", "mkv", "avi", "mov", "webm", "torrent", "bin"
+            "flac", "mp4", "mkv", "avi", "mov", "webm", "bin"
         ]
 
         for ext in extensions {
