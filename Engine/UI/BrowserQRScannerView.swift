@@ -525,67 +525,142 @@ public struct BrowserQRHistoryView: View {
     public var body: some View {
         let items = manager.filteredHistory(searchText: searchText)
         NavigationView {
-            List {
-                Section {
-                    Toggle("Save Scan History", isOn: Binding(
-                        get: { manager.isHistoryEnabled },
-                        set: { manager.setHistoryEnabled($0) }
-                    ))
-                    if !manager.historyEntries.isEmpty {
-                        Button("Clear Scan History", role: .destructive) {
-                            manager.clearHistory()
-                        }
-                    }
-                }
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                Section("Recent Scans") {
-                    if items.isEmpty {
-                        Text("No scan history")
-                            .foregroundColor(.secondary)
-                    } else {
-                        ForEach(items) { entry in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(entry.kind.rawValue)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundColor(.accentColor)
-                                    Spacer()
-                                    Text(entry.scannedAt.formatted(date: .abbreviated, time: .shortened))
-                                        .font(.caption2)
+                ScrollView {
+                    VStack(spacing: 14) {
+                        // Settings Card
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "gearshape.fill")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.accentColor)
+                                Text("SETTINGS")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.accentColor)
+                            }
+
+                            Toggle("Save Scan History", isOn: Binding(
+                                get: { manager.isHistoryEnabled },
+                                set: { manager.setHistoryEnabled($0) }
+                            ))
+                            .font(.subheadline.weight(.medium))
+
+                            if !manager.historyEntries.isEmpty {
+                                Divider().opacity(0.5)
+                                Button(role: .destructive) {
+                                    manager.clearHistory()
+                                } label: {
+                                    Label("Clear Scan History", systemImage: "trash")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.red)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(Color.red.opacity(0.10), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(16)
+                        .modifier(QRHistoryGlassCardModifier())
+
+                        // Recent Scans Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "qrcode.viewfinder")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.purple)
+                                Text("RECENT SCANS")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.purple)
+                            }
+
+                            if items.isEmpty {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "qrcode")
+                                        .font(.system(size: 28))
+                                        .foregroundColor(.secondary)
+                                    Text("No scan history")
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundColor(.secondary)
                                 }
-                                Text(entry.contentPreview)
-                                    .font(.subheadline)
-                                    .lineLimit(2)
-                                if let domain = entry.domain {
-                                    Text(domain)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                if entry.kind == .websiteURL,
-                                   let raw = entry.actionablePayload,
-                                   let url = URL(string: raw) {
-                                    onOpenURL(url)
-                                }
-                            }
-                            .contextMenu {
-                                if let payload = entry.actionablePayload {
-                                    Button("Share") { onShare(payload) }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 20)
+                            } else {
+                                VStack(spacing: 0) {
+                                    ForEach(Array(items.enumerated()), id: \.element.id) { index, entry in
+                                        HStack(alignment: .top, spacing: 10) {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                HStack {
+                                                    Text(entry.kind.rawValue)
+                                                        .font(.caption2.weight(.semibold))
+                                                        .foregroundColor(.accentColor)
+                                                        .padding(.horizontal, 7)
+                                                        .padding(.vertical, 2)
+                                                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                                                    Spacer()
+                                                    Text(entry.scannedAt.formatted(date: .abbreviated, time: .shortened))
+                                                        .font(.caption2)
+                                                        .foregroundColor(.secondary)
+                                                }
+                                                Text(entry.contentPreview)
+                                                    .font(.subheadline)
+                                                    .lineLimit(2)
+                                                if let domain = entry.domain {
+                                                    Text(domain)
+                                                        .font(.caption)
+                                                        .foregroundColor(.secondary)
+                                                }
+                                            }
+                                            Button(role: .destructive) {
+                                                manager.deleteHistoryEntry(id: entry.id)
+                                            } label: {
+                                                Image(systemName: "trash")
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundColor(.red)
+                                                    .frame(width: 28, height: 28)
+                                                    .background(Color.red.opacity(0.10), in: Circle())
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel("Delete scan entry")
+                                        }
+                                        .padding(.vertical, 10)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            if entry.kind == .websiteURL,
+                                               let raw = entry.actionablePayload,
+                                               let url = URL(string: raw) {
+                                                onOpenURL(url)
+                                            }
+                                        }
+                                        .contextMenu {
+                                            if let payload = entry.actionablePayload {
+                                                Button("Share") { onShare(payload) }
+                                            }
+                                            Button("Delete", role: .destructive) {
+                                                manager.deleteHistoryEntry(id: entry.id)
+                                            }
+                                        }
+
+                                        if index < items.count - 1 {
+                                            Divider().opacity(0.5)
+                                        }
+                                    }
                                 }
                             }
                         }
-                        .onDelete { offsets in
-                            for idx in offsets {
-                                manager.deleteHistoryEntry(id: items[idx].id)
-                            }
-                        }
+                        .padding(16)
+                        .modifier(QRHistoryGlassCardModifier())
                     }
+                    .padding(16)
                 }
             }
             .navigationTitle("Recent Scans")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .searchable(text: $searchText, prompt: "Search scan history")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -593,6 +668,19 @@ public struct BrowserQRHistoryView: View {
                 }
             }
         }
+    }
+}
+
+private struct QRHistoryGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif
