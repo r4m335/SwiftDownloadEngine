@@ -32,167 +32,249 @@ public struct LIDSubtitleSearchView: View {
 
     public var body: some View {
         NavigationView {
-            VStack(spacing: 0) {
-                // Search & Filter Header
-                VStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundColor(.secondary)
+            ZStack(alignment: .bottom) {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                        TextField(L10n.tr("Movie or Show Title"), text: $searchText)
-                            .textFieldStyle(PlainTextFieldStyle())
-                            #if os(iOS)
-                            .autocapitalization(.none)
-                            #endif
-                            .disableAutocorrection(true)
-                            .onSubmit {
-                                performSearch()
+                VStack(spacing: 0) {
+                    // Glass Search & Filter Header
+                    VStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundColor(.secondary)
+
+                            TextField(L10n.tr("Movie or Show Title"), text: $searchText)
+                                .textFieldStyle(PlainTextFieldStyle())
+                                .font(.subheadline)
+                                #if os(iOS)
+                                .autocapitalization(.none)
+                                #endif
+                                .disableAutocorrection(true)
+                                .onSubmit {
+                                    performSearch()
+                                }
+
+                            if !searchText.isEmpty {
+                                Button {
+                                    searchText = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(.secondary)
+                                }
+                                .buttonStyle(.plain)
                             }
 
-                        if !searchText.isEmpty {
                             Button {
-                                searchText = ""
+                                performSearch()
                             } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundColor(.secondary)
+                                Text(L10n.tr("Search"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        (searchText.trimmingCharacters(in: .whitespaces).isEmpty || isSearching)
+                                            ? Color.accentColor.opacity(0.45)
+                                            : Color.accentColor,
+                                        in: Capsule()
+                                    )
                             }
+                            .buttonStyle(.plain)
+                            .disabled(searchText.trimmingCharacters(in: .whitespaces).isEmpty || isSearching)
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .liquidGlassCapsule()
 
-                        Button(L10n.tr("Search")) {
-                            performSearch()
+                        HStack {
+                            Label(L10n.tr("Language"), systemImage: "globe")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(.secondary)
+
+                            Spacer()
+
+                            if isSearching {
+                                ProgressView()
+                                    .scaleEffect(0.8)
+                                    .padding(.trailing, 4)
+                            }
+
+                            Picker(L10n.tr("Language"), selection: $selectedLanguage) {
+                                ForEach(SubtitleLanguageCatalog.supportedLanguages, id: \.code) { item in
+                                    Text(item.name).tag(item.code)
+                                }
+                            }
+                            .pickerStyle(MenuPickerStyle())
+                            .labelsHidden()
                         }
-                        .disabled(searchText.trimmingCharacters(in: .whitespaces).isEmpty || isSearching)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .modifier(SubtitleSearchGlassCardModifier(cornerRadius: 16))
                     }
-                    .padding(10)
-                    .background(fieldBackground)
-                    .cornerRadius(10)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
 
-                    HStack {
-                        Text(L10n.tr("Language:"))
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-
-                        Picker(L10n.tr("Language"), selection: $selectedLanguage) {
-                            ForEach(SubtitleLanguageCatalog.supportedLanguages, id: \.code) { item in
-                                Text(item.name).tag(item.code)
-                            }
-                        }
-                        .pickerStyle(MenuPickerStyle())
-
+                    // Content View
+                    if isSearching && searchResults.isEmpty {
                         Spacer()
-
-                        if isSearching {
+                        VStack(spacing: 12) {
                             ProgressView()
-                                .scaleEffect(0.8)
+                            Text(L10n.tr("Searching for subtitles..."))
+                                .font(.subheadline.weight(.medium))
+                            Text(L10n.tr("Online subtitle search"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
-                    }
-                }
-                .padding()
-                .background(headerBackground)
+                        .padding(24)
+                        .frame(maxWidth: .infinity)
+                        .modifier(SubtitleSearchGlassCardModifier())
+                        .padding(.horizontal, 24)
+                        Spacer()
+                    } else if searchResults.isEmpty && !isSearching {
+                        Spacer()
+                        VStack(spacing: 12) {
+                            Image(systemName: "captions.bubble")
+                                .scaledFont(size: 40)
+                                .foregroundColor(.secondary)
+                            Text(L10n.tr("No subtitles found"))
+                                .font(.headline)
+                            Text(L10n.tr("Try refining your search keywords or switching languages."))
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(24)
+                        .frame(maxWidth: .infinity)
+                        .modifier(SubtitleSearchGlassCardModifier())
+                        .padding(.horizontal, 24)
+                        Spacer()
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(L10n.tr("ONLINE RESULTS (%@)", String(describing: searchResults.count)))
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundColor(.secondary)
+                                        .padding(.horizontal, 4)
 
-                Divider()
+                                    VStack(spacing: 0) {
+                                        ForEach(Array(searchResults.enumerated()), id: \.element.id) { index, result in
+                                            SubtitleResultRow(
+                                                result: result,
+                                                isDownloading: downloadingResultId == result.id,
+                                                onSelect: {
+                                                    downloadAndApply(result: result)
+                                                }
+                                            )
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 10)
 
-                // Content View
-                if isSearching && searchResults.isEmpty {
-                    VStack(spacing: 12) {
-                        Spacer()
-                        ProgressView(L10n.tr("Searching for subtitles..."))
-                            .font(.subheadline)
-                        Text(L10n.tr("Online subtitle search"))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Spacer()
-                    }
-                } else if searchResults.isEmpty && !isSearching {
-                    VStack(spacing: 12) {
-                        Spacer()
-                        Image(systemName: "captions.bubble")
-                            .scaledFont(size: 48)
-                            .foregroundColor(.secondary)
-                        Text(L10n.tr("No subtitles found"))
-                            .font(.headline)
-                        Text(L10n.tr("Try refining your search keywords or switching languages."))
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal)
-                        Spacer()
-                    }
-                } else {
-                    List {
-                        Section(header: Text(L10n.tr("Online Results (%@)", String(describing: searchResults.count)))) {
-                            ForEach(searchResults) { result in
-                                SubtitleResultRow(
-                                    result: result,
-                                    isDownloading: downloadingResultId == result.id,
-                                    onSelect: {
-                                        downloadAndApply(result: result)
+                                            if index < searchResults.count - 1 {
+                                                Divider().opacity(0.5).padding(.leading, 58)
+                                            }
+                                        }
                                     }
-                                )
-                            }
-                        }
+                                    .modifier(SubtitleSearchGlassCardModifier())
+                                }
 
-                        if !downloadedSubtitles.isEmpty {
-                            Section(header: Text(L10n.tr("Downloaded Subtitles"))) {
-                                ForEach(downloadedSubtitles) { track in
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(track.displayName)
-                                                .font(.subheadline)
-                                                .lineLimit(1)
-                                            if let extURL = track.externalURL {
-                                                Text(extURL.lastPathComponent)
-                                                    .font(.caption2)
-                                                    .foregroundColor(.secondary)
+                                if !downloadedSubtitles.isEmpty {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text(L10n.tr("DOWNLOADED SUBTITLES"))
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundColor(.secondary)
+                                            .padding(.horizontal, 4)
+
+                                        VStack(spacing: 0) {
+                                            ForEach(Array(downloadedSubtitles.enumerated()), id: \.element.id) { index, track in
+                                                HStack(spacing: 10) {
+                                                    VStack(alignment: .leading, spacing: 3) {
+                                                        Text(track.displayName)
+                                                            .font(.subheadline.weight(.medium))
+                                                            .lineLimit(1)
+                                                        if let extURL = track.externalURL {
+                                                            Text(extURL.lastPathComponent)
+                                                                .font(.caption2)
+                                                                .foregroundColor(.secondary)
+                                                                .lineLimit(1)
+                                                        }
+                                                    }
+
+                                                    Spacer()
+
+                                                    if engine.trackManager.selectedSubtitleTrack.id == track.id {
+                                                        Image(systemName: "checkmark.circle.fill")
+                                                            .foregroundColor(.green)
+                                                    } else {
+                                                        Button {
+                                                            engine.selectSubtitleTrack(track)
+                                                        } label: {
+                                                            Text(L10n.tr("Apply"))
+                                                                .font(.caption.weight(.semibold))
+                                                                .foregroundColor(.accentColor)
+                                                                .padding(.horizontal, 10)
+                                                                .padding(.vertical, 5)
+                                                                .background(Color.accentColor.opacity(0.12), in: Capsule())
+                                                        }
+                                                        .buttonStyle(.plain)
+                                                    }
+
+                                                    if let extURL = track.externalURL {
+                                                        Button(role: .destructive) {
+                                                            deleteSubtitle(url: extURL)
+                                                        } label: {
+                                                            Image(systemName: "trash")
+                                                                .font(.caption.weight(.semibold))
+                                                                .foregroundColor(.red)
+                                                                .frame(width: 30, height: 30)
+                                                                .background(Color.red.opacity(0.10), in: Circle())
+                                                        }
+                                                        .buttonStyle(.plain)
+                                                    }
+                                                }
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 10)
+
+                                                if index < downloadedSubtitles.count - 1 {
+                                                    Divider().opacity(0.5).padding(.leading, 14)
+                                                }
                                             }
                                         }
-
-                                        Spacer()
-
-                                        if engine.trackManager.selectedSubtitleTrack.id == track.id {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .foregroundColor(.green)
-                                        } else {
-                                            Button(L10n.tr("Apply")) {
-                                                engine.selectSubtitleTrack(track)
-                                            }
-                                            .font(.caption)
-                                            .buttonStyle(.bordered)
-                                        }
-
-                                        if let extURL = track.externalURL {
-                                            Button(role: .destructive) {
-                                                deleteSubtitle(url: extURL)
-                                            } label: {
-                                                Image(systemName: "trash")
-                                                    .foregroundColor(.red)
-                                            }
-                                            .buttonStyle(.borderless)
-                                        }
+                                        .modifier(SubtitleSearchGlassCardModifier())
                                     }
                                 }
                             }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
+                            .padding(.bottom, 56)
                         }
                     }
-                    #if os(iOS)
-                    .listStyle(InsetGroupedListStyle())
-                    #else
-                    .listStyle(.automatic)
-                    #endif
                 }
 
                 if let status = statusMessage {
-                    Text(status)
-                        .font(.caption)
-                        .foregroundColor(.green)
-                        .padding(8)
-                }
-
-                if let err = errorMessage {
-                    Text(err)
-                        .font(.caption)
-                        .foregroundColor(.red)
-                        .padding(8)
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundColor(.green)
+                        Text(status)
+                            .font(.caption.weight(.semibold))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .liquidGlassCapsule()
+                    .padding(.bottom, 16)
+                } else if let err = errorMessage {
+                    HStack(spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.red)
+                        Text(err)
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(.red)
+                            .lineLimit(2)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .liquidGlassCapsule()
+                    .padding(.bottom, 16)
                 }
             }
             .navigationTitle(L10n.tr("Online Subtitle Search"))
@@ -350,61 +432,108 @@ private struct SubtitleAccountSheet: View {
 
     var body: some View {
         NavigationView {
-            Form {
-                if authManager.isSignedIn {
-                    Section(header: Text(L10n.tr("Subtitle Account"))) {
-                        HStack {
-                            Text(L10n.tr("Signed in"))
-                                .foregroundColor(.secondary)
-                            Spacer()
-                            Text(authManager.accountUsername ?? "Account")
-                                .fontWeight(.medium)
-                        }
-                        Button(role: .destructive) {
-                            Task {
-                                await authManager.signOut()
-                            }
-                        } label: {
-                            Text(L10n.tr("Sign Out"))
-                        }
-                    }
-                } else {
-                    Section(
-                        header: Text(L10n.tr("Subtitle Account")),
-                        footer: Text(L10n.tr("Signing in is optional. You can search and download subtitles anonymously."))
-                    ) {
-                        TextField(L10n.tr("Username"), text: $username)
-                            #if os(iOS)
-                            .autocapitalization(.none)
-                            #endif
-                            .disableAutocorrection(true)
-                        SecureField(L10n.tr("Password"), text: $password)
-                        Button {
-                            Task {
-                                try? await authManager.signIn(username: username, password: password)
-                                if authManager.isSignedIn {
-                                    password = ""
-                                    presentationMode.wrappedValue.dismiss()
-                                }
-                            }
-                        } label: {
-                            if authManager.isBusy {
-                                ProgressView()
-                            } else {
-                                Text(L10n.tr("Sign In"))
-                                    .fontWeight(.semibold)
-                            }
-                        }
-                        .disabled(authManager.isBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
-                    }
-                }
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                if let err = authManager.lastErrorMessage, !err.isEmpty {
-                    Section {
-                        Text(err)
-                            .font(.caption)
-                            .foregroundColor(.red)
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if authManager.isSignedIn {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(L10n.tr("SUBTITLE ACCOUNT"))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.secondary)
+                                HStack {
+                                    Text(L10n.tr("Signed in"))
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                    Spacer()
+                                    Text(authManager.accountUsername ?? "Account")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                Button(role: .destructive) {
+                                    Task {
+                                        await authManager.signOut()
+                                    }
+                                } label: {
+                                    Text(L10n.tr("Sign Out"))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.red)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(Color.red.opacity(0.10), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(16)
+                            .modifier(SubtitleSearchGlassCardModifier())
+                        } else {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(L10n.tr("SUBTITLE ACCOUNT"))
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.secondary)
+                                TextField(L10n.tr("Username"), text: $username)
+                                    .font(.subheadline)
+                                    #if os(iOS)
+                                    .autocapitalization(.none)
+                                    #endif
+                                    .disableAutocorrection(true)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                SecureField(L10n.tr("Password"), text: $password)
+                                    .font(.subheadline)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                Button {
+                                    Task {
+                                        try? await authManager.signIn(username: username, password: password)
+                                        if authManager.isSignedIn {
+                                            password = ""
+                                            presentationMode.wrappedValue.dismiss()
+                                        }
+                                    }
+                                } label: {
+                                    Group {
+                                        if authManager.isBusy {
+                                            ProgressView().tint(.white)
+                                        } else {
+                                            Text(L10n.tr("Sign In"))
+                                                .font(.subheadline.weight(.semibold))
+                                        }
+                                    }
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 11)
+                                    .background(
+                                        (authManager.isBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+                                            ? Color.accentColor.opacity(0.45)
+                                            : Color.accentColor,
+                                        in: Capsule()
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(authManager.isBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.isEmpty)
+
+                                Text(L10n.tr("Signing in is optional. You can search and download subtitles anonymously."))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(16)
+                            .modifier(SubtitleSearchGlassCardModifier())
+                        }
+
+                        if let err = authManager.lastErrorMessage, !err.isEmpty {
+                            Text(err)
+                                .font(.caption)
+                                .foregroundColor(.red)
+                                .padding(14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
                     }
+                    .padding(16)
                 }
             }
             .navigationTitle(L10n.tr("Subtitle Account"))
@@ -500,6 +629,21 @@ private struct SubtitleResultRow: View {
         case .keywordMatch:
             return .secondary
         }
+    }
+}
+
+private struct SubtitleSearchGlassCardModifier: ViewModifier {
+    var cornerRadius: CGFloat = 20
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif
