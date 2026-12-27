@@ -41,31 +41,57 @@ public struct BrowserSitePermissionsSheet: View {
 
     public var body: some View {
         NavigationView {
-            Form {
-                if hasCurrentSite {
-                    siteHeaderSection
-                    permissionsSection
-                    if let umbrella = umbrellaEntry {
-                        umbrellaPermissionSection(umbrella)
-                    }
-                    resetSection
-                } else {
-                    Section {
-                        Text(L10n.tr("Open a website to view and manage its permissions."))
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                }
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                Section {
-                    Button {
-                        presentationMode.wrappedValue.dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                            viewModel.isShowingShieldSheet = true
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if hasCurrentSite {
+                            siteHeaderCard
+                            permissionsCard
+                            if let umbrella = umbrellaEntry {
+                                umbrellaPermissionCard(umbrella)
+                            }
+                            resetButton
+                        } else {
+                            VStack(spacing: 10) {
+                                Image(systemName: "globe")
+                                    .font(.system(size: 32))
+                                    .foregroundColor(.secondary)
+                                Text(L10n.tr("Open a website to view and manage its permissions."))
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(24)
+                            .modifier(SitePermissionsGlassCardModifier())
                         }
-                    } label: {
-                        Label(L10n.tr("Content Shields & Privacy..."), systemImage: "shield.checkered")
+
+                        Button {
+                            presentationMode.wrappedValue.dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                viewModel.isShowingShieldSheet = true
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "shield.checkered")
+                                    .foregroundColor(.accentColor)
+                                Text(L10n.tr("Content Shields & Privacy..."))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.secondary.opacity(0.6))
+                            }
+                            .padding(16)
+                            .modifier(SitePermissionsGlassCardModifier())
+                        }
+                        .buttonStyle(.plain)
                     }
+                    .padding(16)
                 }
             }
             .navigationTitle(L10n.tr("Site Permissions"))
@@ -85,36 +111,58 @@ public struct BrowserSitePermissionsSheet: View {
         #endif
     }
 
-    private var siteHeaderSection: some View {
-        Section {
-            HStack(spacing: 12) {
+    private var siteHeaderCard: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill((isHTTPS ? Color.green : Color.orange).opacity(0.16))
+                    .frame(width: 46, height: 46)
                 Image(systemName: isHTTPS ? "lock.fill" : "lock.slash.fill")
-                    .font(.title3)
+                    .font(.headline)
                     .foregroundColor(isHTTPS ? .green : .orange)
-                    .frame(width: 28)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(currentDomain)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text(isHTTPS ? L10n.tr("Secure connection (HTTPS)") : L10n.tr("Connection is not secure (HTTP)"))
-                        .font(.caption)
-                        .foregroundColor(isHTTPS ? .secondary : .orange)
-                }
             }
-            .padding(.vertical, 2)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(currentDomain)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(isHTTPS ? L10n.tr("Secure connection (HTTPS)") : L10n.tr("Connection is not secure (HTTP)"))
+                    .font(.caption)
+                    .foregroundColor(isHTTPS ? .secondary : .orange)
+            }
+
+            Spacer()
         }
+        .padding(16)
+        .modifier(SitePermissionsGlassCardModifier())
     }
 
-    private var permissionsSection: some View {
-        Section(
-            header: Text(L10n.tr("Website Access")),
-            footer: Text(L10n.tr("Changes apply to future permission requests from %@. Reload the page if needed.", currentDomain))
-        ) {
-            ForEach(manageablePermissions, id: \.rawValue) { type in
-                permissionRow(for: type)
+    private var permissionsCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 5) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.accentColor)
+                Text(L10n.tr("WEBSITE ACCESS"))
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.accentColor)
             }
+
+            VStack(spacing: 12) {
+                ForEach(Array(manageablePermissions.enumerated()), id: \.element.rawValue) { index, type in
+                    permissionRow(for: type)
+                    if index < manageablePermissions.count - 1 {
+                        Divider().opacity(0.5)
+                    }
+                }
+            }
+
+            Text(L10n.tr("Changes apply to future permission requests from %@. Reload the page if needed.", currentDomain))
+                .font(.caption)
+                .foregroundColor(.secondary)
         }
+        .padding(16)
+        .modifier(SitePermissionsGlassCardModifier())
     }
 
     private func permissionRow(for type: BrowserPermissionType) -> some View {
@@ -122,14 +170,18 @@ public struct BrowserSitePermissionsSheet: View {
         let currentDecision = viewModel.sitePermissionsStore.permission(for: currentDomain, type: type) ?? .prompt
 
         return HStack(spacing: 12) {
-            Image(systemName: iconName(for: type))
-                .font(.body)
-                .foregroundColor(statusColor(for: currentDecision))
-                .frame(width: 24)
+            ZStack {
+                Circle()
+                    .fill(statusColor(for: currentDecision).opacity(0.14))
+                    .frame(width: 34, height: 34)
+                Image(systemName: iconName(for: type))
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(statusColor(for: currentDecision))
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(displayName(for: type))
-                    .font(.body)
+                    .font(.subheadline.weight(.medium))
                 Text(statusDescription(for: currentDecision))
                     .font(.caption2)
                     .foregroundColor(statusColor(for: currentDecision))
@@ -160,39 +212,54 @@ public struct BrowserSitePermissionsSheet: View {
         }
     }
 
-    private func umbrellaPermissionSection(_ entry: BrowserSitePermissionEntry) -> some View {
-        Section(
-            header: Text(L10n.tr("Combined Media Permission")),
-            footer: Text(L10n.tr("This site previously stored a combined Camera & Microphone rule. Reset it to configure each separately."))
-        ) {
+    private func umbrellaPermissionCard(_ entry: BrowserSitePermissionEntry) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.tr("COMBINED MEDIA PERMISSION"))
+                .font(.caption2.weight(.bold))
+                .foregroundColor(.orange)
+
             HStack {
                 Label(displayName(for: entry.permissionType), systemImage: iconName(for: entry.permissionType))
+                    .font(.subheadline.weight(.medium))
                 Spacer()
                 Text(statusDescription(for: entry.decision))
-                    .font(.caption)
+                    .font(.caption.weight(.semibold))
                     .foregroundColor(statusColor(for: entry.decision))
                 Button(role: .destructive) {
                     viewModel.sitePermissionsStore.removePermission(for: currentDomain, type: entry.permissionType)
                     refreshToken &+= 1
                 } label: {
                     Image(systemName: "trash")
-                        .font(.caption)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.red)
+                        .frame(width: 28, height: 28)
+                        .background(Color.red.opacity(0.10), in: Circle())
                 }
                 .buttonStyle(.plain)
             }
+
+            Text(L10n.tr("This site previously stored a combined Camera & Microphone rule. Reset it to configure each separately."))
+                .font(.caption)
+                .foregroundColor(.secondary)
         }
+        .padding(16)
+        .modifier(SitePermissionsGlassCardModifier())
     }
 
-    private var resetSection: some View {
-        Section {
-            Button(role: .destructive) {
-                viewModel.sitePermissionsStore.removeAllPermissions(for: currentDomain)
-                refreshToken &+= 1
-            } label: {
-                Label(L10n.tr("Reset Permissions for This Site"), systemImage: "arrow.counterclockwise")
-            }
-            .disabled(savedEntries.isEmpty)
+    private var resetButton: some View {
+        Button(role: .destructive) {
+            viewModel.sitePermissionsStore.removeAllPermissions(for: currentDomain)
+            refreshToken &+= 1
+        } label: {
+            Label(L10n.tr("Reset Permissions for This Site"), systemImage: "arrow.counterclockwise")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(savedEntries.isEmpty ? .secondary.opacity(0.5) : .red)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(Color.red.opacity(savedEntries.isEmpty ? 0.04 : 0.10), in: Capsule())
         }
+        .buttonStyle(.plain)
+        .disabled(savedEntries.isEmpty)
     }
 
     private func displayName(for type: BrowserPermissionType) -> String {
@@ -245,6 +312,19 @@ public struct BrowserSitePermissionsSheet: View {
         case .prompt:
             return .secondary
         }
+    }
+}
+
+private struct SitePermissionsGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif
