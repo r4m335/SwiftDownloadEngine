@@ -72,7 +72,8 @@ public struct DownloaderSettingsView: View {
     @State private var scheduleWifiOnly: Bool = true
 
     // UI Feedback & Sheets
-    @State private var showingSavedAlert: Bool = false
+    @State private var showSavedToast: Bool = false
+    @State private var savedToastTask: Task<Void, Never>? = nil
     @State private var statusMessage: String? = nil
     @State private var showingDiagnostics: Bool = false
     @State private var isExportingQueue: Bool = false
@@ -85,464 +86,622 @@ public struct DownloaderSettingsView: View {
     }
 
     public var body: some View {
-        Form {
-            // Section 1: HTTP Queue & Concurrency
-            Section(
-                header: Text(L10n.tr("HTTP Queue Concurrency")),
-                footer: Text(L10n.tr("Global requests limit simultaneous HTTP requests across active downloads. Per-host requests limit how many target a single server, preventing it from consuming the global budget. Higher values may improve throughput but increase network and server load. These limits are separate from concurrent downloads and worker threads per download."))
-            ) {
-                Stepper("Max Concurrent HTTP Downloads: \(maxConcurrent)", value: $maxConcurrent, in: 1...10)
-                Stepper(
-                    L10n.tr("Maximum Global HTTP Requests: %@", String(maxGlobalRequests)),
-                    value: $maxGlobalRequests,
-                    in: 1...128
-                )
-                Stepper(
-                    L10n.tr("Maximum Requests Per Host: %@", String(maxRequestsPerHost)),
-                    value: $maxRequestsPerHost,
-                    in: 1...32
-                )
-                Picker(L10n.tr("Default HTTP Download Priority"), selection: $defaultHTTPDownloadPriority) {
-                    Text(L10n.tr("Low")).tag(DownloadPriority.low)
-                    Text(L10n.tr("Normal")).tag(DownloadPriority.normal)
-                    Text(L10n.tr("High")).tag(DownloadPriority.high)
-                }
-            }
+        ZStack(alignment: .bottom) {
+            FilesGlassBackdrop()
+                .ignoresSafeArea()
 
-            Section(
-                header: Text(L10n.tr("Download Acceleration")),
-                footer: Text(L10n.tr("Controls the parallel HTTP range workers used by each download. Higher values may improve speeds when supported by the server. This is separate from concurrent downloads and global request limits."))
-            ) {
-                Stepper(
-                    L10n.tr("Default Worker Threads: %@", String(defaultDownloadThreadCount)),
-                    value: $defaultDownloadThreadCount,
-                    in: 1...32
-                )
-            }
-
-            // Section 2: Network Rules & Engine Execution
-            Section(
-                header: Text(L10n.tr("Network Rules & Execution")),
-                footer: Text(L10n.tr("Platform rules and execution timeouts for all downloads. Cellular downloads can be restricted to Wi-Fi only."))
-            ) {
-                Toggle(L10n.tr("Allow Cellular Data"), isOn: $allowCellular)
-                Toggle(L10n.tr("Allow Expensive Networks (Hotspot)"), isOn: $allowExpensiveNetwork)
-                Toggle(L10n.tr("Allow Low Data Mode"), isOn: $allowConstrainedNetwork)
-
-                Stepper("Request Timeout: \(timeoutSeconds)s", value: $timeoutSeconds, in: 5...120, step: 5)
-
-                Stepper("Max Retry Attempts: \(maxRetryAttempts)", value: $maxRetryAttempts, in: 0...10)
-
-                Picker(L10n.tr("Duplicate Filename Rule"), selection: $duplicateNamingRule) {
-                    ForEach(DuplicateNamingRule.allCases, id: \.self) { rule in
-                        Text(rule.rawValue).tag(rule)
-                    }
-                }
-
-                Toggle(L10n.tr("Multiple URL & Pattern Downloads"), isOn: $enableBatchAndPatternDownloads)
-
-                Toggle(L10n.tr("Use Rename Template for Streams"), isOn: $enableRenameTemplate)
-
-                if enableRenameTemplate {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.tr("Rename Template ({title}, {resolution}, {domain}, {date})"))
+                        Text(L10n.tr("Downloader Settings"))
+                            .font(.title2.weight(.bold))
+                            .foregroundColor(.primary)
+                        Text(L10n.tr("Configure concurrency, network rules, storage, scheduling, and proxy."))
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 4)
+
+                    // Card 1: HTTP Queue & Concurrency
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Queue"),
+                        title: L10n.tr("HTTP Queue Concurrency"),
+                        systemImage: "arrow.triangle.merge",
+                        tint: .blue
+                    ) {
+                        Stepper(value: $maxConcurrent, in: 1...10) {
+                            stepperLabel(L10n.tr("Max Concurrent Downloads"), value: "\(maxConcurrent)")
+                        }
+                        settingsDivider
+                        Stepper(value: $maxGlobalRequests, in: 1...128) {
+                            stepperLabel(L10n.tr("Max Global HTTP Requests"), value: "\(maxGlobalRequests)")
+                        }
+                        settingsDivider
+                        Stepper(value: $maxRequestsPerHost, in: 1...32) {
+                            stepperLabel(L10n.tr("Max Requests Per Host"), value: "\(maxRequestsPerHost)")
+                        }
+                        settingsDivider
+                        menuPickerRow(L10n.tr("Default Priority")) {
+                            Picker(L10n.tr("Default HTTP Download Priority"), selection: $defaultHTTPDownloadPriority) {
+                                Text(L10n.tr("Low")).tag(DownloadPriority.low)
+                                Text(L10n.tr("Normal")).tag(DownloadPriority.normal)
+                                Text(L10n.tr("High")).tag(DownloadPriority.high)
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                        }
+                        Text(L10n.tr("Global and per-host request limits are separate from concurrent downloads and worker threads."))
                             .font(.caption)
                             .foregroundColor(.secondary)
-                        TextField(DownloadRenameTemplate.defaultTemplate, text: $renameTemplate)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                        Text(L10n.tr("Preview: %@", DownloadRenameTemplate.render(
-                            template: renameTemplate,
-                            context: DownloadRenameContext(
-                                title: "Sample Stream",
-                                resolution: "1080p",
-                                domain: "example.com",
-                                originalFilename: "stream.mp4"
-                            )
-                        )))
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
                     }
-                }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("Custom User-Agent (Optional)"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    TextField(L10n.tr("Default iOS User-Agent"), text: $customUserAgent)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
-                }
-            }
-
-            // Section 3: Speed & Bandwidth Limit
-            Section(
-                header: Text(L10n.tr("Speed & Bandwidth")),
-                footer: Text(L10n.tr("Applies a client-side pacing limit across all active downloads."))
-            ) {
-                Toggle(L10n.tr("Enable Global Speed Limit"), isOn: $enableGlobalSpeedLimit)
-
-                if enableGlobalSpeedLimit {
-                    HStack {
-                        Text(L10n.tr("Max Download Speed"))
-                        Spacer()
-                        TextField(L10n.tr("KB/s"), text: $globalSpeedLimitKBps)
-                            #if canImport(UIKit)
-                            .keyboardType(.numberPad)
-                            #endif
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: 100)
-                        Text(L10n.tr("KB/s"))
+                    // Card 2: Download Acceleration
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Acceleration"),
+                        title: L10n.tr("Download Acceleration"),
+                        systemImage: "bolt.fill",
+                        tint: .orange
+                    ) {
+                        Stepper(value: $defaultDownloadThreadCount, in: 1...32) {
+                            stepperLabel(L10n.tr("Default Worker Threads"), value: "\(defaultDownloadThreadCount)")
+                        }
+                        Text(L10n.tr("Controls parallel HTTP range workers used per download when supported by the server."))
+                            .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                }
-            }
 
-            // Section 5: Storage, Categorization & Persistence
-            Section(
-                header: Text(L10n.tr("Download Storage & Categorization")),
-                footer: Text(L10n.tr("Automatically classifies downloads into Videos, Music, Documents, Archives, and Others subfolders inside the app sandbox."))
-            ) {
-                HStack {
-                    Text(L10n.tr("Root Downloads Directory"))
-                    Spacer()
-                    Text(viewModel.downloadsDirectoryURL.path)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
+                    // Card 3: Network Rules & Execution
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Network"),
+                        title: L10n.tr("Network Rules & Execution"),
+                        systemImage: "network",
+                        tint: .teal
+                    ) {
+                        Toggle(L10n.tr("Allow Cellular Data"), isOn: $allowCellular)
+                            .font(.subheadline.weight(.medium))
+                        settingsDivider
+                        Toggle(L10n.tr("Allow Expensive Networks (Hotspot)"), isOn: $allowExpensiveNetwork)
+                            .font(.subheadline.weight(.medium))
+                        settingsDivider
+                        Toggle(L10n.tr("Allow Low Data Mode"), isOn: $allowConstrainedNetwork)
+                            .font(.subheadline.weight(.medium))
+                        settingsDivider
+                        Stepper(value: $timeoutSeconds, in: 5...120, step: 5) {
+                            stepperLabel(L10n.tr("Request Timeout"), value: "\(timeoutSeconds)s")
+                        }
+                        settingsDivider
+                        Stepper(value: $maxRetryAttempts, in: 0...10) {
+                            stepperLabel(L10n.tr("Max Retry Attempts"), value: "\(maxRetryAttempts)")
+                        }
+                        settingsDivider
+                        menuPickerRow(L10n.tr("Duplicate Filename Rule")) {
+                            Picker(L10n.tr("Duplicate Filename Rule"), selection: $duplicateNamingRule) {
+                                ForEach(DuplicateNamingRule.allCases, id: \.self) { rule in
+                                    Text(rule.rawValue).tag(rule)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                        }
+                        settingsDivider
+                        Toggle(L10n.tr("Multiple URL & Pattern Downloads"), isOn: $enableBatchAndPatternDownloads)
+                            .font(.subheadline.weight(.medium))
+                        settingsDivider
+                        Toggle(L10n.tr("Use Rename Template for Streams"), isOn: $enableRenameTemplate)
+                            .font(.subheadline.weight(.medium))
 
-                Toggle(L10n.tr("Automatic File Categorization"), isOn: $isAutomaticCategorizationEnabled)
+                        if enableRenameTemplate {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(L10n.tr("Rename Template ({title}, {resolution}, {domain}, {date})"))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                glassTextField(DownloadRenameTemplate.defaultTemplate, text: $renameTemplate)
+                                Text(L10n.tr("Preview: %@", DownloadRenameTemplate.render(
+                                    template: renameTemplate,
+                                    context: DownloadRenameContext(
+                                        title: "Sample Stream",
+                                        resolution: "1080p",
+                                        domain: "example.com",
+                                        originalFilename: "stream.mp4"
+                                    )
+                                )))
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            }
+                        }
 
-                Toggle(L10n.tr("Auto-Move on Completion"), isOn: $autoMoveOnCompletion)
+                        settingsDivider
 
-                if autoMoveOnCompletion {
-                    Picker(L10n.tr("Default Completion Folder"), selection: $defaultAutoMoveFolder) {
-                        Text(L10n.tr("Category Default")).tag("")
-                        ForEach(availableSubfolders, id: \.self) { folder in
-                            Text(L10n.tr("Downloads/%@/", folder)).tag(folder)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.tr("Custom User-Agent (Optional)"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            glassTextField(L10n.tr("Default iOS User-Agent"), text: $customUserAgent)
                         }
                     }
-                }
 
-                if isAutomaticCategorizationEnabled || autoMoveOnCompletion {
-                    ForEach(DownloadCategory.allCases) { category in
-                        Picker(selection: Binding(
-                            get: { categoryFolderMappings[category] ?? category.defaultSubfolderName },
-                            set: { categoryFolderMappings[category] = $0 }
-                        )) {
-                            Text(L10n.tr("Downloads/%@/", category.defaultSubfolderName))
-                                .tag(category.defaultSubfolderName)
-                            ForEach(availableSubfolders.filter { $0 != category.defaultSubfolderName }, id: \.self) { folder in
-                                Text(L10n.tr("Downloads/%@/", folder)).tag(folder)
+                    // Card 4: Speed & Bandwidth
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Bandwidth"),
+                        title: L10n.tr("Speed & Bandwidth"),
+                        systemImage: "speedometer",
+                        tint: .indigo
+                    ) {
+                        Toggle(L10n.tr("Enable Global Speed Limit"), isOn: $enableGlobalSpeedLimit)
+                            .font(.subheadline.weight(.medium))
+
+                        if enableGlobalSpeedLimit {
+                            HStack(spacing: 10) {
+                                Text(L10n.tr("Max Download Speed"))
+                                    .font(.subheadline)
+                                Spacer()
+                                TextField(L10n.tr("KB/s"), text: $globalSpeedLimitKBps)
+                                    #if canImport(UIKit)
+                                    .keyboardType(.numberPad)
+                                    #endif
+                                    .multilineTextAlignment(.trailing)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .frame(maxWidth: 110)
+                                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                Text(L10n.tr("KB/s"))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        Text(L10n.tr("Applies a client-side pacing limit across all active downloads."))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    // Card 5: Storage & Categorization
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Storage"),
+                        title: L10n.tr("Storage & Categorization"),
+                        systemImage: "folder.fill",
+                        tint: .purple
+                    ) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.tr("Root Downloads Directory"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Text(viewModel.downloadsDirectoryURL.path)
+                                .font(.caption2)
+                                .foregroundColor(.primary.opacity(0.8))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        settingsDivider
+                        Toggle(L10n.tr("Automatic File Categorization"), isOn: $isAutomaticCategorizationEnabled)
+                            .font(.subheadline.weight(.medium))
+                        settingsDivider
+                        Toggle(L10n.tr("Auto-Move on Completion"), isOn: $autoMoveOnCompletion)
+                            .font(.subheadline.weight(.medium))
+
+                        if autoMoveOnCompletion {
+                            menuPickerRow(L10n.tr("Default Completion Folder")) {
+                                Picker(L10n.tr("Default Completion Folder"), selection: $defaultAutoMoveFolder) {
+                                    Text(L10n.tr("Category Default")).tag("")
+                                    ForEach(availableSubfolders, id: \.self) { folder in
+                                        Text(L10n.tr("Downloads/%@/", folder)).tag(folder)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                            }
+                        }
+
+                        if isAutomaticCategorizationEnabled || autoMoveOnCompletion {
+                            ForEach(DownloadCategory.allCases) { category in
+                                HStack {
+                                    Label(category.displayName, systemImage: category.iconName)
+                                        .font(.subheadline)
+                                    Spacer()
+                                    Picker(selection: Binding(
+                                        get: { categoryFolderMappings[category] ?? category.defaultSubfolderName },
+                                        set: { categoryFolderMappings[category] = $0 }
+                                    )) {
+                                        Text(L10n.tr("Downloads/%@/", category.defaultSubfolderName))
+                                            .tag(category.defaultSubfolderName)
+                                        ForEach(availableSubfolders.filter { $0 != category.defaultSubfolderName }, id: \.self) { folder in
+                                            Text(L10n.tr("Downloads/%@/", folder)).tag(folder)
+                                        }
+                                    } label: {
+                                        Text(category.displayName)
+                                    }
+                                    .pickerStyle(.menu)
+                                    .labelsHidden()
+                                }
+                            }
+                        }
+
+                        settingsDivider
+
+                        actionRow(L10n.tr("Create New Folder"), systemImage: "folder.badge.plus", tint: .accentColor) {
+                            newFolderName = ""
+                            folderFeedbackMessage = nil
+                            showingCreateFolderAlert = true
+                        }
+                        if let folderMsg = folderFeedbackMessage {
+                            Text(folderMsg).font(.caption).foregroundColor(.blue)
+                        }
+
+                        Button {
+                            Task { @MainActor in
+                                isOrganizingDownloads = true
+                                defer { isOrganizingDownloads = false }
+                                do {
+                                    let count = try await viewModel.organizeExistingDownloads()
+                                    organizeFeedbackMessage = count > 0
+                                        ? "Successfully organized \(count) file\(count == 1 ? "" : "s") into category folders."
+                                        : "All completed downloads are already organized."
+                                } catch {
+                                    organizeFeedbackMessage = "Organization failed: \(error.localizedDescription)"
+                                }
                             }
                         } label: {
-                            Label(category.displayName, systemImage: category.iconName)
-                        }
-                    }
-                }
-
-                Button {
-                    newFolderName = ""
-                    folderFeedbackMessage = nil
-                    showingCreateFolderAlert = true
-                } label: {
-                    Label(L10n.tr("Create New Folder"), systemImage: "folder.badge.plus")
-                }
-
-                if let folderMsg = folderFeedbackMessage {
-                    Text(folderMsg)
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-
-                Button {
-                    Task { @MainActor in
-                        isOrganizingDownloads = true
-                        defer { isOrganizingDownloads = false }
-                        do {
-                            let count = try await viewModel.organizeExistingDownloads()
-                            organizeFeedbackMessage = count > 0
-                                ? "Successfully organized \(count) file\(count == 1 ? "" : "s") into category folders."
-                                : "All completed downloads are already organized."
-                        } catch {
-                            organizeFeedbackMessage = "Organization failed: \(error.localizedDescription)"
-                        }
-                    }
-                } label: {
-                    HStack {
-                        Label(L10n.tr("Organize Existing Downloads"), systemImage: "folder.badge.gearshape")
-                        if isOrganizingDownloads {
-                            Spacer()
-                            ProgressView()
-                        }
-                    }
-                }
-                .disabled(isOrganizingDownloads)
-
-                if let msg = organizeFeedbackMessage {
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-
-                Button {
-                    Task { @MainActor in
-                        do {
-                            try await viewModel.restoreQueue(autoStart: false)
-                            statusMessage = "Queue successfully restored from disk."
-                        } catch {
-                            statusMessage = "Restore failed: \(error.localizedDescription)"
-                        }
-                    }
-                } label: {
-                    Label(L10n.tr("Restore Queue from Disk"), systemImage: "arrow.clockwise.circle")
-                }
-
-                if let msg = statusMessage {
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-            }
-
-            // Section 7: Download Scheduler
-            Section(
-                header: Text(L10n.tr("Download Scheduler")),
-                footer: Text(ScheduleCoordinator.scheduledBackgroundBehaviorMessage)
-            ) {
-                Toggle(L10n.tr("Enable Scheduler"), isOn: $scheduleEnabled)
-
-                if scheduleEnabled {
-                    DatePicker(L10n.tr("Start Time"), selection: $scheduleStartTime, displayedComponents: .hourAndMinute)
-
-                    Toggle(L10n.tr("Enable Stop Time"), isOn: $scheduleEnableStopTime)
-
-                    if scheduleEnableStopTime {
-                        DatePicker(L10n.tr("Stop Time"), selection: $scheduleStopTime, displayedComponents: .hourAndMinute)
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L10n.tr("Active Days"))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        HStack(spacing: 6) {
-                            ForEach(ScheduleRule.orderedWeekdaySymbols, id: \.day) { item in
-                                let isSelected = scheduleWeekdays.contains(item.day)
-                                Button {
-                                    if isSelected {
-                                        if scheduleWeekdays.count > 1 {
-                                            scheduleWeekdays.remove(item.day)
-                                        }
-                                    } else {
-                                        scheduleWeekdays.insert(item.day)
-                                    }
-                                } label: {
-                                    Text(item.symbol)
-                                        .font(.caption2.bold())
-                                        .frame(maxWidth: .infinity, minHeight: 28)
-                                        .background(isSelected ? Color.blue : Color.secondary.opacity(0.15))
-                                        .foregroundColor(isSelected ? .white : .primary)
-                                        .cornerRadius(6)
+                            HStack {
+                                Label(L10n.tr("Organize Existing Downloads"), systemImage: "folder.badge.gearshape")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                if isOrganizingDownloads {
+                                    ProgressView()
                                 }
-                                .buttonStyle(.borderless)
                             }
                         }
+                        .buttonStyle(.plain)
+                        .disabled(isOrganizingDownloads)
+
+                        if let msg = organizeFeedbackMessage {
+                            Text(msg).font(.caption).foregroundColor(.blue)
+                        }
+
+                        actionRow(L10n.tr("Restore Queue from Disk"), systemImage: "arrow.clockwise.circle", tint: .accentColor) {
+                            Task { @MainActor in
+                                do {
+                                    try await viewModel.restoreQueue(autoStart: false)
+                                    statusMessage = "Queue successfully restored from disk."
+                                } catch {
+                                    statusMessage = "Restore failed: \(error.localizedDescription)"
+                                }
+                            }
+                        }
+                        if let msg = statusMessage {
+                            Text(msg).font(.caption).foregroundColor(.blue)
+                        }
                     }
-                    .padding(.vertical, 4)
 
-                    Toggle(L10n.tr("Wi-Fi Only"), isOn: $scheduleWifiOnly)
+                    // Card 6: Download Scheduler
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Schedule"),
+                        title: L10n.tr("Download Scheduler"),
+                        systemImage: "calendar.badge.clock",
+                        tint: .green
+                    ) {
+                        Toggle(L10n.tr("Enable Scheduler"), isOn: $scheduleEnabled)
+                            .font(.subheadline.weight(.medium))
 
-                    HStack {
-                        Text(L10n.tr("Scheduled Downloads Tagged"))
-                        Spacer()
-                        Text(L10n.tr("%@ items", String(describing: viewModel.scheduleRules.first?.targetDownloadIDs.count ?? 0)))
+                        if scheduleEnabled {
+                            settingsDivider
+                            DatePicker(L10n.tr("Start Time"), selection: $scheduleStartTime, displayedComponents: .hourAndMinute)
+                                .font(.subheadline)
+                            settingsDivider
+                            Toggle(L10n.tr("Enable Stop Time"), isOn: $scheduleEnableStopTime)
+                                .font(.subheadline.weight(.medium))
+                            if scheduleEnableStopTime {
+                                DatePicker(L10n.tr("Stop Time"), selection: $scheduleStopTime, displayedComponents: .hourAndMinute)
+                                    .font(.subheadline)
+                            }
+                            settingsDivider
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(L10n.tr("Active Days"))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                HStack(spacing: 6) {
+                                    ForEach(ScheduleRule.orderedWeekdaySymbols, id: \.day) { item in
+                                        let isSelected = scheduleWeekdays.contains(item.day)
+                                        Button {
+                                            if isSelected {
+                                                if scheduleWeekdays.count > 1 {
+                                                    scheduleWeekdays.remove(item.day)
+                                                }
+                                            } else {
+                                                scheduleWeekdays.insert(item.day)
+                                            }
+                                        } label: {
+                                            Text(item.symbol)
+                                                .font(.caption2.bold())
+                                                .frame(maxWidth: .infinity, minHeight: 30)
+                                                .background(isSelected ? Color.accentColor : Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                                .foregroundColor(isSelected ? .white : .primary)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                            settingsDivider
+                            Toggle(L10n.tr("Wi-Fi Only"), isOn: $scheduleWifiOnly)
+                                .font(.subheadline.weight(.medium))
+                            HStack {
+                                Text(L10n.tr("Scheduled Downloads Tagged"))
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                                Text(L10n.tr("%@ items", String(describing: viewModel.scheduleRules.first?.targetDownloadIDs.count ?? 0)))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+
+                        Text(ScheduleCoordinator.scheduledBackgroundBehaviorMessage)
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                }
-            }
 
-            // Section 8: Secure Credentials & Proxy (Stored in iOS Keychain)
-            Section(
-                header: Text(L10n.tr("Secure Authentication & Proxy")),
-                footer: Text(L10n.tr("HTTP/HTTPS proxy applies to engine downloads. Sensitive auth passwords and proxy credentials are encrypted in the iOS Keychain (kSecClassInternetPassword) and never stored in plain AppSettings."))
-            ) {
-                Toggle(L10n.tr("Enable Proxy"), isOn: $proxyEnabled)
-                if proxyEnabled {
-                    Picker(L10n.tr("Proxy Protocol"), selection: $proxyProtocol) {
-                        ForEach(ProxyProtocol.allCases) { proto in
-                            Text(proto.rawValue).tag(proto)
+                    // Card 7: Authentication & Proxy
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Security"),
+                        title: L10n.tr("Authentication & Proxy"),
+                        systemImage: "lock.shield.fill",
+                        tint: .mint
+                    ) {
+                        Toggle(L10n.tr("Enable Proxy"), isOn: $proxyEnabled)
+                            .font(.subheadline.weight(.medium))
+
+                        if proxyEnabled {
+                            menuPickerRow(L10n.tr("Proxy Protocol")) {
+                                Picker(L10n.tr("Proxy Protocol"), selection: $proxyProtocol) {
+                                    ForEach(ProxyProtocol.allCases) { proto in
+                                        Text(proto.rawValue).tag(proto)
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                            }
+                            glassURLField(L10n.tr("Proxy Host (e.g. 127.0.0.1)"), text: $proxyHost)
+                            TextField(L10n.tr("Proxy Port (e.g. 8080)"), text: $proxyPortText)
+                                .font(.subheadline)
+                                #if canImport(UIKit)
+                                .keyboardType(.numberPad)
+                                #endif
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            glassURLField(L10n.tr("Proxy Username (Optional)"), text: $proxyUsername)
+                            SecureField(L10n.tr("Proxy Password (Optional)"), text: $proxyPassword)
+                                .font(.subheadline)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+
+                        settingsDivider
+                        menuPickerRow(L10n.tr("HTTP Transport Mode")) {
+                            Picker(L10n.tr("HTTP Transport Mode"), selection: $defaultHTTPTransportPolicy) {
+                                Text(L10n.tr("Foreground (Multi-Segment)")).tag(HTTPTransportPolicy.foreground)
+                                Text(L10n.tr("Background (iOS Managed)")).tag(HTTPTransportPolicy.background)
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                        }
+                        settingsDivider
+                        Toggle(L10n.tr("Pause Downloads Below 20% Battery"), isOn: $pauseOnLowBattery)
+                            .font(.subheadline.weight(.medium))
+                        settingsDivider
+
+                        Text(L10n.tr("Keychain Site Credentials"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                        glassURLField(L10n.tr("Server / Host (e.g. example.com)"), text: $authServer)
+                        glassURLField(L10n.tr("Username"), text: $authUsername)
+                        SecureField("Password / Token", text: $authPassword)
+                            .font(.subheadline)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                        HStack(spacing: 10) {
+                            Button {
+                                saveKeychainCredentials()
+                            } label: {
+                                Text(L10n.tr("Save to Keychain"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(
+                                        (authServer.isEmpty || authUsername.isEmpty || authPassword.isEmpty)
+                                            ? Color.accentColor.opacity(0.4)
+                                            : Color.accentColor,
+                                        in: Capsule()
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(authServer.isEmpty || authUsername.isEmpty || authPassword.isEmpty)
+
+                            Button(role: .destructive) {
+                                clearKeychainCredentials()
+                            } label: {
+                                Text(L10n.tr("Clear"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.red)
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 9)
+                                    .background(Color.red.opacity(0.10), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(authServer.isEmpty)
+                        }
+
+                        if let msg = keychainFeedbackMessage {
+                            Text(msg).font(.caption).foregroundColor(.blue)
+                        }
+                        Text(L10n.tr("Sensitive passwords and proxy credentials are encrypted in the iOS Keychain and never stored in plain AppSettings."))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    // Card 8: Power & Queue Backup
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Power & Backup"),
+                        title: L10n.tr("Power & Queue Backup"),
+                        systemImage: "battery.100.bolt",
+                        tint: .yellow
+                    ) {
+                        Toggle(L10n.tr("Throttle in Low Power Mode"), isOn: $throttleOnLowPowerMode)
+                            .font(.subheadline.weight(.medium))
+
+                        HStack {
+                            Text(L10n.tr("Power Throttling Status"))
+                                .font(.subheadline)
+                            Spacer()
+                            Text(viewModel.isPowerThrottlingActive ? L10n.tr("Active") : L10n.tr("Normal"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(viewModel.isPowerThrottlingActive ? .orange : .secondary)
+                        }
+
+                        #if canImport(UniformTypeIdentifiers)
+                        settingsDivider
+                        actionRow(L10n.tr("Export Queue Backup..."), systemImage: "square.and.arrow.up", tint: .accentColor) {
+                            Task {
+                                do {
+                                    exportedQueueData = try await viewModel.exportQueueData(includeCompleted: true)
+                                    isExportingQueue = true
+                                } catch {
+                                    queueBackupFeedback = error.localizedDescription
+                                }
+                            }
+                        }
+                        actionRow(L10n.tr("Import Queue Backup..."), systemImage: "square.and.arrow.down", tint: .accentColor) {
+                            isImportingQueue = true
+                        }
+                        #endif
+
+                        if let queueBackupFeedback {
+                            Text(queueBackupFeedback).font(.caption).foregroundColor(.blue)
                         }
                     }
-                    TextField(L10n.tr("Proxy Host (e.g. 127.0.0.1)"), text: $proxyHost)
-                        #if canImport(UIKit)
-                        .autocapitalization(.none)
-                        .keyboardType(.URL)
-                        #endif
-                        .disableAutocorrection(true)
-                    TextField(L10n.tr("Proxy Port (e.g. 8080)"), text: $proxyPortText)
-                        #if canImport(UIKit)
-                        .keyboardType(.numberPad)
-                        #endif
-                    TextField(L10n.tr("Proxy Username (Optional)"), text: $proxyUsername)
-                        #if canImport(UIKit)
-                        .autocapitalization(.none)
-                        #endif
-                        .disableAutocorrection(true)
-                    SecureField(L10n.tr("Proxy Password (Optional)"), text: $proxyPassword)
-                }
-                Picker(L10n.tr("HTTP Transport Mode"), selection: $defaultHTTPTransportPolicy) {
-                    Text(L10n.tr("Foreground (Multi-Segment)")).tag(HTTPTransportPolicy.foreground)
-                    Text(L10n.tr("Background (iOS Managed)")).tag(HTTPTransportPolicy.background)
-                }
-                Toggle(L10n.tr("Pause Downloads Below 20% Battery"), isOn: $pauseOnLowBattery)
 
-                TextField(L10n.tr("Server / Host (e.g. example.com)"), text: $authServer)
-                    #if canImport(UIKit)
-                    .autocapitalization(.none)
-                    .keyboardType(.URL)
-                    #endif
-                TextField(L10n.tr("Username"), text: $authUsername)
-                    #if canImport(UIKit)
-                    .autocapitalization(.none)
-                    #endif
-                SecureField("Password / Token", text: $authPassword)
-
-                HStack {
-                    Button(L10n.tr("Save to Keychain")) {
-                        saveKeychainCredentials()
-                    }
-                    .disabled(authServer.isEmpty || authUsername.isEmpty || authPassword.isEmpty)
-
-                    Spacer()
-
-                    Button(L10n.tr("Clear")) {
-                        clearKeychainCredentials()
-                    }
-                    .foregroundColor(.red)
-                    .disabled(authServer.isEmpty)
-                }
-
-                if let msg = keychainFeedbackMessage {
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-            }
-
-            // Section 9: Power Awareness & Queue Backup
-            Section(
-                header: Text(L10n.tr("Power & Queue Backup")),
-                footer: Text(L10n.tr("Reduces concurrent downloads to 1 when Low Power Mode or low battery (<20%) is active, and lets you export or restore your download queue as JSON."))
-            ) {
-                Toggle(L10n.tr("Throttle in Low Power Mode"), isOn: $throttleOnLowPowerMode)
-
-                HStack {
-                    Text(L10n.tr("Power Throttling Status"))
-                    Spacer()
-                    Text(viewModel.isPowerThrottlingActive ? L10n.tr("Active") : L10n.tr("Normal"))
-                        .font(.caption)
-                        .foregroundColor(viewModel.isPowerThrottlingActive ? .orange : .secondary)
-                }
-
-                #if canImport(UniformTypeIdentifiers)
-                Button {
-                    Task {
-                        do {
-                            exportedQueueData = try await viewModel.exportQueueData(includeCompleted: true)
-                            isExportingQueue = true
-                        } catch {
-                            queueBackupFeedback = error.localizedDescription
+                    // Card 9: Interface & Notifications
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Interface"),
+                        title: L10n.tr("Interface & Notifications"),
+                        systemImage: "bell.badge.fill",
+                        tint: .pink
+                    ) {
+                        Toggle(isOn: $downloadsCompactMode) {
+                            Label(L10n.tr("Compact Download Cards"), systemImage: "rectangle.grid.1x2")
+                                .font(.subheadline.weight(.medium))
                         }
+
+                        settingsDivider
+
+                        HStack {
+                            Label(L10n.tr("Transfer Notifications"), systemImage: "bell.badge")
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            Text(notificationStatusLabel)
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(notificationStatusColor.opacity(0.15))
+                                .foregroundColor(notificationStatusColor)
+                                .clipShape(Capsule())
+                        }
+
+                        if notificationStatus == .notDetermined {
+                            actionRow(L10n.tr("Enable Notifications"), systemImage: "bell.fill", tint: .accentColor) {
+                                Task { @MainActor in
+                                    _ = await DownloadNotificationManager.requestPermissionBeforeFirstDownload()
+                                    notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
+                                }
+                            }
+                        } else {
+                            #if canImport(UIKit)
+                            actionRow(L10n.tr("Open System Notification Settings"), systemImage: "gear", tint: .secondary) {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            #endif
+                        }
+
+                        settingsDivider
+                        Toggle(L10n.tr("Completed Downloads"), isOn: notificationPolicyBinding(\.notifyOnCompleted))
+                            .font(.subheadline.weight(.medium))
+                        settingsDivider
+                        Toggle(L10n.tr("Failed Downloads"), isOn: notificationPolicyBinding(\.notifyOnFailed))
+                            .font(.subheadline.weight(.medium))
+                        settingsDivider
+                        Toggle(L10n.tr("Lifecycle Transitions"), isOn: notificationPolicyBinding(\.postUserBannerForLifecycleTransitions))
+                            .font(.subheadline.weight(.medium))
                     }
-                } label: {
-                    Label(L10n.tr("Export Queue Backup..."), systemImage: "square.and.arrow.up")
-                }
 
-                Button {
-                    isImportingQueue = true
-                } label: {
-                    Label(L10n.tr("Import Queue Backup..."), systemImage: "square.and.arrow.down")
-                }
-                #endif
+                    // Card 10: Diagnostics
+                    DownloaderSettingsGlassCard(
+                        eyebrow: L10n.tr("Diagnostics"),
+                        title: L10n.tr("Diagnostics & Debugging"),
+                        systemImage: "doc.text.magnifyingglass",
+                        tint: .gray
+                    ) {
+                        actionRow(L10n.tr("View Pipeline Diagnostics"), systemImage: "doc.text.magnifyingglass", tint: .accentColor) {
+                            showingDiagnostics = true
+                        }
+                        Text(L10n.tr("Inspect in-memory diagnostic logs for HLS, DASH, and HTTP transfers with sensitive tokens and cookies redacted."))
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
 
-                if let queueBackupFeedback {
-                    Text(queueBackupFeedback)
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-            }
-
-            // Section 10: Interface & Notifications
-            Section(header: Text(L10n.tr("Interface & Notifications"))) {
-                Toggle(isOn: $downloadsCompactMode) {
-                    Label(L10n.tr("Compact Download Cards"), systemImage: "rectangle.grid.1x2")
-                }
-
-                HStack {
-                    Label(L10n.tr("Transfer Notifications"), systemImage: "bell.badge")
-                    Spacer()
-                    Text(notificationStatusLabel)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(notificationStatusColor.opacity(0.15))
-                        .foregroundColor(notificationStatusColor)
-                        .clipShape(Capsule())
-                }
-
-                if notificationStatus == .notDetermined {
+                    // Apply Settings Action
                     Button {
-                        Task { @MainActor in
-                            _ = await DownloadNotificationManager.requestPermissionBeforeFirstDownload()
-                            notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
-                        }
+                        saveSettings()
                     } label: {
-                        Label(L10n.tr("Enable Notifications"), systemImage: "bell.fill")
-                    }
-                } else {
-                    #if canImport(UIKit)
-                    Button {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
+                        HStack(spacing: 8) {
+                            Spacer()
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                            Text(L10n.tr("Apply Downloader Settings"))
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
                         }
-                    } label: {
-                        Label(L10n.tr("Open System Notification Settings"), systemImage: "gear")
+                        .foregroundColor(.white)
+                        .padding(.vertical, 13)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(Color.accentColor)
+                        )
                     }
-                    #endif
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
                 }
-
-                Toggle(L10n.tr("Completed Downloads"), isOn: notificationPolicyBinding(\.notifyOnCompleted))
-                Toggle(L10n.tr("Failed Downloads"), isOn: notificationPolicyBinding(\.notifyOnFailed))
-                Toggle(L10n.tr("Lifecycle Transitions"), isOn: notificationPolicyBinding(\.postUserBannerForLifecycleTransitions))
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
             }
 
-            // Section 11: Pipeline Diagnostics & Remote Debugging
-            Section(
-                header: Text(L10n.tr("Diagnostics & Remote Debugging")),
-                footer: Text(L10n.tr("Inspect in-memory diagnostic logs for HLS, DASH, and HTTP transfers with sensitive tokens and cookies redacted."))
-            ) {
-                Button {
-                    showingDiagnostics = true
-                } label: {
-                    Label(L10n.tr("View Pipeline Diagnostics"), systemImage: "doc.text.magnifyingglass")
+            if showSavedToast {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(.green)
+                    Text(L10n.tr("Settings Saved"))
+                        .font(.subheadline.weight(.semibold))
                 }
-            }
-
-            // Section 10: Apply Settings Action
-            Section {
-                Button {
-                    saveSettings()
-                } label: {
-                    HStack {
-                        Spacer()
-                        Text(L10n.tr("Apply Downloader Settings"))
-                            .bold()
-                        Spacer()
-                    }
-                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .liquidGlassCapsule()
+                .padding(.bottom, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .navigationTitle(L10n.tr("Downloader Settings"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .onDisappear {
+            savedToastTask?.cancel()
+        }
         .task {
             notificationStatus = await DownloadNotificationManager.checkPermissionStatus()
         }
@@ -626,11 +785,74 @@ public struct DownloaderSettingsView: View {
         .onAppear {
             loadCurrentSettings()
         }
-        .alert(L10n.tr("Downloader Settings Applied"), isPresented: $showingSavedAlert) {
-            Button(L10n.tr("OK"), role: .cancel) {}
-        } message: {
-            Text(L10n.tr("Default worker threads, HTTP download priority, concurrency, network limits, scheduler rules, and storage preferences have been updated."))
+    }
+
+    // MARK: - Glass Layout Helpers
+
+    private var settingsDivider: some View {
+        Divider().opacity(0.5)
+    }
+
+    private func stepperLabel(_ title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+            Spacer()
+            Text(value)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.accentColor)
+                .monospacedDigit()
         }
+    }
+
+    private func menuPickerRow<Content: View>(_ title: String, @ViewBuilder picker: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+            Spacer()
+            picker()
+        }
+    }
+
+    private func glassTextField(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func glassURLField(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .font(.subheadline)
+            #if canImport(UIKit)
+            .autocapitalization(.none)
+            .keyboardType(.URL)
+            #endif
+            .disableAutocorrection(true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func actionRow(_ title: String, systemImage: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(tint)
+                    .frame(width: 22)
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.primary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.secondary.opacity(0.6))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func loadCurrentSettings() {
@@ -741,7 +963,17 @@ public struct DownloaderSettingsView: View {
             do {
                 try await viewModel.applySettings(updated)
                 await viewModel.reconcileSchedule()
-                showingSavedAlert = true
+                savedToastTask?.cancel()
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    showSavedToast = true
+                }
+                savedToastTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_800_000_000)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeOut(duration: 0.22)) {
+                        showSavedToast = false
+                    }
+                }
             } catch {
                 PipelineLogger.shared.log("[DownloaderSettingsView] Failed to apply settings: \(error.localizedDescription)")
             }
@@ -803,6 +1035,45 @@ public struct DownloaderSettingsView: View {
                 viewModel.updateNotificationPolicy(policy)
             }
         )
+    }
+}
+
+private struct DownloaderSettingsGlassCard<Content: View>: View {
+    let eyebrow: String
+    let title: String
+    let systemImage: String
+    let tint: Color
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Image(systemName: systemImage)
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(tint)
+                    Text(eyebrow.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(tint)
+                }
+                Text(title)
+                    .font(.headline)
+                    .foregroundColor(.primary)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                content()
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.ultraThinMaterial, in: shape)
+        .overlay(
+            shape
+                .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 
