@@ -68,83 +68,172 @@ public struct BrowserPDFExportSheet: View {
 
     public var body: some View {
         NavigationView {
-            Form {
-                Section("Webpage") {
-                    Text(pageTitle.isEmpty ? "Untitled Webpage" : pageTitle)
-                        .font(.headline)
-                        .lineLimit(2)
-                    if let sourceURL {
-                        Text(sourceURL.absoluteString)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(2)
-                    }
-                    TextField("Filename", text: $manager.desiredFilename)
-                        .disableAutocorrection(true)
-                }
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
 
-                Section("Export Format & Layout") {
-                    if readerArticle != nil {
-                        Picker("Export Mode", selection: $manager.configuration.exportMode) {
-                            ForEach(BrowserPDFExportMode.allCases) { mode in
-                                Text(mode.rawValue).tag(mode)
-                            }
-                        }
-                    }
-
-                    Picker("Page Size", selection: $manager.configuration.pageSize) {
-                        ForEach(BrowserPDFPageSize.allCases) { size in
-                            Text(size.rawValue).tag(size)
-                        }
-                    }
-
-                    Picker("Orientation", selection: $manager.configuration.orientation) {
-                        ForEach(BrowserPDFOrientation.allCases) { orientation in
-                            Text(orientation.rawValue).tag(orientation)
-                        }
-                    }
-
-                    Picker("Margins", selection: $manager.configuration.margins) {
-                        ForEach(BrowserPDFMarginPreset.allCases) { margin in
-                            Text(margin.rawValue).tag(margin)
-                        }
-                    }
-                }
-
-                Section("Content Options") {
-                    Toggle("Include Background Graphics", isOn: $manager.configuration.includeBackgroundGraphics)
-                    Toggle("Include Images", isOn: $manager.configuration.includeImages)
-                    Toggle("Include Hyperlinks", isOn: $manager.configuration.includeHyperlinks)
-                    Toggle("Include Title & Source URL Header", isOn: $manager.configuration.includeTitleAndURLHeader)
-                    Toggle("Include Capture Date", isOn: $manager.configuration.includeCaptureDate)
-                }
-
-                statusAndActionSection
-
-                if !manager.savedRecords.isEmpty {
-                    Section {
-                        Button {
-                            isShowingSavedLibrary = true
-                        } label: {
-                            HStack {
-                                Label("Saved PDFs", systemImage: "doc.on.doc")
-                                Spacer()
-                                Text("\(manager.savedRecords.count)")
+                ScrollView {
+                    VStack(spacing: 14) {
+                        // Webpage Card
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("WEBPAGE")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.accentColor)
+                            Text(pageTitle.isEmpty ? "Untitled Webpage" : pageTitle)
+                                .font(.headline)
+                                .lineLimit(2)
+                            if let sourceURL {
+                                Text(sourceURL.absoluteString)
+                                    .font(.caption)
                                     .foregroundColor(.secondary)
+                                    .lineLimit(2)
+                                    .truncationMode(.middle)
+                            }
+                            TextField("Filename", text: $manager.desiredFilename)
+                                .font(.subheadline)
+                                .disableAutocorrection(true)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .modifier(PDFExportGlassCardModifier())
+
+                        // Export Format & Layout Card
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("EXPORT FORMAT & LAYOUT")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.blue)
+
+                            if readerArticle != nil {
+                                HStack {
+                                    Text("Export Mode").font(.subheadline.weight(.medium))
+                                    Spacer()
+                                    Picker("Export Mode", selection: $manager.configuration.exportMode) {
+                                        ForEach(BrowserPDFExportMode.allCases) { mode in
+                                            Text(mode.rawValue).tag(mode)
+                                        }
+                                    }
+                                    .pickerStyle(.menu).labelsHidden()
+                                }
+                                Divider().opacity(0.5)
+                            }
+
+                            HStack {
+                                Text("Page Size").font(.subheadline.weight(.medium))
+                                Spacer()
+                                Picker("Page Size", selection: $manager.configuration.pageSize) {
+                                    ForEach(BrowserPDFPageSize.allCases) { size in
+                                        Text(size.rawValue).tag(size)
+                                    }
+                                }
+                                .pickerStyle(.menu).labelsHidden()
+                            }
+                            Divider().opacity(0.5)
+
+                            HStack {
+                                Text("Orientation").font(.subheadline.weight(.medium))
+                                Spacer()
+                                Picker("Orientation", selection: $manager.configuration.orientation) {
+                                    ForEach(BrowserPDFOrientation.allCases) { orientation in
+                                        Text(orientation.rawValue).tag(orientation)
+                                    }
+                                }
+                                .pickerStyle(.menu).labelsHidden()
+                            }
+                            Divider().opacity(0.5)
+
+                            HStack {
+                                Text("Margins").font(.subheadline.weight(.medium))
+                                Spacer()
+                                Picker("Margins", selection: $manager.configuration.margins) {
+                                    ForEach(BrowserPDFMarginPreset.allCases) { margin in
+                                        Text(margin.rawValue).tag(margin)
+                                    }
+                                }
+                                .pickerStyle(.menu).labelsHidden()
                             }
                         }
-                    }
-                }
+                        .padding(16)
+                        .modifier(PDFExportGlassCardModifier())
 
-                Section("Your Documents") {
-                    Button {
-                        isShowingPDFLibrary = true
-                    } label: {
-                        Label("Open PDF Library", systemImage: "books.vertical")
+                        // Content Options Card
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("CONTENT OPTIONS")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.purple)
+
+                            Toggle("Include Background Graphics", isOn: $manager.configuration.includeBackgroundGraphics)
+                                .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle("Include Images", isOn: $manager.configuration.includeImages)
+                                .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle("Include Hyperlinks", isOn: $manager.configuration.includeHyperlinks)
+                                .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle("Include Title & Source URL Header", isOn: $manager.configuration.includeTitleAndURLHeader)
+                                .font(.subheadline.weight(.medium))
+                            Divider().opacity(0.5)
+                            Toggle("Include Capture Date", isOn: $manager.configuration.includeCaptureDate)
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .padding(16)
+                        .modifier(PDFExportGlassCardModifier())
+
+                        statusAndActionSection
+
+                        // Documents Card
+                        VStack(spacing: 12) {
+                            if !manager.savedRecords.isEmpty {
+                                Button {
+                                    isShowingSavedLibrary = true
+                                } label: {
+                                    HStack {
+                                        Label("Saved PDFs", systemImage: "doc.on.doc")
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundColor(.primary)
+                                        Spacer()
+                                        Text("\(manager.savedRecords.count)")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(.secondary)
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(.secondary.opacity(0.6))
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                Divider().opacity(0.5)
+                            }
+
+                            Button {
+                                isShowingPDFLibrary = true
+                            } label: {
+                                HStack {
+                                    Label("Open PDF Library", systemImage: "books.vertical")
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundColor(.primary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.secondary.opacity(0.6))
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(16)
+                        .modifier(PDFExportGlassCardModifier())
                     }
+                    .padding(16)
                 }
             }
             .navigationTitle("Save Webpage as PDF")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -195,30 +284,38 @@ public struct BrowserPDFExportSheet: View {
     private var statusAndActionSection: some View {
         switch manager.state {
         case .idle:
-            Section {
-                Button {
-                    startGeneration()
-                } label: {
-                    HStack {
-                        Spacer()
-                        Label("Generate PDF", systemImage: "doc.richtext")
-                            .font(.headline)
-                        Spacer()
-                    }
+            Button {
+                startGeneration()
+            } label: {
+                HStack {
+                    Spacer()
+                    Label("Generate PDF", systemImage: "doc.richtext")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
                 }
+                .foregroundColor(.white)
+                .padding(.vertical, 13)
+                .background(Color.accentColor, in: Capsule())
             }
+            .buttonStyle(.plain)
 
         case .preparing, .rendering, .saving:
-            Section {
-                HStack(spacing: 12) {
-                    ProgressView()
-                    Text(manager.state.statusMessage ?? "Generating PDF...")
-                        .foregroundColor(.secondary)
-                }
+            HStack(spacing: 12) {
+                ProgressView()
+                Text(manager.state.statusMessage ?? "Generating PDF...")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Spacer()
             }
+            .padding(16)
+            .modifier(PDFExportGlassCardModifier())
 
         case .ready(let record, let fileURL):
-            Section("PDF Ready") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("PDF READY")
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.green)
+
                 HStack {
                     Text(record.filename)
                         .font(.subheadline.weight(.medium))
@@ -238,23 +335,41 @@ public struct BrowserPDFExportSheet: View {
                     previewTarget = IdentifiablePDFURL(url: fileURL, title: record.filename)
                 } label: {
                     Label("Preview", systemImage: "eye")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(Color.accentColor, in: Capsule())
                 }
+                .buttonStyle(.plain)
 
-                Button {
-                    shareTargetURL = fileURL
-                    isShowingShareSheet = true
-                } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                }
-
-                Button {
-                    if let data = try? Data(contentsOf: fileURL) {
-                        exportDocument = BrowserPDFFileDocument(data: data)
-                        exportDefaultFilename = record.filename
-                        isShowingFileExporter = true
+                HStack(spacing: 10) {
+                    Button {
+                        shareTargetURL = fileURL
+                        isShowingShareSheet = true
+                    } label: {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(Color.primary.opacity(0.07), in: Capsule())
                     }
-                } label: {
-                    Label("Save to Files", systemImage: "folder.badge.plus")
+                    .buttonStyle(.plain)
+
+                    Button {
+                        if let data = try? Data(contentsOf: fileURL) {
+                            exportDocument = BrowserPDFFileDocument(data: data)
+                            exportDefaultFilename = record.filename
+                            isShowingFileExporter = true
+                        }
+                    } label: {
+                        Label("Save to Files", systemImage: "folder.badge.plus")
+                            .font(.caption.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(Color.primary.opacity(0.07), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 if let onImportToDownloads {
@@ -270,29 +385,52 @@ public struct BrowserPDFExportSheet: View {
                             }
                         }
                     } label: {
-                        if isImportingToDownloads {
-                            Label("Importing to Downloads…", systemImage: "arrow.down.circle")
-                        } else {
-                            Label("Import to Downloads", systemImage: "arrow.down.circle")
-                        }
+                        Label(isImportingToDownloads ? "Importing to Downloads…" : "Import to Downloads", systemImage: "arrow.down.circle")
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
                     }
+                    .buttonStyle(.plain)
                     .disabled(isImportingToDownloads)
                 }
 
                 Button("Generate Again") {
                     startGeneration()
                 }
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.accentColor)
+                .frame(maxWidth: .infinity)
+                .buttonStyle(.plain)
             }
+            .padding(16)
+            .modifier(PDFExportGlassCardModifier())
 
         case .failed(let message):
-            Section("Generation Failed") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("GENERATION FAILED")
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.red)
                 Text(message)
                     .font(.caption)
                     .foregroundColor(.red)
                 Button("Retry") {
                     startGeneration()
                 }
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 9)
+                .background(Color.accentColor, in: Capsule())
+                .buttonStyle(.plain)
             }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Color.red.opacity(0.24), lineWidth: 0.75)
+            )
         }
     }
 
@@ -329,52 +467,76 @@ public struct BrowserPDFSavedListView: View {
 
     public var body: some View {
         NavigationView {
-            List {
-                if manager.savedRecords.isEmpty {
-                    Text("No saved PDFs yet.")
-                        .foregroundColor(.secondary)
-                } else {
-                    ForEach(manager.savedRecords) { record in
-                        Button {
-                            onPreview(record)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(record.filename)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundColor(.primary)
-                                HStack {
-                                    Text(record.exportMode.rawValue)
-                                    Text("•")
-                                    Text(ByteCountFormatter.string(fromByteCount: record.fileSizeBytes, countStyle: .file))
-                                    Spacer()
-                                    Text(record.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                }
-                                .font(.caption)
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    if manager.savedRecords.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "doc.richtext")
+                                .font(.system(size: 30))
                                 .foregroundColor(.secondary)
+                            Text("No saved PDFs yet.")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(28)
+                        .modifier(PDFExportGlassCardModifier())
+                        .padding(16)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(manager.savedRecords.enumerated()), id: \.element.id) { index, record in
+                                Button {
+                                    onPreview(record)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(record.filename)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundColor(.primary)
+                                        HStack {
+                                            Text(record.exportMode.rawValue)
+                                            Text("•")
+                                            Text(ByteCountFormatter.string(fromByteCount: record.fileSizeBytes, countStyle: .file))
+                                            Spacer()
+                                            Text(record.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                        }
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 12)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button("Preview") { onPreview(record) }
+                                    Button("Share") {
+                                        shareURL = manager.storage.fileURL(for: record)
+                                    }
+                                    Button("Rename") {
+                                        renamingRecord = record
+                                        renameText = record.filename
+                                    }
+                                    Button("Delete", role: .destructive) {
+                                        manager.deleteSavedRecord(id: record.id)
+                                    }
+                                }
+                                if index < manager.savedRecords.count - 1 {
+                                    Divider().opacity(0.5).padding(.leading, 14)
+                                }
                             }
                         }
-                        .contextMenu {
-                            Button("Preview") { onPreview(record) }
-                            Button("Share") {
-                                shareURL = manager.storage.fileURL(for: record)
-                            }
-                            Button("Rename") {
-                                renamingRecord = record
-                                renameText = record.filename
-                            }
-                            Button("Delete", role: .destructive) {
-                                manager.deleteSavedRecord(id: record.id)
-                            }
-                        }
-                    }
-                    .onDelete { offsets in
-                        for idx in offsets {
-                            manager.deleteSavedRecord(id: manager.savedRecords[idx].id)
-                        }
+                        .modifier(PDFExportGlassCardModifier())
+                        .padding(16)
                     }
                 }
             }
             .navigationTitle("Saved PDFs")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -404,6 +566,19 @@ public struct BrowserPDFSavedListView: View {
                 }
             }
         }
+    }
+}
+
+private struct PDFExportGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
 #endif

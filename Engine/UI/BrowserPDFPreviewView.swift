@@ -871,30 +871,50 @@ private struct BrowserPDFOutlineView: View {
 
     var body: some View {
         NavigationView {
-            List {
-                if let root = document?.outlineRoot {
-                    ForEach(0..<root.numberOfChildren, id: \.self) { index in
-                        if let child = root.child(at: index) {
-                            outlineRow(child, depth: 0)
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let root = document?.outlineRoot {
+                            ForEach(0..<root.numberOfChildren, id: \.self) { index in
+                                if let child = root.child(at: index) {
+                                    outlineRow(child, depth: 0)
+                                }
+                            }
+                        } else {
+                            Text("This document has no outline.")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.vertical, 20)
                         }
                     }
-                } else {
-                    Text("This document has no outline.")
-                        .foregroundColor(.secondary)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .modifier(PDFToolsGlassCardModifier())
+                    .padding(16)
                 }
             }
             .navigationTitle("Document Outline")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
         }
     }
 
     private func outlineRow(_ node: PDFOutline, depth: Int) -> AnyView {
         AnyView(
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let destination = node.destination {
                     Button { onSelect(destination) } label: {
                         Text(node.label ?? "Section")
+                            .font(.subheadline)
+                            .foregroundColor(.primary)
                             .padding(.leading, CGFloat(depth) * 14)
                     }
+                    .buttonStyle(.plain)
                 } else {
                     Text(node.label ?? "Section")
                         .font(.subheadline.weight(.semibold))
@@ -914,28 +934,59 @@ private struct BrowserPDFDocumentInfoView: View {
 
     var body: some View {
         NavigationView {
-            List {
-                infoRow("Pages", "\(document?.pageCount ?? 0)")
-                if let attributes = document?.documentAttributes {
-                    if let title = attributes[PDFDocumentAttribute.titleAttribute] as? String { infoRow("Title", title) }
-                    if let author = attributes[PDFDocumentAttribute.authorAttribute] as? String { infoRow("Author", author) }
-                    if let subject = attributes[PDFDocumentAttribute.subjectAttribute] as? String { infoRow("Subject", subject) }
-                    if let creator = attributes[PDFDocumentAttribute.creatorAttribute] as? String { infoRow("Creator", creator) }
-                }
-                infoRow("File", url.lastPathComponent)
-                if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) {
-                    infoRow("Size", ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: 12) {
+                        infoRow("Pages", "\(document?.pageCount ?? 0)")
+                        if let attributes = document?.documentAttributes {
+                            if let title = attributes[PDFDocumentAttribute.titleAttribute] as? String {
+                                Divider().opacity(0.5)
+                                infoRow("Title", title)
+                            }
+                            if let author = attributes[PDFDocumentAttribute.authorAttribute] as? String {
+                                Divider().opacity(0.5)
+                                infoRow("Author", author)
+                            }
+                            if let subject = attributes[PDFDocumentAttribute.subjectAttribute] as? String {
+                                Divider().opacity(0.5)
+                                infoRow("Subject", subject)
+                            }
+                            if let creator = attributes[PDFDocumentAttribute.creatorAttribute] as? String {
+                                Divider().opacity(0.5)
+                                infoRow("Creator", creator)
+                            }
+                        }
+                        Divider().opacity(0.5)
+                        infoRow("File", url.lastPathComponent)
+                        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) {
+                            Divider().opacity(0.5)
+                            infoRow("Size", ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                        }
+                    }
+                    .padding(16)
+                    .modifier(PDFToolsGlassCardModifier())
+                    .padding(16)
                 }
             }
             .navigationTitle("Document Info")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
         }
     }
 
     private func infoRow(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title)
+                .font(.subheadline)
             Spacer()
-            Text(value).foregroundColor(.secondary).multilineTextAlignment(.trailing)
+            Text(value)
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.trailing)
         }
     }
 }
@@ -962,34 +1013,111 @@ private struct BrowserPDFPageToolsView: View {
     @State private var exportError: String?
 
     private var pageOperationsSection: some View {
-        Section("Page Operations") {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("PAGE OPERATIONS")
+                .font(.caption2.weight(.bold))
+                .foregroundColor(.accentColor)
+
             Stepper("Page \(pageNumber) of \(document.pageCount)", value: $pageNumber, in: 1...max(1, document.pageCount))
-            Button("Rotate Left") { rotate(-90) }
-            Button("Rotate Right") { rotate(90) }
-            HStack {
-                Button("Move Earlier") { move(by: -1) }
-                    .disabled(pageNumber <= 1)
-                Spacer()
-                Button("Move Later") { move(by: 1) }
-                    .disabled(pageNumber >= document.pageCount)
+                .font(.subheadline.weight(.medium))
+
+            HStack(spacing: 10) {
+                Button { rotate(-90) } label: {
+                    Label("Rotate Left", systemImage: "rotate.left")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button { rotate(90) } label: {
+                    Label("Rotate Right", systemImage: "rotate.right")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            Button("Delete Page", role: .destructive) {
+
+            HStack(spacing: 10) {
+                Button { move(by: -1) } label: {
+                    Text("Move Earlier")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(pageNumber <= 1)
+
+                Button { move(by: 1) } label: {
+                    Text("Move Later")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(pageNumber >= document.pageCount)
+            }
+
+            Button(role: .destructive) {
                 isShowingDeleteConfirmation = true
+            } label: {
+                Label("Delete Page", systemImage: "trash")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.red)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color.red.opacity(0.10), in: Capsule())
             }
+            .buttonStyle(.plain)
             .disabled(document.pageCount <= 1)
         }
+        .padding(16)
+        .modifier(PDFToolsGlassCardModifier())
     }
 
     private var addNoteSection: some View {
-        Section("Add Note") {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ADD NOTE")
+                .font(.caption2.weight(.bold))
+                .foregroundColor(.orange)
+
             TextField("Note text", text: $noteText)
-            Button("Add Note to This Page") { addNote() }
-                .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .font(.subheadline)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            Button { addNote() } label: {
+                Text("Add Note to This Page")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? Color.accentColor.opacity(0.45)
+                            : Color.accentColor,
+                        in: Capsule()
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
+        .padding(16)
+        .modifier(PDFToolsGlassCardModifier())
     }
 
     private var drawingSection: some View {
-        Section("Freehand or Signature") {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("FREEHAND OR SIGNATURE")
+                .font(.caption2.weight(.bold))
+                .foregroundColor(.purple)
+
             GeometryReader { geometry in
                 Canvas { context, size in
                     for stroke in drawingStrokes {
@@ -1002,8 +1130,12 @@ private struct BrowserPDFPageToolsView: View {
                         context.stroke(path, with: .color(.blue), lineWidth: 2)
                     }
                 }
-                .background(Color.secondary.opacity(0.08))
-                .overlay(Rectangle().stroke(Color.secondary.opacity(0.4)))
+                .background(Color.primary.opacity(0.05))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.primary.opacity(0.14), lineWidth: 0.75)
+                )
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
@@ -1023,22 +1155,53 @@ private struct BrowserPDFPageToolsView: View {
                 )
             }
             .frame(height: 150)
-            HStack {
-                Button("Clear") { drawingStrokes = []; activeStrokeIndex = nil }
-                Spacer()
-                Button("Add Drawing to Page") { addDrawing() }
-                    .disabled(drawingStrokes.allSatisfy { $0.count < 2 })
+
+            HStack(spacing: 10) {
+                Button {
+                    drawingStrokes = []
+                    activeStrokeIndex = nil
+                } label: {
+                    Text("Clear")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button { addDrawing() } label: {
+                    Text("Add Drawing to Page")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(
+                            drawingStrokes.allSatisfy { $0.count < 2 }
+                                ? Color.accentColor.opacity(0.45)
+                                : Color.accentColor,
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(drawingStrokes.allSatisfy { $0.count < 2 })
             }
         }
+        .padding(16)
+        .modifier(PDFToolsGlassCardModifier())
     }
 
     private var exportSection: some View {
-        Section("Export") {
-            Button("Save Edited Copy to Files") {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("EXPORT")
+                .font(.caption2.weight(.bold))
+                .foregroundColor(.green)
+
+            exportActionButton("Save Edited Copy to Files", systemImage: "folder.badge.plus") {
                 exportCopy(document)
                 exportName = Self.editedFilename(suggestedName)
             }
-            Button("Export This Page") {
+            Divider().opacity(0.5)
+            exportActionButton("Export This Page", systemImage: "doc.on.doc") {
                 guard let extracted = try? BrowserPDFDocumentOperations.extractPages(
                     from: document,
                     at: IndexSet(integer: pageNumber - 1)
@@ -1046,27 +1209,59 @@ private struct BrowserPDFPageToolsView: View {
                 exportCopy(extracted)
                 exportName = "Page_\(pageNumber).pdf"
             }
-            Button("Merge Another PDF") {
+            Divider().opacity(0.5)
+            exportActionButton("Merge Another PDF", systemImage: "plus.rectangle.on.rectangle") {
                 isSelectingMergePDF = true
             }
-            Button("Compress PDF Copy") {
+            Divider().opacity(0.5)
+            exportActionButton("Compress PDF Copy", systemImage: "arrow.down.right.and.arrow.up.left") {
                 beginExport(transform: .compress)
             }
-            Button("Password-Protect Copy") {
+            Divider().opacity(0.5)
+            exportActionButton("Password-Protect Copy", systemImage: "lock.fill") {
                 isShowingPasswordPrompt = true
             }
         }
+        .padding(16)
+        .modifier(PDFToolsGlassCardModifier())
+    }
+
+    private func exportActionButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Label(title, systemImage: systemImage)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.primary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.secondary.opacity(0.6))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     var body: some View {
         NavigationView {
-            Form {
-                pageOperationsSection
-                addNoteSection
-                drawingSection
-                exportSection
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(spacing: 14) {
+                        pageOperationsSection
+                        addNoteSection
+                        drawingSection
+                        exportSection
+                    }
+                    .padding(16)
+                }
             }
             .navigationTitle("PDF Page Tools")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -1338,4 +1533,17 @@ private struct BrowserPDFOCRView: View {
 }
 #endif
 #endif
+
+private struct PDFToolsGlassCardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
+    }
+}
 #endif
