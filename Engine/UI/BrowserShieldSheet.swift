@@ -87,21 +87,39 @@ public struct BrowserShieldSheet: View {
                             systemImage: "lock.shield.fill",
                             tint: .purple
                         ) {
-                            HStack {
-                                Text(L10n.tr("Cookies"))
-                                    .font(.subheadline.weight(.medium))
-                                Spacer()
-                                Picker(L10n.tr("Cookies"), selection: Binding(
-                                    get: { viewModel.cookiePolicy },
-                                    set: { viewModel.setCookiePolicy($0) }
-                                )) {
-                                    ForEach(BrowserCookiePolicy.allCases) { policy in
-                                        Text(policy.displayName).tag(policy)
+                            Menu {
+                                ForEach(BrowserCookiePolicy.allCases) { policy in
+                                    Button {
+                                        viewModel.setCookiePolicy(policy)
+                                    } label: {
+                                        if viewModel.cookiePolicy == policy {
+                                            Label(policy.displayName, systemImage: "checkmark")
+                                        } else {
+                                            Text(policy.displayName)
+                                        }
                                     }
                                 }
-                                .pickerStyle(.menu)
-                                .labelsHidden()
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(viewModel.cookiePolicy.displayName)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundColor(.primary)
+                                        .multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.accentColor)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(Color.primary.opacity(0.06))
+                                )
                             }
+                            .buttonStyle(.plain)
                         }
 
                         // Current Site Hardware Permissions Card
