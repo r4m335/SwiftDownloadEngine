@@ -1192,6 +1192,11 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
                     isIncognito: viewModel.isCurrentTabIncognito
                 )
             }
+            .background(
+                BrowserTranslationPromptsHost(manager: viewModel.translationManager) {
+                    Task { @MainActor in await viewModel.translateCurrentPage() }
+                }
+            )
             .sheet(isPresented: $viewModel.isShowingReadingList) {
                 BrowserReadingListView(
                     manager: viewModel.readingListManager,

@@ -158,42 +158,60 @@ public struct BrowserTranslationToolbar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.ultraThinMaterial)
-        .sheet(isPresented: $manager.isShowingFirstUseNotice) {
-            BergamotFirstUseNoticeSheet(
-                onContinue: {
-                    manager.acceptFirstUseNotice()
-                    onTranslateAgain()
-                },
-                onNotNow: {
-                    manager.dismissFirstUseNotice()
-                }
-            )
-        }
-        .alert(
-            "Download Translation Model?",
-            isPresented: Binding(
-                get: { manager.pendingModelDownload != nil },
-                set: { if !$0 { manager.dismissModelDownload() } }
-            ),
-            presenting: manager.pendingModelDownload
-        ) { descriptor in
-            Button("Download (\(descriptor.formattedEstimatedSize))") {
-                manager.dismissModelDownload()
-                Task { @MainActor in
-                    do {
-                        _ = try await manager.modelManager.downloadModel(for: descriptor.sourceLanguage)
+    }
+}
+
+/// Always-mounted invisible host attached to `BrowserView` so the first-use notice sheet
+/// and model-download confirmation alert appear even when `BrowserTranslationToolbar` is hidden.
+public struct BrowserTranslationPromptsHost: View {
+    @ObservedObject var manager: BrowserTranslationManager
+    let onTranslateAgain: () -> Void
+
+    public init(manager: BrowserTranslationManager, onTranslateAgain: @escaping () -> Void) {
+        self.manager = manager
+        self.onTranslateAgain = onTranslateAgain
+    }
+
+    public var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .sheet(isPresented: $manager.isShowingFirstUseNotice) {
+                BergamotFirstUseNoticeSheet(
+                    onContinue: {
+                        manager.acceptFirstUseNotice()
                         onTranslateAgain()
-                    } catch {
-                        manager.setTranslationError(error.localizedDescription)
+                    },
+                    onNotNow: {
+                        manager.dismissFirstUseNotice()
+                    }
+                )
+            }
+            .alert(
+                "Download Translation Model?",
+                isPresented: Binding(
+                    get: { manager.pendingModelDownload != nil },
+                    set: { if !$0 { manager.dismissModelDownload() } }
+                ),
+                presenting: manager.pendingModelDownload
+            ) { descriptor in
+                Button("Download (\(descriptor.formattedEstimatedSize))") {
+                    manager.dismissModelDownload()
+                    Task { @MainActor in
+                        do {
+                            _ = try await manager.modelManager.downloadModel(descriptor: descriptor)
+                            onTranslateAgain()
+                        } catch {
+                            PipelineLogger.shared.log(stage: .browser, message: "[Translation] Model download failed for \(descriptor.sourceLanguage): \(error.localizedDescription)")
+                            manager.setTranslationError(error.localizedDescription)
+                        }
                     }
                 }
+                Button("Not Now", role: .cancel) {
+                    manager.dismissModelDownload()
+                }
+            } message: { descriptor in
+                Text("To translate \(descriptor.displayName) webpages offline, download the \(descriptor.displayName) → English model (approximately \(descriptor.formattedEstimatedSize)). Webpage content stays on your device.")
             }
-            Button("Not Now", role: .cancel) {
-                manager.dismissModelDownload()
-            }
-        } message: { descriptor in
-            Text("To translate \(descriptor.displayName) webpages offline, download the \(descriptor.displayName) → English model (approximately \(descriptor.formattedEstimatedSize)). Webpage content stays on your device.")
-        }
     }
 }
 
