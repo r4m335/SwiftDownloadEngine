@@ -2843,7 +2843,7 @@ public struct LIDPlayerLibraryView: View {
                             Label(L10n.tr("Recycle Bin"), systemImage: "trash")
                         }
                         Divider()
-                        ForEach([LIDLibrarySection.all, .continueWatching, .playlists, .favorites, .history, .trash], id: \.self) { sec in
+                        ForEach([LIDLibrarySection.all, .continueWatching, .playlists, .favorites, .history], id: \.self) { sec in
                             Button {
                                 activeHomeSubpage = .mediaLibrary(sec)
                             } label: {
@@ -3231,7 +3231,7 @@ public struct LIDPlayerLibraryView: View {
                         .padding(.top, 8)
 
                     VStack(spacing: 0) {
-                        let mediaSections: [LIDLibrarySection] = [.all, .continueWatching, .playlists, .favorites, .history, .trash]
+                        let mediaSections: [LIDLibrarySection] = [.all, .continueWatching, .playlists, .favorites, .history]
                         ForEach(Array(mediaSections.enumerated()), id: \.element) { index, sec in
                             if index > 0 {
                                 Divider().padding(.leading, 58)
@@ -3457,7 +3457,14 @@ public struct LIDPlayerLibraryView: View {
             case .history:
                 historyListView
             case .trash:
-                libraryTrashView
+                RecycleBinView(
+                    baseDirectory: baseDirectory,
+                    searchText: searchText,
+                    libraryStore: libraryStore
+                ) {
+                    refreshFilesAndStorage()
+                    Task { await refreshLibrary() }
+                }
             default:
                 filesBrowserView
             }
