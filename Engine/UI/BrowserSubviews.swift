@@ -343,15 +343,15 @@ public struct BrowserTabSwitcherView: View {
                     }
                     lastScrollOffset = offset
                 }
-            }
-            .onAppear {
-                expandActiveTabGroupIfNeeded()
-                if let activeID = viewModel.activeTabID {
-                    DispatchQueue.main.async {
-                        scrollProxy.scrollTo(activeID, anchor: .center)
+                .onAppear {
+                    expandActiveTabGroupIfNeeded()
+                    if let activeID = viewModel.activeTabID {
+                        DispatchQueue.main.async {
+                            scrollProxy.scrollTo(activeID, anchor: .center)
+                        }
                     }
                 }
-            }
+                }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if shouldShowBottomControls {
