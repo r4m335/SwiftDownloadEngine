@@ -980,58 +980,7 @@ public struct BrowserTabCardView: View {
 
     var cardContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header: Title & Dedicated Rename Button
-            HStack(spacing: 6) {
-                if tab.isIncognito {
-                    Image(systemName: "eyeglasses")
-                        .scaledFont(size: 11, weight: .bold)
-                        .foregroundColor(.purple)
-                } else {
-                    Image(systemName: "globe")
-                        .scaledFont(size: 11)
-                        .foregroundColor(.blue)
-                }
-
-                Text(tab.displayName)
-                    .scaledFont(size: 12, weight: .semibold)
-                    .lineLimit(1)
-                    .foregroundColor(.primary)
-
-                if tab.customTitle != nil {
-                    Image(systemName: "pencil")
-                        .scaledFont(size: 9)
-                        .foregroundColor(.secondary)
-                }
-
-                Spacer(minLength: 4)
-
-                // Dedicated Rename Button with Apple HIG 44x44pt hit target independent of swipe/context gestures
-                if let onRename = onRename {
-                    Image(systemName: "pencil")
-                        .scaledFont(size: 15, weight: .semibold)
-                        .foregroundColor(.primary.opacity(0.8))
-                        .frame(width: 30, height: 30)
-                        .background(Color.primary.opacity(0.08))
-                        .clipShape(Circle())
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                        .highPriorityGesture(
-                            TapGesture().onEnded {
-                                onRename()
-                            }
-                        )
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel("Rename \(tab.displayName)")
-                }
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 2)
-            .padding(.vertical, 2)
-            .background(.ultraThinMaterial)
-
-            Divider()
-
-            // Thumbnail / Preview Body
+            // Thumbnail / Preview Body (full height after removing top header)
             Button(action: onSelect) {
                 ZStack {
                     #if canImport(UIKit)
@@ -1039,7 +988,7 @@ public struct BrowserTabCardView: View {
                         Image(uiImage: uiImage)
                             .resizable()
                             .scaledToFill()
-                            .frame(maxWidth: .infinity, maxHeight: 115)
+                            .frame(maxWidth: .infinity, maxHeight: 155)
                             .clipped()
                     } else {
                         placeholderPreview
@@ -1048,22 +997,39 @@ public struct BrowserTabCardView: View {
                     placeholderPreview
                     #endif
                 }
-                .frame(maxWidth: .infinity, minHeight: 115, maxHeight: 115)
+                .frame(maxWidth: .infinity, minHeight: 155, maxHeight: 155)
                 .background(tab.isIncognito ? Color.purple.opacity(0.06) : Color.secondary.opacity(0.04))
             }
             .buttonStyle(.plain)
 
             Divider()
 
-            // Footer
+            // Footer: Webpage title (or custom name), falling back to hostname via tab.displayName
             Button(action: onSelect) {
-                HStack(spacing: 4) {
-                    Text(displayURL)
-                        .scaledFont(size: 10)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
+                HStack(spacing: 6) {
+                    if tab.isIncognito {
+                        Image(systemName: "eyeglasses")
+                            .scaledFont(size: 11, weight: .bold)
+                            .foregroundColor(.purple)
+                    } else {
+                        Image(systemName: "globe")
+                            .scaledFont(size: 11)
+                            .foregroundColor(.blue)
+                    }
 
-                    Spacer(minLength: 0)
+                    Text(tab.displayName)
+                        .scaledFont(size: 12, weight: .semibold)
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    if tab.customTitle != nil {
+                        Image(systemName: "pencil")
+                            .scaledFont(size: 9)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer(minLength: 4)
 
                     if tab.isDesktopMode {
                         Image(systemName: "desktopcomputer")
@@ -1082,7 +1048,7 @@ public struct BrowserTabCardView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
                 .background(.ultraThinMaterial)
             }
             .buttonStyle(.plain)
