@@ -3457,6 +3457,7 @@ public struct LIDPlayerLibraryView: View {
         allAppFiles.filter { libraryStore.isFavorite(url: $0.url) }
     }
 
+    @ViewBuilder
     private func filteredEntriesListView(entries: [DownloadsDirectoryManager.DirectoryEntry], emptyTitle: String) -> some View {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let visible = q.isEmpty ? entries : entries.filter { $0.name.lowercased().contains(q) }
