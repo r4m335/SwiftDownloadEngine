@@ -3583,197 +3583,286 @@ public struct LIDPlayerLibraryView: View {
             + thumbnailCacheSummary.bytes
         let largestFiles = Array(allAppFiles.sorted { $0.sizeBytes > $1.sizeBytes }.prefix(10))
 
-        return List {
-            if isLoadingStorageAnalysis && storageReport == nil {
-                Section {
+        return ScrollView {
+            VStack(spacing: 14) {
+                if isLoadingStorageAnalysis && storageReport == nil {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text(L10n.tr("Analyzing storage..."))
                             .foregroundColor(.secondary)
                     }
-                }
-            }
-
-            if !report.warnings.isEmpty {
-                Section(header: Text(L10n.tr("Incomplete Storage Analysis"))) {
-                    Text(L10n.tr("Some locations could not be inspected. Reported totals may be lower than actual usage."))
-                        .font(.subheadline)
-                        .foregroundColor(.orange)
-                    ForEach(Array(report.warnings.prefix(3).enumerated()), id: \.offset) { _, warning in
-                        Text(warning)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    if report.warnings.count > 3 {
-                        Text(L10n.tr("%d additional scan warning(s)", report.warnings.count - 3))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
-
-            Section(
-                header: Text(L10n.tr("App Storage Overview")),
-                footer: Text(L10n.tr("Includes downloads, the Recycle Bin, and thumbnail cache; other app-container data may be excluded."))
-            ) {
-                HStack {
-                    Label(L10n.tr("Total App Storage Used"), systemImage: "internaldrive.fill")
-                    Spacer()
-                    Text(ByteCountFormatter.string(fromByteCount: totalAppUsed, countStyle: .file))
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundColor(.blue)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .liquidGlassCard(cornerRadius: 20)
                 }
 
-                HStack {
-                    Label(L10n.tr("App Files"), systemImage: "doc.on.doc.fill")
-                    Spacer()
-                    Text("\(ByteCountFormatter.string(fromByteCount: report.totalDownloadsBytes, countStyle: .file)) (\(report.totalDownloadsCount))")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundColor(.secondary)
-                }
-
-                HStack {
-                    Label(L10n.tr("Leftover Partial Files"), systemImage: "doc.badge.clock")
-                    Spacer()
-                    Text("\(ByteCountFormatter.string(fromByteCount: report.partialFilesBytes, countStyle: .file)) (\(report.partialFiles.count))")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundColor(report.partialFilesBytes > 0 ? .orange : .secondary)
-                }
-
-                HStack {
-                    Label(L10n.tr("Recycle Bin"), systemImage: "trash")
-                    Spacer()
-                    Text("\(ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file)) (\(recycleBinSummary.count))")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundColor(recycleBinSummary.count > 0 ? .red : .secondary)
-                }
-
-                HStack {
-                    Label(L10n.tr("Thumbnail Cache"), systemImage: "photo.on.rectangle.angled")
-                    Spacer()
-                    Text("\(ByteCountFormatter.string(fromByteCount: thumbnailCacheSummary.bytes, countStyle: .file)) (\(thumbnailCacheSummary.count))")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundColor(.secondary)
-                }
-            }
-
-            Section(
-                header: Text(L10n.tr("Space by Category")),
-                footer: Text(L10n.tr("Storage used by files inside your app folder in each category."))
-            ) {
-                ForEach(report.categoryUsages) { usage in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Label(usage.category.displayName, systemImage: usage.category.iconName)
-                            Spacer()
-                            Text("\(ByteCountFormatter.string(fromByteCount: usage.bytes, countStyle: .file)) • \(usage.fileCount)")
-                                .font(.caption.monospacedDigit())
+                if !report.warnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(L10n.tr("Incomplete Storage Analysis"), systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(.orange)
+                        Text(L10n.tr("Some locations could not be inspected. Reported totals may be lower than actual usage."))
+                            .font(.subheadline)
+                            .foregroundColor(.orange)
+                        ForEach(Array(report.warnings.prefix(3).enumerated()), id: \.offset) { _, warning in
+                            Text(warning)
+                                .font(.caption)
                                 .foregroundColor(.secondary)
-                            if usage.bytes > 0 {
-                                Button(L10n.tr("Clear")) {
-                                    categoryToClear = usage.category
+                        }
+                        if report.warnings.count > 3 {
+                            Text(L10n.tr("%d additional scan warning(s)", report.warnings.count - 3))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .liquidGlassCard(cornerRadius: 20)
+                }
+
+                // App Storage Overview Card
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(L10n.tr("App Storage Overview"), systemImage: "internaldrive.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .textCase(.uppercase)
+
+                    storageOverviewRow(
+                        label: L10n.tr("Total App Storage Used"),
+                        icon: "internaldrive.fill",
+                        value: ByteCountFormatter.string(fromByteCount: totalAppUsed, countStyle: .file),
+                        valueColor: .blue,
+                        emphasize: true
+                    )
+                    Divider().opacity(0.45)
+                    storageOverviewRow(
+                        label: L10n.tr("App Files"),
+                        icon: "doc.on.doc.fill",
+                        value: "\(ByteCountFormatter.string(fromByteCount: report.totalDownloadsBytes, countStyle: .file)) (\(report.totalDownloadsCount))",
+                        valueColor: .secondary
+                    )
+                    Divider().opacity(0.45)
+                    storageOverviewRow(
+                        label: L10n.tr("Leftover Partial Files"),
+                        icon: "doc.badge.clock",
+                        value: "\(ByteCountFormatter.string(fromByteCount: report.partialFilesBytes, countStyle: .file)) (\(report.partialFiles.count))",
+                        valueColor: report.partialFilesBytes > 0 ? .orange : .secondary
+                    )
+                    Divider().opacity(0.45)
+                    storageOverviewRow(
+                        label: L10n.tr("Recycle Bin"),
+                        icon: "trash",
+                        value: "\(ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file)) (\(recycleBinSummary.count))",
+                        valueColor: recycleBinSummary.count > 0 ? .red : .secondary
+                    )
+                    Divider().opacity(0.45)
+                    storageOverviewRow(
+                        label: L10n.tr("Thumbnail Cache"),
+                        icon: "photo.on.rectangle.angled",
+                        value: "\(ByteCountFormatter.string(fromByteCount: thumbnailCacheSummary.bytes, countStyle: .file)) (\(thumbnailCacheSummary.count))",
+                        valueColor: .secondary
+                    )
+
+                    Text(L10n.tr("Includes downloads, the Recycle Bin, and thumbnail cache; other app-container data may be excluded."))
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .padding(.top, 2)
+                }
+                .padding(16)
+                .liquidGlassCard(cornerRadius: 20)
+
+                // Space by Category Card
+                VStack(alignment: .leading, spacing: 12) {
+                    Label(L10n.tr("Space by Category"), systemImage: "chart.pie.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .textCase(.uppercase)
+
+                    ForEach(Array(report.categoryUsages.enumerated()), id: \.element.id) { index, usage in
+                        if index > 0 {
+                            Divider().opacity(0.45)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Label(usage.category.displayName, systemImage: usage.category.iconName)
+                                    .font(.subheadline.weight(.medium))
+                                Spacer()
+                                Text("\(ByteCountFormatter.string(fromByteCount: usage.bytes, countStyle: .file)) • \(usage.fileCount)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundColor(.secondary)
+                                if usage.bytes > 0 {
+                                    Button(L10n.tr("Clear")) {
+                                        categoryToClear = usage.category
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.red)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(Color.red.opacity(0.12)))
+                                    .buttonStyle(.plain)
+                                }
+                            }
+
+                            if report.totalDownloadsBytes > 0 {
+                                ProgressView(value: Double(usage.bytes), total: Double(report.totalDownloadsBytes))
+                                    .tint(usage.category.tintColor)
+                            }
+                        }
+                    }
+
+                    Text(L10n.tr("Storage used by files inside your app folder in each category."))
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+                .padding(16)
+                .liquidGlassCard(cornerRadius: 20)
+
+                // Large Files Card
+                if !largestFiles.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(L10n.tr("Large Files in App"), systemImage: "externaldrive.badge.timemachine")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                            .textCase(.uppercase)
+
+                        ForEach(Array(largestFiles.enumerated()), id: \.element.id) { index, file in
+                            if index > 0 {
+                                Divider().opacity(0.45)
+                            }
+                            HStack(spacing: 10) {
+                                Image(systemName: file.category.iconName)
+                                    .foregroundColor(file.category.tintColor)
+                                    .frame(width: 22)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(file.name)
+                                        .font(.subheadline.weight(.medium))
+                                        .lineLimit(1)
+                                    Text(ByteCountFormatter.string(fromByteCount: file.sizeBytes, countStyle: .file))
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Button(L10n.tr("Remove")) {
+                                    diskEntryToDelete = file
                                 }
                                 .font(.caption.weight(.semibold))
                                 .foregroundColor(.red)
-                                .buttonStyle(.borderless)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(Color.red.opacity(0.12)))
+                                .buttonStyle(.plain)
                             }
                         }
+                    }
+                    .padding(16)
+                    .liquidGlassCard(cornerRadius: 20)
+                }
 
-                        if report.totalDownloadsBytes > 0 {
-                            ProgressView(value: Double(usage.bytes), total: Double(report.totalDownloadsBytes))
-                                .tint(usage.category.tintColor)
+                // Cleanup Card
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(L10n.tr("Cleanup"), systemImage: "sparkles")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .textCase(.uppercase)
+
+                    storageCleanupButton(
+                        title: L10n.tr("Clear Leftover Partial Files"),
+                        icon: "sparkles",
+                        sizeText: ByteCountFormatter.string(fromByteCount: report.partialFilesBytes, countStyle: .file),
+                        isDisabled: report.partialFiles.isEmpty
+                    ) {
+                        showClearPartialAlert = true
+                    }
+
+                    storageCleanupButton(
+                        title: L10n.tr("Empty Recycle Bin"),
+                        icon: "trash.slash",
+                        sizeText: ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file),
+                        isDisabled: recycleBinSummary.count == 0
+                    ) {
+                        do {
+                            let res = try RecycleBinManager.emptyRecycleBin(in: baseDirectory)
+                            storageFeedbackMessage = "Emptied Recycle bin (\(res.deletedFileCount) items, \(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
+                        } catch {
+                            storageFeedbackMessage = "Could not empty Recycle bin: \(error.localizedDescription)"
                         }
+                        refreshFilesAndStorage()
+                        Task { await refreshLibrary() }
                     }
-                    .padding(.vertical, 2)
+
+                    storageCleanupButton(
+                        title: L10n.tr("Clear Thumbnail Cache"),
+                        icon: "photo.stack",
+                        sizeText: ByteCountFormatter.string(fromByteCount: thumbnailCacheSummary.bytes, countStyle: .file),
+                        isDisabled: thumbnailCacheSummary.count == 0
+                    ) {
+                        let res = FileThumbnailManager.shared.clearAllThumbnails()
+                        storageFeedbackMessage = "Cleared \(res.deletedFileCount) cached thumbnails (\(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
+                        refreshFilesAndStorage()
+                    }
+
+                    if let msg = storageFeedbackMessage {
+                        Text(msg)
+                            .font(.caption)
+                            .foregroundColor(.blue)
+                    }
+
+                    Text(L10n.tr("Removes orphaned .part and .tmp files without affecting active or paused transfers."))
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
                 }
+                .padding(16)
+                .liquidGlassCard(cornerRadius: 20)
             }
-
-            if !largestFiles.isEmpty {
-                Section(header: Text(L10n.tr("Large Files in App"))) {
-                    ForEach(largestFiles) { file in
-                        HStack(spacing: 10) {
-                            Image(systemName: file.category.iconName)
-                                .foregroundColor(file.category.tintColor)
-                                .frame(width: 22)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(file.name)
-                                    .font(.subheadline.weight(.medium))
-                                    .lineLimit(1)
-                                Text(ByteCountFormatter.string(fromByteCount: file.sizeBytes, countStyle: .file))
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Button(L10n.tr("Remove")) {
-                                diskEntryToDelete = file
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(.red)
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                }
-            }
-
-            Section(
-                header: Text(L10n.tr("Cleanup")),
-                footer: Text(L10n.tr("Removes orphaned .part and .tmp files without affecting active or paused transfers."))
-            ) {
-                Button(role: .destructive) {
-                    showClearPartialAlert = true
-                } label: {
-                    HStack {
-                        Label(L10n.tr("Clear Leftover Partial Files"), systemImage: "sparkles")
-                        Spacer()
-                        Text(ByteCountFormatter.string(fromByteCount: report.partialFilesBytes, countStyle: .file))
-                            .font(.caption.monospacedDigit())
-                    }
-                }
-                .disabled(report.partialFiles.isEmpty)
-
-                Button(role: .destructive) {
-                    do {
-                        let res = try RecycleBinManager.emptyRecycleBin(in: baseDirectory)
-                        storageFeedbackMessage = "Emptied Recycle bin (\(res.deletedFileCount) items, \(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
-                    } catch {
-                        storageFeedbackMessage = "Could not empty Recycle bin: \(error.localizedDescription)"
-                    }
-                    refreshFilesAndStorage()
-                    Task { await refreshLibrary() }
-                } label: {
-                    HStack {
-                        Label(L10n.tr("Empty Recycle Bin"), systemImage: "trash.slash")
-                        Spacer()
-                        Text(ByteCountFormatter.string(fromByteCount: recycleBinSummary.bytes, countStyle: .file))
-                            .font(.caption.monospacedDigit())
-                    }
-                }
-                .disabled(recycleBinSummary.count == 0)
-
-                Button(role: .destructive) {
-                    let res = FileThumbnailManager.shared.clearAllThumbnails()
-                    storageFeedbackMessage = "Cleared \(res.deletedFileCount) cached thumbnails (\(ByteCountFormatter.string(fromByteCount: res.freedBytes, countStyle: .file)))."
-                    refreshFilesAndStorage()
-                } label: {
-                    HStack {
-                        Label(L10n.tr("Clear Thumbnail Cache"), systemImage: "photo.stack")
-                        Spacer()
-                        Text(ByteCountFormatter.string(fromByteCount: thumbnailCacheSummary.bytes, countStyle: .file))
-                            .font(.caption.monospacedDigit())
-                    }
-                }
-                .disabled(thumbnailCacheSummary.count == 0)
-
-                if let msg = storageFeedbackMessage {
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-            }
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
         }
-        #if os(iOS)
-        .listStyle(.insetGrouped)
-        #endif
+    }
+
+    private func storageOverviewRow(
+        label: String,
+        icon: String,
+        value: String,
+        valueColor: Color,
+        emphasize: Bool = false
+    ) -> some View {
+        HStack {
+            Label(label, systemImage: icon)
+                .font(.subheadline.weight(emphasize ? .semibold : .regular))
+                .foregroundColor(.primary)
+            Spacer()
+            Text(value)
+                .font(.subheadline.weight(emphasize ? .semibold : .regular).monospacedDigit())
+                .foregroundColor(valueColor)
+        }
+    }
+
+    private func storageCleanupButton(
+        title: String,
+        icon: String,
+        sizeText: String,
+        isDisabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(role: .destructive, action: action) {
+            HStack {
+                Label(title, systemImage: icon)
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(sizeText)
+                    .font(.caption.monospacedDigit())
+            }
+            .foregroundColor(isDisabled ? .secondary : .red)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isDisabled ? Color.primary.opacity(0.05) : Color.red.opacity(0.11))
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
     }
 
     private func refreshHistory() async {
