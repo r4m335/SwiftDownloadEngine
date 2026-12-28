@@ -20,6 +20,7 @@ public final class BrowserTranslationManager: ObservableObject {
     @Published public private(set) var translationProgress: Double = 0
     @Published public private(set) var translationError: String?
     @Published public var isShowingFirstUseNotice: Bool = false
+    @Published public var isToolbarDismissed: Bool = false
     @Published public var pendingModelDownload: BergamotModelDescriptor?
     @Published public var preferences: BrowserTranslationPreferences
 
@@ -95,6 +96,10 @@ public final class BrowserTranslationManager: ObservableObject {
         pendingModelDownload = nil
     }
 
+    public func dismissToolbar() {
+        isToolbarDismissed = true
+    }
+
     public func unloadTranslationModel() {
         if let bergamot = provider as? BergamotTranslationProvider {
             bergamot.unloadModel()
@@ -115,6 +120,7 @@ public final class BrowserTranslationManager: ObservableObject {
         promptState = nil
         isTranslated = false
         isTranslating = false
+        isToolbarDismissed = false
         translationProgress = 0
         translationError = nil
     }
@@ -319,6 +325,9 @@ public final class BrowserTranslationManager: ObservableObject {
         }
 
         isTranslating = true
+        if !isTranslated {
+            isToolbarDismissed = false
+        }
         translationProgress = 0
 
         defer { isTranslating = false }
@@ -326,9 +335,13 @@ public final class BrowserTranslationManager: ObservableObject {
         do {
             let raw = try await webView.evaluateJavaScript(BrowserTranslationDOMBridge.extractTranslatableNodesScript)
             guard let json = raw as? String else {
+                if isTranslated { return }
                 throw BrowserTranslationError.noTranslatableContent
             }
             let items = BrowserTranslationDOMBridge.parseTextItems(json)
+            if items.isEmpty && isTranslated {
+                return
+            }
             let map = try await translateItems(
                 items,
                 sourceLanguage: detectedLanguage?.languageCode,
@@ -366,6 +379,7 @@ public final class BrowserTranslationManager: ObservableObject {
         _ = try? await webView.evaluateJavaScript(BrowserTranslationDOMBridge.restoreOriginalScript)
         isTranslated = false
         isTranslating = false
+        isToolbarDismissed = false
         translationProgress = 0
         translationError = nil
     }

@@ -153,6 +153,16 @@ public struct BrowserTranslationToolbar: View {
                         .font(.caption)
                 }
                 .accessibilityLabel("Translation Settings")
+
+                Button {
+                    manager.dismissToolbar()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Hide Translation Bar")
             }
         }
         .padding(.horizontal, 12)

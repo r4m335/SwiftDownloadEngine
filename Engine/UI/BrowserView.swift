@@ -131,7 +131,8 @@ public struct BrowserView: View {
                     onDismiss: { viewModel.dismissTranslationPrompt() },
                     onNeverTranslateLanguage: { viewModel.neverTranslatePromptedLanguage() }
                 )
-            } else if viewModel.isPageTranslated || viewModel.isTranslatingPage || viewModel.translationErrorMessage != nil {
+            } else if !viewModel.translationManager.isToolbarDismissed &&
+                        (viewModel.isPageTranslated || viewModel.isTranslatingPage || viewModel.translationErrorMessage != nil) {
                 BrowserTranslationToolbar(
                     manager: viewModel.translationManager,
                     currentHost: viewModel.currentURL?.host,
