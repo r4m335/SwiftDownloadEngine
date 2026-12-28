@@ -238,6 +238,7 @@ public struct BrowserTabSwitcherView: View {
                 FilesGlassBackdrop()
                     .ignoresSafeArea()
 
+                ScrollViewReader { scrollProxy in
                 ScrollView {
                     VStack(spacing: 20) {
                         GeometryReader { proxy in
@@ -345,6 +346,12 @@ public struct BrowserTabSwitcherView: View {
             }
             .onAppear {
                 expandActiveTabGroupIfNeeded()
+                if let activeID = viewModel.activeTabID {
+                    DispatchQueue.main.async {
+                        scrollProxy.scrollTo(activeID, anchor: .center)
+                    }
+                }
+            }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if shouldShowBottomControls {
