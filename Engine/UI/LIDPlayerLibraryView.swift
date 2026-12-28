@@ -2843,14 +2843,6 @@ public struct LIDPlayerLibraryView: View {
                             Label(L10n.tr("Recycle Bin"), systemImage: "trash")
                         }
                         Divider()
-                        ForEach([LIDLibrarySection.all, .continueWatching, .playlists, .favorites, .history], id: \.self) { sec in
-                            Button {
-                                activeHomeSubpage = .mediaLibrary(sec)
-                            } label: {
-                                Label(sec.rawValue, systemImage: sec.icon)
-                            }
-                        }
-                        Divider()
                         Button {
                             isShowingFilesSettings = true
                         } label: {
