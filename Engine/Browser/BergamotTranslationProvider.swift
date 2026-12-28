@@ -64,11 +64,11 @@ public final class BergamotTranslationProvider: BrowserTranslationProvider, @unc
               normalizedCode != "und" else {
             throw BrowserTranslationError.languageUndetermined
         }
-        guard BergamotModelCatalog.isSupported(normalizedCode) else {
-            throw BrowserTranslationError.unsupportedLanguage(normalizedCode)
-        }
         guard let files = modelResolver(normalizedCode) else {
-            throw BrowserTranslationError.modelNotInstalled(normalizedCode)
+            if BergamotModelCatalog.isSupported(normalizedCode) {
+                throw BrowserTranslationError.modelNotInstalled(normalizedCode)
+            }
+            throw BrowserTranslationError.unsupportedLanguage(normalizedCode)
         }
 
         try Task.checkCancellation()
@@ -134,7 +134,7 @@ public final class BergamotTranslationProvider: BrowserTranslationProvider, @unc
             sourceLang: files.sourceLanguage,
             targetLang: files.targetLanguage,
             modelPath: files.modelURL.path,
-            vocabPaths: [files.vocabURL.path],
+            vocabPaths: files.vocabURLs.map(\.path),
             shortlistPath: files.shortlistURL.path,
             configYaml: nil,
             numWorkers: 1

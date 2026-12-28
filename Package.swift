@@ -25,7 +25,8 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/mtgto/Unrar.swift.git", from: "0.5.4"),
         .package(url: "https://github.com/mpvkit/MPVKit.git", from: "1.0.0"),
-        .package(url: "https://github.com/marcosholgado/translate-kit.git", from: "0.1.0")
+        .package(url: "https://github.com/marcosholgado/translate-kit.git", from: "0.1.0"),
+        .package(url: "https://github.com/facebook/zstd.git", exact: "1.5.7")
     ],
     targets: [
         .target(
@@ -38,7 +39,8 @@ let package = Package(
                 "DownloadLiveActivityKit",
                 .product(name: "Unrar", package: "Unrar.swift"),
                 .product(name: "MPVKit", package: "MPVKit"),
-                .product(name: "TranslateKit", package: "translate-kit")
+                .product(name: "TranslateKit", package: "translate-kit"),
+                .product(name: "libzstd", package: "zstd")
             ],
             path: "Engine",
             swiftSettings: engineSwiftSettings

@@ -105,32 +105,7 @@ public final class BrowserTranslationManager: ObservableObject {
         for sourceLanguage: String,
         in modelsDirectory: URL
     ) -> BergamotModelFiles? {
-        guard let descriptor = BergamotModelCatalog.descriptor(for: sourceLanguage) else {
-            return nil
-        }
-        let fm = FileManager.default
-        let dir = modelsDirectory.appendingPathComponent(descriptor.pairCode, isDirectory: true)
-        let modelURL = dir.appendingPathComponent(descriptor.modelFileName)
-        let vocabURL = dir.appendingPathComponent(descriptor.vocabFileName)
-        let shortlistURL = dir.appendingPathComponent(descriptor.shortlistFileName)
-
-        for url in [modelURL, vocabURL, shortlistURL] {
-            guard fm.fileExists(atPath: url.path),
-                  let attrs = try? fm.attributesOfItem(atPath: url.path),
-                  let size = attrs[.size] as? NSNumber,
-                  size.int64Value > 0 else {
-                return nil
-            }
-        }
-
-        return BergamotModelFiles(
-            sourceLanguage: descriptor.sourceLanguage,
-            targetLanguage: descriptor.targetLanguage,
-            directoryURL: dir,
-            modelURL: modelURL,
-            vocabURL: vocabURL,
-            shortlistURL: shortlistURL
-        )
+        BergamotModelCatalog.resolveInstalledModelFiles(for: sourceLanguage, in: modelsDirectory)
     }
 
     public func resetForNavigation() {
@@ -329,7 +304,11 @@ public final class BrowserTranslationManager: ObservableObject {
                 return
             }
 
-            guard let descriptor = BergamotModelCatalog.descriptor(for: sourceCode) else {
+            if modelManager.availableModels.isEmpty {
+                _ = try? await modelManager.refreshCatalog()
+            }
+
+            guard let descriptor = modelManager.descriptor(for: sourceCode) else {
                 translationError = BrowserTranslationError.unsupportedLanguage(sourceCode).localizedDescription
                 return
             }

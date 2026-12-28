@@ -1,18 +1,20 @@
 import Foundation
 import Combine
-#if canImport(zlib)
-import zlib
-#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
 
-/// Manages on-demand downloading, gzip decompression, validation, caching, storage tracking,
-/// cancellation, and removal of on-device Bergamot/Mozilla English-target translation models.
+/// Manages dynamic Remote Settings catalog fetching, on-demand Zstandard downloads,
+/// dual SHA-256 integrity verification (compressed + decompressed), atomic installation,
+/// storage tracking, cancellation, retries, and removal of Bergamot translation models.
 @MainActor
 public final class BergamotModelManager: ObservableObject {
     public static let firstUseNoticeAcceptedKey = "SwiftDownloadEngine.Translation.FirstUseNoticeAccepted"
+    public static let cachedCatalogFileName = "catalog.json"
 
+    @Published public private(set) var availableModels: [BergamotModelDescriptor] = []
+    @Published public private(set) var isRefreshingCatalog: Bool = false
+    @Published public private(set) var catalogError: String?
     @Published public private(set) var installedLanguageCodes: Set<String> = []
     @Published public private(set) var activeDownloads: Set<String> = []
     @Published public private(set) var downloadProgress: [String: Double] = [:]
@@ -24,17 +26,23 @@ public final class BergamotModelManager: ObservableObject {
     private let userDefaults: UserDefaults
     private let session: URLSession
     private let fileManager: FileManager
+    private let remoteSettingsClient: MozillaRemoteSettingsClient
+    private let maxDownloadRetries: Int
     private var activeTasks: [String: Task<BergamotModelFiles, Error>] = [:]
 
     public init(
         modelsDirectory: URL? = nil,
         userDefaults: UserDefaults = .standard,
         session: URLSession = .shared,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        remoteSettingsClient: MozillaRemoteSettingsClient? = nil,
+        maxDownloadRetries: Int = 2
     ) {
         self.userDefaults = userDefaults
         self.session = session
         self.fileManager = fileManager
+        self.remoteSettingsClient = remoteSettingsClient ?? MozillaRemoteSettingsClient(session: session)
+        self.maxDownloadRetries = max(0, maxDownloadRetries)
         if let modelsDirectory {
             self.modelsDirectory = modelsDirectory
         } else {
@@ -43,6 +51,7 @@ public final class BergamotModelManager: ObservableObject {
             self.modelsDirectory = base.appendingPathComponent("BergamotModels", isDirectory: true)
         }
         self.hasAcceptedFirstUseNotice = userDefaults.bool(forKey: Self.firstUseNoticeAcceptedKey)
+        loadCachedCatalog()
         refreshInstalledModels()
     }
 
@@ -58,10 +67,63 @@ public final class BergamotModelManager: ObservableObject {
         userDefaults.set(false, forKey: Self.firstUseNoticeAcceptedKey)
     }
 
+    // MARK: - Dynamic Catalog
+
+    private var cachedCatalogURL: URL {
+        modelsDirectory.appendingPathComponent(Self.cachedCatalogFileName)
+    }
+
+    private func loadCachedCatalog() {
+        guard let data = try? Data(contentsOf: cachedCatalogURL),
+              let cached = try? JSONDecoder().decode([BergamotModelDescriptor].self, from: data) else {
+            return
+        }
+        availableModels = cached
+        BergamotModelCatalog.replaceModels(cached)
+    }
+
+    private func persistCatalog(_ models: [BergamotModelDescriptor]) {
+        try? fileManager.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
+        if let encoded = try? JSONEncoder().encode(models) {
+            try? encoded.write(to: cachedCatalogURL, options: .atomic)
+        }
+    }
+
+    /// Fetches the latest English-target model catalog from Mozilla Remote Settings.
+    @discardableResult
+    public func refreshCatalog() async throws -> [BergamotModelDescriptor] {
+        guard !isRefreshingCatalog else { return availableModels }
+        isRefreshingCatalog = true
+        catalogError = nil
+        defer { isRefreshingCatalog = false }
+
+        do {
+            let fetched = try await remoteSettingsClient.fetchEnglishTargetModels()
+            availableModels = fetched
+            BergamotModelCatalog.replaceModels(fetched)
+            persistCatalog(fetched)
+            refreshInstalledModels()
+            return fetched
+        } catch {
+            catalogError = error.localizedDescription
+            throw error
+        }
+    }
+
+    public func descriptor(for sourceLanguage: String?) -> BergamotModelDescriptor? {
+        guard let code = BergamotModelCatalog.normalizeLanguageCode(sourceLanguage) else { return nil }
+        return availableModels.first { $0.sourceLanguage == code }
+            ?? BergamotModelCatalog.descriptor(for: code)
+    }
+
     // MARK: - Availability & paths
 
+    public func modelDirectory(for pairCode: String) -> URL {
+        modelsDirectory.appendingPathComponent(pairCode, isDirectory: true)
+    }
+
     public func modelDirectory(for descriptor: BergamotModelDescriptor) -> URL {
-        modelsDirectory.appendingPathComponent(descriptor.pairCode, isDirectory: true)
+        modelDirectory(for: descriptor.pairCode)
     }
 
     public func isModelInstalled(for sourceLanguage: String?) -> Bool {
@@ -69,33 +131,16 @@ public final class BergamotModelManager: ObservableObject {
     }
 
     public func modelFiles(for sourceLanguage: String?) -> BergamotModelFiles? {
-        guard let descriptor = BergamotModelCatalog.descriptor(for: sourceLanguage) else {
-            return nil
-        }
-        let dir = modelDirectory(for: descriptor)
-        let modelURL = dir.appendingPathComponent(descriptor.modelFileName)
-        let vocabURL = dir.appendingPathComponent(descriptor.vocabFileName)
-        let shortlistURL = dir.appendingPathComponent(descriptor.shortlistFileName)
-
-        guard isValidNonEmptyFile(at: modelURL),
-              isValidNonEmptyFile(at: vocabURL),
-              isValidNonEmptyFile(at: shortlistURL) else {
-            return nil
-        }
-
-        return BergamotModelFiles(
-            sourceLanguage: descriptor.sourceLanguage,
-            targetLanguage: descriptor.targetLanguage,
-            directoryURL: dir,
-            modelURL: modelURL,
-            vocabURL: vocabURL,
-            shortlistURL: shortlistURL
+        BergamotModelCatalog.resolveInstalledModelFiles(
+            for: sourceLanguage,
+            in: modelsDirectory,
+            fileManager: fileManager
         )
     }
 
     public func storageBytes(for sourceLanguage: String?) -> Int64 {
-        guard let descriptor = BergamotModelCatalog.descriptor(for: sourceLanguage) else { return 0 }
-        return directorySizeBytes(at: modelDirectory(for: descriptor))
+        guard let code = BergamotModelCatalog.normalizeLanguageCode(sourceLanguage) else { return 0 }
+        return directorySizeBytes(at: modelDirectory(for: "\(code)en"))
     }
 
     public var formattedTotalStorage: String {
@@ -124,11 +169,24 @@ public final class BergamotModelManager: ObservableObject {
         var installed: Set<String> = []
         var totalBytes: Int64 = 0
 
-        for descriptor in BergamotModelCatalog.models {
-            let dir = modelDirectory(for: descriptor)
-            if modelFiles(for: descriptor.sourceLanguage) != nil {
-                installed.insert(descriptor.sourceLanguage)
-                totalBytes += directorySizeBytes(at: dir)
+        if let entries = try? fileManager.contentsOfDirectory(
+            at: modelsDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            for entry in entries {
+                let manifestURL = entry.appendingPathComponent(BergamotModelCatalog.bundleManifestFileName)
+                guard let data = try? Data(contentsOf: manifestURL),
+                      let manifest = try? JSONDecoder().decode(BergamotInstalledBundleManifest.self, from: data),
+                      BergamotModelCatalog.resolveInstalledModelFiles(
+                        for: manifest.sourceLanguage,
+                        in: modelsDirectory,
+                        fileManager: fileManager
+                      ) != nil else {
+                    continue
+                }
+                installed.insert(manifest.sourceLanguage)
+                totalBytes += directorySizeBytes(at: entry)
             }
         }
 
@@ -148,10 +206,21 @@ public final class BergamotModelManager: ObservableObject {
 
     @discardableResult
     public func downloadModel(for sourceLanguage: String) async throws -> BergamotModelFiles {
-        guard let descriptor = BergamotModelCatalog.descriptor(for: sourceLanguage) else {
+        if availableModels.isEmpty {
+            _ = try? await refreshCatalog()
+        }
+        guard let descriptor = descriptor(for: sourceLanguage) else {
             let code = BergamotModelCatalog.normalizeLanguageCode(sourceLanguage) ?? sourceLanguage
             throw BrowserTranslationError.unsupportedLanguage(code)
         }
+        guard !descriptor.artifacts.isEmpty else {
+            throw BrowserTranslationError.unsupportedLanguage(descriptor.sourceLanguage)
+        }
+        return try await downloadModel(descriptor: descriptor)
+    }
+
+    @discardableResult
+    public func downloadModel(descriptor: BergamotModelDescriptor) async throws -> BergamotModelFiles {
         let code = descriptor.sourceLanguage
 
         // Already installed and valid
@@ -165,8 +234,8 @@ public final class BergamotModelManager: ObservableObject {
             return try await existingTask.value
         }
 
-        // Pre-flight storage check (3× compressed size covers download + decompressed files)
-        let requiredBytes = descriptor.estimatedDownloadBytes * 3
+        // Pre-flight storage check (compressed + decompressed + 16 MB safety margin)
+        let requiredBytes = descriptor.estimatedDownloadBytes + descriptor.totalDecompressedBytes + 16_000_000
         if let available = availableDiskSpaceBytes(), available < requiredBytes {
             let err = BrowserTranslationError.insufficientStorage(
                 requiredBytes: requiredBytes,
@@ -207,15 +276,14 @@ public final class BergamotModelManager: ObservableObject {
     }
 
     public func removeModel(for sourceLanguage: String) {
-        guard let descriptor = BergamotModelCatalog.descriptor(for: sourceLanguage) else { return }
-        cancelDownload(for: descriptor.sourceLanguage)
-        let dir = modelDirectory(for: descriptor)
-        try? fileManager.removeItem(at: dir)
-        downloadErrors[descriptor.sourceLanguage] = nil
+        guard let code = BergamotModelCatalog.normalizeLanguageCode(sourceLanguage) else { return }
+        cancelDownload(for: code)
+        try? fileManager.removeItem(at: modelDirectory(for: "\(code)en"))
+        downloadErrors[code] = nil
         refreshInstalledModels()
     }
 
-    // MARK: - Internal download & decompression pipeline
+    // MARK: - Internal download, SHA-256 verification, Zstd decompression & atomic install
 
     private func performDownloadAndInstall(descriptor: BergamotModelDescriptor) async throws -> BergamotModelFiles {
         try fileManager.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
@@ -226,33 +294,67 @@ public final class BergamotModelManager: ObservableObject {
             try? fileManager.removeItem(at: stagingDir)
         }
 
-        let files: [(archive: String, output: String)] = [
-            (descriptor.modelArchiveFileName, descriptor.modelFileName),
-            (descriptor.vocabArchiveFileName, descriptor.vocabFileName),
-            (descriptor.shortlistArchiveFileName, descriptor.shortlistFileName)
-        ]
+        var modelFileName: String?
+        var vocabFileNames: [String] = []
+        var shortlistFileName: String?
 
-        let totalSteps = Double(files.count)
-        for (index, entry) in files.enumerated() {
+        let totalBytes = max(Int64(1), descriptor.estimatedDownloadBytes)
+        var completedBytes: Int64 = 0
+
+        for artifact in descriptor.artifacts {
             try Task.checkCancellation()
-            let remoteURL = descriptor.remoteBaseURL.appendingPathComponent(entry.archive)
-            let gzURL = stagingDir.appendingPathComponent(entry.archive)
-            let outURL = stagingDir.appendingPathComponent(entry.output)
+            let archiveURL = stagingDir.appendingPathComponent(artifact.archiveFileName)
+            let outputURL = stagingDir.appendingPathComponent(artifact.decompressedFileName)
 
-            try await downloadFile(from: remoteURL, to: gzURL)
+            // 1. Download .zst attachment with bounded retries
+            try await downloadFileWithRetry(from: artifact.downloadURL, to: archiveURL)
             try Task.checkCancellation()
-            try Self.decompressGzipFile(from: gzURL, to: outURL)
-            try? fileManager.removeItem(at: gzURL)
 
-            guard isValidNonEmptyFile(at: outURL) else {
-                throw BrowserTranslationError.invalidResponse
+            // 2. Verify compressed SHA-256 before decompressing
+            try BergamotZstdDecompressor.verifySHA256(of: archiveURL, expectedHex: artifact.compressedSHA256)
+            try Task.checkCancellation()
+
+            // 3. Decompress .zst frame strictly
+            try BergamotZstdDecompressor.decompressFile(from: archiveURL, to: outputURL)
+            try? fileManager.removeItem(at: archiveURL)
+            try Task.checkCancellation()
+
+            // 4. Verify decompressed SHA-256 before installing
+            try BergamotZstdDecompressor.verifySHA256(of: outputURL, expectedHex: artifact.decompressedSHA256)
+
+            switch artifact.role {
+            case .model:
+                modelFileName = artifact.decompressedFileName
+            case .sharedVocab, .sourceVocab, .targetVocab:
+                vocabFileNames.append(artifact.decompressedFileName)
+            case .shortlist:
+                shortlistFileName = artifact.decompressedFileName
             }
 
-            let fraction = Double(index + 1) / totalSteps
-            downloadProgress[descriptor.sourceLanguage] = fraction
+            completedBytes += artifact.compressedSizeBytes
+            downloadProgress[descriptor.sourceLanguage] = min(0.99, Double(completedBytes) / Double(totalBytes))
         }
 
-        // Atomic replace into final directory so an existing model is never deleted before swap
+        guard let modelFileName, let shortlistFileName, !vocabFileNames.isEmpty else {
+            throw BrowserTranslationError.invalidResponse
+        }
+
+        // Write bundle.json inside stagingDir so installed files resolve offline
+        let manifest = BergamotInstalledBundleManifest(
+            sourceLanguage: descriptor.sourceLanguage,
+            targetLanguage: descriptor.targetLanguage,
+            pairCode: descriptor.pairCode,
+            architecture: descriptor.architecture,
+            version: descriptor.version,
+            modelFileName: modelFileName,
+            vocabFileNames: vocabFileNames,
+            shortlistFileName: shortlistFileName
+        )
+        let manifestURL = stagingDir.appendingPathComponent(BergamotModelCatalog.bundleManifestFileName)
+        let manifestData = try JSONEncoder().encode(manifest)
+        try manifestData.write(to: manifestURL, options: .atomic)
+
+        // 5. Atomic replace into final directory
         let finalDir = modelDirectory(for: descriptor)
         if fileManager.fileExists(atPath: finalDir.path) {
             #if os(iOS) || os(macOS)
@@ -278,7 +380,30 @@ public final class BergamotModelManager: ObservableObject {
         return installed
     }
 
-    private func downloadFile(from remoteURL: URL, to destinationURL: URL) async throws {
+    private func downloadFileWithRetry(from remoteURL: URL, to destinationURL: URL) async throws {
+        var lastError: Error?
+        for attempt in 0...maxDownloadRetries {
+            try Task.checkCancellation()
+            do {
+                try await downloadFileOnce(from: remoteURL, to: destinationURL)
+                return
+            } catch let error as BrowserTranslationError {
+                if case .cancelled = error { throw error }
+                lastError = error
+            } catch is CancellationError {
+                throw BrowserTranslationError.cancelled
+            } catch {
+                lastError = BrowserTranslationError.networkFailed(error.localizedDescription)
+            }
+
+            if attempt < maxDownloadRetries {
+                try await Task.sleep(nanoseconds: UInt64(attempt + 1) * 300_000_000)
+            }
+        }
+        throw lastError ?? BrowserTranslationError.networkFailed("Download failed.")
+    }
+
+    private func downloadFileOnce(from remoteURL: URL, to destinationURL: URL) async throws {
         let tempURL: URL
         let response: URLResponse
         do {
@@ -300,69 +425,9 @@ public final class BergamotModelManager: ObservableObject {
             try? fileManager.removeItem(at: destinationURL)
         }
         try fileManager.moveItem(at: tempURL, to: destinationURL)
-        // Check Content-Length header when available and verify non-empty downloaded archive
         guard isValidNonEmptyFile(at: destinationURL) else {
             throw BrowserTranslationError.invalidResponse
         }
-    }
-
-    /// Exposed internally for testing gzip decompression without network access.
-    internal nonisolated static func decompressGzipFile(from sourceURL: URL, to destinationURL: URL) throws {
-        #if canImport(zlib)
-        // Verify gzip magic bytes (1F 8B) first because gzopen() otherwise passes
-        // non-gzip data straight through as uncompressed bytes.
-        let headerHandle = try FileHandle(forReadingFrom: sourceURL)
-        let magic = (try? headerHandle.read(upToCount: 2)) ?? Data()
-        try? headerHandle.close()
-        guard magic.count == 2, magic[magic.startIndex] == 0x1F, magic[magic.startIndex + 1] == 0x8B else {
-            throw BrowserTranslationError.invalidResponse
-        }
-
-        guard let input = gzopen(sourceURL.path, "rb") else {
-            throw BrowserTranslationError.networkFailed("Unable to open downloaded archive \(sourceURL.lastPathComponent).")
-        }
-        defer { gzclose(input) }
-
-        guard gzdirect(input) == 0 else {
-            throw BrowserTranslationError.invalidResponse
-        }
-
-        FileManager.default.createFile(atPath: destinationURL.path, contents: nil)
-        guard let output = try? FileHandle(forWritingTo: destinationURL) else {
-            throw BrowserTranslationError.networkFailed("Unable to write model file \(destinationURL.lastPathComponent).")
-        }
-        var succeeded = false
-        defer {
-            try? output.close()
-            if !succeeded {
-                try? FileManager.default.removeItem(at: destinationURL)
-            }
-        }
-
-        let bufferSize = 64 * 1024
-        var buffer = [UInt8](repeating: 0, count: bufferSize)
-        while true {
-            try Task.checkCancellation()
-            let bytesRead = buffer.withUnsafeMutableBytes { rawBuf in
-                gzread(input, rawBuf.baseAddress, UInt32(bufferSize))
-            }
-            if bytesRead > 0 {
-                output.write(Data(buffer[0..<Int(bytesRead)]))
-            } else if bytesRead == 0 {
-                var errNum: Int32 = Z_OK
-                _ = gzerror(input, &errNum)
-                guard gzeof(input) != 0, (errNum == Z_OK || errNum == Z_STREAM_END) else {
-                    throw BrowserTranslationError.invalidResponse
-                }
-                break
-            } else {
-                throw BrowserTranslationError.invalidResponse
-            }
-        }
-        succeeded = true
-        #else
-        throw BrowserTranslationError.engineUnavailable
-        #endif
     }
 
     private func isValidNonEmptyFile(at url: URL) -> Bool {

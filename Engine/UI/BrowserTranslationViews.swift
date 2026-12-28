@@ -330,7 +330,31 @@ public struct BrowserTranslationSettingsSheet: View {
                             .foregroundColor(.secondary)
                     }
 
-                    ForEach(BergamotModelCatalog.models) { descriptor in
+                    if modelManager.isRefreshingCatalog {
+                        HStack {
+                            ProgressView()
+                            Text("Loading available models...")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                    } else if let catalogError = modelManager.catalogError {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(catalogError)
+                                .font(.caption)
+                                .foregroundColor(.red)
+                            Button("Retry") {
+                                Task { _ = try? await modelManager.refreshCatalog() }
+                            }
+                            .font(.caption.weight(.semibold))
+                        }
+                    } else if modelManager.availableModels.isEmpty {
+                        Button("Load Available Models") {
+                            Task { _ = try? await modelManager.refreshCatalog() }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                    }
+
+                    ForEach(modelManager.availableModels) { descriptor in
                         let isInstalled = modelManager.installedLanguageCodes.contains(descriptor.sourceLanguage)
                         let isDownloading = modelManager.activeDownloads.contains(descriptor.sourceLanguage)
                         let progress = modelManager.downloadProgress[descriptor.sourceLanguage] ?? 0
@@ -345,7 +369,9 @@ public struct BrowserTranslationSettingsSheet: View {
                                         .foregroundColor(.red)
                                         .lineLimit(2)
                                 } else {
-                                    Text(isInstalled ? "Installed • Offline ready" : "~\(descriptor.formattedEstimatedSize) • \(descriptor.license)")
+                                    Text(isInstalled
+                                         ? "Installed • Offline ready (\(descriptor.architecture) v\(descriptor.version))"
+                                         : "~\(descriptor.formattedEstimatedSize) • \(descriptor.architecture) v\(descriptor.version) • \(descriptor.license)")
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
                                 }
@@ -370,7 +396,7 @@ public struct BrowserTranslationSettingsSheet: View {
                             } else {
                                 Button("Download") {
                                     Task {
-                                        _ = try? await modelManager.downloadModel(for: descriptor.sourceLanguage)
+                                        _ = try? await modelManager.downloadModel(descriptor: descriptor)
                                     }
                                 }
                                 .font(.caption.weight(.semibold))
@@ -381,7 +407,12 @@ public struct BrowserTranslationSettingsSheet: View {
                 } header: {
                     Text("Offline Models (Bergamot)")
                 } footer: {
-                    Text("Models are downloaded on demand and stored locally. Webpage text is translated on-device and never sent to an external translation service.")
+                    Text("Models are fetched from Mozilla Remote Settings (translations-models-v2), SHA-256 verified, and stored locally. Webpage text is translated on-device.")
+                }
+                .task {
+                    if modelManager.availableModels.isEmpty {
+                        _ = try? await modelManager.refreshCatalog()
+                    }
                 }
 
                 Section("Never Translate Languages") {

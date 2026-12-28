@@ -9,20 +9,85 @@ final class BergamotTranslationTests: XCTestCase {
         return dir
     }
 
-    func testCatalogContainsEnglishTargetPairsAndNormalizesCodes() {
-        XCTAssertTrue(BergamotModelCatalog.isSupported("es"))
-        XCTAssertTrue(BergamotModelCatalog.isSupported("es-ES"))
-        XCTAssertTrue(BergamotModelCatalog.isSupported("fr_FR"))
-        XCTAssertTrue(BergamotModelCatalog.isSupported("de"))
-        XCTAssertFalse(BergamotModelCatalog.isSupported("zz"))
+    private func makeRecord(
+        id: String,
+        source: String,
+        target: String = "en",
+        fileType: String,
+        architecture: String,
+        version: String,
+        name: String,
+        size: Int64 = 1024
+    ) -> MozillaRemoteSettingsModelRecord {
+        MozillaRemoteSettingsModelRecord(
+            id: id,
+            name: name,
+            version: version,
+            fileType: fileType,
+            architecture: architecture,
+            sourceLanguage: source,
+            targetLanguage: target,
+            attachment: MozillaRemoteSettingsAttachment(
+                hash: String(repeating: "a", count: 64),
+                size: size,
+                filename: "\(name).zst",
+                location: "main-workspace/translations-models-v2/\(id).zst",
+                mimetype: "application/zstd"
+            ),
+            decompressedHash: String(repeating: "b", count: 64),
+            decompressedSize: size * 2
+        )
+    }
 
-        let spanish = BergamotModelCatalog.descriptor(for: "es-MX")
-        XCTAssertEqual(spanish?.pairCode, "esen")
-        XCTAssertEqual(spanish?.targetLanguage, "en")
-        XCTAssertEqual(spanish?.modelFileName, "model.esen.intgemm.alphas.bin")
-        XCTAssertEqual(spanish?.vocabFileName, "vocab.esen.spm")
-        XCTAssertEqual(spanish?.shortlistFileName, "lex.50.50.esen.s2t.bin")
-        XCTAssertEqual(spanish?.license, "MPL-2.0")
+    override func tearDown() {
+        BergamotModelCatalog.replaceModels([])
+        super.tearDown()
+    }
+
+    func testLanguageCodeNormalizationPreservesChineseScripts() {
+        XCTAssertEqual(BergamotModelCatalog.normalizeLanguageCode("es-MX"), "es")
+        XCTAssertEqual(BergamotModelCatalog.normalizeLanguageCode("fr_FR"), "fr")
+        XCTAssertEqual(BergamotModelCatalog.normalizeLanguageCode("zh-CN"), "zh-hans")
+        XCTAssertEqual(BergamotModelCatalog.normalizeLanguageCode("zh-Hans-CN"), "zh-hans")
+        XCTAssertEqual(BergamotModelCatalog.normalizeLanguageCode("zh-TW"), "zh-hant")
+        XCTAssertEqual(BergamotModelCatalog.normalizeLanguageCode("zh-Hant-HK"), "zh-hant")
+        XCTAssertEqual(BergamotModelCatalog.normalizeLanguageCode("ja-JP"), "ja")
+    }
+
+    func testRemoteSettingsClientGroupsSharedAndSplitVocabAndSelectsPreferredArchitecture() {
+        let records: [MozillaRemoteSettingsModelRecord] = [
+            // Spanish: both tiny v1.0 and base-memory v3.0 (should pick base-memory v3.0)
+            makeRecord(id: "es-m-t", source: "es", fileType: "model", architecture: "tiny", version: "1.0", name: "model.esen.bin", size: 15_000_000),
+            makeRecord(id: "es-v-t", source: "es", fileType: "vocab", architecture: "tiny", version: "1.0", name: "vocab.esen.spm", size: 300_000),
+            makeRecord(id: "es-l-t", source: "es", fileType: "lex", architecture: "tiny", version: "1.0", name: "lex.esen.bin", size: 1_000_000),
+
+            makeRecord(id: "es-m-bm", source: "es", fileType: "model", architecture: "base-memory", version: "3.0", name: "model.esen.intgemm.alphas.bin", size: 22_000_000),
+            makeRecord(id: "es-v-bm", source: "es", fileType: "vocab", architecture: "base-memory", version: "3.0", name: "vocab.esen.spm", size: 350_000),
+            makeRecord(id: "es-l-bm", source: "es", fileType: "lex", architecture: "base-memory", version: "3.0", name: "lex.50.50.esen.s2t.bin", size: 1_800_000),
+
+            // Split vocab pair (srcvocab + trgvocab)
+            makeRecord(id: "ja-m", source: "ja", fileType: "model", architecture: "base-memory", version: "3.1", name: "model.jaen.bin", size: 30_000_000),
+            makeRecord(id: "ja-sv", source: "ja", fileType: "srcvocab", architecture: "base-memory", version: "3.1", name: "srcvocab.jaen.spm", size: 400_000),
+            makeRecord(id: "ja-tv", source: "ja", fileType: "trgvocab", architecture: "base-memory", version: "3.1", name: "trgvocab.jaen.spm", size: 400_000),
+            makeRecord(id: "ja-l", source: "ja", fileType: "lex", architecture: "base-memory", version: "3.1", name: "lex.jaen.bin", size: 3_000_000),
+
+            // Incomplete pair (missing lex) should be ignored
+            makeRecord(id: "zz-m", source: "zz", fileType: "model", architecture: "tiny", version: "1.0", name: "model.zzen.bin"),
+            makeRecord(id: "zz-v", source: "zz", fileType: "vocab", architecture: "tiny", version: "1.0", name: "vocab.zzen.spm")
+        ]
+
+        let descriptors = MozillaRemoteSettingsClient.buildDescriptors(from: records)
+        XCTAssertEqual(descriptors.count, 2)
+
+        let es = descriptors.first { $0.sourceLanguage == "es" }
+        XCTAssertEqual(es?.architecture, "base-memory")
+        XCTAssertEqual(es?.version, "3.0")
+        XCTAssertEqual(es?.artifacts.count, 3)
+
+        let ja = descriptors.first { $0.sourceLanguage == "ja" }
+        XCTAssertEqual(ja?.architecture, "base-memory")
+        XCTAssertEqual(ja?.version, "3.1")
+        XCTAssertEqual(ja?.artifacts.count, 4, "Split srcvocab + trgvocab bundle should contain 4 artifacts")
     }
 
     @MainActor
@@ -48,7 +113,7 @@ final class BergamotTranslationTests: XCTestCase {
     }
 
     @MainActor
-    func testModelValidationStorageTrackingAndRemoval() throws {
+    func testInstalledBundleManifestValidationStorageTrackingAndRemoval() throws {
         let tempDir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
@@ -60,26 +125,56 @@ final class BergamotTranslationTests: XCTestCase {
         XCTAssertFalse(manager.isModelInstalled(for: "es"))
         XCTAssertEqual(manager.totalStorageBytes, 0)
 
-        let descriptor = try XCTUnwrap(BergamotModelCatalog.descriptor(for: "es"))
-        let modelDir = manager.modelDirectory(for: descriptor)
+        let modelDir = manager.modelDirectory(for: "esen")
         try FileManager.default.createDirectory(at: modelDir, withIntermediateDirectories: true)
 
         let dummyData = Data(repeating: 0x42, count: 1024)
-        try dummyData.write(to: modelDir.appendingPathComponent(descriptor.modelFileName))
-        try dummyData.write(to: modelDir.appendingPathComponent(descriptor.vocabFileName))
-        try dummyData.write(to: modelDir.appendingPathComponent(descriptor.shortlistFileName))
+        try dummyData.write(to: modelDir.appendingPathComponent("model.esen.intgemm.alphas.bin"))
+        try dummyData.write(to: modelDir.appendingPathComponent("vocab.esen.spm"))
+        try dummyData.write(to: modelDir.appendingPathComponent("lex.50.50.esen.s2t.bin"))
+
+        let manifest = BergamotInstalledBundleManifest(
+            sourceLanguage: "es",
+            targetLanguage: "en",
+            pairCode: "esen",
+            architecture: "base-memory",
+            version: "3.0",
+            modelFileName: "model.esen.intgemm.alphas.bin",
+            vocabFileNames: ["vocab.esen.spm"],
+            shortlistFileName: "lex.50.50.esen.s2t.bin"
+        )
+        let manifestData = try JSONEncoder().encode(manifest)
+        try manifestData.write(to: modelDir.appendingPathComponent(BergamotModelCatalog.bundleManifestFileName))
 
         manager.refreshInstalledModels()
         XCTAssertTrue(manager.isModelInstalled(for: "es"))
-        XCTAssertEqual(manager.storageBytes(for: "es"), 3072)
-        XCTAssertEqual(manager.totalStorageBytes, 3072)
+        XCTAssertEqual(manager.modelFiles(for: "es")?.vocabURLs.count, 1)
+        XCTAssertGreaterThan(manager.totalStorageBytes, 3072)
 
         manager.removeModel(for: "es")
         XCTAssertFalse(manager.isModelInstalled(for: "es"))
         XCTAssertEqual(manager.totalStorageBytes, 0)
     }
 
-    func testBergamotProviderReportsMissingModelInsteadOfHTTPConfigError() async {
+    func testZstdDecompressorRejectsInvalidMagicAndSHA256Mismatch() throws {
+        let tempDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let corruptURL = tempDir.appendingPathComponent("corrupt.zst")
+        let outURL = tempDir.appendingPathComponent("out.bin")
+        try Data([0xDE, 0xAD, 0xBE, 0xEF]).write(to: corruptURL)
+
+        XCTAssertFalse(BergamotZstdDecompressor.hasZstdMagic(at: corruptURL))
+        XCTAssertThrowsError(try BergamotZstdDecompressor.decompressFile(from: corruptURL, to: outURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: outURL.path))
+
+        XCTAssertThrowsError(try BergamotZstdDecompressor.verifySHA256(of: corruptURL, expectedHex: String(repeating: "0", count: 64)))
+    }
+
+    func testBergamotProviderReportsMissingModelWhenCatalogSupportsLanguage() async {
+        let esDescriptor = BergamotModelDescriptor(sourceLanguage: "es", displayName: "Spanish")
+        BergamotModelCatalog.replaceModels([esDescriptor])
+
         let provider = BergamotTranslationProvider { _ in nil }
         XCTAssertEqual(provider.providerID, "bergamot-ondevice-v1")
 
@@ -93,20 +188,9 @@ final class BergamotTranslationTests: XCTestCase {
         }
     }
 
-    func testBergamotProviderRejectsUnsupportedLanguage() async {
+    func testBergamotProviderRejectsUnsupportedAndUndeterminedLanguages() async {
         let provider = BergamotTranslationProvider { _ in nil }
-        do {
-            _ = try await provider.translateBatch(["Hello"], from: "zz")
-            XCTFail("Expected unsupportedLanguage error")
-        } catch let error as BrowserTranslationError {
-            XCTAssertEqual(error, .unsupportedLanguage("zz"))
-        } catch {
-            XCTFail("Unexpected error: \(error)")
-        }
-    }
 
-    func testBergamotProviderRejectsUndeterminedLanguage() async {
-        let provider = BergamotTranslationProvider { _ in nil }
         for code in [nil, "", "und"] {
             do {
                 _ = try await provider.translateBatch(["Hola"], from: code)
@@ -116,6 +200,15 @@ final class BergamotTranslationTests: XCTestCase {
             } catch {
                 XCTFail("Unexpected error: \(error)")
             }
+        }
+
+        do {
+            _ = try await provider.translateBatch(["Hello"], from: "zz")
+            XCTFail("Expected unsupportedLanguage error")
+        } catch let error as BrowserTranslationError {
+            XCTAssertEqual(error, .unsupportedLanguage("zz"))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
         }
     }
 
@@ -145,107 +238,4 @@ final class BergamotTranslationTests: XCTestCase {
         let manager = BrowserTranslationManager()
         XCTAssertEqual(manager.currentProviderID, "bergamot-ondevice-v1")
     }
-
-    @MainActor
-    func testDownloadPipelineDecompressesAndDeduplicatesConcurrentRequests() async throws {
-        let tempDir = try makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let suiteName = "BergamotTestDownload-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        // Minimal valid gzip payload containing "hello bergamot"
-        let validGzipBase64 = "H4sIAAAAAAAEAMtIzcnJV0hKLUpPzM0vAQD2sEj4DgAAAA=="
-        let validGzipData = try XCTUnwrap(Data(base64Encoded: validGzipBase64))
-
-        MockBergamotURLProtocol.reset(responseData: validGzipData)
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockBergamotURLProtocol.self]
-        let session = URLSession(configuration: config)
-
-        let manager = BergamotModelManager(
-            modelsDirectory: tempDir,
-            userDefaults: defaults,
-            session: session
-        )
-
-        async let first = manager.downloadModel(for: "es")
-        async let second = manager.downloadModel(for: "es")
-        let (files1, files2) = try await (first, second)
-
-        XCTAssertEqual(files1, files2)
-        XCTAssertTrue(manager.isModelInstalled(for: "es"))
-        XCTAssertEqual(manager.downloadProgress["es"], 1.0)
-        XCTAssertEqual(try String(contentsOf: files1.modelURL, encoding: .utf8), "hello bergamot")
-        XCTAssertEqual(MockBergamotURLProtocol.requestCount, 3, "Concurrent callers must share one 3-file download")
-    }
-
-    func testGzipDecompressionRejectsCorruptData() throws {
-        let tempDir = try makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        // 1. Non-gzip bytes (no 1F 8B header)
-        let corruptURL = tempDir.appendingPathComponent("corrupt.bin.gz")
-        let outURL = tempDir.appendingPathComponent("out.bin")
-        try Data([0xDE, 0xAD, 0xBE, 0xEF]).write(to: corruptURL)
-        XCTAssertThrowsError(try BergamotModelManager.decompressGzipFile(from: corruptURL, to: outURL))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: outURL.path))
-
-        // 2. Truncated valid gzip stream
-        let validGzip = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAAEAMtIzcnJV0hKLUpPzM0vAQD2sEj4DgAAAA=="))
-        let truncatedURL = tempDir.appendingPathComponent("truncated.bin.gz")
-        try validGzip.prefix(validGzip.count - 6).write(to: truncatedURL)
-        XCTAssertThrowsError(try BergamotModelManager.decompressGzipFile(from: truncatedURL, to: outURL))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: outURL.path))
-
-        // 3. Corrupted compressed payload with valid 1F 8B header
-        var mutated = validGzip
-        mutated[12] ^= 0xFF
-        mutated[13] ^= 0xFF
-        let mutatedURL = tempDir.appendingPathComponent("mutated.bin.gz")
-        try mutated.write(to: mutatedURL)
-        XCTAssertThrowsError(try BergamotModelManager.decompressGzipFile(from: mutatedURL, to: outURL))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: outURL.path))
-    }
-}
-
-private final class MockBergamotURLProtocol: URLProtocol {
-    private static let lock = NSLock()
-    private static var _responseData = Data()
-    private static var _requestCount = 0
-
-    static var requestCount: Int {
-        lock.lock(); defer { lock.unlock() }
-        return _requestCount
-    }
-
-    static func reset(responseData: Data) {
-        lock.lock(); defer { lock.unlock() }
-        _responseData = responseData
-        _requestCount = 0
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let data: Data
-        Self.lock.lock()
-        Self._requestCount += 1
-        data = Self._responseData
-        Self.lock.unlock()
-
-        let response = HTTPURLResponse(
-            url: request.url!,
-            statusCode: 200,
-            httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Length": "\(data.count)"]
-        )!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
 }
