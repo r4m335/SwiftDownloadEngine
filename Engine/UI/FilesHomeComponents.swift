@@ -15,6 +15,7 @@ import AVFoundation
 public enum FilesHomeSubpage: Hashable {
     case appFolder
     case category(DownloadCategory)
+    case favorites
     case recentFiles
     case manageStorage
     case recycleBin

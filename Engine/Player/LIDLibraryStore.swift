@@ -221,9 +221,15 @@ public final class LIDLibraryStore: ObservableObject {
     // MARK: - Favorites Management
 
     public func toggleFavorite(for item: LIDMediaItem) {
-        let key = canonicalPath(for: item.url.absoluteString)
-            ?? item.url.resolvingSymlinksInPath().standardizedFileURL.path
-        let identifiers = favoriteIdentifiers(for: item.url)
+        toggleFavorite(for: item.url)
+    }
+
+    /// Toggles favorite status for any file URL (videos, audio, documents, archives, or other files)
+    /// without moving, copying, or duplicating the underlying file on disk.
+    public func toggleFavorite(for url: URL) {
+        let key = canonicalPath(for: url.absoluteString)
+            ?? url.resolvingSymlinksInPath().standardizedFileURL.path
+        let identifiers = favoriteIdentifiers(for: url)
         if !favorites.isDisjoint(with: identifiers) {
             favorites.subtract(identifiers)
         } else {
@@ -231,6 +237,10 @@ public final class LIDLibraryStore: ObservableObject {
         }
         persistFavorites()
         updateItemFavoriteState(path: key, isFavorite: favorites.contains(key))
+    }
+
+    public func isFavorite(url: URL) -> Bool {
+        !favorites.isDisjoint(with: favoriteIdentifiers(for: url))
     }
 
     public func isFavorite(mediaIdentifier: String) -> Bool {

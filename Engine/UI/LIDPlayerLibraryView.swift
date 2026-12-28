@@ -1963,6 +1963,7 @@ public struct LIDPlayerLibraryView: View {
             let matchesCategory: Bool = {
                 switch fileCategoryFilter {
                 case .all: return true
+                case .favorites: return !entry.isDirectory && libraryStore.isFavorite(url: entry.url)
                 case .folders: return entry.isDirectory
                 case .videos: return !entry.isDirectory && entry.category == .videos
                 case .audio: return !entry.isDirectory && entry.category == .audio
@@ -2629,16 +2630,15 @@ public struct LIDPlayerLibraryView: View {
                     Label(L10n.tr("Compress"), systemImage: "doc.zipper")
                 }
 
-                if let entry = singleEntry,
-                   let mediaItem = libraryStore.mediaItems.first(where: { $0.url.standardizedFileURL == entry.url.standardizedFileURL }) {
-                    let isFav = mediaItem.isFavorite
+                if let entry = singleEntry {
+                    let isFav = libraryStore.isFavorite(url: entry.url)
                     Button {
-                        libraryStore.toggleFavorite(for: mediaItem)
-                        storageFeedbackMessage = isFav ? "Removed from favourites." : "Added to favourites."
+                        libraryStore.toggleFavorite(for: entry.url)
+                        storageFeedbackMessage = isFav ? "Removed from favorites." : "Added to favorites."
                     } label: {
                         Label(
-                            isFav ? L10n.tr("Remove from favourites") : L10n.tr("Add to favourites"),
-                            systemImage: isFav ? "star.slash" : "star"
+                            isFav ? L10n.tr("Remove from Favorites") : L10n.tr("Add to Favorites"),
+                            systemImage: isFav ? "star.slash" : "star.fill"
                         )
                     }
                 }
@@ -2823,6 +2823,59 @@ public struct LIDPlayerLibraryView: View {
                         }
                         .buttonStyle(.plain)
                     }
+
+                    // Favorites category tile (unified across all file types)
+                    let favoriteCount = favoriteAppFiles.count
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            activeHomeSubpage = .favorites
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle()
+                                    .fill(.ultraThinMaterial)
+                                    .frame(width: 42, height: 42)
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color.yellow.opacity(0.28), Color.orange.opacity(0.10)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 42, height: 42)
+                                Circle()
+                                    .strokeBorder(
+                                        LinearGradient(
+                                            colors: [Color.white.opacity(0.55), Color.yellow.opacity(0.30)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        ),
+                                        lineWidth: 1
+                                    )
+                                    .frame(width: 42, height: 42)
+                                Image(systemName: "star.fill")
+                                    .scaledFont(size: 16, weight: .semibold)
+                                    .foregroundColor(.yellow)
+                            }
+                            .shadow(color: Color.yellow.opacity(0.20), radius: 6, x: 0, y: 3)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(L10n.tr("Favorites"))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+                                if favoriteCount > 0 {
+                                    Text("\(favoriteCount)")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 16)
@@ -3084,6 +3137,7 @@ public struct LIDPlayerLibraryView: View {
         switch subpage {
         case .appFolder: return L10n.tr("App Storage")
         case .category(let cat): return L10n.tr(cat.displayName)
+        case .favorites: return L10n.tr("Favorites")
         case .recentFiles: return L10n.tr("Recent files")
         case .manageStorage: return L10n.tr("Manage storage")
         case .recycleBin: return L10n.tr("Recycle bin")
@@ -3158,6 +3212,11 @@ public struct LIDPlayerLibraryView: View {
                 entries: allAppFiles.filter { $0.category == category },
                 emptyTitle: "No \(category.displayName.lowercased()) in app storage"
             )
+        case .favorites:
+            filteredEntriesListView(
+                entries: favoriteAppFiles,
+                emptyTitle: "No favorite files yet"
+            )
         case .recentFiles:
             filteredEntriesListView(
                 entries: recentAppFiles,
@@ -3216,6 +3275,10 @@ public struct LIDPlayerLibraryView: View {
     }
 
     @ViewBuilder
+    private var favoriteAppFiles: [DownloadsDirectoryManager.DirectoryEntry] {
+        allAppFiles.filter { libraryStore.isFavorite(url: $0.url) }
+    }
+
     private func filteredEntriesListView(entries: [DownloadsDirectoryManager.DirectoryEntry], emptyTitle: String) -> some View {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let visible = q.isEmpty ? entries : entries.filter { $0.name.lowercased().contains(q) }
@@ -3267,6 +3330,7 @@ public struct LIDPlayerLibraryView: View {
                 List {
                     ForEach(visible) { entry in
                         let isSelected = selectedFileIDs.contains(entry.id)
+                        let isFav = libraryStore.isFavorite(url: entry.url)
                         HStack(spacing: 12) {
                             if isFilesSelectionMode {
                                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -3286,6 +3350,12 @@ public struct LIDPlayerLibraryView: View {
                                         .font(.subheadline.weight(.medium))
                                         .foregroundColor(.primary)
                                         .lineLimit(1)
+                                    if isFav {
+                                        Image(systemName: "star.fill")
+                                            .font(.caption2)
+                                            .foregroundColor(.yellow)
+                                            .accessibilityLabel(L10n.tr("Favorite"))
+                                    }
                                     if entry.isHidden {
                                         Image(systemName: "eye.slash")
                                             .font(.caption2)
@@ -3305,9 +3375,30 @@ public struct LIDPlayerLibraryView: View {
                             }
                             Spacer()
                             if !isFilesSelectionMode {
-                                Image(systemName: "chevron.right")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                Menu {
+                                    Button {
+                                        libraryStore.toggleFavorite(for: entry.url)
+                                        storageFeedbackMessage = isFav ? "Removed from Favorites." : "Added to Favorites."
+                                    } label: {
+                                        Label(
+                                            isFav ? L10n.tr("Remove from Favorites") : L10n.tr("Add to Favorites"),
+                                            systemImage: isFav ? "star.slash" : "star.fill"
+                                        )
+                                    }
+                                    Divider()
+                                    Button(role: .destructive) {
+                                        diskEntryToDelete = entry
+                                    } label: {
+                                        Label(L10n.tr("Delete"), systemImage: "trash")
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.secondary)
+                                        .frame(width: 32, height: 32)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                         .contentShape(Rectangle())
@@ -3324,6 +3415,18 @@ public struct LIDPlayerLibraryView: View {
                         }
                         .onLongPressGesture(minimumDuration: 0.4) {
                             enableSelectionMode(selecting: entry)
+                        }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button {
+                                libraryStore.toggleFavorite(for: entry.url)
+                                storageFeedbackMessage = isFav ? "Removed from Favorites." : "Added to Favorites."
+                            } label: {
+                                Label(
+                                    isFav ? L10n.tr("Unfavorite") : L10n.tr("Favorite"),
+                                    systemImage: isFav ? "star.slash" : "star.fill"
+                                )
+                            }
+                            .tint(.yellow)
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
@@ -3608,6 +3711,7 @@ private enum FileSortOption: String, CaseIterable {
 
 private enum FileCategoryFilter: String, CaseIterable {
     case all
+    case favorites
     case folders
     case videos
     case audio
@@ -3618,6 +3722,7 @@ private enum FileCategoryFilter: String, CaseIterable {
     var displayName: String {
         switch self {
         case .all: return L10n.tr("All")
+        case .favorites: return L10n.tr("Favorites")
         case .folders: return L10n.tr("Folders")
         case .videos: return L10n.tr("Videos")
         case .audio: return L10n.tr("Audio")
