@@ -847,25 +847,14 @@ public struct BrowserView: View {
             .foregroundColor(.primary)
             .accessibilityLabel(L10n.tr("Home"))
 
-            // Tab overview button with live count badge
+            // Tab overview button (clean icon, no count badge)
             Button {
                 viewModel.showTabSwitcher()
             } label: {
                 VStack(spacing: 3) {
-                    if viewModel.tabs.isEmpty {
-                        Image(systemName: "square.on.square")
-                            .scaledFont(size: 16, weight: .medium)
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .stroke(lineWidth: 1.5)
-                                .frame(width: 17, height: 17)
-                            Text("\(viewModel.tabs.count)")
-                                .scaledFont(size: viewModel.tabs.count >= 100 ? 7.5 : 10, weight: .bold)
-                                .minimumScaleFactor(0.6)
-                        }
+                    Image(systemName: "square.on.square")
+                        .scaledFont(size: 16, weight: .medium)
                         .frame(height: 18)
-                    }
                     Text(L10n.tr("Tabs"))
                         .scaledFont(size: 10, weight: .medium)
                         .lineLimit(1)
@@ -875,7 +864,7 @@ public struct BrowserView: View {
             }
             .buttonStyle(.plain)
             .foregroundColor(viewModel.tabs.isEmpty ? .secondary.opacity(0.45) : .primary)
-            .accessibilityLabel(L10n.tr("Tabs (%d open)", viewModel.tabs.count))
+            .accessibilityLabel(L10n.tr("Tabs"))
             .disabled(viewModel.tabs.isEmpty)
 
             // Dynamic Reload / Stop Button

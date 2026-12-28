@@ -380,7 +380,7 @@ public struct BrowserTabSwitcherView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .navigationTitle("Tabs (\(viewModel.tabs.count))")
+            .navigationTitle(L10n.tr("Tabs"))
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -454,37 +454,40 @@ public struct BrowserTabSwitcherView: View {
         let isDropTarget = dropTargetGroupID == group.id
 
         return VStack(alignment: .leading, spacing: 10) {
-            // Group Header (Drop Target for adding tabs to group)
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(group.swiftUIColor)
-                    .frame(width: 12, height: 12)
+            // Group Header (Drop Target for adding tabs to group) — centered group name, no count
+            ZStack {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(group.swiftUIColor)
+                        .frame(width: 10, height: 10)
 
-                Text(group.title)
-                    .font(.headline)
-                    .foregroundColor(.primary)
-
-                Text("(\(groupTabs.count))")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-
-                Spacer()
-
-                // Collapse/Expand Button
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        viewModel.toggleGroupCollapse(group.id)
-                    }
-                } label: {
-                    Image(systemName: group.isCollapsed ? "chevron.right" : "chevron.down")
-                        .scaledFont(size: 14, weight: .semibold)
-                        .foregroundColor(.secondary)
-                        .padding(4)
+                    Text(group.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 44)
 
-                // Group Menu
-                Menu {
+                HStack {
+                    // Collapse/Expand Button (left)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            viewModel.toggleGroupCollapse(group.id)
+                        }
+                    } label: {
+                        Image(systemName: group.isCollapsed ? "chevron.right" : "chevron.down")
+                            .scaledFont(size: 13, weight: .semibold)
+                            .foregroundColor(.secondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    // Group Menu (right)
+                    Menu {
                     Button {
                         let newTabID = viewModel.createNewTab(isIncognito: false)
                         _ = viewModel.addTabToGroup(tabID: newTabID, groupID: group.id)
@@ -525,6 +528,7 @@ public struct BrowserTabSwitcherView: View {
                         .padding(4)
                 }
                 .buttonStyle(.plain)
+                }
             }
             .padding(.vertical, 6)
             .padding(.horizontal, 10)
