@@ -3185,56 +3185,32 @@ public struct LIDPlayerLibraryView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                    }
-                    .liquidGlassCard(cornerRadius: 24)
-                    .padding(.horizontal, 16)
 
-                    // Media Library & Sub-pages inside Utilities
-                    Text(L10n.tr("Media Library"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 22)
-                        .padding(.top, 8)
+                        Divider().padding(.leading, 58)
 
-                    VStack(spacing: 0) {
-                        let mediaSections: [LIDLibrarySection] = [.all, .continueWatching, .playlists, .favorites, .history]
-                        ForEach(Array(mediaSections.enumerated()), id: \.element) { index, sec in
-                            if index > 0 {
-                                Divider().padding(.leading, 58)
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                activeHomeSubpage = .mediaLibraryHome
                             }
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    activeHomeSubpage = .mediaLibrary(sec)
-                                }
-                            } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: sec.icon)
-                                        .scaledFont(size: 20, weight: .medium)
-                                        .foregroundColor(.primary)
-                                        .frame(width: 28)
-                                    Text(sec.rawValue)
-                                        .font(.body.weight(.medium))
-                                        .foregroundColor(.primary)
-                                    Spacer()
-                                    if sec == .playlists && !libraryStore.playlists.isEmpty {
-                                        Text("\(libraryStore.playlists.count)")
-                                            .font(.caption.monospacedDigit())
-                                            .foregroundColor(.secondary)
-                                    } else if sec == .favorites && !libraryStore.favorites.isEmpty {
-                                        Text("\(libraryStore.favorites.count)")
-                                            .font(.caption.monospacedDigit())
-                                            .foregroundColor(.secondary)
-                                    }
-                                    Image(systemName: "chevron.right")
-                                        .scaledFont(size: 12, weight: .semibold)
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 15)
-                                .contentShape(Rectangle())
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "play.rectangle.on.rectangle")
+                                    .scaledFont(size: 20, weight: .medium)
+                                    .foregroundColor(.primary)
+                                    .frame(width: 28)
+                                Text(L10n.tr("Media Library"))
+                                    .font(.body.weight(.medium))
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .scaledFont(size: 12, weight: .semibold)
+                                    .foregroundColor(.secondary)
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 15)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                     .liquidGlassCard(cornerRadius: 24)
                     .padding(.horizontal, 16)
@@ -3313,6 +3289,7 @@ public struct LIDPlayerLibraryView: View {
         case .recentFiles: return L10n.tr("Recent files")
         case .manageStorage: return L10n.tr("Manage storage")
         case .recycleBin: return L10n.tr("Recycle bin")
+        case .mediaLibraryHome: return L10n.tr("Media Library")
         case .mediaLibrary(let sec): return sec.rawValue
         }
     }
@@ -3405,6 +3382,8 @@ public struct LIDPlayerLibraryView: View {
                 refreshFilesAndStorage()
                 Task { await refreshLibrary() }
             }
+        case .mediaLibraryHome:
+            mediaLibraryLandingView
         case .mediaLibrary(let sec):
             switch sec {
             case .all:
@@ -3450,6 +3429,106 @@ public struct LIDPlayerLibraryView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             filteredEntriesListView(entries: matches, emptyTitle: "No files matching '\(searchText)'")
+        }
+    }
+
+    private var mediaLibraryLandingView: some View {
+        let items: [(title: String, icon: String, tint: Color, badge: String?, action: () -> Void)] = [
+            (
+                L10n.tr("All Media"),
+                "play.rectangle.on.rectangle.fill",
+                .blue,
+                libraryStore.mediaItems.isEmpty ? nil : "\(libraryStore.mediaItems.count)",
+                { activeHomeSubpage = .mediaLibrary(.all) }
+            ),
+            (
+                L10n.tr("Videos"),
+                DownloadCategory.videos.iconName,
+                DownloadCategory.videos.tintColor,
+                nil,
+                { activeHomeSubpage = .category(.videos) }
+            ),
+            (
+                L10n.tr("Audio"),
+                DownloadCategory.audio.iconName,
+                DownloadCategory.audio.tintColor,
+                nil,
+                { activeHomeSubpage = .category(.audio) }
+            ),
+            (
+                L10n.tr("Continue Watching"),
+                "play.circle.fill",
+                .indigo,
+                nil,
+                { activeHomeSubpage = .mediaLibrary(.continueWatching) }
+            ),
+            (
+                L10n.tr("Playlists"),
+                "music.note.list",
+                .purple,
+                libraryStore.playlists.isEmpty ? nil : "\(libraryStore.playlists.count)",
+                { activeHomeSubpage = .mediaLibrary(.playlists) }
+            ),
+            (
+                L10n.tr("Favorites"),
+                "star.fill",
+                .yellow,
+                libraryStore.favorites.isEmpty ? nil : "\(libraryStore.favorites.count)",
+                { activeHomeSubpage = .mediaLibrary(.favorites) }
+            ),
+            (
+                L10n.tr("History"),
+                "clock.arrow.circlepath",
+                .teal,
+                nil,
+                { activeHomeSubpage = .mediaLibrary(.history) }
+            )
+        ]
+
+        return ScrollView {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                    if index > 0 {
+                        Divider().padding(.leading, 66)
+                    }
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            item.action()
+                        }
+                    } label: {
+                        HStack(spacing: 14) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(item.tint.opacity(0.15))
+                                    .frame(width: 36, height: 36)
+                                Image(systemName: item.icon)
+                                    .scaledFont(size: 16, weight: .semibold)
+                                    .foregroundColor(item.tint)
+                            }
+                            Text(item.title)
+                                .font(.body.weight(.medium))
+                                .foregroundColor(.primary)
+                            Spacer()
+                            if let badge = item.badge {
+                                Text(badge)
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundColor(.secondary)
+                            }
+                            Image(systemName: "chevron.right")
+                                .scaledFont(size: 12, weight: .semibold)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .liquidGlassCard(cornerRadius: 24)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
         }
     }
 

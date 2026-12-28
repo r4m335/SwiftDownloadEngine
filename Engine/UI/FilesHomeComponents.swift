@@ -19,6 +19,7 @@ public enum FilesHomeSubpage: Hashable {
     case recentFiles
     case manageStorage
     case recycleBin
+    case mediaLibraryHome
     case mediaLibrary(LIDLibrarySection)
 }
 
