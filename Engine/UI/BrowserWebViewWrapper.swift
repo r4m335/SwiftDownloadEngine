@@ -294,6 +294,7 @@ final class BrowserWebViewSession {
         }
 
         let webView = LIDBrowserWKWebView(frame: .zero, configuration: config)
+        webView.allowsBackForwardNavigationGestures = true
         webView.onSearchSelectedText = { [weak viewModel] selectedText in
             Task { @MainActor in
                 viewModel?.searchSelectedTextInCurrentTab(selectedText)
