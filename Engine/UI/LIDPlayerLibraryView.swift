@@ -635,16 +635,24 @@ public struct LIDPlayerLibraryView: View {
                             mediaGridCard(for: item)
                         }
                     }
-                    .padding(.horizontal)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 8)
+                    .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
                 }
             } else {
-                List {
-                    ForEach(filtered) { item in
-                        mediaRow(for: item)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(filtered) { item in
+                            mediaRow(for: item)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .liquidGlassCard(cornerRadius: 18)
+                        }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                    .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
                 }
-                .listStyle(PlainListStyle())
             }
         }
     }
@@ -655,69 +663,107 @@ public struct LIDPlayerLibraryView: View {
             if inProgress.isEmpty {
                 emptyStateView(icon: "play.circle", title: "No In-Progress Media", message: "Videos you start watching will appear here with saved progress.")
             } else {
-                List {
-                    ForEach(inProgress) { item in
-                        mediaRow(for: item, showResumeBadge: true)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(inProgress) { item in
+                            mediaRow(for: item, showResumeBadge: true)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .liquidGlassCard(cornerRadius: 18)
+                        }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                    .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
                 }
-                .listStyle(PlainListStyle())
             }
         }
     }
 
     private var playlistsListView: some View {
-        List {
-            Section {
+        ScrollView {
+            LazyVStack(spacing: 10) {
                 Button {
                     showCreatePlaylistAlert = true
                 } label: {
-                    Label(L10n.tr("Create New Playlist"), systemImage: "plus.circle.fill")
-                        .foregroundColor(.blue)
-                }
-            }
-
-            if libraryStore.playlists.isEmpty {
-                Text(L10n.tr("No playlists yet. Tap 'Create New Playlist' to create one."))
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .padding(.vertical, 8)
-            } else {
-                ForEach(libraryStore.playlists) { playlist in
                     HStack {
-                        NavigationLink(destination: playlistDetailView(playlist: playlist)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(playlist.name)
-                                    .font(.headline)
-                                Text(L10n.tr("%@ item%@", String(describing: playlist.itemPaths.count), String(describing: playlist.itemPaths.count == 1 ? "" : "s")))
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 2)
-                        }
-                        Menu {
-                            Button {
-                                playlistRenameText = playlist.name
-                                playlistToRename = playlist
-                            } label: {
-                                Label(L10n.tr("Rename"), systemImage: "pencil")
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .foregroundColor(.secondary)
-                        }
-                        .accessibilityLabel(L10n.tr("Playlist Actions"))
+                        Label(L10n.tr("Create New Playlist"), systemImage: "plus.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.accentColor)
+                        Spacer()
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .liquidGlassCard(cornerRadius: 18)
                 }
-                .onDelete { indexSet in
-                    for idx in indexSet {
-                        let id = libraryStore.playlists[idx].id
-                        libraryStore.deletePlaylist(id: id)
+                .buttonStyle(.plain)
+
+                if libraryStore.playlists.isEmpty {
+                    Text(L10n.tr("No playlists yet. Tap 'Create New Playlist' to create one."))
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(24)
+                        .liquidGlassCard(cornerRadius: 18)
+                } else {
+                    ForEach(libraryStore.playlists) { playlist in
+                        HStack(spacing: 12) {
+                            NavigationLink(destination: playlistDetailView(playlist: playlist)) {
+                                HStack(spacing: 12) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill(Color.accentColor.opacity(0.14))
+                                            .frame(width: 40, height: 40)
+                                        Image(systemName: "music.note.list")
+                                            .foregroundColor(.accentColor)
+                                            .font(.subheadline.weight(.semibold))
+                                    }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(playlist.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.primary)
+                                        Text(L10n.tr("%@ item%@", String(describing: playlist.itemPaths.count), String(describing: playlist.itemPaths.count == 1 ? "" : "s")))
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Menu {
+                                Button {
+                                    playlistRenameText = playlist.name
+                                    playlistToRename = playlist
+                                } label: {
+                                    Label(L10n.tr("Rename"), systemImage: "pencil")
+                                }
+                                Divider()
+                                Button(role: .destructive) {
+                                    libraryStore.deletePlaylist(id: playlist.id)
+                                } label: {
+                                    Label(L10n.tr("Delete"), systemImage: "trash")
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 32, height: 32)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.tr("Playlist Actions"))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .liquidGlassCard(cornerRadius: 18)
                     }
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
         }
-        .libraryListStyle()
     }
 
     private var favoritesListView: some View {
@@ -726,12 +772,19 @@ public struct LIDPlayerLibraryView: View {
             if favs.isEmpty {
                 emptyStateView(icon: "star", title: "No Favorites", message: "Star videos or audio tracks to easily find them here.")
             } else {
-                List {
-                    ForEach(favs) { item in
-                        mediaRow(for: item)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(favs) { item in
+                            mediaRow(for: item)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .liquidGlassCard(cornerRadius: 18)
+                        }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                    .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
                 }
-                .listStyle(PlainListStyle())
             }
         }
     }
@@ -741,62 +794,80 @@ public struct LIDPlayerLibraryView: View {
             if historyRecords.isEmpty {
                 emptyStateView(icon: "clock.arrow.circlepath", title: "No History", message: "Your playback history will be tracked here.")
             } else {
-                List {
-                    Section {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
                         Button(role: .destructive) {
                             showClearHistoryAlert = true
                         } label: {
-                            Label(L10n.tr("Clear All History"), systemImage: "trash")
-                        }
-                    }
-
-                    ForEach(historyRecords) { record in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(record.title)
-                                .font(.headline)
-                                .lineLimit(1)
-
                             HStack {
-                                Text(record.isCompleted ? "Completed" : String(format: "Watched %d%%", Int(record.progressFraction * 100)))
-                                    .font(.caption.bold())
-                                    .foregroundColor(record.isCompleted ? .green : .blue)
-
+                                Label(L10n.tr("Clear All History"), systemImage: "trash")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.red)
                                 Spacer()
-
-                                Text(record.lastPlayedAt, style: .date)
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
                             }
-
-                            if !record.isCompleted && record.durationSeconds > 0 {
-                                ProgressView(value: record.progressFraction)
-                                    .accentColor(.blue)
-                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(Color.red.opacity(0.10))
+                            )
                         }
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if let item = libraryStore.mediaItems.first(where: {
-                                LIDMediaIdentifier.matches(
-                                    $0.url.absoluteString,
-                                    record.mediaIdentifier
-                                )
-                            }) {
-                                playMedia(item)
+                        .buttonStyle(.plain)
+
+                        ForEach(historyRecords) { record in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(record.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+
+                                HStack {
+                                    Text(record.isCompleted ? "Completed" : String(format: "Watched %d%%", Int(record.progressFraction * 100)))
+                                        .font(.caption.bold())
+                                        .foregroundColor(record.isCompleted ? .green : .blue)
+
+                                    Spacer()
+
+                                    Text(record.lastPlayedAt, style: .date)
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+
+                                if !record.isCompleted && record.durationSeconds > 0 {
+                                    ProgressView(value: record.progressFraction)
+                                        .accentColor(.blue)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .liquidGlassCard(cornerRadius: 18)
+                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .onTapGesture {
+                                if let item = libraryStore.mediaItems.first(where: {
+                                    LIDMediaIdentifier.matches(
+                                        $0.url.absoluteString,
+                                        record.mediaIdentifier
+                                    )
+                                }) {
+                                    playMedia(item)
+                                }
+                            }
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    Task {
+                                        await historyStore.deleteRecord(mediaIdentifier: record.mediaIdentifier)
+                                        await refreshHistory()
+                                    }
+                                } label: {
+                                    Label(L10n.tr("Remove from History"), systemImage: "trash")
+                                }
                             }
                         }
                     }
-                    .onDelete { indexSet in
-                        for idx in indexSet {
-                            let rec = historyRecords[idx]
-                            Task {
-                                await historyStore.deleteRecord(mediaIdentifier: rec.mediaIdentifier)
-                                await refreshHistory()
-                            }
-                        }
-                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                    .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
                 }
-                .libraryListStyle()
             }
         }
     }
@@ -810,53 +881,73 @@ public struct LIDPlayerLibraryView: View {
                     message: "Media deleted from the library can be restored or permanently removed here."
                 )
             } else {
-                List {
-                    Section {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
                         Button(role: .destructive) {
                             showEmptyLibraryTrashConfirmation = true
                         } label: {
-                            Label(L10n.tr("Empty Library Trash"), systemImage: "trash.slash")
+                            HStack {
+                                Label(L10n.tr("Empty Library Trash"), systemImage: "trash.slash")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.red)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(Color.red.opacity(0.10))
+                            )
                         }
-                    }
+                        .buttonStyle(.plain)
 
-                    ForEach(libraryStore.trashItems) { item in
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.originalURL.lastPathComponent)
-                                    .font(.headline)
-                                    .lineLimit(1)
-                                Text(item.originalURL.deletingLastPathComponent().path)
-                                    .font(.caption)
+                        ForEach(libraryStore.trashItems) { item in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.originalURL.lastPathComponent)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                    Text(item.originalURL.deletingLastPathComponent().path)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                    HStack {
+                                        Text(L10n.tr("Deleted"))
+                                        Text(item.dateDeleted, style: .relative)
+                                        Spacer()
+                                        Text(ByteCountFormatter.string(fromByteCount: item.fileSize, countStyle: .file))
+                                    }
+                                    .font(.caption2)
                                     .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                                HStack {
-                                    Text(L10n.tr("Deleted"))
-                                    Text(item.dateDeleted, style: .relative)
-                                    Spacer()
-                                    Text(ByteCountFormatter.string(fromByteCount: item.fileSize, countStyle: .file))
                                 }
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                            Button {
-                                do {
-                                    try libraryStore.restoreFromTrash(item: item)
-                                    Task { await refreshLibrary() }
-                                } catch {
-                                    fileActionErrorMessage = error.localizedDescription
+                                Spacer(minLength: 0)
+                                Button {
+                                    do {
+                                        try libraryStore.restoreFromTrash(item: item)
+                                        Task { await refreshLibrary() }
+                                    } catch {
+                                        fileActionErrorMessage = error.localizedDescription
+                                    }
+                                } label: {
+                                    Image(systemName: "arrow.uturn.backward")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.accentColor)
+                                        .frame(width: 34, height: 34)
+                                        .background(Color.accentColor.opacity(0.14), in: Circle())
                                 }
-                            } label: {
-                                Label(L10n.tr("Restore"), systemImage: "arrow.uturn.backward")
-                                    .labelStyle(.iconOnly)
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(L10n.tr("Restore %@",
+                                                           String(describing: item.originalURL.lastPathComponent)))
                             }
-                            .accessibilityLabel(L10n.tr("Restore %@",
-                                                       String(describing: item.originalURL.lastPathComponent)))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+                            .liquidGlassCard(cornerRadius: 18)
                         }
-                        .padding(.vertical, 4)
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                    .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
                 }
-                .libraryListStyle()
             }
         }
         .confirmationDialog(
