@@ -306,6 +306,7 @@ public final class BergamotModelManager: ObservableObject {
             let archiveURL = stagingDir.appendingPathComponent(artifact.archiveFileName)
             let outputURL = stagingDir.appendingPathComponent(artifact.decompressedFileName)
 
+            PipelineLogger.shared.log(stage: .browser, message: "[Translation] Downloading \(artifact.role.rawValue): \(artifact.downloadURL.lastPathComponent) (\(artifact.compressedSizeBytes) bytes)")
             // 1. Download .zst attachment with bounded retries
             try await downloadFileWithRetry(from: artifact.downloadURL, to: archiveURL)
             try Task.checkCancellation()
@@ -321,6 +322,7 @@ public final class BergamotModelManager: ObservableObject {
 
             // 4. Verify decompressed SHA-256 before installing
             try BergamotZstdDecompressor.verifySHA256(of: outputURL, expectedHex: artifact.decompressedSHA256)
+            PipelineLogger.shared.log(stage: .browser, message: "[Translation] Verified & decompressed \(artifact.role.rawValue): \(artifact.decompressedFileName)")
 
             switch artifact.role {
             case .model:

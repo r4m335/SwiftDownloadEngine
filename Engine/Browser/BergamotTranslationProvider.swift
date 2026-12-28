@@ -125,6 +125,7 @@ public final class BergamotTranslationProvider: BrowserTranslationProvider, @unc
         if let existingKit = engine {
             kit = existingKit
         } else {
+            PipelineLogger.shared.log(stage: .browser, message: "[Translation] Initializing TranslateKit engine")
             let newKit = try TranslateKit()
             engine = newKit
             kit = newKit
@@ -139,7 +140,9 @@ public final class BergamotTranslationProvider: BrowserTranslationProvider, @unc
             configYaml: nil,
             numWorkers: 1
         )
+        PipelineLogger.shared.log(stage: .browser, message: "[Translation] Loading model \(files.sourceLanguage)->\(files.targetLanguage) model=\(files.modelURL.lastPathComponent) vocabs=\(files.vocabURLs.map(\.lastPathComponent).joined(separator: ",")) lex=\(files.shortlistURL.lastPathComponent)")
         let model = try kit.loadModel(spec)
+        PipelineLogger.shared.log(stage: .browser, message: "[Translation] Model loaded successfully: \(files.sourceLanguage)->\(files.targetLanguage)")
         loadedModel = model
         loadedSourceLanguage = files.sourceLanguage
         return model
