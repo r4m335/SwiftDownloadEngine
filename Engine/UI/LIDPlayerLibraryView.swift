@@ -3366,7 +3366,6 @@ public struct LIDPlayerLibraryView: View {
         }
     }
 
-    @ViewBuilder
     private var favoriteAppFiles: [DownloadsDirectoryManager.DirectoryEntry] {
         allAppFiles.filter { libraryStore.isFavorite(url: $0.url) }
     }
@@ -3383,6 +3382,9 @@ public struct LIDPlayerLibraryView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundColor(.secondary)
             }
+            .padding(24)
+            .liquidGlassCard(cornerRadius: 20)
+            .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 0) {
@@ -3409,9 +3411,11 @@ public struct LIDPlayerLibraryView: View {
                         }
                         .font(.caption.weight(.semibold))
                     }
-                    .padding(.horizontal)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(Color.secondary.opacity(0.08))
+                    .liquidGlassCapsule()
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
 
                     topFileSelectionMenuBar(hasSelection: !selectedFileIDs.isEmpty)
                         .padding(.horizontal, 12)
@@ -3419,124 +3423,145 @@ public struct LIDPlayerLibraryView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
-                List {
-                    ForEach(visible) { entry in
-                        let isSelected = selectedFileIDs.contains(entry.id)
-                        let isFav = libraryStore.isFavorite(url: entry.url)
-                        HStack(spacing: 12) {
-                            if isFilesSelectionMode {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundColor(isSelected ? .accentColor : .secondary)
-                            }
-                            FileThumbnailView(
-                                url: entry.url,
-                                isDirectory: false,
-                                category: entry.category,
-                                size: 40,
-                                cornerRadius: 10
-                            )
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 5) {
-                                    Text(entry.name)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundColor(.primary)
-                                        .lineLimit(1)
-                                    if isFav {
-                                        Image(systemName: "star.fill")
-                                            .font(.caption2)
-                                            .foregroundColor(.yellow)
-                                            .accessibilityLabel(L10n.tr("Favorite"))
-                                    }
-                                    if entry.isHidden {
-                                        Image(systemName: "eye.slash")
-                                            .font(.caption2)
-                                            .foregroundColor(.secondary)
-                                            .accessibilityLabel(L10n.tr("Hidden"))
-                                    }
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(visible) { entry in
+                            let isSelected = selectedFileIDs.contains(entry.id)
+                            let isFav = libraryStore.isFavorite(url: entry.url)
+                            HStack(spacing: 12) {
+                                if isFilesSelectionMode {
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3)
+                                        .foregroundColor(isSelected ? .accentColor : .secondary)
                                 }
-                                HStack(spacing: 6) {
-                                    Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
-                                    if let date = entry.modificationDate {
-                                        Text("•")
-                                        Text(date, style: .date)
-                                    }
-                                }
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            if !isFilesSelectionMode {
-                                Menu {
-                                    Button {
-                                        libraryStore.toggleFavorite(for: entry.url)
-                                        storageFeedbackMessage = isFav ? "Removed from Favorites." : "Added to Favorites."
-                                    } label: {
-                                        Label(
-                                            isFav ? L10n.tr("Remove from Favorites") : L10n.tr("Add to Favorites"),
-                                            systemImage: isFav ? "star.slash" : "star.fill"
-                                        )
-                                    }
-                                    Divider()
-                                    Button(role: .destructive) {
-                                        diskEntryToDelete = entry
-                                    } label: {
-                                        Label(L10n.tr("Delete"), systemImage: "trash")
-                                    }
-                                } label: {
-                                    Image(systemName: "ellipsis")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundColor(.secondary)
-                                        .frame(width: 32, height: 32)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if isFilesSelectionMode {
-                                if isSelected {
-                                    selectedFileIDs.remove(entry.id)
-                                } else {
-                                    selectedFileIDs.insert(entry.id)
-                                }
-                            } else {
-                                handleQuickOpenEntry(entry)
-                            }
-                        }
-                        .onLongPressGesture(minimumDuration: 0.4) {
-                            enableSelectionMode(selecting: entry)
-                        }
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button {
-                                libraryStore.toggleFavorite(for: entry.url)
-                                storageFeedbackMessage = isFav ? "Removed from Favorites." : "Added to Favorites."
-                            } label: {
-                                Label(
-                                    isFav ? L10n.tr("Unfavorite") : L10n.tr("Favorite"),
-                                    systemImage: isFav ? "star.slash" : "star.fill"
+                                FileThumbnailView(
+                                    url: entry.url,
+                                    isDirectory: false,
+                                    category: entry.category,
+                                    size: 46,
+                                    cornerRadius: 12
                                 )
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 5) {
+                                        Text(entry.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.primary)
+                                            .lineLimit(1)
+                                        if isFav {
+                                            Image(systemName: "star.fill")
+                                                .font(.caption2)
+                                                .foregroundColor(.yellow)
+                                                .accessibilityLabel(L10n.tr("Favorite"))
+                                        }
+                                        if entry.isHidden {
+                                            Image(systemName: "eye.slash")
+                                                .font(.caption2)
+                                                .foregroundColor(.secondary)
+                                                .accessibilityLabel(L10n.tr("Hidden"))
+                                        }
+                                    }
+                                    HStack(spacing: 6) {
+                                        Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file))
+                                        if let date = entry.modificationDate {
+                                            Text("•")
+                                            Text(date, style: .date)
+                                        }
+                                    }
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                if !isFilesSelectionMode {
+                                    Menu {
+                                        Button {
+                                            libraryStore.toggleFavorite(for: entry.url)
+                                            storageFeedbackMessage = isFav ? "Removed from Favorites." : "Added to Favorites."
+                                        } label: {
+                                            Label(
+                                                isFav ? L10n.tr("Remove from Favorites") : L10n.tr("Add to Favorites"),
+                                                systemImage: isFav ? "star.slash" : "star.fill"
+                                            )
+                                        }
+                                        Divider()
+                                        Button(role: .destructive) {
+                                            diskEntryToDelete = entry
+                                        } label: {
+                                            Label(L10n.tr("Delete"), systemImage: "trash")
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.secondary)
+                                            .frame(width: 32, height: 32)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
-                            .tint(.yellow)
-                        }
-                        .listRowBackground(
-                            isFilesSelectionMode && isSelected
-                                ? Color.accentColor.opacity(0.10)
-                                : Color.clear
-                        )
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                diskEntryToDelete = entry
-                            } label: {
-                                Label(L10n.tr("Delete"), systemImage: "trash")
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+                            .background {
+                                let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                if isFilesSelectionMode && isSelected {
+                                    cardShape.fill(Color.accentColor.opacity(0.14))
+                                        .background(.ultraThinMaterial, in: cardShape)
+                                } else {
+                                    cardShape.fill(.ultraThinMaterial)
+                                }
+                            }
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .stroke(
+                                        isFilesSelectionMode && isSelected
+                                            ? Color.accentColor.opacity(0.55)
+                                            : Color.primary.opacity(0.10),
+                                        lineWidth: isFilesSelectionMode && isSelected ? 1.25 : 0.75
+                                    )
+                            )
+                            .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 3)
+                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .onTapGesture {
+                                if isFilesSelectionMode {
+                                    if isSelected {
+                                        selectedFileIDs.remove(entry.id)
+                                    } else {
+                                        selectedFileIDs.insert(entry.id)
+                                    }
+                                } else {
+                                    handleQuickOpenEntry(entry)
+                                }
+                            }
+                            .onLongPressGesture(minimumDuration: 0.4) {
+                                enableSelectionMode(selecting: entry)
+                            }
+                            .contextMenu {
+                                Button {
+                                    libraryStore.toggleFavorite(for: entry.url)
+                                    storageFeedbackMessage = isFav ? "Removed from Favorites." : "Added to Favorites."
+                                } label: {
+                                    Label(
+                                        isFav ? L10n.tr("Remove from Favorites") : L10n.tr("Add to Favorites"),
+                                        systemImage: isFav ? "star.slash" : "star.fill"
+                                    )
+                                }
+                                Button {
+                                    enableSelectionMode(selecting: entry)
+                                } label: {
+                                    Label(L10n.tr("Select"), systemImage: "checkmark.circle")
+                                }
+                                Divider()
+                                Button(role: .destructive) {
+                                    diskEntryToDelete = entry
+                                } label: {
+                                    Label(L10n.tr("Delete"), systemImage: "trash")
+                                }
                             }
                         }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                    .padding(.bottom, bottomMenuClearance > 0 ? 120 : 28)
                 }
-                #if os(iOS)
-                .listStyle(.insetGrouped)
-                #endif
             }
         }
     }
