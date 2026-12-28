@@ -309,15 +309,23 @@ struct RecycleBinView: View {
     }
 
     var body: some View {
-        List {
-            if !items.isEmpty {
-                Section {
-                    HStack {
+        ScrollView {
+            VStack(spacing: 12) {
+                if !items.isEmpty {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.red.opacity(0.14))
+                                .frame(width: 40, height: 40)
+                            Image(systemName: "trash.fill")
+                                .foregroundColor(.red)
+                                .font(.subheadline.weight(.semibold))
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L10n.tr("%@ items in Recycle Bin", "\(items.count)"))
                                 .font(.subheadline.weight(.semibold))
                             Text(ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file))
-                                .font(.caption)
+                                .font(.caption.monospacedDigit())
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
@@ -326,22 +334,28 @@ struct RecycleBinView: View {
                         } label: {
                             Text(L10n.tr("Empty"))
                                 .font(.caption.weight(.semibold))
+                                .foregroundColor(.red)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Color.red.opacity(0.14)))
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.plain)
                     }
+                    .padding(14)
+                    .liquidGlassCard(cornerRadius: 20)
                 }
-            }
 
-            if let msg = feedbackMessage {
-                Section {
+                if let msg = feedbackMessage {
                     Text(msg)
                         .font(.caption)
                         .foregroundColor(.blue)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .liquidGlassCard(cornerRadius: 14)
                 }
-            }
 
-            if filteredItems.isEmpty {
-                Section {
+                if filteredItems.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "trash")
                             .scaledFont(size: 36, weight: .light)
@@ -351,61 +365,80 @@ struct RecycleBinView: View {
                             .foregroundColor(.secondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 28)
-                }
-            } else {
-                Section(header: Text(L10n.tr("Deleted Items"))) {
-                    ForEach(filteredItems) { item in
-                        HStack(spacing: 12) {
-                            Image(systemName: item.isDirectory ? "folder.fill" : item.category.iconName)
-                                .foregroundColor(item.isDirectory ? .blue : item.category.tintColor)
-                                .frame(width: 24)
+                    .padding(.vertical, 36)
+                    .liquidGlassCard(cornerRadius: 20)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L10n.tr("Deleted Items").uppercased())
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary)
+                            .tracking(0.5)
+                            .padding(.horizontal, 6)
 
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.originalName)
-                                    .font(.subheadline.weight(.medium))
-                                    .lineLimit(1)
-                                HStack(spacing: 6) {
-                                    Text(ByteCountFormatter.string(fromByteCount: item.sizeBytes, countStyle: .file))
-                                    Text("•")
-                                    Text(item.deletedAt, style: .relative)
+                        LazyVStack(spacing: 10) {
+                            ForEach(filteredItems) { item in
+                                HStack(spacing: 12) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .fill((item.isDirectory ? Color.blue : item.category.tintColor).opacity(0.14))
+                                            .frame(width: 40, height: 40)
+                                        Image(systemName: item.isDirectory ? "folder.fill" : item.category.iconName)
+                                            .foregroundColor(item.isDirectory ? .blue : item.category.tintColor)
+                                            .font(.subheadline.weight(.semibold))
+                                    }
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.originalName)
+                                            .font(.subheadline.weight(.semibold))
+                                            .lineLimit(1)
+                                        HStack(spacing: 6) {
+                                            Text(ByteCountFormatter.string(fromByteCount: item.sizeBytes, countStyle: .file))
+                                            Text("•")
+                                            Text(item.deletedAt, style: .relative)
+                                        }
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    }
+
+                                    Spacer()
+
+                                    Button {
+                                        restore(item)
+                                    } label: {
+                                        Text(L10n.tr("Restore"))
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(.accentColor)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 11)
+                                .liquidGlassCard(cornerRadius: 18)
+                                .contextMenu {
+                                    Button {
+                                        restore(item)
+                                    } label: {
+                                        Label(L10n.tr("Restore"), systemImage: "arrow.uturn.backward")
+                                    }
+                                    Divider()
+                                    Button(role: .destructive) {
+                                        permanentlyDelete(item)
+                                    } label: {
+                                        Label(L10n.tr("Delete Permanently"), systemImage: "trash.slash")
+                                    }
+                                }
                             }
-
-                            Spacer()
-
-                            Button {
-                                restore(item)
-                            } label: {
-                                Text(L10n.tr("Restore"))
-                                    .font(.caption.weight(.semibold))
-                            }
-                            .buttonStyle(.bordered)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                permanentlyDelete(item)
-                            } label: {
-                                Label(L10n.tr("Delete"), systemImage: "trash.slash")
-                            }
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button {
-                                restore(item)
-                            } label: {
-                                Label(L10n.tr("Restore"), systemImage: "arrow.uturn.backward")
-                            }
-                            .tint(.blue)
                         }
                     }
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.top, 8)
+            .padding(.bottom, 28)
         }
-        #if os(iOS)
-        .listStyle(.insetGrouped)
-        #endif
         .onAppear { reload() }
         .alert(L10n.tr("Empty Recycle Bin?"), isPresented: $showEmptyAlert) {
             Button(L10n.tr("Cancel"), role: .cancel) {}
