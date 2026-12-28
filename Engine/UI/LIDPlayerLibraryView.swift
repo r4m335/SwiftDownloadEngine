@@ -2630,16 +2630,27 @@ public struct LIDPlayerLibraryView: View {
                     Label(L10n.tr("Compress"), systemImage: "doc.zipper")
                 }
 
-                if let entry = singleEntry {
-                    let isFav = libraryStore.isFavorite(url: entry.url)
+                let selectedFiles = selected.filter { !$0.isDirectory }
+                let nonFavorited = selectedFiles.filter { !libraryStore.isFavorite(url: $0.url) }
+                let favorited = selectedFiles.filter { libraryStore.isFavorite(url: $0.url) }
+                if !nonFavorited.isEmpty {
                     Button {
-                        libraryStore.toggleFavorite(for: entry.url)
-                        storageFeedbackMessage = isFav ? "Removed from favorites." : "Added to favorites."
+                        for entry in nonFavorited {
+                            libraryStore.toggleFavorite(for: entry.url)
+                        }
+                        storageFeedbackMessage = "Added \(nonFavorited.count) item(s) to Favorites."
                     } label: {
-                        Label(
-                            isFav ? L10n.tr("Remove from Favorites") : L10n.tr("Add to Favorites"),
-                            systemImage: isFav ? "star.slash" : "star.fill"
-                        )
+                        Label(L10n.tr("Add to Favorites"), systemImage: "star.fill")
+                    }
+                }
+                if !favorited.isEmpty {
+                    Button {
+                        for entry in favorited {
+                            libraryStore.toggleFavorite(for: entry.url)
+                        }
+                        storageFeedbackMessage = "Removed \(favorited.count) item(s) from Favorites."
+                    } label: {
+                        Label(L10n.tr("Remove from Favorites"), systemImage: "star.slash")
                     }
                 }
             } label: {
@@ -3428,6 +3439,11 @@ public struct LIDPlayerLibraryView: View {
                             }
                             .tint(.yellow)
                         }
+                        .listRowBackground(
+                            isFilesSelectionMode && isSelected
+                                ? Color.accentColor.opacity(0.10)
+                                : Color.clear
+                        )
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 diskEntryToDelete = entry
