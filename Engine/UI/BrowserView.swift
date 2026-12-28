@@ -241,6 +241,7 @@ public struct BrowserView: View {
         }
         .sheet(isPresented: $viewModel.isShowingTabSwitcher) {
             BrowserTabSwitcherView(viewModel: viewModel)
+                .interactiveDismissDisabled(true)
         }
         .sheet(isPresented: $viewModel.isShowingBookmarksAndHistory) {
             BrowserBookmarksAndHistoryView(viewModel: viewModel)
