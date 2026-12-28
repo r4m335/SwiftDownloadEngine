@@ -276,7 +276,7 @@ public struct BrowserTabSwitcherView: View {
                         if !ungrouped.isEmpty {
                             if !viewModel.groups.isEmpty {
                                 HStack {
-                                    Text(L10n.tr("Tabs (%@)", String(describing: ungrouped.count)))
+                                    Text(L10n.tr("Tabs"))
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundColor(.secondary)
                                     Spacer()
