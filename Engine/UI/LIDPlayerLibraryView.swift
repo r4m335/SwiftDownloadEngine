@@ -3074,6 +3074,87 @@ public struct LIDPlayerLibraryView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+
+                        Divider().padding(.leading, 58)
+
+                        Button {
+                            showPDFLibrary = true
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "doc.richtext")
+                                    .scaledFont(size: 20, weight: .medium)
+                                    .foregroundColor(.primary)
+                                    .frame(width: 28)
+                                Text(L10n.tr("PDF Library"))
+                                    .font(.body.weight(.medium))
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .scaledFont(size: 12, weight: .semibold)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 15)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().padding(.leading, 58)
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                activeHomeSubpage = .mediaLibrary(.history)
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "clock.arrow.circlepath")
+                                    .scaledFont(size: 20, weight: .medium)
+                                    .foregroundColor(.primary)
+                                    .frame(width: 28)
+                                Text(L10n.tr("History"))
+                                    .font(.body.weight(.medium))
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .scaledFont(size: 12, weight: .semibold)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 15)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Divider().padding(.leading, 58)
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                activeHomeSubpage = .mediaLibrary(.playlists)
+                            }
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "music.note.list")
+                                    .scaledFont(size: 20, weight: .medium)
+                                    .foregroundColor(.primary)
+                                    .frame(width: 28)
+                                Text(L10n.tr("Playlists"))
+                                    .font(.body.weight(.medium))
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                if !libraryStore.playlists.isEmpty {
+                                    Text("\(libraryStore.playlists.count)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundColor(.secondary)
+                                }
+                                Image(systemName: "chevron.right")
+                                    .scaledFont(size: 12, weight: .semibold)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 15)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                     .liquidGlassCard(cornerRadius: 24)
                     .padding(.horizontal, 16)
