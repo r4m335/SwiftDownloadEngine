@@ -887,7 +887,7 @@ public struct LIDPlayerLibraryView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 HStack(spacing: 4) {
-                    if item.isFavorite {
+                    if libraryStore.isFavorite(url: item.url) {
                         Image(systemName: "star.fill")
                             .scaledFont(size: 10, weight: .bold)
                             .foregroundColor(.yellow)
@@ -1040,10 +1040,18 @@ public struct LIDPlayerLibraryView: View {
 
             // Title & Details
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.primary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    if libraryStore.isFavorite(url: item.url) {
+                        Image(systemName: "star.fill")
+                            .font(.caption2)
+                            .foregroundColor(.yellow)
+                            .accessibilityLabel(L10n.tr("Favorite"))
+                    }
+                }
 
                 HStack(spacing: 6) {
                     Text(item.url.pathExtension.uppercased())
@@ -1069,16 +1077,6 @@ public struct LIDPlayerLibraryView: View {
             }
 
             Spacer(minLength: 4)
-
-            // Favorite Button
-            Button {
-                libraryStore.toggleFavorite(for: item)
-            } label: {
-                Image(systemName: item.isFavorite ? "star.fill" : "star")
-                    .scaledFont(size: 15)
-                    .foregroundColor(item.isFavorite ? .yellow : .secondary.opacity(0.45))
-            }
-            .buttonStyle(BorderlessButtonStyle())
 
             // Context Menu Actions
             Menu {
@@ -2361,6 +2359,12 @@ public struct LIDPlayerLibraryView: View {
                                 .font(.subheadline.weight(.medium))
                                 .foregroundColor(.primary)
                                 .lineLimit(1)
+                            if !entry.isDirectory && libraryStore.isFavorite(url: entry.url) {
+                                Image(systemName: "star.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(.yellow)
+                                    .accessibilityLabel(L10n.tr("Favorite"))
+                            }
                             if entry.isHidden {
                                 Image(systemName: "eye.slash")
                                     .font(.caption2)
