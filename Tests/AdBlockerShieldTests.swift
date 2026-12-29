@@ -91,6 +91,34 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(script.contains("attributeFilter"))
     }
 
+    func testGlobalCosmeticSelectorsAndUniversalScriptletCapabilities() {
+        let list = ContentBlockerDefaultRules.makeAdBlockList()
+        let selectors = Set(list.rules.compactMap(\.action.selector))
+
+        // Generic ad slot, native card, GPT/DFP, and ad iframe selectors (no publisher-specific rules)
+        XCTAssertTrue(selectors.contains { $0.contains(".ad-slot") && $0.contains(".ad-placeholder") })
+        XCTAssertTrue(selectors.contains { $0.contains("div-gpt-ad") })
+        XCTAssertTrue(selectors.contains { $0.contains(".sponsored-card") && $0.contains(".paid-content") })
+        XCTAssertTrue(selectors.contains { $0.contains("[data-google-query-id]") && $0.contains("[data-ad-placement]") })
+        XCTAssertTrue(selectors.contains { $0.contains("google_ads_iframe") && $0.contains("title='Advertisement'") })
+        XCTAssertTrue(selectors.contains { $0.contains("anchor-ad") })
+
+        let script = BrowserAdShieldScriptlets.makeScriptSource()
+        XCTAssertTrue(script.contains("scrubNativeSponsoredCards"))
+        XCTAssertTrue(script.contains("collapseEmptyAdSlots"))
+        XCTAssertTrue(script.contains("collapseAdWrapperChain"))
+        XCTAssertTrue(script.contains("isFloatingBlankBox"))
+        XCTAssertTrue(script.contains("isProtectedElement"))
+        XCTAssertTrue(script.contains("isMutatingByShield"))
+        XCTAssertTrue(script.contains("pendingRoots"))
+        XCTAssertTrue(script.contains("pushState"))
+        XCTAssertTrue(script.contains("cloudflare\\.com"))
+        // Must protect video/audio/PiP/chat/navigation
+        XCTAssertTrue(script.contains("picture-in-picture"))
+        XCTAssertTrue(script.contains("video-player"))
+        XCTAssertTrue(script.contains("intercom"))
+    }
+
     #if canImport(WebKit)
     @MainActor
     func testBuiltInContentRuleListsCompileWithWKContentRuleListStore() async throws {

@@ -452,15 +452,16 @@ public enum ContentBlockerDefaultRules {
             ))
         }
 
-        // 3. Cosmetic element hiding: suppress ad boxes, YouTube ad slots, and floating overlays
+        // 3. Cosmetic element hiding: suppress universal ad containers, YouTube ad slots, and floating overlays
         let cosmeticSelectors = [
-            ".ad, .ads, .ad-banner, .ad-container, .ad-wrapper, .ad-box, .advertisement",
-            "[id^='ad-'], [id^='ad_'], [class^='ad-'], [class^='ad_']",
-            "[id*='popunder'], [class*='popunder'], [id*='interstitial']",
+            ".ad, .ads, .ad-banner, .ad-container, .ad-wrapper, .ad-box, .ad-slot, .ad-placeholder, .ad-unit, .ad-frame, .ad-space, .adslot, .advertisement, .advertisement-container",
+            "[id^='ad-'], [id^='ad_'], [class^='ad-'], [class^='ad_'], [id^='div-gpt-ad'], .dfp-ad, .gpt-ad",
+            "[id*='popunder'], [class*='popunder'], [id*='interstitial'], [class*='interstitial-ad'], [id*='interstitial-ad']",
             ".exo_wrapper, [id^='exo_'], [class*='exo-'], [data-exo]",
-            "[class*='sticky-ad'], [id*='sticky-ad'], [class*='floating-ad'], [id*='floating-ad']",
-            ".sponsored-content, .promoted-post, .taboola-ad, .outbrain-ad",
-            "iframe[src*='doubleclick'], iframe[src*='googleads'], iframe[id*='google_ads']",
+            "[class*='sticky-ad'], [id*='sticky-ad'], [class*='floating-ad'], [id*='floating-ad'], [class*='anchor-ad'], [id*='anchor-ad'], [class*='ad-anchor'], [id*='ad-anchor']",
+            ".sponsored-content, .sponsored-card, .sponsored-post, .paid-content, .promoted-post, .promoted-card, .native-ad, .taboola-ad, .taboola-widget, .outbrain-ad, .OUTBRAIN, .trc_rbox_container, .mgbox, .mgid-widget, .revcontent-widget",
+            "[id^='taboola-'], [data-widget-id*='outbrain'], [data-google-query-id], [data-ad-unit], [data-ad-unit-path], [data-ad-placement], [data-ad-container], [data-dfp-ad], [data-adslot], [data-ad-format], [data-ad-layout]",
+            "iframe[src*='doubleclick'], iframe[src*='googleads'], iframe[id*='google_ads'], iframe[name^='google_ads_iframe'], iframe[id^='google_ads_iframe'], iframe[title='Advertisement'], iframe[title='3rd party ad content'], iframe[aria-label='Advertisement']",
             "iframe[src*='exoclick'], iframe[src*='exosrv'], iframe[src*='realsrv'], iframe[src*='magsrv']",
             "iframe[src*='tsyndicate'], iframe[src*='adtng'], iframe[src*='trafficstars'], iframe[src*='juicyads']",
             "iframe[src*='adsterra'], iframe[src*='propellerads'], iframe[src*='a-ads'], iframe[src*='bidgear']",
