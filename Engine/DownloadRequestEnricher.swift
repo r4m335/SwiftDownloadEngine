@@ -186,7 +186,8 @@ public enum DownloadRequestEnricher {
             pageURL: webView.url
         )
         sharedSessionSnapshot.snapshot = snapshot
-        PipelineLogger.shared.log("[DownloadRequestEnricher] Snapshot captured: \(cookies.count) cookies, User-Agent: '\(ua)', pageURL: \(webView.url?.absoluteString ?? "nil")")
+        let sanitizedPageURL = BrowserNavigationDiagnosticDetails.sanitizedURLString(webView.url)
+        PipelineLogger.shared.log("[DownloadRequestEnricher] Snapshot captured: \(cookies.count) cookies, User-Agent: '\(ua)', pageURL: \(sanitizedPageURL)")
         return snapshot
     }
 

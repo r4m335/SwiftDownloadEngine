@@ -485,6 +485,66 @@ final class BrowserNavigationTests: XCTestCase {
         _ = vm.closeTab(parentID)
         XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 0)
     }
+
+    @MainActor
+    func testEvictionProtectsPopupParentAndAncestorChain() {
+        let vm = BrowserViewModel()
+        let unrelatedID = vm.createNewTab(with: URL(string: "https://unrelated.example.com")!)
+        _ = vm.webViewSession(for: unrelatedID)
+        let parentID = vm.createNewTab(with: URL(string: "https://app.example.com")!)
+        let parentSession = vm.webViewSession(for: parentID)
+
+        _ = vm.createPopupTab(
+            with: parentSession.webView.configuration,
+            initialURL: URL(string: "https://auth1.example.com"),
+            parentTabID: parentID
+        )
+        let popup1ID = vm.activeTabID!
+
+        _ = vm.createPopupTab(
+            with: parentSession.webView.configuration,
+            initialURL: URL(string: "https://auth2.example.com"),
+            parentTabID: popup1ID
+        )
+        let popup2ID = vm.activeTabID!
+
+        // Evict aggressively while nested popup2 is active
+        vm.evictInactiveWebViews(keepingActive: popup2ID, maxKeepInactive: 0)
+
+        // Ancestor chain must remain alive; unrelated tab may be evicted
+        XCTAssertTrue(vm.webView(for: parentID) === parentSession.webView)
+        XCTAssertNotNil(vm.webView(for: popup1ID))
+        XCTAssertNotNil(vm.webView(for: popup2ID))
+    }
+
+    @MainActor
+    func testEnsureRestoredTabLoadedDoesNotReloadPopupConfiguration() {
+        let vm = BrowserViewModel()
+        let parentID = vm.createNewTab(with: URL(string: "https://app.example.com")!)
+        let parentSession = vm.webViewSession(for: parentID)
+
+        let popupWebView = vm.createPopupTab(
+            with: parentSession.webView.configuration,
+            initialURL: URL(string: "https://accounts.example.com/o/oauth2/v2/auth"),
+            parentTabID: parentID
+        )
+        let popupID = vm.activeTabID!
+
+        // Calling ensureRestoredTabLoaded before WebKit commits must not fire a duplicate load()
+        vm.ensureRestoredTabLoaded(for: popupID)
+        XCTAssertNil(popupWebView.url)
+        XCTAssertFalse(popupWebView.isLoading)
+    }
+
+    func testSanitizedURLStringStripsOAuthQueryAndFragmentParameters() {
+        let raw = URL(string: "https://accounts.example.com/v3/signin/accountchooser?client_id=abc&nonce=secret-nonce&as=token&bs=sig&channel_id=123&rapt=xyz#frag")!
+        let sanitized = BrowserNavigationDiagnosticDetails.sanitizedURLString(raw)
+        XCTAssertEqual(sanitized, "https://accounts.example.com/v3/signin/accountchooser")
+        XCTAssertFalse(sanitized.contains("nonce"))
+        XCTAssertFalse(sanitized.contains("rapt"))
+        XCTAssertFalse(sanitized.contains("secret-nonce"))
+        XCTAssertFalse(sanitized.contains("frag"))
+    }
     #endif
     #endif
 }

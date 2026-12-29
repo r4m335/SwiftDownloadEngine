@@ -686,7 +686,21 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     public func evictInactiveWebViews(keepingActive activeID: UUID? = nil, maxKeepInactive: Int? = nil) {
         let effectiveMax = max(0, maxKeepInactive ?? maxInactiveWebViews)
         let keepID = activeID ?? self.activeTabID
-        let candidateIDs = tabSessions.keys.filter { $0 != keepID }
+
+        // Protect the active tab, its full popup ancestor chain, and any tab that currently
+        // owns a live popup child so window.opener and parent JS auth state are never destroyed.
+        var protectedIDs = Set<UUID>()
+        var cursor = keepID
+        while let id = cursor, protectedIDs.insert(id).inserted {
+            cursor = tabManager.tab(withID: id)?.parentTabID
+        }
+        for tab in tabManager.tabs where tabSessions[tab.id] != nil {
+            if let parentID = tab.parentTabID {
+                protectedIDs.insert(parentID)
+            }
+        }
+
+        let candidateIDs = tabSessions.keys.filter { !protectedIDs.contains($0) }
         guard candidateIDs.count > effectiveMax else { return }
 
         let sortedCandidates = candidateIDs.sorted { id1, id2 in
@@ -725,6 +739,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
               let url = tab.url,
               url.absoluteString != "about:blank" else { return }
         let session = webViewSession(for: tabID)
+        // WebKit owns the initial navigation of popup tabs created via createWebViewWith.
+        // Never issue a duplicate load() before commit, which can restart/invalidate OAuth flows.
+        guard !session.isPopupConfiguration else { return }
         if session.webView.url == nil {
             if !tab.isIncognito, let stateData = tab.interactionStateData {
                 if #available(iOS 15.0, macOS 12.0, *) {
@@ -1232,6 +1249,13 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         tabVariantStreamItems[id] = [:]
         tabSelectedResourceIDs[id] = []
         tabResourceStates[id] = BrowserTabResourceState()
+        let parentSession = parentTabID.flatMap { tabSessions[$0] }
+        let sameController = parentSession.map { $0.webView.configuration.userContentController === session.webView.configuration.userContentController } ?? false
+        let sameStore = parentSession.map { $0.webView.configuration.websiteDataStore === session.webView.configuration.websiteDataStore } ?? false
+        PipelineLogger.shared.log(
+            stage: .browser,
+            message: "[OAuthDiag] createPopupTab parentTabID=\(parentTabID?.uuidString ?? "nil") popupTabID=\(id.uuidString) parentAlive=\(parentSession != nil) sameController=\(sameController) sameDataStore=\(sameStore) isIncognito=\(isIncognito) url=\(BrowserNavigationDiagnosticDetails.sanitizedURLString(initialURL))"
+        )
         publishTabState()
         syncActiveTabState()
         publishMediaCandidates()
@@ -2012,6 +2036,15 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
 
         // Activate the parent first so closing the child never selects an unrelated tab
+        #if canImport(WebKit)
+        let parentHasLiveSession = tabSessions[parentID] != nil
+        #else
+        let parentHasLiveSession = false
+        #endif
+        PipelineLogger.shared.log(
+            stage: .browser,
+            message: "[OAuthDiag] returnToParentAndCloseChild childTabID=\(childID.uuidString) parentTabID=\(parentID.uuidString) parentAlive=\(parentHasLiveSession)"
+        )
         _ = selectTab(parentID)
         _ = closeTab(childID)
         publishTabState()

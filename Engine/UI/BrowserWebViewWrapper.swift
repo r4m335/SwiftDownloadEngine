@@ -694,18 +694,26 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 #endif
             }
             vm.recordTabOrigin(host, for: tabID)
-            let isWhitelisted = BrowserDomainMatcher.isDomainWhitelisted(
-                host,
-                in: Array(vm.adBlockerWhitelistedDomains)
+            let isPopup = vm.webViewSession(for: tabID).isPopupConfiguration
+            PipelineLogger.shared.log(
+                stage: .browser,
+                message: "[OAuthDiag] didCommit tabID=\(tabID.uuidString) isPopup=\(isPopup) gen=\(capturedGen) url=\(BrowserNavigationDiagnosticDetails.sanitizedURLString(currentURL))"
             )
-            vm.contentBlocker.update(
-                for: webView,
-                isAdBlockerEnabled: vm.isAdBlockerEnabled,
-                isTrackerBlockerEnabled: vm.isTrackerBlockerEnabled,
-                isAnnoyanceBlockerEnabled: vm.isAnnoyanceBlockerEnabled,
-                cookiePolicy: vm.cookiePolicy,
-                isCurrentDomainWhitelisted: isWhitelisted
-            )
+            // Avoid churning content rule lists on a popup sharing the parent's WKUserContentController.
+            if !isPopup {
+                let isWhitelisted = BrowserDomainMatcher.isDomainWhitelisted(
+                    host,
+                    in: Array(vm.adBlockerWhitelistedDomains)
+                )
+                vm.contentBlocker.update(
+                    for: webView,
+                    isAdBlockerEnabled: vm.isAdBlockerEnabled,
+                    isTrackerBlockerEnabled: vm.isTrackerBlockerEnabled,
+                    isAnnoyanceBlockerEnabled: vm.isAnnoyanceBlockerEnabled,
+                    cookiePolicy: vm.cookiePolicy,
+                    isCurrentDomainWhitelisted: isWhitelisted
+                )
+            }
         }
     }
 
@@ -715,6 +723,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             pendingHTTPSUpgrades.removeValue(forKey: key)
         }
         let capturedGen = self.navigationGeneration
+        let sanitizedCurrent = BrowserNavigationDiagnosticDetails.sanitizedURLString(currentURL)
         BrowserDiagnosticLogger.shared.log(
             category: .navigation,
             message: "Navigation finished (gen \(capturedGen)): \(webView.title ?? "")",
@@ -722,6 +731,42 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             tabID: tabID,
             details: ["title": webView.title ?? ""]
         )
+        if let tabID {
+            Task { @MainActor [weak self, weak webView] in
+                guard let self, let webView, let vm = self.viewModel else { return }
+                let isPopup = vm.webViewSession(for: tabID).isPopupConfiguration
+                PipelineLogger.shared.log(
+                    stage: .browser,
+                    message: "[OAuthDiag] didFinish tabID=\(tabID.uuidString) isPopup=\(isPopup) gen=\(capturedGen) url=\(sanitizedCurrent)"
+                )
+                if isPopup {
+                    let probe = """
+                    (function() {
+                        var hasOpener = false;
+                        var openerClosed = 'none';
+                        try {
+                            hasOpener = window.opener !== null && window.opener !== undefined;
+                            if (hasOpener) { openerClosed = String(Boolean(window.opener.closed)); }
+                        } catch (e) {
+                            openerClosed = 'cross-origin';
+                        }
+                        return {
+                            hasOpener: hasOpener,
+                            openerClosed: openerClosed,
+                            hasPostMessage: typeof window.postMessage === 'function',
+                            bodyLen: document && document.body ? (document.body.innerText || '').trim().length : -1
+                        };
+                    })();
+                    """
+                    if let info = try? await webView.evaluateJavaScript(probe) as? [String: Any] {
+                        PipelineLogger.shared.log(
+                            stage: .browser,
+                            message: "[OAuthDiag] popupState tabID=\(tabID.uuidString) hasOpener=\(info["hasOpener"] ?? "?") openerClosed=\(info["openerClosed"] ?? "?") hasPostMessage=\(info["hasPostMessage"] ?? "?") bodyLen=\(info["bodyLen"] ?? "?") url=\(sanitizedCurrent)"
+                        )
+                    }
+                }
+            }
+        }
 
         // Inspect and capture session snapshot (User-Agent, language, and all cookies by domain)
         Task { @MainActor [weak self] in
