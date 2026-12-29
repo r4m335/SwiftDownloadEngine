@@ -176,12 +176,156 @@ public struct PlatformWebView: NSViewRepresentable {
 #endif
 
 @MainActor
+public final class BrowserContentControllerRegistry {
+    public static let shared = BrowserContentControllerRegistry()
+
+    final class WeakOwnerBox {
+        let tabID: UUID
+        weak var coordinator: BrowserWebViewCoordinator?
+        let diagHandler: BrowserDiagnosticWebKitHandler
+
+        init(tabID: UUID, coordinator: BrowserWebViewCoordinator, diagHandler: BrowserDiagnosticWebKitHandler) {
+            self.tabID = tabID
+            self.coordinator = coordinator
+            self.diagHandler = diagHandler
+        }
+    }
+
+    final class ControllerEntry {
+        let owners = NSMapTable<WKWebView, WeakOwnerBox>.weakToStrongObjects()
+        var router: SharedScriptMessageRouter?
+        var hasInstalledContentAndScripts: Bool = false
+
+        var activeOwnerCount: Int {
+            var count = 0
+            let enumerator = owners.keyEnumerator()
+            while enumerator.nextObject() != nil {
+                count += 1
+            }
+            return count
+        }
+
+        func owner(for webView: WKWebView?) -> WeakOwnerBox? {
+            guard let webView else { return nil }
+            return owners.object(forKey: webView)
+        }
+    }
+
+    @MainActor
+    final class SharedScriptMessageRouter: NSObject, WKScriptMessageHandler {
+        weak var entry: ControllerEntry?
+
+        init(entry: ControllerEntry) {
+            self.entry = entry
+            super.init()
+        }
+
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage
+        ) {
+            guard let entry, let owner = entry.owner(for: message.webView) else {
+                return
+            }
+            if message.name == BrowserDiagnosticLogger.messageName {
+                owner.diagHandler.handleMessage(message, tabIDOverride: owner.tabID)
+            } else {
+                owner.coordinator?.userContentController(userContentController, didReceive: message)
+            }
+        }
+    }
+
+    private let entries = NSMapTable<WKUserContentController, ControllerEntry>.weakToStrongObjects()
+
+    private init() {}
+
+    private func entry(for controller: WKUserContentController) -> ControllerEntry {
+        if let existing = entries.object(forKey: controller) {
+            return existing
+        }
+        let created = ControllerEntry()
+        entries.setObject(created, forKey: controller)
+        return created
+    }
+
+    public func hasInstalledContentAndScripts(for controller: WKUserContentController) -> Bool {
+        entries.object(forKey: controller)?.hasInstalledContentAndScripts ?? false
+    }
+
+    public func markContentAndScriptsInstalled(for controller: WKUserContentController) {
+        entry(for: controller).hasInstalledContentAndScripts = true
+    }
+
+    public func activeOwnerCount(for controller: WKUserContentController) -> Int {
+        entries.object(forKey: controller)?.activeOwnerCount ?? 0
+    }
+
+    /// Registers `webView` as an owner of `controller`, installing the shared script message
+    /// router and diagnostic user script at most once per `WKUserContentController` instance.
+    func register(
+        webView: WKWebView,
+        tabID: UUID,
+        coordinator: BrowserWebViewCoordinator,
+        diagHandler: BrowserDiagnosticWebKitHandler,
+        on controller: WKUserContentController
+    ) {
+        let controllerEntry = entry(for: controller)
+        controllerEntry.owners.setObject(
+            WeakOwnerBox(tabID: tabID, coordinator: coordinator, diagHandler: diagHandler),
+            forKey: webView
+        )
+
+        if controllerEntry.router == nil {
+            let router = SharedScriptMessageRouter(entry: controllerEntry)
+            controllerEntry.router = router
+
+            // Only inject the diagnostic script once per controller instance.
+            if !BrowserDiagnosticWebKitHandler.isInstalled(on: controller) {
+                let diagScript = WKUserScript(
+                    source: BrowserDiagnosticLogger.diagnosticScript,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: false
+                )
+                controller.addUserScript(diagScript)
+                controller.add(router, name: BrowserDiagnosticLogger.messageName)
+            }
+            controller.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
+            controller.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
+            controller.add(router, name: BrowserLoginDetector.messageHandlerName)
+            controller.add(router, name: BrowserTranslationDOMBridge.messageHandlerName)
+        }
+    }
+
+    /// Unregisters `webView` from `controller`. Returns `true` only when `webView` was the
+    /// last active owner and it is safe to remove user scripts and clear injection tracking.
+    @discardableResult
+    func unregister(webView: WKWebView, from controller: WKUserContentController) -> Bool {
+        guard let controllerEntry = entries.object(forKey: controller) else {
+            return true
+        }
+        controllerEntry.owners.removeObject(forKey: webView)
+        if controllerEntry.activeOwnerCount > 0 {
+            return false
+        }
+
+        controller.removeScriptMessageHandler(forName: BrowserDiagnosticLogger.messageName)
+        controller.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
+        controller.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
+        controllerEntry.router = nil
+        controllerEntry.hasInstalledContentAndScripts = false
+        entries.removeObject(forKey: controller)
+        return true
+    }
+}
+
+@MainActor
 final class BrowserWebViewSession {
     // Process isolation: dedicated process pools for standard vs incognito tabs
     static let standardProcessPool = WKProcessPool()
     static let incognitoProcessPool = WKProcessPool()
 
     let tabID: UUID
+    let isPopupConfiguration: Bool
     #if !APP_STORE
     let mediaDiscoveryBridge: BrowserMediaDiscoveryBridge
     let blobCaptureService: BrowserBlobCaptureService
@@ -200,6 +344,7 @@ final class BrowserWebViewSession {
         // When WebKit supplies a popup configuration from createWebViewWith, reuse it directly
         // to preserve window.opener, window.postMessage(), window.closed, window.close(), and session cookies.
         let isPopupConfiguration = existingConfiguration != nil
+        self.isPopupConfiguration = isPopupConfiguration
         let config = existingConfiguration ?? WKWebViewConfiguration()
         if !isPopupConfiguration {
             // Strict privacy isolation: use dedicated process pool and non-persistent store for incognito
@@ -224,15 +369,22 @@ final class BrowserWebViewSession {
         // device/platform token and preferredContentMode consistent for Turnstile/Cloudflare.
         config.applicationNameForUserAgent = BrowserUserAgentHelper.safariApplicationNameForUserAgent
 
-        // Native Content Blocking & Privacy Shields (Granular Multi-List Configuration)
-        viewModel.contentBlocker.apply(
-            to: config,
-            isAdBlockerEnabled: viewModel.isAdBlockerEnabled,
-            isTrackerBlockerEnabled: viewModel.isTrackerBlockerEnabled,
-            isAnnoyanceBlockerEnabled: viewModel.isAnnoyanceBlockerEnabled,
-            cookiePolicy: viewModel.cookiePolicy,
-            isCurrentDomainWhitelisted: false
-        )
+        // Inherited popup configurations from WebKit often share the parent's WKUserContentController.
+        // Only apply content-blocking rule lists and user scripts when this controller is not already managed.
+        let controllerRegistry = BrowserContentControllerRegistry.shared
+        let isControllerAlreadyManaged = controllerRegistry.hasInstalledContentAndScripts(for: config.userContentController)
+
+        if !isControllerAlreadyManaged {
+            // Native Content Blocking & Privacy Shields (Granular Multi-List Configuration)
+            viewModel.contentBlocker.apply(
+                to: config,
+                isAdBlockerEnabled: viewModel.isAdBlockerEnabled,
+                isTrackerBlockerEnabled: viewModel.isTrackerBlockerEnabled,
+                isAnnoyanceBlockerEnabled: viewModel.isAnnoyanceBlockerEnabled,
+                cookiePolicy: viewModel.cookiePolicy,
+                isCurrentDomainWhitelisted: false
+            )
+        }
 
         #if !APP_STORE
         let bridge = BrowserMediaDiscoveryBridge()
@@ -252,7 +404,6 @@ final class BrowserWebViewSession {
         #endif
 
         let diagHandler = BrowserDiagnosticWebKitHandler(tabID: tabID)
-        diagHandler.install(on: config)
 
         let scriptManager = BrowserUserScriptManager(loadDefaultScript: false)
         // Frame-busting & anti-hijack defense (Milestone B.2)
@@ -292,7 +443,10 @@ final class BrowserWebViewSession {
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: false
         )
-        scriptManager.inject(into: config)
+        if !isControllerAlreadyManaged {
+            scriptManager.inject(into: config)
+            controllerRegistry.markContentAndScriptsInstalled(for: config.userContentController)
+        }
         self.userScriptManager = scriptManager
         if #available(iOS 14.5, macOS 11.3, *) {
             config.upgradeKnownHostsToHTTPS = true
@@ -316,10 +470,13 @@ final class BrowserWebViewSession {
         self.webView = webView
         let coordinator = BrowserWebViewCoordinator(viewModel: viewModel, tabID: tabID)
         self.coordinator = coordinator
-        config.userContentController.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
-        config.userContentController.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
-        config.userContentController.add(coordinator, name: BrowserLoginDetector.messageHandlerName)
-        config.userContentController.add(coordinator, name: BrowserTranslationDOMBridge.messageHandlerName)
+        controllerRegistry.register(
+            webView: webView,
+            tabID: tabID,
+            coordinator: coordinator,
+            diagHandler: diagHandler,
+            on: config.userContentController
+        )
         webView.navigationDelegate = coordinator
         webView.uiDelegate = coordinator
         #if os(iOS)
@@ -327,8 +484,11 @@ final class BrowserWebViewSession {
         #endif
         coordinator.setupProgressObserver(for: webView)
 
-        // Automatically load restored URL exactly once
-        if let url = tab?.url,
+        // Automatically load restored URL exactly once for independently created tabs.
+        // For WebKit-supplied popup configurations, let WebKit perform the original navigation
+        // so POST bodies, auth parameters, and about:blank -> JS redirects are preserved.
+        if !isPopupConfiguration,
+           let url = tab?.url,
            webView.url == nil,
            url.absoluteString != "about:blank" {
             webView.load(URLRequest(url: url))
@@ -343,10 +503,12 @@ final class BrowserWebViewSession {
         #if os(iOS)
         webView.scrollView.delegate = nil
         #endif
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
-        webView.configuration.userContentController.removeAllUserScripts()
-        userScriptManager.clearInjectedTracking(for: webView.configuration.userContentController)
+        let controller = webView.configuration.userContentController
+        let isLastOwner = BrowserContentControllerRegistry.shared.unregister(webView: webView, from: controller)
+        if isLastOwner {
+            controller.removeAllUserScripts()
+            userScriptManager.clearInjectedTracking(for: controller)
+        }
 #if !APP_STORE
         mediaDiscoveryBridge.reset()
 #endif

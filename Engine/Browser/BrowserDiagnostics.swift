@@ -411,6 +411,8 @@ public struct BrowserDiagnosticLogView: View {
 /// WebKit script message handler that receives diagnostic events from `diagnosticScript`.
 @MainActor
 public final class BrowserDiagnosticWebKitHandler: NSObject, WKScriptMessageHandler {
+    private static let installedControllers = NSMapTable<WKUserContentController, BrowserDiagnosticWebKitHandler>.weakToStrongObjects()
+
     public let logger: BrowserDiagnosticLogger
     public let tabID: UUID?
 
@@ -426,20 +428,44 @@ public final class BrowserDiagnosticWebKitHandler: NSObject, WKScriptMessageHand
         self.init(logger: .shared, tabID: tabID)
     }
 
+    /// Returns whether a diagnostic handler is currently installed on `userContentController`.
+    public static func isInstalled(on userContentController: WKUserContentController) -> Bool {
+        installedControllers.object(forKey: userContentController) != nil
+    }
+
+    /// Installs the diagnostic user script and message handler idempotently on `configuration`.
+    /// Safe to call repeatedly or on inherited popup configurations sharing a `WKUserContentController`.
     public func install(on configuration: WKWebViewConfiguration) {
+        let controller = configuration.userContentController
+        guard Self.installedControllers.object(forKey: controller) == nil else {
+            return
+        }
         let script = WKUserScript(
             source: BrowserDiagnosticLogger.diagnosticScript,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: false
         )
-        configuration.userContentController.addUserScript(script)
-        configuration.userContentController.add(self, name: BrowserDiagnosticLogger.messageName)
+        controller.addUserScript(script)
+        controller.add(self, name: BrowserDiagnosticLogger.messageName)
+        Self.installedControllers.setObject(self, forKey: controller)
+    }
+
+    /// Removes the diagnostic message handler tracking for `userContentController`.
+    /// Call only when the last owning `WKWebView` sharing the controller is torn down.
+    public static func uninstall(from userContentController: WKUserContentController) {
+        userContentController.removeScriptMessageHandler(forName: BrowserDiagnosticLogger.messageName)
+        installedControllers.removeObject(forKey: userContentController)
     }
 
     public func userContentController(
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
+        handleMessage(message, tabIDOverride: nil)
+    }
+
+    /// Processes a diagnostic script message with an optional `tabIDOverride` for shared controllers.
+    public func handleMessage(_ message: WKScriptMessage, tabIDOverride: UUID? = nil) {
         guard message.name == BrowserDiagnosticLogger.messageName,
               let dict = message.body as? [String: Any] else {
             return
@@ -465,7 +491,7 @@ public final class BrowserDiagnosticWebKitHandler: NSObject, WKScriptMessageHand
             category: category,
             message: msg,
             url: sanitizedURL,
-            tabID: tabID,
+            tabID: tabIDOverride ?? tabID,
             details: details
         )
     }

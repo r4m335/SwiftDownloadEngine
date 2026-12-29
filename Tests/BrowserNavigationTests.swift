@@ -2,6 +2,9 @@ import XCTest
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
+#if canImport(WebKit)
+import WebKit
+#endif
 @testable import DownloadEngineKit
 
 final class BrowserNavigationTests: XCTestCase {
@@ -385,5 +388,103 @@ final class BrowserNavigationTests: XCTestCase {
         _ = vm.selectTab(extra, dismissSwitcher: true)
         XCTAssertFalse(vm.isShowingTabSwitcher)
     }
+
+    #if canImport(WebKit)
+    @MainActor
+    func testDiagnosticHandlerInstallIsIdempotentAcrossRepeatedAndSharedConfigs() {
+        let config = WKWebViewConfiguration()
+        let handler1 = BrowserDiagnosticWebKitHandler(tabID: UUID())
+        let handler2 = BrowserDiagnosticWebKitHandler(tabID: UUID())
+
+        handler1.install(on: config)
+        let countAfterFirst = config.userContentController.userScripts.count
+        XCTAssertEqual(countAfterFirst, 1)
+        XCTAssertTrue(BrowserDiagnosticWebKitHandler.isInstalled(on: config.userContentController))
+
+        // Repeated install on same controller must not crash or duplicate scripts
+        handler1.install(on: config)
+        handler2.install(on: config)
+        XCTAssertEqual(config.userContentController.userScripts.count, countAfterFirst)
+
+        // Independent configuration installs cleanly on its own controller
+        let independentConfig = WKWebViewConfiguration()
+        handler2.install(on: independentConfig)
+        XCTAssertEqual(independentConfig.userContentController.userScripts.count, 1)
+        XCTAssertTrue(BrowserDiagnosticWebKitHandler.isInstalled(on: independentConfig.userContentController))
+
+        BrowserDiagnosticWebKitHandler.uninstall(from: config.userContentController)
+        XCTAssertFalse(BrowserDiagnosticWebKitHandler.isInstalled(on: config.userContentController))
+        XCTAssertTrue(BrowserDiagnosticWebKitHandler.isInstalled(on: independentConfig.userContentController))
+        BrowserDiagnosticWebKitHandler.uninstall(from: independentConfig.userContentController)
+    }
+
+    @MainActor
+    func testPopupTabSharingParentContentControllerDoesNotCrashOrDuplicateScripts() {
+        let vm = BrowserViewModel()
+        let parentID = vm.createNewTab(with: URL(string: "https://app.example.com")!)
+        let parentSession = vm.webViewSession(for: parentID)
+        let sharedController = parentSession.webView.configuration.userContentController
+        let initialScriptCount = sharedController.userScripts.count
+        let registry = BrowserContentControllerRegistry.shared
+
+        XCTAssertGreaterThan(initialScriptCount, 0)
+        XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 1)
+
+        // Simulate WebKit passing the parent's configuration (sharing userContentController) to createWebViewWith
+        let popupWebView = vm.createPopupTab(
+            with: parentSession.webView.configuration,
+            initialURL: URL(string: "https://accounts.example.com/oauth"),
+            parentTabID: parentID
+        )
+        let popupID = vm.activeTabID!
+        let popupSession = vm.webViewSession(for: popupID)
+
+        XCTAssertTrue(popupSession.isPopupConfiguration)
+        XCTAssertTrue(popupWebView.configuration.userContentController === sharedController)
+        XCTAssertEqual(sharedController.userScripts.count, initialScriptCount, "Popup must not duplicate user scripts on shared controller")
+        XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 2)
+
+        // Closing popup must leave parent's scripts and handlers intact
+        _ = vm.closeTab(popupID)
+        XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 1)
+        XCTAssertEqual(sharedController.userScripts.count, initialScriptCount, "Closing popup must not strip parent user scripts")
+
+        // Closing the final owner (parent) cleans up scripts and registry tracking
+        _ = vm.closeTab(parentID)
+        XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 0)
+        XCTAssertEqual(sharedController.userScripts.count, 0)
+    }
+
+    @MainActor
+    func testNestedAndMultiplePopupsPreserveParentScriptsAndIncognitoIsolation() {
+        let vm = BrowserViewModel()
+        let parentID = vm.createNewTab(with: URL(string: "https://site.example.com")!, isIncognito: true)
+        let parentSession = vm.webViewSession(for: parentID)
+        let sharedController = parentSession.webView.configuration.userContentController
+        let initialScriptCount = sharedController.userScripts.count
+        let registry = BrowserContentControllerRegistry.shared
+
+        _ = vm.createPopupTab(with: parentSession.webView.configuration, initialURL: URL(string: "https://auth1.example.com"), parentTabID: parentID)
+        let popup1ID = vm.activeTabID!
+        XCTAssertTrue(vm.tabs.first(where: { $0.id == popup1ID })?.isIncognito == true)
+
+        _ = vm.createPopupTab(with: parentSession.webView.configuration, initialURL: URL(string: "https://auth2.example.com"), parentTabID: popup1ID)
+        let popup2ID = vm.activeTabID!
+
+        XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 3)
+        XCTAssertEqual(sharedController.userScripts.count, initialScriptCount)
+
+        _ = vm.closeTab(popup2ID)
+        XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 2)
+        XCTAssertEqual(sharedController.userScripts.count, initialScriptCount)
+
+        _ = vm.closeTab(popup1ID)
+        XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 1)
+        XCTAssertEqual(sharedController.userScripts.count, initialScriptCount)
+
+        _ = vm.closeTab(parentID)
+        XCTAssertEqual(registry.activeOwnerCount(for: sharedController), 0)
+    }
+    #endif
     #endif
 }
