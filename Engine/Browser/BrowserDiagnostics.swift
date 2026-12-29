@@ -313,11 +313,27 @@ public enum BrowserNavigationDiagnosticDetails {
 
     public static func sanitizedURLString(_ url: URL?) -> String {
         guard let url else { return "unknown" }
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let queryItems = components.queryItems else {
             return url.absoluteString
         }
-        // Strip query strings and fragments so OAuth parameters (nonce, client_id, rapt, part, as, bs, etc.)
-        // and session tokens are never written to exported diagnostics.
+        components.queryItems = queryItems.map { item in
+            let name = item.name.lowercased()
+            if name.contains("token") || name.contains("signature") || name.contains("credential") || name.contains("key") || name.contains("secret") || name.contains("auth") {
+                return URLQueryItem(name: item.name, value: "<redacted>")
+            }
+            return item
+        }
+        return components.url?.absoluteString ?? url.absoluteString
+    }
+
+    /// Returns only the URL scheme, host, optional port, and path — stripping all query strings
+    /// and fragments so OAuth parameters (nonce, client_id, rapt, part, as, bs, etc.) never leak to logs.
+    public static func redactedOriginAndPath(_ url: URL?) -> String {
+        guard let url else { return "unknown" }
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return "\(url.scheme ?? "")://\(url.host ?? "")\(url.path)"
+        }
         components.query = nil
         components.fragment = nil
         return components.url?.absoluteString ?? "\(url.scheme ?? "")://\(url.host ?? "")\(url.path)"

@@ -699,7 +699,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 isPopup = vm.webViewSession(for: tabID).isPopupConfiguration
                 PipelineLogger.shared.log(
                     stage: .browser,
-                    message: "[OAuthDiag] didCommit tabID=\(tabID.uuidString) isPopup=\(isPopup) gen=\(capturedGen) url=\(BrowserNavigationDiagnosticDetails.sanitizedURLString(webView.url))"
+                    message: "[OAuthDiag] didCommit tabID=\(tabID.uuidString) isPopup=\(isPopup) gen=\(capturedGen) url=\(BrowserNavigationDiagnosticDetails.redactedOriginAndPath(webView.url))"
                 )
             }
             // Avoid churning content rule lists on a popup sharing the parent's WKUserContentController.
@@ -726,7 +726,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             pendingHTTPSUpgrades.removeValue(forKey: key)
         }
         let capturedGen = self.navigationGeneration
-        let sanitizedCurrent = BrowserNavigationDiagnosticDetails.sanitizedURLString(currentURL)
+        let sanitizedCurrent = BrowserNavigationDiagnosticDetails.redactedOriginAndPath(currentURL)
         BrowserDiagnosticLogger.shared.log(
             category: .navigation,
             message: "Navigation finished (gen \(capturedGen)): \(webView.title ?? "")",

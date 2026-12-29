@@ -536,9 +536,9 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertFalse(popupWebView.isLoading)
     }
 
-    func testSanitizedURLStringStripsOAuthQueryAndFragmentParameters() {
+    func testRedactedOriginAndPathStripsOAuthQueryAndFragmentParameters() {
         let raw = URL(string: "https://accounts.example.com/v3/signin/accountchooser?client_id=abc&nonce=secret-nonce&as=token&bs=sig&channel_id=123&rapt=xyz#frag")!
-        let sanitized = BrowserNavigationDiagnosticDetails.sanitizedURLString(raw)
+        let sanitized = BrowserNavigationDiagnosticDetails.redactedOriginAndPath(raw)
         XCTAssertEqual(sanitized, "https://accounts.example.com/v3/signin/accountchooser")
         XCTAssertFalse(sanitized.contains("nonce"))
         XCTAssertFalse(sanitized.contains("rapt"))

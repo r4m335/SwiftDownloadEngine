@@ -1254,7 +1254,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         let sameStore = parentSession.map { $0.webView.configuration.websiteDataStore === session.webView.configuration.websiteDataStore } ?? false
         PipelineLogger.shared.log(
             stage: .browser,
-            message: "[OAuthDiag] createPopupTab parentTabID=\(parentTabID?.uuidString ?? "nil") popupTabID=\(id.uuidString) parentAlive=\(parentSession != nil) sameController=\(sameController) sameDataStore=\(sameStore) isIncognito=\(isIncognito) url=\(BrowserNavigationDiagnosticDetails.sanitizedURLString(initialURL))"
+            message: "[OAuthDiag] createPopupTab parentTabID=\(parentTabID?.uuidString ?? "nil") popupTabID=\(id.uuidString) parentAlive=\(parentSession != nil) sameController=\(sameController) sameDataStore=\(sameStore) isIncognito=\(isIncognito) url=\(BrowserNavigationDiagnosticDetails.redactedOriginAndPath(initialURL))"
         )
         publishTabState()
         syncActiveTabState()
