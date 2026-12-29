@@ -339,5 +339,51 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertFalse(InAppBrowserLink<EmptyView>.isWebURL(URL(string: "mailto:support@example.com")!))
         XCTAssertFalse(InAppBrowserLink<EmptyView>.isWebURL(URL(string: "tel:+1234567890")!))
     }
+
+    @MainActor
+    func testTabSwitcherRemainsOpenAcrossAllCloseOperationsAndInternalSelection() {
+        let vm = BrowserViewModel()
+        let tab1 = vm.createNewTab(with: URL(string: "https://one.example.com")!)
+        let tab2 = vm.createNewTab(with: URL(string: "https://two.example.com")!)
+        let incognitoTab = vm.createNewTab(with: URL(string: "https://private.example.com")!, isIncognito: true)
+        let groupID = vm.groupTabs(sourceTabID: tab1, targetTabID: tab2)
+
+        vm.showTabSwitcher()
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+
+        // Internal tab selection must NOT dismiss the switcher
+        _ = vm.selectTab(tab1, dismissSwitcher: false)
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+
+        // Closing incognito tab keeps switcher open
+        _ = vm.closeTab(incognitoTab)
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+
+        // Closing active tab keeps switcher open with activeTabID == nil
+        _ = vm.closeTab(tab1)
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+        XCTAssertNil(vm.activeTabID)
+
+        // Closing group / remaining tabs keeps switcher open
+        if let groupID {
+            vm.deleteGroup(groupID, closeContainedTabs: true)
+        } else {
+            vm.closeAllTabs()
+        }
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+
+        // Explicit Done on empty switcher creates exactly 1 normal tab and dismisses
+        vm.dismissTabSwitcher()
+        XCTAssertFalse(vm.isShowingTabSwitcher)
+        XCTAssertEqual(vm.tabs.count, 1)
+        XCTAssertEqual(vm.tabs.first?.isIncognito, false)
+
+        // Explicit user tap selection dismisses switcher
+        let extra = vm.createNewTab(with: URL(string: "https://extra.example.com")!)
+        vm.showTabSwitcher()
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+        _ = vm.selectTab(extra, dismissSwitcher: true)
+        XCTAssertFalse(vm.isShowingTabSwitcher)
+    }
     #endif
 }

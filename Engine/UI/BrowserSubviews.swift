@@ -202,7 +202,6 @@ private struct TabSwitcherScrollOffsetKey: PreferenceKey {
 
 public struct BrowserTabSwitcherView: View {
     @ObservedObject public var viewModel: BrowserViewModel
-    @Environment(\.dismiss) private var dismiss
 
     @State private var searchText: String = ""
     @FocusState private var isSearchFocused: Bool
@@ -395,13 +394,7 @@ public struct BrowserTabSwitcherView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.tr("Done")) {
                         viewModel.dismissTabSwitcher()
-                        dismiss()
                     }
-                }
-            }
-            .onDisappear {
-                if viewModel.tabs.isEmpty {
-                    viewModel.dismissTabSwitcher()
                 }
             }
             .alert(L10n.tr("Rename Tab"), isPresented: $isShowingRenameAlert) {
@@ -493,7 +486,6 @@ public struct BrowserTabSwitcherView: View {
                     Button {
                         let newTabID = viewModel.createNewTab(isIncognito: false)
                         _ = viewModel.addTabToGroup(tabID: newTabID, groupID: group.id)
-                        dismiss()
                     } label: {
                         Label(L10n.tr("New Tab in Group"), systemImage: "plus.square.on.square")
                     }
@@ -584,8 +576,7 @@ public struct BrowserTabSwitcherView: View {
             previewData: viewModel.tabPreviewCache.preview(for: tab.id),
             availableGroups: viewModel.groups,
             onSelect: {
-                _ = viewModel.selectTab(tab.id)
-                dismiss()
+                _ = viewModel.selectTab(tab.id, dismissSwitcher: true)
             },
             onClose: {
                 close(tab.id)
@@ -727,7 +718,6 @@ public struct BrowserTabSwitcherView: View {
             // Middle: New Private / Incognito Tab (incognito icon circle)
             Button {
                 viewModel.createNewTab(isIncognito: true)
-                dismiss()
             } label: {
                 Image(systemName: "eyeglasses")
                     .scaledFont(size: 19, weight: .semibold)
@@ -747,7 +737,6 @@ public struct BrowserTabSwitcherView: View {
             // Right: New Tab (plus icon circle)
             Button {
                 viewModel.createNewTab(isIncognito: false)
-                dismiss()
             } label: {
                 Image(systemName: "plus")
                     .scaledFont(size: 20, weight: .bold)
@@ -767,7 +756,6 @@ public struct BrowserTabSwitcherView: View {
             // Far Right: Done / Close Tab Switcher (checkmark icon circle)
             Button {
                 viewModel.dismissTabSwitcher()
-                dismiss()
             } label: {
                 Image(systemName: "checkmark")
                     .scaledFont(size: 18, weight: .bold)
@@ -811,6 +799,7 @@ public struct BrowserTabCardView: View {
     public let onGroup: ((UUID) -> Void)?
 
     @State private var dragOffset: CGSize = .zero
+    @State private var isSwiping: Bool = false
     @State private var isDismissing: Bool = false
     @State private var isDropTarget: Bool = false
 
@@ -937,8 +926,10 @@ public struct BrowserTabCardView: View {
                         let dx = value.translation.width
                         let dy = value.translation.height
                         if abs(dx) > 24 && abs(dx) > abs(dy) * 2.0 {
+                            isSwiping = true
                             dragOffset = CGSize(width: dx, height: 0)
                         } else if abs(dy) >= abs(dx) * 0.8 {
+                            isSwiping = false
                             dragOffset = .zero
                         }
                     }
@@ -955,6 +946,9 @@ public struct BrowserTabCardView: View {
                         } else {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                                 dragOffset = .zero
+                            }
+                            Task { @MainActor in
+                                isSwiping = false
                             }
                         }
                     }
@@ -980,10 +974,15 @@ public struct BrowserTabCardView: View {
         }
     }
 
+    private func handleSafeSelect() {
+        guard !isDismissing && !isSwiping && abs(dragOffset.width) < 12 else { return }
+        onSelect()
+    }
+
     var cardContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Thumbnail / Preview Body (full height after removing top header)
-            Button(action: onSelect) {
+            Button(action: handleSafeSelect) {
                 ZStack {
                     #if canImport(UIKit)
                     if let previewData, let uiImage = UIImage(data: previewData) {
@@ -1007,7 +1006,7 @@ public struct BrowserTabCardView: View {
             Divider()
 
             // Footer: Webpage title (or custom name), falling back to hostname via tab.displayName
-            Button(action: onSelect) {
+            Button(action: handleSafeSelect) {
                 HStack(spacing: 6) {
                     if tab.isIncognito {
                         Image(systemName: "eyeglasses")

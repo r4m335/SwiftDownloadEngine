@@ -1235,7 +1235,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
         publishMediaCandidates()
         setToolbarCollapsed(false)
-        isShowingTabSwitcher = false
+        setTabSwitcherVisible(false, reason: "userCreatedNewTab")
         recordTabAccess(id)
         #if canImport(WebKit)
         evictInactiveWebViews(keepingActive: id, maxKeepInactive: maxInactiveWebViews)
@@ -1523,8 +1523,19 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
 
         for id in uniqueIDs {
-            _ = closeTab(id, captureUndo: false, preserveTabSwitcher: true)
+            _ = closeTab(id, captureUndo: false)
         }
+    }
+
+    /// Single source of truth for tab switcher presentation transitions with diagnostic logging.
+    public func setTabSwitcherVisible(_ visible: Bool, reason: String) {
+        let previous = isShowingTabSwitcher
+        guard previous != visible else { return }
+        isShowingTabSwitcher = visible
+        PipelineLogger.shared.log(
+            stage: .browser,
+            message: "[TabSwitcher] \(previous) -> \(visible) reason=\(reason) activeTabID=\(activeTabID?.uuidString ?? "nil") tabCount=\(tabManager.tabs.count)"
+        )
     }
 
     /// Dismisses the tab switcher. Creates a single new normal tab showing the default
@@ -1533,7 +1544,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         if tabManager.tabs.isEmpty {
             _ = createNewTab(with: nil, isIncognito: false)
         } else {
-            isShowingTabSwitcher = false
+            setTabSwitcherVisible(false, reason: "userDismissedSwitcher")
         }
     }
 
@@ -1565,7 +1576,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     }
 
     @discardableResult
-    public func selectTab(_ id: UUID) -> Bool {
+    public func selectTab(_ id: UUID, dismissSwitcher: Bool = true) -> Bool {
         saveActiveTabResourceState()
         guard tabManager.selectTab(id) else { return false }
         if let url = tabManager.tab(withID: id)?.url {
@@ -1581,7 +1592,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
         publishMediaCandidates()
         setToolbarCollapsed(false)
-        isShowingTabSwitcher = false
+        if dismissSwitcher {
+            setTabSwitcherVisible(false, reason: "userSelectedTab")
+        }
         errorMessage = nil
         #if canImport(WebKit)
         ensureRestoredTabLoaded(for: id)
@@ -1589,16 +1602,17 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         return true
     }
 
+    /// Closing any tab (active, inactive, grouped, incognito, last, or bulk) always preserves
+    /// the tab switcher presentation state.
     @discardableResult
     public func closeTab(_ id: UUID) -> UUID? {
-        closeTab(id, captureUndo: true, preserveTabSwitcher: true)
+        closeTab(id, captureUndo: true)
     }
 
     @discardableResult
     private func closeTab(
         _ id: UUID,
-        captureUndo: Bool,
-        preserveTabSwitcher: Bool
+        captureUndo: Bool
     ) -> UUID? {
         let snapshot = captureUndo ? closedTabSnapshot(for: id) : nil
         if let snapshot {
@@ -1938,7 +1952,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     public func showTabSwitcher() {
         guard !tabs.isEmpty else { return }
-        isShowingTabSwitcher = true
+        setTabSwitcherVisible(true, reason: "userOpenedSwitcher")
     }
 
     /// Selects the child tab's valid parent (without reloading it) and closes the child tab.
