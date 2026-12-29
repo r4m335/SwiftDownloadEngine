@@ -1197,6 +1197,51 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         }
     }
 
+    #if canImport(WebKit)
+    /// Creates a real popup child tab reusing WebKit's supplied `WKWebViewConfiguration`
+    /// so `window.opener`, `window.postMessage()`, `window.closed`, and `window.close()`
+    /// work for OAuth and other legitimate popup-based authentication flows.
+    public func createPopupTab(
+        with configuration: WKWebViewConfiguration,
+        initialURL: URL? = nil,
+        parentTabID: UUID? = nil
+    ) -> WKWebView {
+        let isIncognito = parentTabID.flatMap { tabManager.tab(withID: $0)?.isIncognito } ?? isCurrentTabIncognito
+        let isDesktop = parentTabID.flatMap { tabManager.tab(withID: $0)?.isDesktopMode } ?? false
+        saveActiveTabResourceState()
+        let id = tabManager.createTab(
+            select: true,
+            isIncognito: isIncognito,
+            isDesktopMode: isDesktop
+        )
+        if var tab = tabManager.tab(withID: id) {
+            tab.url = initialURL
+            if let parentTabID, parentTabID != id {
+                tab.parentTabID = parentTabID
+            }
+            _ = tabManager.updateTab(tab)
+        }
+
+        let session = BrowserWebViewSession(
+            tabID: id,
+            viewModel: self,
+            existingConfiguration: configuration
+        )
+        tabSessions[id] = session
+        tabDiscoveredResources[id] = []
+        tabVariantStreamItems[id] = [:]
+        tabSelectedResourceIDs[id] = []
+        tabResourceStates[id] = BrowserTabResourceState()
+        publishTabState()
+        syncActiveTabState()
+        publishMediaCandidates()
+        setToolbarCollapsed(false)
+        setTabSwitcherVisible(false, reason: "userOpenedPopupTab")
+        recordTabAccess(id)
+        return session.webView
+    }
+    #endif
+
     @discardableResult
     public func createNewTab(
         with url: URL? = nil,

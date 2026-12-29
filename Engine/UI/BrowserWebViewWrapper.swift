@@ -191,16 +191,21 @@ final class BrowserWebViewSession {
     let webView: WKWebView
     let coordinator: BrowserWebViewCoordinator
 
-    init(tabID: UUID, viewModel: BrowserViewModel) {
+    init(tabID: UUID, viewModel: BrowserViewModel, existingConfiguration: WKWebViewConfiguration? = nil) {
         self.tabID = tabID
         let tab = viewModel.tabs.first(where: { $0.id == tabID })
         let isIncognito = tab?.isIncognito ?? false
         let isDesktop = tab?.isDesktopMode ?? false
 
-        let config = WKWebViewConfiguration()
-        // Strict privacy isolation: use dedicated process pool and non-persistent store for incognito
-        config.processPool = isIncognito ? Self.incognitoProcessPool : Self.standardProcessPool
-        config.websiteDataStore = isIncognito ? WKWebsiteDataStore.nonPersistent() : .default()
+        // When WebKit supplies a popup configuration from createWebViewWith, reuse it directly
+        // to preserve window.opener, window.postMessage(), window.closed, window.close(), and session cookies.
+        let isPopupConfiguration = existingConfiguration != nil
+        let config = existingConfiguration ?? WKWebViewConfiguration()
+        if !isPopupConfiguration {
+            // Strict privacy isolation: use dedicated process pool and non-persistent store for incognito
+            config.processPool = isIncognito ? Self.incognitoProcessPool : Self.standardProcessPool
+            config.websiteDataStore = isIncognito ? WKWebsiteDataStore.nonPersistent() : .default()
+        }
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = !viewModel.isPopupBlockerEnabled
 #if os(iOS)
@@ -311,6 +316,8 @@ final class BrowserWebViewSession {
         self.webView = webView
         let coordinator = BrowserWebViewCoordinator(viewModel: viewModel, tabID: tabID)
         self.coordinator = coordinator
+        config.userContentController.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
+        config.userContentController.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
         config.userContentController.add(coordinator, name: BrowserLoginDetector.messageHandlerName)
         config.userContentController.add(coordinator, name: BrowserTranslationDOMBridge.messageHandlerName)
         webView.navigationDelegate = coordinator
@@ -868,12 +875,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         switch decision {
         case .openInNewTab:
-            if let destURL = destURL {
-                let inAppURL = BrowserUniversalLinkGuard.resolveInAppURL(for: destURL)
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.viewModel?.createNewTab(with: inAppURL, parentTabID: self.tabID)
-                }
+            let inAppURL = destURL.map { BrowserUniversalLinkGuard.resolveInAppURL(for: $0) }
+            if let vm = viewModel {
+                // Return the real child WKWebView created with WebKit's supplied configuration
+                // so window.opener, postMessage(), window.closed, and window.close() remain intact.
+                return vm.createPopupTab(with: configuration, initialURL: inAppURL, parentTabID: tabID)
             }
             return nil
 
@@ -917,6 +923,17 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 }
             }
             return nil
+        }
+    }
+
+    public func webViewDidClose(_ webView: WKWebView) {
+        guard let tabID else { return }
+        PipelineLogger.shared.log(
+            stage: .browser,
+            message: "[NavDiag] webViewDidClose tabID=\(tabID.uuidString)"
+        )
+        Task { @MainActor [weak self] in
+            self?.viewModel?.returnToParentAndCloseChild(tabID: tabID)
         }
     }
 

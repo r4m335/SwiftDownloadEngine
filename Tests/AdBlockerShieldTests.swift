@@ -134,6 +134,13 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(script.contains("restoreScrollIfConsentLocked"))
     }
 
+    func testPopupShieldPreservesUserInitiatedBlankAuthWindows() {
+        let script = BrowserAdShieldScriptlets.makeScriptSource()
+        XCTAssertTrue(script.contains("isAdTarget || !hasRecentTrustedGesture"))
+        XCTAssertFalse(script.contains("!strUrl || strUrl === 'about:blank' || adUrlPattern.test(strUrl)"))
+        XCTAssertTrue(script.contains("2500"))
+    }
+
     #if canImport(WebKit)
     @MainActor
     func testBuiltInContentRuleListsCompileWithWKContentRuleListStore() async throws {

@@ -81,13 +81,15 @@ public enum BrowserAdShieldScriptlets {
                     if (ev && ev.isTrusted) { lastTrustedClickTime = Date.now(); }
                 }, true);
 
-                // 1. Guard window.open against unsolicited popunders & about:blank ad tabs
+                // 1. Guard window.open against unsolicited popunders & ad networks while preserving
+                //    genuine WindowProxy behavior for user-initiated blank/delayed OAuth popups.
                 if (typeof window.open === 'function') {
                     var origOpen = window.open;
                     window.open = function(url, target, features) {
                         var strUrl = (url === undefined || url === null) ? '' : String(url).trim();
-                        var hasRecentTrustedGesture = (Date.now() - lastTrustedClickTime) < 600;
-                        if (!strUrl || strUrl === 'about:blank' || adUrlPattern.test(strUrl) || !hasRecentTrustedGesture) {
+                        var hasRecentTrustedGesture = (Date.now() - lastTrustedClickTime) < 2500;
+                        var isAdTarget = strUrl !== '' && adUrlPattern.test(strUrl);
+                        if (isAdTarget || !hasRecentTrustedGesture) {
                             return { closed: false, focus: function(){}, blur: function(){}, close: function(){}, document: { write: function(){}, close: function(){} }, location: { href: strUrl } };
                         }
                         return origOpen.apply(this, arguments);
