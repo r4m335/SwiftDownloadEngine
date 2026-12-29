@@ -530,7 +530,11 @@ final class BrowserNavigationTests: XCTestCase {
         )
         let popupID = vm.activeTabID!
 
-        // Calling ensureRestoredTabLoaded before WebKit commits must not fire a duplicate load()
+        // Calling attachWebView or ensureRestoredTabLoaded before WebKit commits must not fire a duplicate load()
+        vm.attachWebView(popupWebView, for: popupID)
+        XCTAssertNil(popupWebView.url)
+        XCTAssertFalse(popupWebView.isLoading)
+
         vm.ensureRestoredTabLoaded(for: popupID)
         XCTAssertNil(popupWebView.url)
         XCTAssertFalse(popupWebView.isLoading)

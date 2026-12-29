@@ -770,10 +770,14 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             }
         }
         recordTabAccess(targetTabID)
-        let consumed = consumePendingNavigation(for: targetTabID) { request in
+        // WebKit owns the initial navigation of popup tabs created via createWebViewWith.
+        // Never issue a duplicate load() on attach, which replaces WebKit's original navigation
+        // and severs window.opener.
+        let isPopup = tabSessions[targetTabID]?.isPopupConfiguration ?? false
+        let consumed = isPopup ? false : consumePendingNavigation(for: targetTabID) { request in
             webView.load(request)
         }
-        if !consumed, webView.url == nil, let tab = tabManager.tab(withID: targetTabID), let url = tab.url, url.absoluteString != "about:blank" {
+        if !consumed, !isPopup, webView.url == nil, let tab = tabManager.tab(withID: targetTabID), let url = tab.url, url.absoluteString != "about:blank" {
             webView.load(URLRequest(url: url))
         }
     }
