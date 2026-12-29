@@ -694,11 +694,14 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 #endif
             }
             vm.recordTabOrigin(host, for: tabID)
-            let isPopup = vm.webViewSession(for: tabID).isPopupConfiguration
-            PipelineLogger.shared.log(
-                stage: .browser,
-                message: "[OAuthDiag] didCommit tabID=\(tabID.uuidString) isPopup=\(isPopup) gen=\(capturedGen) url=\(BrowserNavigationDiagnosticDetails.sanitizedURLString(currentURL))"
-            )
+            var isPopup = false
+            if let tabID = self.tabID {
+                isPopup = vm.webViewSession(for: tabID).isPopupConfiguration
+                PipelineLogger.shared.log(
+                    stage: .browser,
+                    message: "[OAuthDiag] didCommit tabID=\(tabID.uuidString) isPopup=\(isPopup) gen=\(capturedGen) url=\(BrowserNavigationDiagnosticDetails.sanitizedURLString(webView.url))"
+                )
+            }
             // Avoid churning content rule lists on a popup sharing the parent's WKUserContentController.
             if !isPopup {
                 let isWhitelisted = BrowserDomainMatcher.isDomainWhitelisted(
