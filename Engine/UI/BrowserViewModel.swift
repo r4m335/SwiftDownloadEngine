@@ -1024,6 +1024,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             #if canImport(WebKit)
             webView = nil
             #endif
+            translationManager.activateTab(nil)
+            syncTranslationState()
             return
         }
 
@@ -1047,6 +1049,11 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             webView = nil
         }
         #endif
+        if activeTab.url == nil {
+            translationManager.resetForNavigation(tabID: activeTabID)
+        }
+        translationManager.activateTab(activeTabID)
+        syncTranslationState()
     }
 
     public static var defaultDesktopUserAgent: String { BrowserTabState.defaultDesktopUserAgent }
@@ -1626,6 +1633,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         #endif
         tabOriginChains.removeValue(forKey: id)
         mediaCandidateCatalogs.removeValue(forKey: id)
+        translationManager.removeTab(id)
         let replacement = tabManager.closeTab(id)
         if isIncognito, !tabManager.tabs.contains(where: \.isIncognito) {
             incognitoWebsiteDisplayOverrides.removeAll()

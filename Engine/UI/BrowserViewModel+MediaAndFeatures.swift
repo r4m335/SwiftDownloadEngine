@@ -1632,42 +1632,42 @@ extension BrowserViewModel {
         #if canImport(WebKit)
         guard let webView else { return }
         let isIncognito = tabManager.tab(withID: tabID)?.isIncognito ?? false
-        await translationManager.detectLanguage(in: webView, isIncognito: isIncognito)
+        await translationManager.detectLanguage(in: webView, isIncognito: isIncognito, tabID: tabID)
         syncTranslationState()
         #endif
     }
 
     public func translateCurrentPage() async {
         #if canImport(WebKit)
-        guard let webView else { return }
+        guard let webView, let targetTabID = activeTabID else { return }
         let isIncognito = isCurrentTabIncognito
         translationPrompt = nil
         isTranslatingPage = true
         if translationManager.detectedLanguage == nil {
-            await translationManager.detectLanguage(in: webView, isIncognito: isIncognito)
-            translationManager.dismissPrompt()
+            await translationManager.detectLanguage(in: webView, isIncognito: isIncognito, tabID: targetTabID)
+            translationManager.dismissPrompt(tabID: targetTabID)
         }
-        await translationManager.translatePage(in: webView, isIncognito: isIncognito)
+        await translationManager.translatePage(in: webView, isIncognito: isIncognito, tabID: targetTabID)
         syncTranslationState()
         #endif
     }
 
     public func restoreOriginalPage() async {
         #if canImport(WebKit)
-        guard let webView else { return }
-        await translationManager.restoreOriginal(in: webView)
+        guard let webView, let targetTabID = activeTabID else { return }
+        await translationManager.restoreOriginal(in: webView, tabID: targetTabID)
         syncTranslationState()
         #endif
     }
 
     public func dismissTranslationPrompt() {
-        translationManager.dismissPrompt()
+        translationManager.dismissPrompt(tabID: activeTabID)
         syncTranslationState()
     }
 
     public func neverTranslatePromptedLanguage() {
         guard let code = translationPrompt?.languageCode else { return }
-        translationManager.neverTranslateLanguage(code, isIncognito: isCurrentTabIncognito)
+        translationManager.neverTranslateLanguage(code, isIncognito: isCurrentTabIncognito, tabID: activeTabID)
         syncTranslationState()
     }
 
@@ -1683,11 +1683,23 @@ extension BrowserViewModel {
         }
     }
 
-    private func syncTranslationState() {
-        translationPrompt = translationManager.promptState
-        isPageTranslated = translationManager.isTranslated
-        isTranslatingPage = translationManager.isTranslating
-        translationErrorMessage = translationManager.translationError
+    func syncTranslationState() {
+        let isWebPage: Bool = {
+            guard activeTabID != nil,
+                  let scheme = currentURL?.scheme?.lowercased() else { return false }
+            return scheme == "http" || scheme == "https"
+        }()
+        if isWebPage,
+           let prompt = translationManager.promptState,
+           (prompt.tabID == nil || prompt.tabID == activeTabID),
+           (prompt.navigationGeneration == nil || prompt.navigationGeneration == translationManager.navigationGeneration(for: activeTabID)) {
+            translationPrompt = prompt
+        } else {
+            translationPrompt = nil
+        }
+        isPageTranslated = isWebPage && translationManager.isTranslated
+        isTranslatingPage = isWebPage && translationManager.isTranslating
+        translationErrorMessage = isWebPage ? translationManager.translationError : nil
     }
 
     // MARK: - Reading List

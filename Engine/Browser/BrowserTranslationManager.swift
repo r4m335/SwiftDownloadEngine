@@ -9,6 +9,39 @@ public struct BrowserTranslationPromptState: Identifiable, Sendable, Equatable {
     public let url: URL
     public let languageCode: String
     public let languageName: String
+    public let tabID: UUID?
+    public let navigationGeneration: UInt64?
+
+    public init(
+        url: URL,
+        languageCode: String,
+        languageName: String,
+        tabID: UUID? = nil,
+        navigationGeneration: UInt64? = nil
+    ) {
+        self.url = url
+        self.languageCode = languageCode
+        self.languageName = languageName
+        self.tabID = tabID
+        self.navigationGeneration = navigationGeneration
+    }
+}
+
+/// Webpage-specific translation state isolated strictly per tab ID and navigation generation.
+/// Installed Bergamot models, preferences, and translation cache remain shared across tabs.
+public struct BrowserTabTranslationState: Equatable, Sendable {
+    public var navigationGeneration: UInt64 = 0
+    public var detectedLanguage: BrowserDetectedLanguage?
+    public var promptState: BrowserTranslationPromptState?
+    public var isTranslated: Bool = false
+    public var isTranslating: Bool = false
+    public var translationProgress: Double = 0
+    public var translationError: String?
+    public var isToolbarDismissed: Bool = false
+    public var pendingModelDownload: BergamotModelDescriptor?
+    public var promptedKeys: Set<String> = []
+
+    public init() {}
 }
 
 @MainActor
@@ -24,13 +57,17 @@ public final class BrowserTranslationManager: ObservableObject {
     @Published public var pendingModelDownload: BergamotModelDescriptor?
     @Published public var preferences: BrowserTranslationPreferences
 
+    public private(set) var activeTabID: UUID?
     public let modelManager: BergamotModelManager
     private let preferencesStore: BrowserTranslationPreferencesStore
     private let cache: BrowserTranslationCache
     private var provider: any BrowserTranslationProvider
     private let usesCustomProvider: Bool
-    private var promptedURLs: Set<String> = []
-    private var activeTranslationTask: Task<Void, Never>?
+
+    /// Per-tab isolated translation state and cancellable tasks.
+    private var tabStates: [UUID: BrowserTabTranslationState] = [:]
+    private var tabTasks: [UUID: Task<Void, Never>] = [:]
+    private let fallbackTabID = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
 
     public static let maxBatchSize = 40
 
@@ -57,21 +94,94 @@ public final class BrowserTranslationManager: ObservableObject {
         self.preferences = preferencesStore.load()
     }
 
-    public func setTranslationError(_ message: String?) {
-        translationError = message
+    // MARK: - Per-Tab State Helpers
+
+    private func effectiveTabID(_ tabID: UUID?) -> UUID {
+        tabID ?? activeTabID ?? fallbackTabID
+    }
+
+    private func state(for tabID: UUID) -> BrowserTabTranslationState {
+        tabStates[tabID] ?? BrowserTabTranslationState()
+    }
+
+    private func updateState(for tabID: UUID, _ mutate: (inout BrowserTabTranslationState) -> Void) {
+        var current = state(for: tabID)
+        mutate(&current)
+        tabStates[tabID] = current
+        if activeTabID == tabID || (activeTabID == nil && tabID == fallbackTabID) {
+            projectToPublished(current)
+        }
+    }
+
+    private func projectToPublished(_ state: BrowserTabTranslationState) {
+        detectedLanguage = state.detectedLanguage
+        promptState = state.promptState
+        isTranslated = state.isTranslated
+        isTranslating = state.isTranslating
+        translationProgress = state.translationProgress
+        translationError = state.translationError
+        isToolbarDismissed = state.isToolbarDismissed
+        pendingModelDownload = state.pendingModelDownload
+    }
+
+    private func clearPublished() {
+        detectedLanguage = nil
+        promptState = nil
+        isTranslated = false
+        isTranslating = false
+        translationProgress = 0
+        translationError = nil
+        isToolbarDismissed = false
+        pendingModelDownload = nil
+    }
+
+    /// Switches the active tab context, projecting only the destination tab's translation state.
+    public func activateTab(_ tabID: UUID?) {
+        activeTabID = tabID
+        guard let tabID else {
+            clearPublished()
+            return
+        }
+        projectToPublished(state(for: tabID))
+    }
+
+    /// Cancels all pending translation work and discards all transient state for a closed tab.
+    public func removeTab(_ tabID: UUID) {
+        tabTasks[tabID]?.cancel()
+        tabTasks.removeValue(forKey: tabID)
+        tabStates.removeValue(forKey: tabID)
+        if activeTabID == tabID {
+            clearPublished()
+        }
+    }
+
+    /// Checks whether a captured `(tabID, navigationGeneration)` still owns the tab's current document.
+    public func isStateCurrent(tabID: UUID, generation: UInt64) -> Bool {
+        guard let existing = tabStates[tabID] else { return generation == 0 && activeTabID == tabID }
+        return existing.navigationGeneration == generation
+    }
+
+    public func navigationGeneration(for tabID: UUID?) -> UInt64 {
+        state(for: effectiveTabID(tabID)).navigationGeneration
+    }
+
+    public func setTranslationError(_ message: String?, tabID: UUID? = nil) {
+        let target = effectiveTabID(tabID)
+        updateState(for: target) { $0.translationError = message }
     }
 
     /// Resolves and stores the page's source language from a sample when manual translation
     /// is invoked before automatic detection has run.
     @discardableResult
-    public func resolveSourceLanguage(from sample: BrowserLanguageSample) -> String? {
-        if let existing = detectedLanguage?.languageCode, existing != "und" {
+    public func resolveSourceLanguage(from sample: BrowserLanguageSample, tabID: UUID? = nil) -> String? {
+        let target = effectiveTabID(tabID)
+        if let existing = state(for: target).detectedLanguage?.languageCode, existing != "und" {
             return existing
         }
         guard let detected = BrowserLanguageDetector.detect(from: sample) else {
             return nil
         }
-        detectedLanguage = detected
+        updateState(for: target) { $0.detectedLanguage = detected }
         return detected.languageCode == "und" ? nil : detected.languageCode
     }
 
@@ -92,12 +202,14 @@ public final class BrowserTranslationManager: ObservableObject {
         isShowingFirstUseNotice = false
     }
 
-    public func dismissModelDownload() {
-        pendingModelDownload = nil
+    public func dismissModelDownload(tabID: UUID? = nil) {
+        let target = effectiveTabID(tabID)
+        updateState(for: target) { $0.pendingModelDownload = nil }
     }
 
-    public func dismissToolbar() {
-        isToolbarDismissed = true
+    public func dismissToolbar(tabID: UUID? = nil) {
+        let target = effectiveTabID(tabID)
+        updateState(for: target) { $0.isToolbarDismissed = true }
     }
 
     public func unloadTranslationModel() {
@@ -113,84 +225,110 @@ public final class BrowserTranslationManager: ObservableObject {
         BergamotModelCatalog.resolveInstalledModelFiles(for: sourceLanguage, in: modelsDirectory)
     }
 
-    public func resetForNavigation() {
-        activeTranslationTask?.cancel()
-        activeTranslationTask = nil
-        detectedLanguage = nil
-        promptState = nil
-        isTranslated = false
-        isTranslating = false
-        isToolbarDismissed = false
-        translationProgress = 0
-        translationError = nil
+    /// Clears transient document-specific state for `tabID` (defaults to `activeTabID`)
+    /// when navigating to a new document, reloading, or returning to browser home.
+    /// Preserves global preferences and installed models.
+    public func resetForNavigation(tabID: UUID? = nil) {
+        let target = effectiveTabID(tabID)
+        tabTasks[target]?.cancel()
+        tabTasks.removeValue(forKey: target)
+        let nextGen = state(for: target).navigationGeneration &+ 1
+        var fresh = BrowserTabTranslationState()
+        fresh.navigationGeneration = nextGen
+        tabStates[target] = fresh
+        if activeTabID == target || (activeTabID == nil && target == fallbackTabID) {
+            projectToPublished(fresh)
+        }
     }
 
     /// Evaluates a language sample for `url`, updating `detectedLanguage` and presenting
-    /// `promptState` when the page is confidently non-English and not excluded.
+    /// `promptState` only for the owning tab and generation when the page is HTTP/HTTPS.
     public func evaluatePageLanguage(
         sample: BrowserLanguageSample,
         url: URL?,
-        isIncognito: Bool
+        isIncognito: Bool,
+        tabID: UUID? = nil,
+        navigationGeneration: UInt64? = nil
     ) {
+        let target = effectiveTabID(tabID)
+        let expectedGen = navigationGeneration ?? state(for: target).navigationGeneration
+        guard isStateCurrent(tabID: target, generation: expectedGen) else { return }
+
         guard let url,
               let scheme = url.scheme?.lowercased(),
               (scheme == "http" || scheme == "https") else {
+            updateState(for: target) {
+                $0.detectedLanguage = nil
+                $0.promptState = nil
+            }
             return
         }
-        guard !isTranslated, !isTranslating else { return }
+
+        let current = state(for: target)
+        guard !current.isTranslated, !current.isTranslating else { return }
 
         guard let detected = BrowserLanguageDetector.detect(from: sample) else {
-            detectedLanguage = nil
-            promptState = nil
+            updateState(for: target) {
+                $0.detectedLanguage = nil
+                $0.promptState = nil
+            }
             return
         }
-        detectedLanguage = detected
+        updateState(for: target) { $0.detectedLanguage = detected }
 
         guard detected.shouldPromptTranslation,
               !detected.isEnglish,
               !detected.isUncertain else {
-            promptState = nil
+            updateState(for: target) { $0.promptState = nil }
             return
         }
 
         guard preferences.automaticallyPromptToTranslate,
               !preferences.isLanguageExcluded(detected.languageCode),
               !preferences.isHostExcluded(url.host) else {
-            promptState = nil
+            updateState(for: target) { $0.promptState = nil }
             return
         }
 
-        // Do not prompt repeatedly for the same URL
-        let key = "\(url.absoluteString)|\(isIncognito)"
-        guard promptedURLs.insert(key).inserted else { return }
+        // Per-tab + generation + incognito scoped prompt suppression
+        let key = "\(target.uuidString)|\(expectedGen)|\(url.absoluteString)|\(isIncognito)"
+        guard !state(for: target).promptedKeys.contains(key) else { return }
 
-        promptState = BrowserTranslationPromptState(
-            url: url,
-            languageCode: detected.languageCode,
-            languageName: detected.displayName
-        )
+        updateState(for: target) {
+            $0.promptedKeys.insert(key)
+            $0.promptState = BrowserTranslationPromptState(
+                url: url,
+                languageCode: detected.languageCode,
+                languageName: detected.displayName,
+                tabID: target,
+                navigationGeneration: expectedGen
+            )
+        }
     }
 
-    public func dismissPrompt() {
-        promptState = nil
+    public func dismissPrompt(tabID: UUID? = nil) {
+        let target = effectiveTabID(tabID)
+        updateState(for: target) { $0.promptState = nil }
     }
 
-    public func neverTranslateLanguage(_ languageCode: String, isIncognito: Bool) {
+    public func neverTranslateLanguage(_ languageCode: String, isIncognito: Bool, tabID: UUID? = nil) {
         let norm = BrowserTranslationPreferences.normalizedLanguageCode(languageCode)
         preferences.excludedLanguages.insert(norm)
         if !isIncognito {
             preferencesStore.save(preferences)
         }
-        promptState = nil
+        let target = effectiveTabID(tabID)
+        updateState(for: target) { $0.promptState = nil }
     }
 
-    public func neverTranslateHost(_ host: String?, isIncognito: Bool) {
+    public func neverTranslateHost(_ host: String?, isIncognito: Bool, tabID: UUID? = nil) {
         guard let host, !host.isEmpty else { return }
         preferences.excludedHosts.insert(BrowserTranslationPreferences.normalizedHost(host))
         if !isIncognito {
             preferencesStore.save(preferences)
         }
-        promptState = nil
+        let target = effectiveTabID(tabID)
+        updateState(for: target) { $0.promptState = nil }
     }
 
     public func savePreferences(_ updated: BrowserTranslationPreferences, isIncognito: Bool) {
@@ -204,11 +342,16 @@ public final class BrowserTranslationManager: ObservableObject {
     public func translateItems(
         _ items: [BrowserTranslationTextItem],
         sourceLanguage: String?,
-        isIncognito: Bool
+        isIncognito: Bool,
+        tabID: UUID? = nil,
+        navigationGeneration: UInt64? = nil
     ) async throws -> [String: String] {
         guard !items.isEmpty else {
             throw BrowserTranslationError.noTranslatableContent
         }
+
+        let target = effectiveTabID(tabID)
+        let expectedGen = navigationGeneration ?? state(for: target).navigationGeneration
 
         let src = sourceLanguage ?? "auto"
         var uniqueTexts: [String] = []
@@ -235,9 +378,15 @@ public final class BrowserTranslationManager: ObservableObject {
             var offset = 0
             while offset < uniqueTexts.count {
                 try Task.checkCancellation()
+                guard isStateCurrent(tabID: target, generation: expectedGen) else {
+                    throw BrowserTranslationError.cancelled
+                }
                 let end = min(uniqueTexts.count, offset + Self.maxBatchSize)
                 let batch = Array(uniqueTexts[offset..<end])
                 let outputs = try await provider.translateBatch(batch, from: sourceLanguage)
+                guard isStateCurrent(tabID: target, generation: expectedGen) else {
+                    throw BrowserTranslationError.cancelled
+                }
                 guard outputs.count == batch.count else {
                     throw BrowserTranslationError.invalidResponse
                 }
@@ -254,11 +403,12 @@ public final class BrowserTranslationManager: ObservableObject {
                     }
                 }
                 batchIdx += 1
-                translationProgress = Double(batchIdx) / Double(totalBatches)
+                let progress = Double(batchIdx) / Double(totalBatches)
+                updateState(for: target) { $0.translationProgress = progress }
                 offset = end
             }
-        } else {
-            translationProgress = 1.0
+        } else if isStateCurrent(tabID: target, generation: expectedGen) {
+            updateState(for: target) { $0.translationProgress = 1.0 }
         }
 
         var resultByID: [String: String] = [:]
@@ -272,116 +422,224 @@ public final class BrowserTranslationManager: ObservableObject {
     }
 
     #if canImport(WebKit)
-    public func detectLanguage(in webView: WKWebView, httpContentLanguage: String? = nil, isIncognito: Bool) async {
+    public func detectLanguage(
+        in webView: WKWebView,
+        httpContentLanguage: String? = nil,
+        isIncognito: Bool,
+        tabID: UUID? = nil
+    ) async {
+        let target = effectiveTabID(tabID)
+        let capturedGen = state(for: target).navigationGeneration
+        let capturedURL = webView.url
+
+        guard let scheme = capturedURL?.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https") else {
+            updateState(for: target) {
+                $0.detectedLanguage = nil
+                $0.promptState = nil
+            }
+            return
+        }
+
         do {
             let raw = try await webView.evaluateJavaScript(BrowserTranslationDOMBridge.extractLanguageSampleScript)
+            guard isStateCurrent(tabID: target, generation: capturedGen),
+                  webView.url == capturedURL else {
+                return
+            }
             if let json = raw as? String,
                let sample = BrowserTranslationDOMBridge.parseLanguageSample(json, httpContentLanguage: httpContentLanguage) {
-                evaluatePageLanguage(sample: sample, url: webView.url, isIncognito: isIncognito)
+                evaluatePageLanguage(
+                    sample: sample,
+                    url: capturedURL,
+                    isIncognito: isIncognito,
+                    tabID: target,
+                    navigationGeneration: capturedGen
+                )
             }
         } catch {
             // Non-fatal: ignore detection failure on blank/transient pages
         }
     }
 
-    public func translatePage(in webView: WKWebView, isIncognito: Bool) async {
-        activeTranslationTask?.cancel()
-        promptState = nil
-        translationError = nil
+    public func translatePage(
+        in webView: WKWebView,
+        isIncognito: Bool,
+        tabID: UUID? = nil
+    ) async {
+        let target = effectiveTabID(tabID)
+        tabTasks[target]?.cancel()
+        tabTasks.removeValue(forKey: target)
 
-        if !usesCustomProvider {
-            if !modelManager.hasAcceptedFirstUseNotice {
-                isShowingFirstUseNotice = true
-                return
+        let capturedGen = state(for: target).navigationGeneration
+        let capturedURL = webView.url
+
+        guard let scheme = capturedURL?.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https") else {
+            updateState(for: target) {
+                $0.promptState = nil
+                $0.isTranslating = false
+            }
+            return
+        }
+
+        updateState(for: target) {
+            $0.promptState = nil
+            $0.translationError = nil
+        }
+
+        let work = Task { @MainActor [weak self, weak webView] in
+            guard let self, let webView else { return }
+            defer {
+                if self.tabTasks[target] != nil {
+                    self.tabTasks.removeValue(forKey: target)
+                }
+                if self.isStateCurrent(tabID: target, generation: capturedGen) {
+                    self.updateState(for: target) { $0.isTranslating = false }
+                }
             }
 
-            if detectedLanguage == nil {
-                await detectLanguage(in: webView, isIncognito: isIncognito)
-                promptState = nil
+            if !self.usesCustomProvider {
+                if !self.modelManager.hasAcceptedFirstUseNotice {
+                    if target == self.activeTabID {
+                        self.isShowingFirstUseNotice = true
+                    }
+                    return
+                }
+
+                if self.state(for: target).detectedLanguage == nil {
+                    await self.detectLanguage(in: webView, isIncognito: isIncognito, tabID: target)
+                    guard self.isStateCurrent(tabID: target, generation: capturedGen),
+                          webView.url == capturedURL else { return }
+                    self.updateState(for: target) { $0.promptState = nil }
+                }
+
+                guard let sourceCode = self.state(for: target).detectedLanguage?.languageCode,
+                      sourceCode != "und" else {
+                    self.updateState(for: target) {
+                        $0.translationError = BrowserTranslationError.languageUndetermined.localizedDescription
+                    }
+                    return
+                }
+
+                if self.state(for: target).detectedLanguage?.isEnglish == true {
+                    self.updateState(for: target) {
+                        $0.translationError = "This webpage appears to already be in English."
+                    }
+                    return
+                }
+
+                if self.modelManager.availableModels.isEmpty {
+                    _ = try? await self.modelManager.refreshCatalog()
+                    guard self.isStateCurrent(tabID: target, generation: capturedGen),
+                          webView.url == capturedURL else { return }
+                }
+
+                guard let descriptor = self.modelManager.descriptor(for: sourceCode) else {
+                    self.updateState(for: target) {
+                        $0.translationError = BrowserTranslationError.unsupportedLanguage(sourceCode).localizedDescription
+                    }
+                    return
+                }
+                if !self.modelManager.isModelInstalled(for: descriptor.sourceLanguage) {
+                    self.updateState(for: target) { $0.pendingModelDownload = descriptor }
+                    return
+                }
             }
 
-            guard let sourceCode = detectedLanguage?.languageCode, sourceCode != "und" else {
-                translationError = BrowserTranslationError.languageUndetermined.localizedDescription
-                return
+            let wasAlreadyTranslated = self.state(for: target).isTranslated
+            self.updateState(for: target) {
+                $0.isTranslating = true
+                if !wasAlreadyTranslated {
+                    $0.isToolbarDismissed = false
+                }
+                $0.translationProgress = 0
             }
 
-            if detectedLanguage?.isEnglish == true {
-                translationError = "This webpage appears to already be in English."
-                return
-            }
+            do {
+                let raw = try await webView.evaluateJavaScript(BrowserTranslationDOMBridge.extractTranslatableNodesScript)
+                guard self.isStateCurrent(tabID: target, generation: capturedGen),
+                      webView.url == capturedURL else { return }
 
-            if modelManager.availableModels.isEmpty {
-                _ = try? await modelManager.refreshCatalog()
-            }
+                guard let json = raw as? String else {
+                    if wasAlreadyTranslated { return }
+                    throw BrowserTranslationError.noTranslatableContent
+                }
+                let items = BrowserTranslationDOMBridge.parseTextItems(json)
+                if items.isEmpty && wasAlreadyTranslated {
+                    return
+                }
+                let map = try await self.translateItems(
+                    items,
+                    sourceLanguage: self.state(for: target).detectedLanguage?.languageCode,
+                    isIncognito: isIncognito,
+                    tabID: target,
+                    navigationGeneration: capturedGen
+                )
+                guard self.isStateCurrent(tabID: target, generation: capturedGen),
+                      webView.url == capturedURL else { return }
 
-            guard let descriptor = modelManager.descriptor(for: sourceCode) else {
-                translationError = BrowserTranslationError.unsupportedLanguage(sourceCode).localizedDescription
-                return
-            }
-            if !modelManager.isModelInstalled(for: descriptor.sourceLanguage) {
-                pendingModelDownload = descriptor
-                return
+                let applyScript = BrowserTranslationDOMBridge.applyTranslationsScript(map)
+                if !applyScript.isEmpty {
+                    _ = try await webView.evaluateJavaScript(applyScript)
+                    _ = try? await webView.evaluateJavaScript(BrowserTranslationDOMBridge.installDynamicObserverScript)
+                }
+                guard self.isStateCurrent(tabID: target, generation: capturedGen) else { return }
+                self.updateState(for: target) {
+                    $0.isTranslated = true
+                    $0.translationProgress = 1.0
+                }
+            } catch is CancellationError {
+                if self.isStateCurrent(tabID: target, generation: capturedGen) {
+                    self.updateState(for: target) {
+                        $0.translationError = BrowserTranslationError.cancelled.localizedDescription
+                    }
+                }
+            } catch {
+                if self.isStateCurrent(tabID: target, generation: capturedGen) {
+                    if let tErr = error as? BrowserTranslationError, tErr == .cancelled {
+                        return
+                    }
+                    self.updateState(for: target) {
+                        $0.translationError = error.localizedDescription
+                    }
+                }
             }
         }
 
-        isTranslating = true
-        if !isTranslated {
-            isToolbarDismissed = false
-        }
-        translationProgress = 0
+        tabTasks[target] = work
+        await work.value
+    }
 
-        defer { isTranslating = false }
-
+    public func confirmModelDownloadAndTranslate(in webView: WKWebView, isIncognito: Bool, tabID: UUID? = nil) async {
+        let target = effectiveTabID(tabID)
+        let capturedGen = state(for: target).navigationGeneration
+        guard let descriptor = state(for: target).pendingModelDownload else { return }
+        updateState(for: target) { $0.pendingModelDownload = nil; $0.translationError = nil }
         do {
-            let raw = try await webView.evaluateJavaScript(BrowserTranslationDOMBridge.extractTranslatableNodesScript)
-            guard let json = raw as? String else {
-                if isTranslated { return }
-                throw BrowserTranslationError.noTranslatableContent
-            }
-            let items = BrowserTranslationDOMBridge.parseTextItems(json)
-            if items.isEmpty && isTranslated {
-                return
-            }
-            let map = try await translateItems(
-                items,
-                sourceLanguage: detectedLanguage?.languageCode,
-                isIncognito: isIncognito
-            )
-            let applyScript = BrowserTranslationDOMBridge.applyTranslationsScript(map)
-            if !applyScript.isEmpty {
-                _ = try await webView.evaluateJavaScript(applyScript)
-                _ = try? await webView.evaluateJavaScript(BrowserTranslationDOMBridge.installDynamicObserverScript)
-            }
-            isTranslated = true
-            translationProgress = 1.0
-        } catch is CancellationError {
-            translationError = BrowserTranslationError.cancelled.localizedDescription
+            _ = try await modelManager.downloadModel(descriptor: descriptor)
+            guard isStateCurrent(tabID: target, generation: capturedGen),
+                  target == activeTabID else { return }
+            await translatePage(in: webView, isIncognito: isIncognito, tabID: target)
         } catch {
-            // Keep original webpage intact on error
-            translationError = error.localizedDescription
+            if isStateCurrent(tabID: target, generation: capturedGen) {
+                updateState(for: target) { $0.translationError = error.localizedDescription }
+            }
         }
     }
 
-    public func confirmModelDownloadAndTranslate(in webView: WKWebView, isIncognito: Bool) async {
-        guard let descriptor = pendingModelDownload else { return }
-        pendingModelDownload = nil
-        translationError = nil
-        do {
-            _ = try await modelManager.downloadModel(for: descriptor.sourceLanguage)
-            await translatePage(in: webView, isIncognito: isIncognito)
-        } catch {
-            translationError = error.localizedDescription
-        }
-    }
-
-    public func restoreOriginal(in webView: WKWebView) async {
-        activeTranslationTask?.cancel()
+    public func restoreOriginal(in webView: WKWebView, tabID: UUID? = nil) async {
+        let target = effectiveTabID(tabID)
+        tabTasks[target]?.cancel()
+        tabTasks.removeValue(forKey: target)
         _ = try? await webView.evaluateJavaScript(BrowserTranslationDOMBridge.restoreOriginalScript)
-        isTranslated = false
-        isTranslating = false
-        isToolbarDismissed = false
-        translationProgress = 0
-        translationError = nil
+        updateState(for: target) {
+            $0.isTranslated = false
+            $0.isTranslating = false
+            $0.isToolbarDismissed = false
+            $0.translationProgress = 0
+            $0.translationError = nil
+        }
     }
     #endif
 }

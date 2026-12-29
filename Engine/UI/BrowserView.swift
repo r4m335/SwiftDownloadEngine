@@ -122,7 +122,7 @@ public struct BrowserView: View {
                 BrowserAutoFillBannerView(viewModel: viewModel, formKind: formKind)
             }
 
-            if let prompt = viewModel.translationPrompt, !viewModel.isPageTranslated {
+            if hasActiveWebPage, let prompt = viewModel.translationPrompt, !viewModel.isPageTranslated {
                 BrowserTranslationPromptBanner(
                     prompt: prompt,
                     onTranslate: {
@@ -131,7 +131,8 @@ public struct BrowserView: View {
                     onDismiss: { viewModel.dismissTranslationPrompt() },
                     onNeverTranslateLanguage: { viewModel.neverTranslatePromptedLanguage() }
                 )
-            } else if !viewModel.translationManager.isToolbarDismissed &&
+            } else if hasActiveWebPage,
+                        !viewModel.translationManager.isToolbarDismissed &&
                         (viewModel.isPageTranslated || viewModel.isTranslatingPage || viewModel.translationErrorMessage != nil) {
                 BrowserTranslationToolbar(
                     manager: viewModel.translationManager,
@@ -564,6 +565,12 @@ public struct BrowserView: View {
         .onAppear {
             viewModel.reloadSettings()
         }
+    }
+
+    var hasActiveWebPage: Bool {
+        guard viewModel.activeTabID != nil,
+              let scheme = viewModel.currentURL?.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
     }
 
     var isModalPresented: Bool {

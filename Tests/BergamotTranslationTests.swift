@@ -238,4 +238,74 @@ final class BergamotTranslationTests: XCTestCase {
         let manager = BrowserTranslationManager()
         XCTAssertEqual(manager.currentProviderID, "bergamot-ondevice-v1")
     }
+
+    @MainActor
+    func testCrossTabTranslationStateIsStrictlyIsolated() {
+        let manager = BrowserTranslationManager()
+        let japaneseTab = UUID()
+        let englishTab = UUID()
+        let blankTab = UUID()
+
+        let jaURL = URL(string: "https://example.jp/news")!
+        let jaSample = BrowserLanguageSample(
+            htmlLang: "ja",
+            visibleText: "これは日本語のニュース記事です。多くの読者が毎日読んでいます。"
+        )
+        let enURL = URL(string: "https://example.com/article")!
+        let enSample = BrowserLanguageSample(
+            htmlLang: "en",
+            visibleText: "This is an ordinary English news article with plenty of readable text."
+        )
+
+        // 1. Japanese tab detects Japanese and shows prompt
+        manager.activateTab(japaneseTab)
+        manager.evaluatePageLanguage(sample: jaSample, url: jaURL, isIncognito: false, tabID: japaneseTab)
+        XCTAssertEqual(manager.detectedLanguage?.languageCode, "ja")
+        XCTAssertEqual(manager.promptState?.languageCode, "ja")
+        XCTAssertEqual(manager.promptState?.tabID, japaneseTab)
+
+        // 2. Switching to English tab clears Japanese prompt & language
+        manager.activateTab(englishTab)
+        XCTAssertNil(manager.promptState)
+        XCTAssertNil(manager.detectedLanguage)
+        manager.evaluatePageLanguage(sample: enSample, url: enURL, isIncognito: false, tabID: englishTab)
+        XCTAssertEqual(manager.detectedLanguage?.languageCode, "en")
+        XCTAssertNil(manager.promptState)
+
+        // 3. Switching to blank / home tab hides prompt and never creates one
+        manager.activateTab(blankTab)
+        XCTAssertNil(manager.promptState)
+        XCTAssertNil(manager.detectedLanguage)
+        manager.evaluatePageLanguage(sample: jaSample, url: nil, isIncognito: false, tabID: blankTab)
+        XCTAssertNil(manager.promptState)
+
+        // 4. Returning to Japanese tab restores only its prompt
+        manager.activateTab(japaneseTab)
+        XCTAssertEqual(manager.promptState?.languageCode, "ja")
+        XCTAssertEqual(manager.detectedLanguage?.languageCode, "ja")
+
+        // 5. Closing Japanese tab discards its state completely
+        manager.removeTab(japaneseTab)
+        XCTAssertNil(manager.promptState)
+        XCTAssertNil(manager.detectedLanguage)
+
+        // 6. Same URL in two separate tabs (normal vs incognito) has independent prompt history
+        let tabA = UUID()
+        let tabB = UUID()
+        manager.activateTab(tabA)
+        manager.evaluatePageLanguage(sample: jaSample, url: jaURL, isIncognito: false, tabID: tabA)
+        XCTAssertNotNil(manager.promptState)
+
+        manager.activateTab(tabB)
+        manager.evaluatePageLanguage(sample: jaSample, url: jaURL, isIncognito: true, tabID: tabB)
+        XCTAssertNotNil(manager.promptState)
+        XCTAssertEqual(manager.promptState?.tabID, tabB)
+
+        // 7. Stale navigation generation is discarded after rapid navigation
+        let staleGen = manager.navigationGeneration(for: tabB)
+        manager.resetForNavigation(tabID: tabB)
+        XCTAssertNil(manager.promptState)
+        manager.evaluatePageLanguage(sample: jaSample, url: jaURL, isIncognito: true, tabID: tabB, navigationGeneration: staleGen)
+        XCTAssertNil(manager.promptState, "Stale navigation generation must not restore a prompt")
+    }
 }
