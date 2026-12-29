@@ -647,17 +647,13 @@ public struct BrowserView: View {
 
                 // Incognito Private Indicator (Phase 3 Milestone 3.4)
                 if viewModel.isCurrentTabIncognito {
-                    HStack(spacing: 3) {
-                        Image(systemName: "eyeglasses")
-                            .scaledFont(size: 11, weight: .bold)
-                        Text(L10n.tr("Private"))
-                            .scaledFont(size: 10, weight: .bold)
-                    }
-                    .foregroundColor(.purple)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.purple.opacity(0.15))
-                    .clipShape(Capsule())
+                    Image(systemName: "eyeglasses")
+                        .scaledFont(size: 11, weight: .bold)
+                        .foregroundColor(.purple)
+                        .padding(4)
+                        .background(Color.purple.opacity(0.15))
+                        .clipShape(Circle())
+                        .accessibilityLabel(L10n.tr("Private"))
                 }
 
                 // Security / Search Icon
