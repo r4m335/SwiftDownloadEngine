@@ -157,7 +157,9 @@ public final class BrowserTranslationManager: ObservableObject {
 
     /// Checks whether a captured `(tabID, navigationGeneration)` still owns the tab's current document.
     public func isStateCurrent(tabID: UUID, generation: UInt64) -> Bool {
-        guard let existing = tabStates[tabID] else { return generation == 0 && activeTabID == tabID }
+        guard let existing = tabStates[tabID] else {
+            return generation == 0 && (activeTabID == tabID || (activeTabID == nil && tabID == fallbackTabID))
+        }
         return existing.navigationGeneration == generation
     }
 
