@@ -709,6 +709,46 @@ final class BrowserNavigationTests: XCTestCase {
             .blockPopunder
         )
     }
+
+    @MainActor
+    func testSearchFromHomeWithNoActiveTabUsesUnifiedCreationAndKeepsSwitcherOpen() {
+        let vm = BrowserViewModel()
+        for idx in 1...4 {
+            _ = vm.createNewTab(with: URL(string: "https://tab\(idx).example.com")!)
+        }
+        XCTAssertEqual(vm.tabs.count, 5)
+        let tab5ID = vm.activeTabID!
+
+        // Open tab switcher, close active Tab 5 -> 4 tabs, no active tab
+        vm.showTabSwitcher()
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+        _ = vm.closeTab(tab5ID)
+        XCTAssertEqual(vm.tabs.count, 4)
+        XCTAssertNil(vm.activeTabID)
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+
+        // Dismiss switcher with Done -> browser home appears with 4 tabs, activeTabID == nil
+        vm.dismissTabSwitcher()
+        XCTAssertFalse(vm.isShowingTabSwitcher)
+        XCTAssertEqual(vm.tabs.count, 4)
+        XCTAssertNil(vm.activeTabID)
+        XCTAssertNil(vm.pendingUndoTab, "Stale undo banner should be cleared when leaving the tab switcher")
+
+        // Search from home screen creates a fully initialized 5th tab via createNewTab
+        vm.load(url: URL(string: "https://search.example.com")!)
+        XCTAssertEqual(vm.tabs.count, 5)
+        let searchedTabID = vm.activeTabID!
+        XCTAssertNotNil(vm.tabResourceStates[searchedTabID])
+        XCTAssertEqual(vm.tabs.first(where: { $0.id == searchedTabID })?.url?.host, "search.example.com")
+
+        // Reopen tab switcher and close any tab -> switcher must stay open
+        vm.showTabSwitcher()
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+        _ = vm.closeTab(searchedTabID)
+        XCTAssertEqual(vm.tabs.count, 4)
+        XCTAssertNil(vm.activeTabID)
+        XCTAssertTrue(vm.isShowingTabSwitcher)
+    }
     #endif
     #endif
 }

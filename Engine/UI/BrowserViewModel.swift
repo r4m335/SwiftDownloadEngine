@@ -1613,6 +1613,13 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         let previous = isShowingTabSwitcher
         guard previous != visible else { return }
         isShowingTabSwitcher = visible
+        if !visible {
+            // Clear stale undo banners from the previous tab-switcher session so they cannot
+            // reappear or interfere after dismissal and reopening.
+            pendingUndoExpirationTask?.cancel()
+            pendingUndoExpirationTask = nil
+            pendingUndoTab = nil
+        }
         PipelineLogger.shared.log(
             stage: .browser,
             message: "[TabSwitcher] \(previous) -> \(visible) reason=\(reason) activeTabID=\(activeTabID?.uuidString ?? "nil") tabCount=\(tabManager.tabs.count)"

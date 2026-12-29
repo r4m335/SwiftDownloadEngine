@@ -914,8 +914,9 @@ extension BrowserViewModel {
         if let existingID = tabManager.activeTabID {
             targetTabID = existingID
         } else {
-            targetTabID = tabManager.createTab(select: true)
-            publishTabState()
+            // Unify with createNewTab so searching from the home screen with no active tab
+            // initializes resource state, display mode, tab access, and eviction identically.
+            targetTabID = createNewTab(with: url)
         }
         cancelInFlightProbes(for: targetTabID)
         resetMediaDiscovery(for: targetTabID)
@@ -933,12 +934,12 @@ extension BrowserViewModel {
         let gen = nextNavigationGeneration(for: targetTabID, target: url)
         if let session = tabSessions[targetTabID] {
             session.coordinator.startNavigation(generation: gen, target: url)
-        }
-        pendingNavigationURLs[targetTabID] = url
-        if let webView {
+            pendingNavigationURLs[targetTabID] = url
             _ = consumePendingNavigation(for: targetTabID) { request in
-                webView.load(request)
+                session.webView.load(request)
             }
+        } else {
+            pendingNavigationURLs[targetTabID] = url
         }
         #endif
     }
