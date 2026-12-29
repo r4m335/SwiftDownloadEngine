@@ -619,6 +619,92 @@ final class BrowserNavigationTests: XCTestCase {
         vm.confirmRedirectInNewTab(stalePrompt)
         XCTAssertEqual(vm.tabs.count, countBeforeStale - 1, "Stale redirect from closed source tab must not create a new tab")
     }
+
+    func testUserInitiatedAuthPopupsAutoAllowWithoutBypassingAdProtection() {
+        let origin = URL(string: "https://app.example.com")!
+        let authURLs: [URL] = [
+            URL(string: "https://appleid.apple.com/auth/authorize?client_id=com.example&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&response_type=code+id_token&scope=name+email")!,
+            URL(string: "https://accounts.google.com/o/oauth2/v2/auth?client_id=123&redirect_uri=gis_transform&response_type=id_token&scope=openid+email")!,
+            URL(string: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=abc&response_type=code&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb")!,
+            URL(string: "https://github.com/login/oauth/authorize?client_id=xyz&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&state=s1")!,
+            URL(string: "https://sso.corp.example/adfs/ls/?SAMLRequest=PHNhbWw&RelayState=r1")!,
+            URL(string: "https://idp.generic.example/connect/authorize?response_type=code&client_id=demo&scope=openid")!
+        ]
+
+        // With recent trusted gesture, all valid OAuth/OIDC/SAML providers open natively
+        for url in authURLs {
+            let decision = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+                destinationURL: url,
+                currentURL: origin,
+                isUserInitiated: false,
+                isPopupBlockerEnabled: true,
+                hasRecentTrustedGesture: true,
+                isAuthControlGesture: true
+            )
+            XCTAssertEqual(decision, .openInNewTab, "Expected auto-allow for \(url.host ?? "")")
+        }
+
+        // Without trusted gesture, even real OAuth URLs must still prompt confirmation
+        let unsolicited = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+            destinationURL: authURLs[1],
+            currentURL: origin,
+            isUserInitiated: false,
+            isPopupBlockerEnabled: true,
+            hasRecentTrustedGesture: false,
+            isAuthControlGesture: false
+        )
+        XCTAssertEqual(unsolicited, .promptConfirmation(reason: .automaticWindowOpen, isSuspicious: false))
+
+        // Blank popup allowed ONLY when launched from a trusted auth control
+        XCTAssertEqual(
+            BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+                destinationURL: URL(string: "about:blank"),
+                currentURL: origin,
+                isUserInitiated: false,
+                isPopupBlockerEnabled: true,
+                hasRecentTrustedGesture: true,
+                isAuthControlGesture: true
+            ),
+            .openInNewTab
+        )
+        XCTAssertEqual(
+            BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+                destinationURL: URL(string: "about:blank"),
+                currentURL: origin,
+                isUserInitiated: false,
+                isPopupBlockerEnabled: true,
+                hasRecentTrustedGesture: true,
+                isAuthControlGesture: false
+            ),
+            .promptConfirmation(reason: .automaticWindowOpen, isSuspicious: false)
+        )
+
+        // Keyword spoofing without OAuth protocol structure must NOT auto-allow
+        XCTAssertEqual(
+            BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+                destinationURL: URL(string: "https://promo.example.net/login/oauth/offer"),
+                currentURL: origin,
+                isUserInitiated: false,
+                isPopupBlockerEnabled: true,
+                hasRecentTrustedGesture: true,
+                isAuthControlGesture: true
+            ),
+            .promptConfirmation(reason: .automaticWindowOpen, isSuspicious: false)
+        )
+
+        // Known ad networks carrying fake OAuth params must ALWAYS be blocked
+        XCTAssertEqual(
+            BrowserPopupPolicyEvaluator.evaluateWindowOpen(
+                destinationURL: URL(string: "https://doubleclick.net/oauth?client_id=1&response_type=code"),
+                currentURL: origin,
+                isUserInitiated: false,
+                isPopupBlockerEnabled: true,
+                hasRecentTrustedGesture: true,
+                isAuthControlGesture: true
+            ),
+            .blockPopunder
+        )
+    }
     #endif
     #endif
 }

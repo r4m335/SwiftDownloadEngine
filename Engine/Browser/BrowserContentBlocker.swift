@@ -1204,6 +1204,84 @@ public enum BrowserPopupPolicyEvaluator {
         return isSameSite(currentURL: currentURL, destinationURL: destinationURL)
     }
 
+    /// Checks whether a URL carries standard OAuth 2.0, OpenID Connect, or SAML protocol
+    /// request structure. Intentionally does NOT match generic keywords like `/login`,
+    /// `/signin`, `/auth`, or `/oauth` in the URL path alone.
+    public static func hasOAuthOrOIDCRequestStructure(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            return false
+        }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let items = components.queryItems,
+              !items.isEmpty else {
+            return false
+        }
+        var params: [String: String] = [:]
+        for item in items {
+            let key = item.name.lowercased()
+            if params[key] == nil, let value = item.value {
+                params[key] = value
+            }
+        }
+        if params["samlrequest"] != nil {
+            return true
+        }
+        let hasClientID = !(params["client_id"] ?? "").isEmpty
+        let hasRedirectURI = !(params["redirect_uri"] ?? "").isEmpty
+        let responseType = (params["response_type"] ?? "").lowercased()
+        let hasValidResponseType = responseType.contains("code") || responseType.contains("id_token") || responseType.contains("token")
+        let scope = (params["scope"] ?? "").lowercased()
+        let hasOpenIDScope = scope.split(whereSeparator: { $0.isWhitespace || $0 == "+" || $0 == "," }).contains("openid")
+        let hasProtocolProof = !(params["state"] ?? "").isEmpty || !(params["nonce"] ?? "").isEmpty || !(params["code_challenge"] ?? "").isEmpty
+
+        if hasClientID && hasValidResponseType {
+            return true
+        }
+        if hasRedirectURI && (hasClientID || hasProtocolProof) {
+            return true
+        }
+        if hasOpenIDScope && (hasClientID || hasRedirectURI) {
+            return true
+        }
+        return false
+    }
+
+    /// Evaluates whether a popup request is a legitimate user-initiated authentication flow
+    /// based on multiple independent signals (trusted gesture + protocol structure or blank
+    /// popup launched from an auth control), without hardcoding provider domains or trusting
+    /// bare URL keywords.
+    public static func isAuthorizedAuthenticationPopup(
+        destinationURL: URL?,
+        currentURL: URL?,
+        hasRecentTrustedGesture: Bool,
+        isAuthControlGesture: Bool,
+        redirectBlockedDomains: [String] = []
+    ) -> Bool {
+        guard hasRecentTrustedGesture else {
+            return false
+        }
+        if let destinationURL {
+            let target = redirectTargetIdentifier(for: destinationURL)
+            if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectBlockedDomains) {
+                return false
+            }
+            if isKnownAdOrPopunderDomain(host: destinationURL.host) {
+                return false
+            }
+            if isSuspiciousExternalRedirect(url: destinationURL) {
+                return false
+            }
+            let isBlank = destinationURL.absoluteString.lowercased() == "about:blank" || destinationURL.absoluteString.isEmpty
+            if isBlank {
+                return isAuthControlGesture
+            }
+            return hasOAuthOrOIDCRequestStructure(destinationURL)
+        }
+        // Empty/nil URL popup (e.g. window.open('')) is allowed only from a trusted auth control gesture.
+        return isAuthControlGesture
+    }
+
     /// Evaluates a `createWebViewWith` window.open or secondary window request.
     public static func evaluateWindowOpen(
         destinationURL: URL?,
@@ -1211,7 +1289,9 @@ public enum BrowserPopupPolicyEvaluator {
         isUserInitiated: Bool,
         isPopupBlockerEnabled: Bool,
         redirectBlockedDomains: [String] = [],
-        redirectAllowedDomains: [String] = []
+        redirectAllowedDomains: [String] = [],
+        hasRecentTrustedGesture: Bool = false,
+        isAuthControlGesture: Bool = false
     ) -> BrowserNavigationDecision {
         if !isUserInitiated, let destinationURL = destinationURL {
             let target = redirectTargetIdentifier(for: destinationURL)
@@ -1223,10 +1303,6 @@ public enum BrowserPopupPolicyEvaluator {
             }
         }
 
-        guard isPopupBlockerEnabled else {
-            return isUserInitiated ? .openInNewTab : .allowSameTab
-        }
-
         if let destinationURL = destinationURL {
             let target = redirectTargetIdentifier(for: destinationURL)
             if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectBlockedDomains) {
@@ -1235,6 +1311,22 @@ public enum BrowserPopupPolicyEvaluator {
             if isKnownAdOrPopunderDomain(host: destinationURL.host) {
                 return .blockPopunder
             }
+        }
+
+        // 0. Legitimate user-initiated OAuth / OIDC / SAML / SSO popup -> open natively
+        //    without adding the destination to permanent Always Allow.
+        if isAuthorizedAuthenticationPopup(
+            destinationURL: destinationURL,
+            currentURL: currentURL,
+            hasRecentTrustedGesture: hasRecentTrustedGesture,
+            isAuthControlGesture: isAuthControlGesture,
+            redirectBlockedDomains: redirectBlockedDomains
+        ) {
+            return .openInNewTab
+        }
+
+        guard isPopupBlockerEnabled else {
+            return isUserInitiated ? .openInNewTab : .allowSameTab
         }
 
         // 1. User clicked a legitimate link with target="_blank" -> Open in new tab

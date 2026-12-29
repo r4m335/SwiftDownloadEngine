@@ -76,9 +76,53 @@ public enum BrowserAdShieldScriptlets {
             // Universal Brave/Firefox-style popup, popunder, and clickjacking ad shields
             (function installUniversalPopupShield() {
                 var adUrlPattern = /(doubleclick|googlesyndication|googleadservices|popads|propellerads|exoclick|adsterra|popcash|clickadu|yllix|mgid|revcontent|juicyads|adskeeper|hilltopads|monetag|galaksion|onclicka|trafficstars|admaven|ad-maven|adcash|exosrv|realsrv|magsrv|tsyndicate|adtng|acscdn|bidvertiser|bidgear|twinrdsrv|plugrush|a-ads|coinzilla|bitmedia|highperformanceformat|profitablecpmrate|effectivegatecpm|topcreativeformat|tclckrlu|heatherfield\\.click|cloverhaven\\.club|aarems\\.org|valuesuffering\\.com|welcomingexpulsion\\.com|bertapert\\.com|\\/[a-f0-9]{32}\\/invoke\\.js|popunder|exo_cid=|zoneid=|1xbet|melbet|mostbet)/i;
+                var authControlPattern = /\\b(sign\\s*in|log\\s*in|signin|login|continue\\s+with|sign\\s+up\\s+with|authenticate|single\\s+sign[-\\s]?on|sso|oauth|passkey)\\b/i;
                 var lastTrustedClickTime = 0;
+
+                function reportTrustedGesture(target, isAuthControl) {
+                    try {
+                        var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.lidUserIntentBridge;
+                        if (h && typeof h.postMessage === 'function') {
+                            h.postMessage({ isAuthControl: Boolean(isAuthControl), ts: Date.now() });
+                        }
+                    } catch (e) {}
+                }
+
+                function looksLikeAuthControl(el) {
+                    try {
+                        var node = el;
+                        for (var depth = 0; depth < 5 && node; depth++) {
+                            var tag = (node.tagName || '').toUpperCase();
+                            var role = (node.getAttribute && node.getAttribute('role') || '').toLowerCase();
+                            if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || role === 'button' || role === 'link') {
+                                var label = [
+                                    node.innerText || '',
+                                    node.value || '',
+                                    (node.getAttribute && (node.getAttribute('aria-label') || '')) || '',
+                                    (node.getAttribute && (node.getAttribute('title') || '')) || '',
+                                    (node.getAttribute && (node.getAttribute('data-testid') || '')) || '',
+                                    (node.getAttribute && (node.getAttribute('id') || '')) || '',
+                                    (node.getAttribute && (node.getAttribute('name') || '')) || ''
+                                ].join(' ');
+                                if (authControlPattern.test(label)) { return true; }
+                            }
+                            node = node.parentElement;
+                        }
+                    } catch (e) {}
+                    return false;
+                }
+
                 document.addEventListener('pointerdown', function(ev) {
-                    if (ev && ev.isTrusted) { lastTrustedClickTime = Date.now(); }
+                    if (ev && ev.isTrusted) {
+                        lastTrustedClickTime = Date.now();
+                        reportTrustedGesture(ev.target, looksLikeAuthControl(ev.target));
+                    }
+                }, true);
+                document.addEventListener('keydown', function(ev) {
+                    if (ev && ev.isTrusted && (ev.key === 'Enter' || ev.key === ' ')) {
+                        lastTrustedClickTime = Date.now();
+                        reportTrustedGesture(ev.target, looksLikeAuthControl(ev.target));
+                    }
                 }, true);
 
                 // 1. Guard window.open against unsolicited popunders & ad networks while preserving
@@ -87,7 +131,7 @@ public enum BrowserAdShieldScriptlets {
                     var origOpen = window.open;
                     window.open = function(url, target, features) {
                         var strUrl = (url === undefined || url === null) ? '' : String(url).trim();
-                        var hasRecentTrustedGesture = (Date.now() - lastTrustedClickTime) < 2500;
+                        var hasRecentTrustedGesture = (Date.now() - lastTrustedClickTime) < 4000;
                         var isAdTarget = strUrl !== '' && adUrlPattern.test(strUrl);
                         if (isAdTarget || !hasRecentTrustedGesture) {
                             return { closed: false, focus: function(){}, blur: function(){}, close: function(){}, document: { write: function(){}, close: function(){} }, location: { href: strUrl } };

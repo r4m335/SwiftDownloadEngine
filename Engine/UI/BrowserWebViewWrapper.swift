@@ -291,8 +291,10 @@ public final class BrowserContentControllerRegistry {
             }
             controller.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
             controller.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
+            controller.removeScriptMessageHandler(forName: BrowserWebViewCoordinator.userIntentMessageHandlerName)
             controller.add(router, name: BrowserLoginDetector.messageHandlerName)
             controller.add(router, name: BrowserTranslationDOMBridge.messageHandlerName)
+            controller.add(router, name: BrowserWebViewCoordinator.userIntentMessageHandlerName)
         }
     }
 
@@ -311,6 +313,7 @@ public final class BrowserContentControllerRegistry {
         controller.removeScriptMessageHandler(forName: BrowserDiagnosticLogger.messageName)
         controller.removeScriptMessageHandler(forName: BrowserLoginDetector.messageHandlerName)
         controller.removeScriptMessageHandler(forName: BrowserTranslationDOMBridge.messageHandlerName)
+        controller.removeScriptMessageHandler(forName: BrowserWebViewCoordinator.userIntentMessageHandlerName)
         controllerEntry.router = nil
         controllerEntry.hasInstalledContentAndScripts = false
         entries.removeObject(forKey: controller)
@@ -518,6 +521,9 @@ final class BrowserWebViewSession {
 // MARK: - WKNavigationDelegate & WKUIDelegate Coordinator
 
 public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    static let userIntentMessageHandlerName = "lidUserIntentBridge"
+    private static let trustedGestureMaxAge: TimeInterval = 4.0
+
     public weak var viewModel: BrowserViewModel?
     let tabID: UUID?
     var progressObserver: NSKeyValueObservation?
@@ -526,6 +532,9 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     private var hasPendingServerRedirect: Bool = false
     private var lastProgrammaticReloadURL: String?
     var lastScrollOffsetY: CGFloat = 0
+
+    // Single-use trusted user-gesture evidence scoped to this tab's current navigation generation
+    private var lastTrustedGesture: (timestamp: Date, generation: UInt64, isAuthControl: Bool)?
 
     // Navigation generation to drop late/stale callbacks from superseded navigations
     public private(set) var navigationGeneration: UInt64 = 0
@@ -554,6 +563,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     public func startNavigation(generation: UInt64, target: URL?) {
         self.navigationGeneration = generation
         self.activeNavigationTarget = target
+        self.lastTrustedGesture = nil
     }
 
     public func setupProgressObserver(for webView: WKWebView) {
@@ -1057,18 +1067,46 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             redirectAllowedDomains: redirectAllowedDomains
         )
 
+        let hasRecentTrustedGesture: Bool
+        let isAuthControlGesture: Bool
+        if let gesture = lastTrustedGesture,
+           gesture.generation == navigationGeneration,
+           Date().timeIntervalSince(gesture.timestamp) <= Self.trustedGestureMaxAge {
+            hasRecentTrustedGesture = true
+            isAuthControlGesture = gesture.isAuthControl
+        } else {
+            hasRecentTrustedGesture = false
+            isAuthControlGesture = false
+        }
+
         let decision = BrowserPopupPolicyEvaluator.evaluateWindowOpen(
             destinationURL: destURL,
             currentURL: webView.url,
             isUserInitiated: isUserInitiated,
             isPopupBlockerEnabled: isPopupBlockerEnabled,
             redirectBlockedDomains: redirectBlockedDomains,
-            redirectAllowedDomains: redirectAllowedDomains
+            redirectAllowedDomains: redirectAllowedDomains,
+            hasRecentTrustedGesture: hasRecentTrustedGesture,
+            isAuthControlGesture: isAuthControlGesture
         )
+
+        let usedAuthGesture = !isUserInitiated &&
+            decision == .openInNewTab &&
+            BrowserPopupPolicyEvaluator.isAuthorizedAuthenticationPopup(
+                destinationURL: destURL,
+                currentURL: webView.url,
+                hasRecentTrustedGesture: hasRecentTrustedGesture,
+                isAuthControlGesture: isAuthControlGesture,
+                redirectBlockedDomains: redirectBlockedDomains
+            )
+        if usedAuthGesture {
+            // Single-use consumption so one click cannot authorize multiple unrelated popups.
+            lastTrustedGesture = nil
+        }
 
         PipelineLogger.shared.log(
             stage: .browser,
-            message: "[NavDiag] createWebViewWith url=\(navDiagLabel(for: destURL)) navType=\(navigationAction.navigationType.rawValue) targetFrame=\(navigationAction.targetFrame == nil ? "nil" : "non-nil") userInit=\(isUserInitiated) decision=\(decision)"
+            message: "[NavDiag] createWebViewWith url=\(BrowserNavigationDiagnosticDetails.redactedOriginAndPath(destURL)) navType=\(navigationAction.navigationType.rawValue) targetFrame=\(navigationAction.targetFrame == nil ? "nil" : "non-nil") userInit=\(isUserInitiated) gesture=\(hasRecentTrustedGesture) authCtrl=\(isAuthControlGesture) autoAuth=\(usedAuthGesture) decision=\(decision)"
         )
 
         BrowserDiagnosticLogger.shared.log(
@@ -1888,6 +1926,10 @@ extension BrowserWebViewCoordinator: WKScriptMessageHandler {
             Task { @MainActor [weak viewModel] in
                 viewModel?.handleTranslationBridgeMessage(body, tabID: tabID)
             }
+        } else if message.name == Self.userIntentMessageHandlerName,
+                  let dict = body as? [String: Any] {
+            let isAuthControl = (dict["isAuthControl"] as? Bool) ?? false
+            lastTrustedGesture = (timestamp: Date(), generation: navigationGeneration, isAuthControl: isAuthControl)
         }
     }
 }
