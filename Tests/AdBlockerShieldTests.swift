@@ -138,7 +138,8 @@ final class AdBlockerShieldTests: XCTestCase {
         let script = BrowserAdShieldScriptlets.makeScriptSource()
         XCTAssertTrue(script.contains("isAdTarget || !hasRecentTrustedGesture"))
         XCTAssertFalse(script.contains("!strUrl || strUrl === 'about:blank' || adUrlPattern.test(strUrl)"))
-        XCTAssertTrue(script.contains("2500"))
+        XCTAssertTrue(script.contains("4000"))
+        XCTAssertTrue(script.contains("lidUserIntentBridge"))
     }
 
     #if canImport(WebKit)
