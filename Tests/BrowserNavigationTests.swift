@@ -545,6 +545,80 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertFalse(sanitized.contains("secret-nonce"))
         XCTAssertFalse(sanitized.contains("frag"))
     }
+
+    @MainActor
+    func testCreateTabInsertsImmediatelyAfterSourceTabAndPreservesAppendDefault() {
+        var manager = BrowserTabManager(initialTab: BrowserTabState())
+        let tabA = manager.tabs[0].id
+        let tabB = manager.createTab()
+        let tabC = manager.createTab()
+        XCTAssertEqual(manager.tabs.map(\.id), [tabA, tabB, tabC])
+
+        let inserted = manager.createTab(afterTabID: tabA)
+        XCTAssertEqual(manager.tabs.map(\.id), [tabA, inserted, tabB, tabC])
+
+        // Manual tab without afterTabID still appends to the end
+        let appended = manager.createTab()
+        XCTAssertEqual(manager.tabs.map(\.id), [tabA, inserted, tabB, tabC, appended])
+    }
+
+    @MainActor
+    func testRedirectAndPopupTabsInsertAfterSourceAndInheritContext() {
+        let vm = BrowserViewModel()
+        let tabA = vm.tabs[0].id
+        let tabB = vm.createNewTab(with: URL(string: "https://b.example.com")!)
+        let tabC = vm.createNewTab(with: URL(string: "https://c.example.com")!)
+
+        // Group tabA and tabB so we verify group inheritance
+        let groupID = vm.groupTabs(sourceTabID: tabA, targetTabID: tabB)
+        let sourceTab = vm.tabs.first(where: { $0.id == tabA })!
+
+        // Redirect confirmation from grouped tabA inserts right after tabA inside its group
+        let prompt = BrowserRedirectPrompt(
+            destinationURL: URL(string: "https://redirect.example.com")!,
+            originURL: URL(string: "https://a.example.com"),
+            sourceTabID: tabA,
+            reason: .automaticWindowOpen,
+            isSuspicious: false
+        )
+        vm.alwaysAllowRedirect(prompt, inNewTab: true)
+        let redirectTabID = vm.activeTabID!
+        let redirectTab = vm.tabs.first(where: { $0.id == redirectTabID })!
+        XCTAssertEqual(vm.tabs.firstIndex(where: { $0.id == redirectTabID }),
+                       (vm.tabs.firstIndex(where: { $0.id == tabA }) ?? -2) + 1)
+        XCTAssertEqual(redirectTab.parentTabID, tabA)
+        XCTAssertEqual(redirectTab.groupID, sourceTab.groupID)
+        XCTAssertNotNil(groupID)
+        XCTAssertTrue(vm.redirectAllowedDomains.contains("redirect.example.com"))
+
+        // Incognito redirect must inherit isIncognito == true
+        let privateSource = vm.createNewTab(with: URL(string: "https://priv.example.com")!, isIncognito: true)
+        let privatePrompt = BrowserRedirectPrompt(
+            destinationURL: URL(string: "https://priv-redirect.example.com")!,
+            originURL: URL(string: "https://priv.example.com"),
+            sourceTabID: privateSource,
+            reason: .automaticWindowOpen,
+            isSuspicious: false
+        )
+        vm.confirmRedirectInNewTab(privatePrompt)
+        let privateRedirectID = vm.activeTabID!
+        XCTAssertTrue(vm.tabs.first(where: { $0.id == privateRedirectID })?.isIncognito == true)
+        XCTAssertEqual(vm.tabs.firstIndex(where: { $0.id == privateRedirectID }),
+                       (vm.tabs.firstIndex(where: { $0.id == privateSource }) ?? -2) + 1)
+
+        // Closing source tab before approval cancels the stale redirect safely
+        let countBeforeStale = vm.tabs.count
+        _ = vm.closeTab(tabC)
+        let stalePrompt = BrowserRedirectPrompt(
+            destinationURL: URL(string: "https://stale.example.com")!,
+            originURL: URL(string: "https://c.example.com"),
+            sourceTabID: tabC,
+            reason: .automaticWindowOpen,
+            isSuspicious: false
+        )
+        vm.confirmRedirectInNewTab(stalePrompt)
+        XCTAssertEqual(vm.tabs.count, countBeforeStale - 1, "Stale redirect from closed source tab must not create a new tab")
+    }
     #endif
     #endif
 }

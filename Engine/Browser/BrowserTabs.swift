@@ -200,14 +200,20 @@ public struct BrowserTabManager: Sendable, Equatable {
         select: Bool = true,
         isIncognito: Bool = false,
         isDesktopMode: Bool = false,
-        groupID: UUID? = nil
+        groupID: UUID? = nil,
+        afterTabID: UUID? = nil
     ) -> UUID {
         let tab = BrowserTabState(
             isDesktopMode: isDesktopMode,
             isIncognito: isIncognito,
             groupID: groupID
         )
-        tabs.append(tab)
+        if let afterTabID,
+           let sourceIndex = tabs.firstIndex(where: { $0.id == afterTabID }) {
+            tabs.insert(tab, at: sourceIndex + 1)
+        } else {
+            tabs.append(tab)
+        }
         if select || activeTabID == nil {
             activeTabID = tab.id
         }

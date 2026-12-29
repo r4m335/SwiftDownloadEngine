@@ -1615,6 +1615,18 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         // on the next non-challenge main-frame response. Logs redacted challenge lifecycle telemetry
         // to both BrowserDiagnosticLogger and PipelineLogger so it appears in exported diagnostic logs.
         if navigationResponse.isForMainFrame {
+            let coop = response.value(forHTTPHeaderField: "Cross-Origin-Opener-Policy") ?? "none"
+            let coep = response.value(forHTTPHeaderField: "Cross-Origin-Embedder-Policy") ?? "none"
+            let isPopupResp: Bool = {
+                guard let tabID, let vm = viewModel else { return false }
+                return vm.tabSessions[tabID]?.isPopupConfiguration ?? false
+            }()
+            if isPopupResp || coop != "none" || coep != "none" {
+                PipelineLogger.shared.log(
+                    stage: .browser,
+                    message: "[OAuthDiag] responseHeaders tabID=\(tabID?.uuidString ?? "nil") isPopup=\(isPopupResp) status=\(response.statusCode) mime=\(response.mimeType ?? "nil") coop=\(coop) coep=\(coep) url=\(BrowserNavigationDiagnosticDetails.redactedOriginAndPath(url))"
+                )
+            }
             let cfMitigated = response.value(forHTTPHeaderField: "cf-mitigated")?.lowercased()
             let isChallenge = cfMitigated == "challenge"
             let cfRay = response.value(forHTTPHeaderField: "cf-ray") ?? "none"

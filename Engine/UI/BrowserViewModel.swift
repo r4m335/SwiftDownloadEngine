@@ -1223,13 +1223,17 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         initialURL: URL? = nil,
         parentTabID: UUID? = nil
     ) -> WKWebView {
-        let isIncognito = parentTabID.flatMap { tabManager.tab(withID: $0)?.isIncognito } ?? isCurrentTabIncognito
-        let isDesktop = parentTabID.flatMap { tabManager.tab(withID: $0)?.isDesktopMode } ?? false
+        let parentTab = parentTabID.flatMap { tabManager.tab(withID: $0) }
+        let isIncognito = parentTab?.isIncognito ?? isCurrentTabIncognito
+        let isDesktop = parentTab?.isDesktopMode ?? false
+        let groupID = parentTab?.groupID
         saveActiveTabResourceState()
         let id = tabManager.createTab(
             select: true,
             isIncognito: isIncognito,
-            isDesktopMode: isDesktop
+            isDesktopMode: isDesktop,
+            groupID: groupID,
+            afterTabID: parentTabID
         )
         if var tab = tabManager.tab(withID: id) {
             tab.url = initialURL
@@ -1273,11 +1277,15 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         isDesktopMode: Bool = false,
         parentTabID: UUID? = nil
     ) -> UUID {
+        let parentTab = parentTabID.flatMap { tabManager.tab(withID: $0) }
+        let resolvedGroupID = parentTab?.groupID
         saveActiveTabResourceState()
         let id = tabManager.createTab(
             select: true,
             isIncognito: isIncognito,
-            isDesktopMode: isDesktopMode
+            isDesktopMode: isDesktopMode,
+            groupID: resolvedGroupID,
+            afterTabID: parentTabID
         )
         if var tab = tabManager.tab(withID: id) {
             if let url {
@@ -1914,11 +1922,27 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     public func confirmRedirectInNewTab(_ prompt: BrowserRedirectPrompt) {
         self.redirectPrompt = nil
+        // If the source tab closed before approval, cancel the stale redirect safely.
+        if let sourceTabID = prompt.sourceTabID, tabManager.tab(withID: sourceTabID) == nil {
+            PipelineLogger.shared.log(
+                stage: .browser,
+                message: "[OAuthDiag] confirmRedirectInNewTab cancelled stale redirect; sourceTabID=\(sourceTabID.uuidString) closed"
+            )
+            return
+        }
         let scheme = prompt.destinationURL.scheme?.lowercased() ?? ""
         if scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" && scheme != "data" {
             openExternalScheme(prompt.destinationURL)
         } else {
-            createNewTab(with: prompt.destinationURL)
+            let sourceTab = prompt.sourceTabID.flatMap { tabManager.tab(withID: $0) }
+            let inheritIncognito = sourceTab?.isIncognito ?? false
+            let inheritDesktop = sourceTab?.isDesktopMode ?? false
+            createNewTab(
+                with: prompt.destinationURL,
+                isIncognito: inheritIncognito,
+                isDesktopMode: inheritDesktop,
+                parentTabID: prompt.sourceTabID
+            )
         }
     }
 
