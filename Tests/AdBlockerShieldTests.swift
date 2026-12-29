@@ -119,6 +119,21 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(script.contains("intercom"))
     }
 
+    func testSafeGlobalCookieConsentHandlingGuardrails() {
+        let script = BrowserAdShieldScriptlets.makeScriptSource()
+        XCTAssertTrue(script.contains("handleCookieConsentBanners"))
+        XCTAssertTrue(script.contains("isConfirmedConsentDialog"))
+        XCTAssertTrue(script.contains("reject all"))
+        XCTAssertTrue(script.contains("necessary only"))
+        XCTAssertTrue(script.contains("continue without accepting"))
+        // Must explicitly guard against clicking accept-all/allow-all or login modals
+        XCTAssertTrue(script.contains("unsafeConsentButtonPattern"))
+        XCTAssertTrue(script.contains("accept all"))
+        XCTAssertTrue(script.contains("input[type=\"password\"]"))
+        XCTAssertTrue(script.contains("__lidConsentHandled"))
+        XCTAssertTrue(script.contains("restoreScrollIfConsentLocked"))
+    }
+
     #if canImport(WebKit)
     @MainActor
     func testBuiltInContentRuleListsCompileWithWKContentRuleListStore() async throws {

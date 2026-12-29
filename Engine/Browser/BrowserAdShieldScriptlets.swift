@@ -509,7 +509,105 @@ public enum BrowserAdShieldScriptlets {
                     } catch (e) {}
                 }
 
-                // 8. Debounced subtree-scoped MutationObserver + SPA route hook
+                // 8. Safe, unambiguous global cookie consent banner handling
+                // Priority: reject all -> necessary/essential only -> decline/continue without accepting.
+                // NEVER clicks accept-all / allow-all / agree / ambiguous buttons or login modals.
+                var consentContainerHint = /(cookie|consent|gdpr|ccpa|privacy[-_]?banner|privacy[-_]?notice|onetrust|cookiebot|didomi|qc[-_]?cmp|usercentrics|trustarc|iubenda|osano|cmpbox|evidon|sp_message)/i;
+                var consentTextHint = /\\b(cookie|cookies|consent|privacy preference|tracking technologies|personal data|manage preferences|essential cookies|necessary cookies)\\b/i;
+                var safeConsentPriorityPatterns = [
+                    /^\\s*(reject all|reject non[-\\s]?essential|reject optional|decline all|decline optional|deny all|refuse all|disallow all)\\s*$/i,
+                    /^\\s*(accept only necessary|accept necessary only|only necessary|necessary only|necessary cookies only|use necessary cookies only|only essential|essential only|essential cookies only|accept essential only|accept only essential|keep only essential)\\s*$/i,
+                    /^\\s*(continue without accepting|continue without agreeing|do not accept|reject|decline|refuse|deny)\\s*$/i
+                ];
+                var unsafeConsentButtonPattern = /\\b(accept all|allow all|agree to all|accept cookies|accept & continue|accept and continue|i agree|agree|got it|allow|accept|okay|ok|yes|confirm)\\b/i;
+
+                function isConfirmedConsentDialog(el) {
+                    if (!el || el.nodeType !== 1 || el.__lidConsentHandled || el.__lidHiddenByShield) return false;
+                    var tag = (el.tagName || '').toUpperCase();
+                    if (tag === 'BODY' || tag === 'HTML' || tag === 'MAIN') return false;
+                    // Never touch login, auth, or payment dialogs
+                    if (el.querySelector && el.querySelector('input[type="password"], input[autocomplete*="cc-"], input[autocomplete="current-password"]') !== null) {
+                        return false;
+                    }
+                    var idClassAria = ((el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-testid') || '')).toLowerCase();
+                    var hasConsentAttr = consentContainerHint.test(idClassAria);
+                    var role = (el.getAttribute('role') || '').toLowerCase();
+                    var isDialogLike = role === 'dialog' || role === 'alertdialog' || role === 'region' || tag === 'DIALOG' || tag === 'ASIDE';
+                    var text = (el.textContent || '').trim();
+                    if (text.length < 12 || text.length > 3500) return false;
+                    var hasConsentText = consentTextHint.test(text);
+                    // Require at least two signals (or explicit consent container + cookie text)
+                    return (hasConsentAttr && hasConsentText) || (isDialogLike && hasConsentText);
+                }
+
+                function restoreScrollIfConsentLocked() {
+                    try {
+                        var body = document.body;
+                        var docEl = document.documentElement;
+                        var otherDialogOpen = document.querySelector('[role="dialog"]:not([style*="display: none"]), dialog[open]') !== null;
+                        if (otherDialogOpen) return;
+                        if (body && window.getComputedStyle(body).overflow === 'hidden') {
+                            body.style.removeProperty('overflow');
+                        }
+                        if (docEl && window.getComputedStyle(docEl).overflow === 'hidden') {
+                            docEl.style.removeProperty('overflow');
+                        }
+                    } catch (e) {}
+                }
+
+                function handleCookieConsentBanners(root) {
+                    try {
+                        var selector = [
+                            '[role="dialog"]', '[role="alertdialog"]', '[role="region"]', 'dialog',
+                            '[id*="cookie"]', '[class*="cookie"]', '[id*="consent"]', '[class*="consent"]',
+                            '[id*="gdpr"]', '[class*="gdpr"]', '[id*="onetrust"]', '[class*="onetrust"]',
+                            '[id*="didomi"]', '[class*="didomi"]', '[class*="qc-cmp"]', '[id*="sp_message"]',
+                            '[class*="iubenda"]', '[class*="usercentrics"]', '[class*="cmpbox"]', '[class*="evidon"]'
+                        ].join(',');
+                        var candidates = queryWithin(root, selector);
+                        for (var i = 0; i < candidates.length; i++) {
+                            var banner = candidates[i];
+                            if (!isConfirmedConsentDialog(banner)) continue;
+
+                            var buttons = banner.querySelectorAll('button, [role="button"], a[role="button"]');
+                            var safeMatch = null;
+                            var bestRank = safeConsentPriorityPatterns.length;
+
+                            for (var b = 0; b < buttons.length; b++) {
+                                var btn = buttons[b];
+                                var label = (btn.getAttribute('aria-label') || btn.textContent || '').replace(/\\s+/g, ' ').trim();
+                                if (!label || label.length > 48) continue;
+                                // Explicitly block any button matching unsafe/accept-all wording
+                                if (unsafeConsentButtonPattern.test(label) && !/only\\s+(necessary|essential)|necessary\\s+only|essential\\s+only/i.test(label)) {
+                                    continue;
+                                }
+                                for (var r = 0; r < bestRank; r++) {
+                                    if (safeConsentPriorityPatterns[r].test(label)) {
+                                        bestRank = r;
+                                        safeMatch = btn;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (safeMatch) {
+                                banner.__lidConsentHandled = true;
+                                try {
+                                    safeMatch.click();
+                                } catch (e) {}
+                                setTimeout(restoreScrollIfConsentLocked, 350);
+                            } else if (buttons.length === 0) {
+                                // Purely informational notice requiring no consent decision
+                                banner.__lidConsentHandled = true;
+                                hideAdElement(banner, true);
+                            }
+                            // If decision buttons exist but none are an unambiguous safe rejection,
+                            // intentionally leave the banner visible for the user to decide.
+                        }
+                    } catch (e) {}
+                }
+
+                // 9. Debounced subtree-scoped MutationObserver + SPA route hook
                 var pendingRoots = [];
                 var flushTimer = null;
 
@@ -519,6 +617,7 @@ public enum BrowserAdShieldScriptlets {
                     scrubNativeSponsoredCards(root);
                     collapseEmptyAdSlots(root);
                     scrubAdBannersAndFloatingWidgets(root);
+                    handleCookieConsentBanners(root);
                 }
 
                 function scheduleScrub(root) {
