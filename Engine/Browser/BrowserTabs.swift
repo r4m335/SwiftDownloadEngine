@@ -28,6 +28,9 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
     public var pdfZoomScale: Double?
     public var pdfLibraryEntryID: UUID?
     public var parentTabID: UUID?
+    /// Per-tab, per-domain manual shield overrides (persisted with session for normal tabs,
+    /// temporary for incognito tabs, and removed automatically when the tab is closed).
+    public var shieldDisabledDomains: Set<String>
 
     public var isPDFTab: Bool { pdfDocumentURL != nil }
     public var resolvedPDFPage: Int { max(1, pdfCurrentPage ?? 1) }
@@ -52,7 +55,8 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         pdfCurrentPage: Int? = nil,
         pdfZoomScale: Double? = nil,
         pdfLibraryEntryID: UUID? = nil,
-        parentTabID: UUID? = nil
+        parentTabID: UUID? = nil,
+        shieldDisabledDomains: Set<String> = []
     ) {
         self.id = id
         self.url = url
@@ -74,6 +78,41 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
         self.pdfZoomScale = pdfZoomScale
         self.pdfLibraryEntryID = pdfLibraryEntryID
         self.parentTabID = parentTabID
+        self.shieldDisabledDomains = shieldDisabledDomains
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, url, title, isLoading, canGoBack, canGoForward, estimatedProgress
+        case isDesktopMode, isIncognito, createdAt, previewUpdatedAt, groupID
+        case customTitle, interactionStateData, pdfDocumentURL, pdfTitle
+        case pdfCurrentPage, pdfZoomScale, pdfLibraryEntryID, parentTabID
+        case shieldDisabledDomains
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        url = try c.decodeIfPresent(URL.self, forKey: .url)
+        title = try c.decode(String.self, forKey: .title)
+        isLoading = try c.decode(Bool.self, forKey: .isLoading)
+        canGoBack = try c.decode(Bool.self, forKey: .canGoBack)
+        canGoForward = try c.decode(Bool.self, forKey: .canGoForward)
+        estimatedProgress = try c.decode(Double.self, forKey: .estimatedProgress)
+        isDesktopMode = try c.decode(Bool.self, forKey: .isDesktopMode)
+        isIncognito = try c.decode(Bool.self, forKey: .isIncognito)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        previewUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .previewUpdatedAt)
+        groupID = try c.decodeIfPresent(UUID.self, forKey: .groupID)
+        customTitle = try c.decodeIfPresent(String.self, forKey: .customTitle)
+        interactionStateData = try c.decodeIfPresent(Data.self, forKey: .interactionStateData)
+        pdfDocumentURL = try c.decodeIfPresent(URL.self, forKey: .pdfDocumentURL)
+        pdfTitle = try c.decodeIfPresent(String.self, forKey: .pdfTitle)
+        pdfCurrentPage = try c.decodeIfPresent(Int.self, forKey: .pdfCurrentPage)
+        pdfZoomScale = try c.decodeIfPresent(Double.self, forKey: .pdfZoomScale)
+        pdfLibraryEntryID = try c.decodeIfPresent(UUID.self, forKey: .pdfLibraryEntryID)
+        parentTabID = try c.decodeIfPresent(UUID.self, forKey: .parentTabID)
+        // Backward compatibility: existing saved tabs without overrides default to shields ON.
+        shieldDisabledDomains = try c.decodeIfPresent(Set<String>.self, forKey: .shieldDisabledDomains) ?? []
     }
 
     public var displayName: String {

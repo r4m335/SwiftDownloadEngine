@@ -264,9 +264,19 @@ extension BrowserViewModel {
         hasAnyGlobalShieldEnabled && !isCurrentSiteWhitelisted
     }
 
-    public var isCurrentSiteWhitelisted: Bool {
-        guard let host = currentURL?.host else { return false }
+    public func isDomainShieldDisabled(_ host: String?, for tabID: UUID?) -> Bool {
+        guard let host, !host.isEmpty else { return false }
+        let resolvedID = tabID ?? activeTabID
+        if let id = resolvedID,
+           let tab = tabManager.tab(withID: id),
+           BrowserDomainMatcher.isDomainWhitelisted(host, in: Array(tab.shieldDisabledDomains)) {
+            return true
+        }
         return BrowserDomainMatcher.isDomainWhitelisted(host, in: Array(adBlockerWhitelistedDomains))
+    }
+
+    public var isCurrentSiteWhitelisted: Bool {
+        isDomainShieldDisabled(currentURL?.host, for: activeTabID)
     }
 
     public var currentDomainDisplayName: String {
@@ -275,14 +285,21 @@ extension BrowserViewModel {
     }
 
     public func toggleShieldForCurrentSite() {
-        guard let host = currentURL?.host else { return }
+        guard let tabID = activeTabID,
+              var tab = tabManager.tab(withID: tabID),
+              let host = currentURL?.host else { return }
         let domain = BrowserDomainMatcher.normalizeDomain(host)
-        if adBlockerWhitelistedDomains.contains(domain) {
+        if tab.shieldDisabledDomains.contains(domain) {
+            tab.shieldDisabledDomains.remove(domain)
+        } else if adBlockerWhitelistedDomains.contains(domain) {
+            // Also clear any legacy global whitelist entry if user explicitly re-enables shields.
             adBlockerWhitelistedDomains.remove(domain)
+            persistShieldSettings()
         } else {
-            adBlockerWhitelistedDomains.insert(domain)
+            tab.shieldDisabledDomains.insert(domain)
         }
-        persistShieldSettings()
+        _ = tabManager.updateTab(tab)
+        publishTabState()
         updateActiveTabBlocker()
         reload()
     }

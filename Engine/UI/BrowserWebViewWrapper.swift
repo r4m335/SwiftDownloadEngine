@@ -791,10 +791,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             }
             // Avoid churning content rule lists on a popup sharing the parent's WKUserContentController.
             if !isPopup {
-                let isWhitelisted = BrowserDomainMatcher.isDomainWhitelisted(
-                    host,
-                    in: Array(vm.adBlockerWhitelistedDomains)
-                )
+                let isWhitelisted = vm.isDomainShieldDisabled(host, for: tabID)
                 vm.contentBlocker.update(
                     for: webView,
                     isAdBlockerEnabled: vm.isAdBlockerEnabled,

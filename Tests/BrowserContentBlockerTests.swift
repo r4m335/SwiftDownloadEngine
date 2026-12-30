@@ -668,6 +668,54 @@ final class BrowserContentBlockerTests: XCTestCase {
         XCTAssertTrue(vm.isCurrentSiteWhitelisted)
         XCTAssertFalse(vm.isCurrentSiteShieldActive)
     }
+
+    @MainActor
+    func testPerTabPersistentShieldOverridesAndTabCloseReset() throws {
+        let vm = BrowserViewModel()
+        let tab1 = vm.createNewTab(with: URL(string: "https://site-a.example.com")!)
+        let tab2 = vm.createNewTab(with: URL(string: "https://site-a.example.com")!)
+
+        // Both tabs start with shields ON
+        XCTAssertTrue(vm.isCurrentSiteShieldActive)
+        _ = vm.selectTab(tab1)
+        XCTAssertTrue(vm.isCurrentSiteShieldActive)
+
+        // Disable shields for site-a ONLY in tab1
+        vm.toggleShieldForCurrentSite()
+        XCTAssertFalse(vm.isCurrentSiteShieldActive)
+        XCTAssertTrue(vm.isCurrentSiteWhitelisted)
+        XCTAssertTrue(vm.hasAnyGlobalShieldEnabled, "Per-tab disable must not change global shields")
+
+        // Tab2 on the exact same domain still has shields ON
+        _ = vm.selectTab(tab2)
+        XCTAssertTrue(vm.isCurrentSiteShieldActive)
+        XCTAssertFalse(vm.isCurrentSiteWhitelisted)
+
+        // Navigating to site-b in tab1 turns shields ON; returning to site-a in tab1 stays OFF
+        _ = vm.selectTab(tab1)
+        vm.load(url: URL(string: "https://site-b.example.com")!)
+        XCTAssertTrue(vm.isCurrentSiteShieldActive)
+        vm.load(url: URL(string: "https://site-a.example.com")!)
+        XCTAssertFalse(vm.isCurrentSiteShieldActive)
+
+        // Codable round-trip preserves override; legacy JSON without key defaults to shields ON
+        let tab1State = vm.tabs.first(where: { $0.id == tab1 })!
+        let encoded = try JSONEncoder().encode(tab1State)
+        let decoded = try JSONDecoder().decode(BrowserTabState.self, from: encoded)
+        XCTAssertEqual(decoded.shieldDisabledDomains, ["site-a.example.com"])
+
+        // Manually re-enabling removes the override
+        vm.toggleShieldForCurrentSite()
+        XCTAssertTrue(vm.isCurrentSiteShieldActive)
+        XCTAssertTrue(vm.tabs.first(where: { $0.id == tab1 })?.shieldDisabledDomains.isEmpty == true)
+
+        // Disable again, close tab1, reopen site-a in new tab3 -> ON by default
+        vm.toggleShieldForCurrentSite()
+        _ = vm.closeTab(tab1)
+        let tab3 = vm.createNewTab(with: URL(string: "https://site-a.example.com")!)
+        _ = vm.selectTab(tab3)
+        XCTAssertTrue(vm.isCurrentSiteShieldActive)
+    }
     #endif
 
     @MainActor
