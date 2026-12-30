@@ -751,6 +751,99 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertNil(vm.activeTabID)
         XCTAssertTrue(vm.isShowingTabSwitcher)
     }
+
+    @MainActor
+    func testAutoFillStateIsolatedPerTabNavigationAndHome() {
+        let store = BrowserCredentialStore(inMemoryOnly: true)
+        let pm = BrowserPasswordManager(store: store, isBiometricLockEnabled: false)
+        let saved = pm.saveCredential(
+            websiteName: "Example Login",
+            url: URL(string: "https://login.example.com/signin")!,
+            username: "tomsmith",
+            password: "secret-password"
+        )
+        XCTAssertNotNil(saved)
+
+        let coordinator = BrowserAutoFillCoordinator(passwordManager: pm)
+        let tabA = UUID()
+        let tabB = UUID()
+
+        // Tab A detects login form
+        coordinator.activateTab(tabA)
+        coordinator.handleBridgeMessage(
+            ["type": "formDetected", "formKind": "login", "origin": "https://login.example.com"],
+            currentURL: URL(string: "https://login.example.com/signin")!,
+            tabID: tabA,
+            navigationGeneration: 1,
+            isIncognito: false
+        )
+        XCTAssertEqual(coordinator.detectedFormKind, .login)
+        XCTAssertEqual(coordinator.matchingCredentials.map(\.username), ["tomsmith"])
+
+        // Switching to Tab B hides Tab A's prompt
+        coordinator.activateTab(tabB)
+        XCTAssertNil(coordinator.detectedFormKind)
+        XCTAssertTrue(coordinator.matchingCredentials.isEmpty)
+
+        // Switching back to Tab A restores Tab A's prompt
+        coordinator.activateTab(tabA)
+        XCTAssertEqual(coordinator.detectedFormKind, .login)
+        XCTAssertEqual(coordinator.matchingCredentials.map(\.username), ["tomsmith"])
+
+        // Navigating Tab A invalidates previous form detection
+        coordinator.resetForNavigation(tabID: tabA, generation: 2)
+        XCTAssertNil(coordinator.detectedFormKind)
+        XCTAssertTrue(coordinator.matchingCredentials.isEmpty)
+
+        // Stale callback from generation 1 is rejected
+        coordinator.handleBridgeMessage(
+            ["type": "formDetected", "formKind": "login", "origin": "https://login.example.com"],
+            currentURL: URL(string: "https://login.example.com/signin")!,
+            tabID: tabA,
+            navigationGeneration: 1,
+            isIncognito: false
+        )
+        XCTAssertNil(coordinator.detectedFormKind)
+
+        // Closing Tab A or returning home (nil) clears published state
+        coordinator.removeTab(tabA)
+        XCTAssertNil(coordinator.detectedFormKind)
+        XCTAssertTrue(coordinator.matchingCredentials.isEmpty)
+
+        coordinator.activateTab(nil)
+        XCTAssertNil(coordinator.detectedFormKind)
+        XCTAssertTrue(coordinator.matchingCredentials.isEmpty)
+    }
+
+    @MainActor
+    func testAutoFillCancelsInjectionWhenOriginChangesDuringAuthentication() async {
+        let store = BrowserCredentialStore(inMemoryOnly: true)
+        let pm = BrowserPasswordManager(store: store, isBiometricLockEnabled: false)
+        let cred = pm.saveCredential(
+            websiteName: "Example Login",
+            url: URL(string: "https://login.example.com/signin")!,
+            username: "tomsmith",
+            password: "secret-password"
+        )!
+
+        let coordinator = BrowserAutoFillCoordinator(passwordManager: pm)
+        let tabID = UUID()
+        let originalURL = URL(string: "https://login.example.com/signin")!
+        let attackerURL = URL(string: "https://other.example.net/login")!
+
+        coordinator.activateTab(tabID)
+        coordinator.updatePageContext(url: originalURL, formKind: .login, tabID: tabID, navigationGeneration: 1)
+
+        // Simulate page navigating to another origin while authentication runs
+        let script = await coordinator.authenticateAndBuildFillScript(
+            for: cred,
+            targetURL: originalURL,
+            tabID: tabID,
+            navigationGeneration: 1,
+            currentURLProvider: { attackerURL }
+        )
+        XCTAssertNil(script, "Credential fill must be cancelled if the page origin changes during authentication")
+    }
     #endif
     #endif
 }

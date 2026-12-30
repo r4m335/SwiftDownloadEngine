@@ -651,6 +651,10 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         let next = tabNavigationGenerations[tabID, default: 0] &+ 1
         tabNavigationGenerations[tabID] = next
         tabNavigationTargets[tabID] = target
+        autoFillCoordinator.resetForNavigation(tabID: tabID, generation: next)
+        if tabID == activeTabID {
+            syncAutoFillState()
+        }
         return next
     }
 
@@ -1047,6 +1051,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             #endif
             translationManager.activateTab(nil)
             syncTranslationState()
+            autoFillCoordinator.activateTab(nil)
+            syncAutoFillState()
             return
         }
 
@@ -1072,9 +1078,19 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         #endif
         if activeTab.url == nil {
             translationManager.resetForNavigation(tabID: activeTabID)
+            autoFillCoordinator.resetForNavigation(tabID: activeTabID)
         }
         translationManager.activateTab(activeTabID)
         syncTranslationState()
+        autoFillCoordinator.activateTab(activeTabID)
+        syncAutoFillState()
+    }
+
+    func syncAutoFillState() {
+        detectedFormKind = autoFillCoordinator.detectedFormKind
+        autoFillMatchedCredentials = autoFillCoordinator.matchingCredentials
+        let isIncognito = activeTabID.flatMap { tabManager.tab(withID: $0)?.isIncognito } ?? false
+        pendingCredentialSave = isIncognito ? nil : autoFillCoordinator.pendingSavePrompt
     }
 
     public static var defaultDesktopUserAgent: String { BrowserTabState.defaultDesktopUserAgent }
@@ -1732,6 +1748,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         tabOriginChains.removeValue(forKey: id)
         mediaCandidateCatalogs.removeValue(forKey: id)
         translationManager.removeTab(id)
+        autoFillCoordinator.removeTab(id)
         let replacement = tabManager.closeTab(id)
         if isIncognito, !tabManager.tabs.contains(where: \.isIncognito) {
             incognitoWebsiteDisplayOverrides.removeAll()

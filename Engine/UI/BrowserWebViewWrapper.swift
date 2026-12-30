@@ -1996,8 +1996,9 @@ extension BrowserWebViewCoordinator: WKScriptMessageHandler {
         guard let tabID else { return }
         let body = message.body
         if message.name == BrowserLoginDetector.messageHandlerName {
+            let capturedGen = navigationGeneration
             Task { @MainActor [weak viewModel] in
-                viewModel?.handleCredentialBridgeMessage(body, tabID: tabID)
+                viewModel?.handleCredentialBridgeMessage(body, tabID: tabID, navigationGeneration: capturedGen)
             }
         } else if message.name == BrowserTranslationDOMBridge.messageHandlerName {
             Task { @MainActor [weak viewModel] in

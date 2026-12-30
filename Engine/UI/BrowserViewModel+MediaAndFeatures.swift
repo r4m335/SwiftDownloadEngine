@@ -1581,25 +1581,49 @@ extension BrowserViewModel {
         #endif
     }
 
-    public func handleCredentialBridgeMessage(_ body: Any, tabID: UUID) {
+    public func handleCredentialBridgeMessage(
+        _ body: Any,
+        tabID: UUID,
+        navigationGeneration: UInt64? = nil
+    ) {
         guard tabID == activeTabID else { return }
-        let isIncognito = tabManager.tab(withID: tabID)?.isIncognito ?? false
-        autoFillCoordinator.handleBridgeMessage(body, currentURL: currentURL)
-        detectedFormKind = autoFillCoordinator.detectedFormKind
-        autoFillMatchedCredentials = autoFillCoordinator.matchingCredentials
-        // Never offer to save credentials in incognito mode
-        pendingCredentialSave = isIncognito ? nil : autoFillCoordinator.pendingSavePrompt
-        if isIncognito {
-            autoFillCoordinator.dismissPendingSave()
+        if let navigationGeneration,
+           let currentGen = tabNavigationGenerations[tabID],
+           navigationGeneration < currentGen {
+            return
         }
+        let isIncognito = tabManager.tab(withID: tabID)?.isIncognito ?? false
+        let tabURL = tabManager.tab(withID: tabID)?.url ?? currentURL
+        autoFillCoordinator.handleBridgeMessage(
+            body,
+            currentURL: tabURL,
+            tabID: tabID,
+            navigationGeneration: navigationGeneration ?? currentNavigationGeneration(for: tabID),
+            isIncognito: isIncognito
+        )
+        syncAutoFillState()
     }
 
     public func fillAutoFillCredential(_ credential: BrowserSavedCredential) async -> Bool {
         #if canImport(WebKit)
-        guard let webView else { return false }
-        let filled = await autoFillCoordinator.fillCredential(credential, in: webView)
+        guard let tabID = activeTabID,
+              let webView else { return false }
+        let capturedGen = currentNavigationGeneration(for: tabID)
+        let filled = await autoFillCoordinator.fillCredential(
+            credential,
+            in: webView,
+            tabID: tabID,
+            navigationGeneration: capturedGen,
+            isStillCurrent: { [weak self, weak webView] in
+                guard let self, let webView else { return false }
+                return self.activeTabID == tabID &&
+                    self.webView === webView &&
+                    self.currentNavigationGeneration(for: tabID) == capturedGen
+            }
+        )
         if filled {
-            detectedFormKind = nil
+            autoFillCoordinator.dismissDetectedForm(tabID: tabID)
+            syncAutoFillState()
         }
         return filled
         #else
@@ -1617,14 +1641,13 @@ extension BrowserViewModel {
     }
 
     public func confirmPendingCredentialSave() {
-        _ = autoFillCoordinator.confirmPendingSave()
-        pendingCredentialSave = nil
-        autoFillMatchedCredentials = autoFillCoordinator.matchingCredentials
+        _ = autoFillCoordinator.confirmPendingSave(tabID: activeTabID)
+        syncAutoFillState()
     }
 
     public func dismissPendingCredentialSave() {
-        autoFillCoordinator.dismissPendingSave()
-        pendingCredentialSave = nil
+        autoFillCoordinator.dismissPendingSave(tabID: activeTabID)
+        syncAutoFillState()
     }
 
     // MARK: - Website Translation

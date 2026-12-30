@@ -117,7 +117,8 @@ public struct BrowserView: View {
                 .foregroundColor(.primary)
             }
 
-            if let formKind = viewModel.detectedFormKind,
+            if hasActiveWebPage,
+               let formKind = viewModel.detectedFormKind,
                (!viewModel.autoFillMatchedCredentials.isEmpty || formKind == .registration) {
                 BrowserAutoFillBannerView(viewModel: viewModel, formKind: formKind)
             }
@@ -1117,47 +1118,60 @@ private struct BrowserAutoFillBannerView: View {
     let formKind: BrowserDetectedFormKind
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Image(systemName: "key.fill")
-                    .foregroundColor(.accentColor)
-                ForEach(viewModel.autoFillMatchedCredentials) { cred in
-                    Button {
-                        Task { @MainActor in
-                            _ = await viewModel.fillAutoFillCredential(cred)
+        HStack(spacing: 8) {
+            Image(systemName: "key.fill")
+                .scaledFont(size: 13, weight: .semibold)
+                .foregroundColor(.accentColor)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(viewModel.autoFillMatchedCredentials) { cred in
+                        Button {
+                            Task { @MainActor in
+                                _ = await viewModel.fillAutoFillCredential(cred)
+                            }
+                        } label: {
+                            Text("Fill \(cred.username)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.accentColor.opacity(0.18), in: Capsule())
                         }
-                    } label: {
-                        Text("Fill \(cred.username)")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.accentColor.opacity(0.15))
-                            .cornerRadius(8)
+                        .buttonStyle(.plain)
                     }
-                }
-                if formKind == .registration {
-                    Button {
-                        viewModel.isShowingPasswordGeneratorSheet = true
-                    } label: {
-                        Label("Generate Strong Password", systemImage: "wand.and.stars")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.green.opacity(0.15))
-                            .cornerRadius(8)
+                    if formKind == .registration {
+                        Button {
+                            viewModel.isShowingPasswordGeneratorSheet = true
+                        } label: {
+                            Label("Generate Strong Password", systemImage: "wand.and.stars")
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.green.opacity(0.18), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                }
-                Button {
-                    viewModel.detectedFormKind = nil
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.secondary)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+
+            Button {
+                viewModel.autoFillCoordinator.dismissDetectedForm(tabID: viewModel.activeTabID)
+                viewModel.syncAutoFillState()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .scaledFont(size: 18)
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss autofill prompt")
         }
-        .background(.ultraThinMaterial)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .liquidGlassCapsule()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
     }
 }
 
