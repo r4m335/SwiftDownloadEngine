@@ -798,10 +798,18 @@ public struct BrowserTabCardView: View {
     public let onMoveToNewGroup: (() -> Void)?
     public let onGroup: ((UUID) -> Void)?
 
+    private enum CardDragDirection {
+        case undetermined
+        case horizontal
+        case vertical
+    }
+
     @State private var dragOffset: CGSize = .zero
     @State private var isSwiping: Bool = false
     @State private var isDismissing: Bool = false
     @State private var isDropTarget: Bool = false
+    @State private var dragDirection: CardDragDirection = .undetermined
+    @State private var lastDragEndTime: Date = .distantPast
 
     public init(
         tab: BrowserTabState,
@@ -919,25 +927,36 @@ public struct BrowserTabCardView: View {
                     Label(L10n.tr("Close Tab"), systemImage: "trash")
                 }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .contentShape(Rectangle())
+            .accessibilityAddTraits(.isButton)
+            .gesture(
+                DragGesture(minimumDistance: 24, coordinateSpace: .global)
                     .onChanged { value in
                         guard !isDismissing else { return }
                         let dx = value.translation.width
                         let dy = value.translation.height
-                        if abs(dx) > 24 && abs(dx) > abs(dy) * 2.0 {
-                            isSwiping = true
+                        if dragDirection == .undetermined {
+                            if abs(dx) > 24 && abs(dx) > abs(dy) * 2.0 {
+                                dragDirection = .horizontal
+                                isSwiping = true
+                            } else if abs(dy) > 12 && abs(dy) >= abs(dx) * 0.8 {
+                                dragDirection = .vertical
+                            }
+                        }
+                        if dragDirection == .horizontal {
                             dragOffset = CGSize(width: dx, height: 0)
-                        } else if abs(dy) >= abs(dx) * 0.8 {
-                            isSwiping = false
-                            dragOffset = .zero
                         }
                     }
                     .onEnded { value in
                         guard !isDismissing else { return }
+                        let endedDirection = dragDirection
+                        dragDirection = .undetermined
+                        lastDragEndTime = Date()
                         let dx = Double(value.translation.width)
                         let dy = Double(value.translation.height)
-                        let shouldClose = abs(dx) >= 115.0 && abs(dx) > abs(dy) * 2.0
+                        let shouldClose = endedDirection == .horizontal &&
+                            abs(dx) >= 115.0 &&
+                            abs(dx) > abs(dy) * 2.0
                         if shouldClose {
                             triggerAnimatedClose(
                                 offsetX: dx >= 0 ? 360 : -360,
@@ -947,11 +966,12 @@ public struct BrowserTabCardView: View {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
                                 dragOffset = .zero
                             }
-                            Task { @MainActor in
-                                isSwiping = false
-                            }
+                            isSwiping = false
                         }
                     }
+                    .exclusively(before: TapGesture().onEnded {
+                        handleSafeSelect()
+                    })
             )
     }
 
@@ -975,84 +995,82 @@ public struct BrowserTabCardView: View {
     }
 
     private func handleSafeSelect() {
-        guard !isDismissing && !isSwiping && abs(dragOffset.width) < 12 else { return }
+        guard !isDismissing,
+              !isSwiping,
+              dragDirection == .undetermined,
+              abs(dragOffset.width) < 12,
+              Date().timeIntervalSince(lastDragEndTime) > 0.25 else { return }
         onSelect()
     }
 
     var cardContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Thumbnail / Preview Body (full height after removing top header)
-            Button(action: handleSafeSelect) {
-                ZStack {
-                    #if canImport(UIKit)
-                    if let previewData, let uiImage = UIImage(data: previewData) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(maxWidth: .infinity, maxHeight: 155)
-                            .clipped()
-                    } else {
-                        placeholderPreview
-                    }
-                    #else
+            ZStack {
+                #if canImport(UIKit)
+                if let previewData, let uiImage = UIImage(data: previewData) {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity, maxHeight: 155)
+                        .clipped()
+                } else {
                     placeholderPreview
-                    #endif
                 }
-                .frame(maxWidth: .infinity, minHeight: 155, maxHeight: 155)
-                .background(tab.isIncognito ? Color.purple.opacity(0.06) : Color.secondary.opacity(0.04))
+                #else
+                placeholderPreview
+                #endif
             }
-            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, minHeight: 155, maxHeight: 155)
+            .background(tab.isIncognito ? Color.purple.opacity(0.06) : Color.secondary.opacity(0.04))
 
             Divider()
 
             // Footer: Webpage title (or custom name), falling back to hostname via tab.displayName
-            Button(action: handleSafeSelect) {
-                HStack(spacing: 6) {
-                    if tab.isIncognito {
-                        Image(systemName: "eyeglasses")
-                            .scaledFont(size: 11, weight: .bold)
-                            .foregroundColor(.purple)
-                    } else {
-                        Image(systemName: "globe")
-                            .scaledFont(size: 11)
-                            .foregroundColor(.blue)
-                    }
-
-                    Text(tab.displayName)
-                        .scaledFont(size: 12, weight: .semibold)
-                        .foregroundColor(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    if tab.customTitle != nil {
-                        Image(systemName: "pencil")
-                            .scaledFont(size: 9)
-                            .foregroundColor(.secondary)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    if tab.isDesktopMode {
-                        Image(systemName: "desktopcomputer")
-                            .scaledFont(size: 10, weight: .bold)
-                            .foregroundColor(.blue)
-                    }
-
-                    if tab.isIncognito {
-                        Text(L10n.tr("Private"))
-                            .scaledFont(size: 8, weight: .bold)
-                            .foregroundColor(.purple)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.purple.opacity(0.16))
-                            .clipShape(Capsule())
-                    }
+            HStack(spacing: 6) {
+                if tab.isIncognito {
+                    Image(systemName: "eyeglasses")
+                        .scaledFont(size: 11, weight: .bold)
+                        .foregroundColor(.purple)
+                } else {
+                    Image(systemName: "globe")
+                        .scaledFont(size: 11)
+                        .foregroundColor(.blue)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(.ultraThinMaterial)
+
+                Text(tab.displayName)
+                    .scaledFont(size: 12, weight: .semibold)
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                if tab.customTitle != nil {
+                    Image(systemName: "pencil")
+                        .scaledFont(size: 9)
+                        .foregroundColor(.secondary)
+                }
+
+                Spacer(minLength: 4)
+
+                if tab.isDesktopMode {
+                    Image(systemName: "desktopcomputer")
+                        .scaledFont(size: 10, weight: .bold)
+                        .foregroundColor(.blue)
+                }
+
+                if tab.isIncognito {
+                    Text(L10n.tr("Private"))
+                        .scaledFont(size: 8, weight: .bold)
+                        .foregroundColor(.purple)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.purple.opacity(0.16))
+                        .clipShape(Capsule())
+                }
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial)
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
