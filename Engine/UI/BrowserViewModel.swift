@@ -1619,13 +1619,13 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         )
     }
 
-    /// Dismisses the tab switcher. Creates a single new normal tab showing the default
-    /// start page only when exiting an empty tab switcher.
+    /// Dismisses the tab switcher. Creates a single new normal blank tab whenever exiting
+    /// the switcher without an active tab (either all tabs closed or active tab closed).
     public func dismissTabSwitcher() {
         pendingUndoExpirationTask?.cancel()
         pendingUndoExpirationTask = nil
         pendingUndoTab = nil
-        if tabManager.tabs.isEmpty {
+        if tabManager.activeTab == nil {
             _ = createNewTab(with: nil, isIncognito: false)
         } else {
             setTabSwitcherVisible(false, reason: "userDismissedSwitcher")

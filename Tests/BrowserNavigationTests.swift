@@ -727,24 +727,24 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertNil(vm.activeTabID)
         XCTAssertTrue(vm.isShowingTabSwitcher)
 
-        // Dismiss switcher with Done -> browser home appears with 4 tabs, activeTabID == nil
+        // Dismiss switcher with Done when activeTab == nil -> creates a real blank 5th tab
         vm.dismissTabSwitcher()
         XCTAssertFalse(vm.isShowingTabSwitcher)
-        XCTAssertEqual(vm.tabs.count, 4)
-        XCTAssertNil(vm.activeTabID)
+        XCTAssertEqual(vm.tabs.count, 5)
+        let blankTabID = vm.activeTabID!
+        XCTAssertNotNil(vm.tabResourceStates[blankTabID])
         XCTAssertNil(vm.pendingUndoTab, "Stale undo banner should be cleared when leaving the tab switcher")
 
-        // Search from home screen creates a fully initialized 5th tab via createNewTab
+        // Search inside that active blank tab navigates it in place (no extra tab created)
         vm.load(url: URL(string: "https://search.example.com")!)
         XCTAssertEqual(vm.tabs.count, 5)
-        let searchedTabID = vm.activeTabID!
-        XCTAssertNotNil(vm.tabResourceStates[searchedTabID])
-        XCTAssertEqual(vm.tabs.first(where: { $0.id == searchedTabID })?.url?.host, "search.example.com")
+        XCTAssertEqual(vm.activeTabID, blankTabID)
+        XCTAssertEqual(vm.tabs.first(where: { $0.id == blankTabID })?.url?.host, "search.example.com")
 
         // Reopen tab switcher and close any tab -> switcher must stay open
         vm.showTabSwitcher()
         XCTAssertTrue(vm.isShowingTabSwitcher)
-        _ = vm.closeTab(searchedTabID)
+        _ = vm.closeTab(blankTabID)
         XCTAssertEqual(vm.tabs.count, 4)
         XCTAssertNil(vm.activeTabID)
         XCTAssertTrue(vm.isShowingTabSwitcher)
