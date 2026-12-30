@@ -207,6 +207,7 @@ public struct BrowserTabSwitcherView: View {
     @FocusState private var isSearchFocused: Bool
     @State private var isControlsHidden: Bool = false
     @State private var lastScrollOffset: CGFloat = 0
+    @State private var hasPositionedInitialScroll: Bool = false
 
     @State private var tabToRename: BrowserTabState? = nil
     @State private var renameText: String = ""
@@ -343,9 +344,13 @@ public struct BrowserTabSwitcherView: View {
                     lastScrollOffset = offset
                 }
                 .onAppear {
+                    guard !hasPositionedInitialScroll else { return }
+                    hasPositionedInitialScroll = true
                     expandActiveTabGroupIfNeeded()
                     if let activeID = viewModel.activeTabID {
-                        DispatchQueue.main.async {
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
                             scrollProxy.scrollTo(activeID, anchor: .center)
                         }
                     }
