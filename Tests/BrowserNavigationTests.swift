@@ -375,11 +375,13 @@ final class BrowserNavigationTests: XCTestCase {
         }
         XCTAssertTrue(vm.isShowingTabSwitcher)
 
-        // Explicit Done on empty switcher creates exactly 1 normal tab and dismisses
+        // Explicit Done when activeTab == nil creates 1 new normal blank tab and dismisses
+        let countBeforeDismiss = vm.tabs.count
         vm.dismissTabSwitcher()
         XCTAssertFalse(vm.isShowingTabSwitcher)
-        XCTAssertEqual(vm.tabs.count, 1)
-        XCTAssertEqual(vm.tabs.first?.isIncognito, false)
+        XCTAssertEqual(vm.tabs.count, countBeforeDismiss + 1)
+        XCTAssertNotNil(vm.activeTabID)
+        XCTAssertEqual(vm.tabs.first(where: { $0.id == vm.activeTabID })?.isIncognito, false)
 
         // Explicit user tap selection dismisses switcher
         let extra = vm.createNewTab(with: URL(string: "https://extra.example.com")!)
