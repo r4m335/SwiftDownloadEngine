@@ -904,6 +904,36 @@ final class BrowserNavigationTests: XCTestCase {
         _ = vm.nextNavigationGeneration(for: tabA, target: URL(string: "https://a3.example.com"))
         XCTAssertNil(vm.errorMessage)
     }
+
+    func testSessionPersistenceRemovesEmptyTabsAndPreservesPopulated() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SessionEmptyTabTest_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let emptyGroup = BrowserTabGroup(title: "Empty Group")
+        let populatedGroup = BrowserTabGroup(title: "Work")
+
+        let emptyNormal = BrowserTabState(title: "New Tab")
+        let emptyGrouped = BrowserTabState(title: "New Tab", groupID: emptyGroup.id)
+        let emptyIncognito = BrowserTabState(isIncognito: true)
+        let webTab = BrowserTabState(url: URL(string: "https://example.com")!, title: "Example", groupID: populatedGroup.id)
+        let renamedToNewTab = BrowserTabState(url: URL(string: "https://docs.example.com")!, title: "Docs", customTitle: "New Tab")
+        let pdfTab = BrowserTabState(pdfDocumentURL: URL(fileURLWithPath: "/tmp/doc.pdf"), pdfTitle: "Report")
+        let historyTab = BrowserTabState(url: URL(string: "about:blank"), canGoBack: true)
+
+        let store = BrowserSessionStore(directoryURL: tempDir)
+        store.saveSession(
+            tabs: [emptyNormal, emptyGrouped, emptyIncognito, webTab, renamedToNewTab, pdfTab, historyTab],
+            groups: [emptyGroup, populatedGroup],
+            activeTabID: emptyNormal.id
+        )
+
+        let loaded = try XCTUnwrap(store.loadSession())
+        XCTAssertEqual(loaded.tabs.map(\.id), [webTab.id, renamedToNewTab.id, pdfTab.id, historyTab.id])
+        XCTAssertEqual(loaded.groups.map(\.id), [populatedGroup.id])
+        XCTAssertEqual(loaded.activeTabID, webTab.id)
+    }
     #endif
     #endif
 }

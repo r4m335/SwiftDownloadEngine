@@ -35,6 +35,18 @@ public struct BrowserTabState: Identifiable, Equatable, Sendable, Codable {
     public var isPDFTab: Bool { pdfDocumentURL != nil }
     public var resolvedPDFPage: Int { max(1, pdfCurrentPage ?? 1) }
 
+    /// True when the tab has no webpage URL, no PDF document, no browsing history,
+    /// and no saved interaction state — determined purely by content/navigation state,
+    /// never by title (so a webpage manually renamed to "New Tab" is preserved).
+    public var isEmptyTab: Bool {
+        if isPDFTab { return false }
+        if canGoBack || canGoForward { return false }
+        if let data = interactionStateData, !data.isEmpty { return false }
+        guard let url else { return true }
+        let raw = url.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return raw.isEmpty || raw == "about:blank"
+    }
+
     public init(
         id: UUID = UUID(),
         url: URL? = nil,

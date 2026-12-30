@@ -82,20 +82,23 @@ public final class BrowserSessionStore {
         self.init(fileURL: directory.appendingPathComponent("lid_browser_session.json"))
     }
 
-    /// Persists the active tabs to disk, strictly filtering out any incognito/ephemeral tabs.
+    /// Persists the active tabs to disk, strictly filtering out any incognito/ephemeral tabs
+    /// and empty home-screen tabs (determined by content/navigation state, not title).
     /// Rotates the previous valid session to a backup file to guarantee zero data loss.
     public func saveSession(tabs: [BrowserTabState], groups: [BrowserTabGroup] = [], activeTabID: UUID?) {
-        // Enforce privacy invariant: private tabs must never be written to persistent storage.
-        let nonIncognito = tabs.filter { !$0.isIncognito }
-        let effectiveActiveID = (activeTabID != nil && nonIncognito.contains(where: { $0.id == activeTabID }))
+        // Enforce privacy invariant & skip empty tabs so relaunch cleans up blank tabs.
+        let persistedTabs = tabs.filter { !$0.isIncognito && !$0.isEmptyTab }
+        let activeGroupIDs = Set(persistedTabs.compactMap(\.groupID))
+        let persistedGroups = groups.filter { activeGroupIDs.contains($0.id) }
+        let effectiveActiveID = (activeTabID != nil && persistedTabs.contains(where: { $0.id == activeTabID }))
             ? activeTabID
-            : nonIncognito.first?.id
+            : persistedTabs.first?.id
 
         let session = BrowserSavedSession(
             schemaVersion: BrowserSavedSession.currentSchemaVersion,
             activeTabID: effectiveActiveID,
-            tabs: nonIncognito,
-            groups: groups,
+            tabs: persistedTabs,
+            groups: persistedGroups,
             savedAt: Date()
         )
 
@@ -116,9 +119,9 @@ public final class BrowserSessionStore {
 
             try DurableStorage.writeAtomically(data, to: fileURL)
             lastPersistenceError = nil
-            if lastLoggedTabCount != nonIncognito.count {
-                lastLoggedTabCount = nonIncognito.count
-                PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Successfully persisted session with \(nonIncognito.count) tabs (schema v\(session.schemaVersion)).")
+            if lastLoggedTabCount != persistedTabs.count {
+                lastLoggedTabCount = persistedTabs.count
+                PipelineLogger.shared.log(stage: .browser, message: "[BrowserSessionStore] Successfully persisted session with \(persistedTabs.count) tabs (schema v\(session.schemaVersion)).")
             }
         } catch {
             lastPersistenceError = error.localizedDescription
@@ -217,7 +220,9 @@ public final class BrowserSessionStore {
     }
 
     private static func processLoadedSession(_ session: BrowserSavedSession) -> BrowserSavedSession {
-        let safeTabs = BrowserSavedSession.sanitizeTabs(session.tabs.filter { !$0.isIncognito })
+        let safeTabs = BrowserSavedSession.sanitizeTabs(session.tabs.filter { !$0.isIncognito && !$0.isEmptyTab })
+        let activeGroupIDs = Set(safeTabs.compactMap(\.groupID))
+        let safeGroups = session.groups.filter { activeGroupIDs.contains($0.id) }
         let safeActiveID = (session.activeTabID != nil && safeTabs.contains(where: { $0.id == session.activeTabID }))
             ? session.activeTabID
             : safeTabs.first?.id
@@ -226,7 +231,7 @@ public final class BrowserSessionStore {
             schemaVersion: session.schemaVersion,
             activeTabID: safeActiveID,
             tabs: safeTabs,
-            groups: session.groups,
+            groups: safeGroups,
             savedAt: session.savedAt
         )
     }
