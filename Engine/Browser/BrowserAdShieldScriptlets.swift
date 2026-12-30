@@ -160,13 +160,14 @@ public enum BrowserAdShieldScriptlets {
                         var style = document.createElement('style');
                         style.id = '__lid_cosmetic_ad_css';
                         style.textContent = [
-                            'ins.adsbygoogle, .adsbygoogle, [data-ad-slot], [data-google-query-id], [data-ad-unit], [data-ad-unit-path], [data-ad-placement], [data-ad-container], [data-dfp-ad], [data-adslot], [id^="div-gpt-ad"],',
-                            '.ad-slot, .ad-placeholder, .ad-unit, .ad-frame, .advertisement-container, .dfp-ad, .gpt-ad,',
+                            'ins.adsbygoogle, .adsbygoogle, [data-ad-slot], [data-google-query-id], [data-ad-unit], [data-ad-unit-path], [data-ad-placement], [data-ad-container], [data-dfp-ad], [data-adslot], [data-ad-name], [data-ad-type], [data-ad-client], [data-ad-format], [id^="div-gpt-ad"],',
+                            '.ad-slot, .ad-placeholder, .ad-unit, .ad-frame, .ad-banner, .ad-leaderboard, .ad-skyscraper, .ad-rectangle, .ad-mpu, .ad-label, .ad-caption, .advert-placeholder, .ad_wrapper, .ad_container, .ad_slot, .ad_unit, .ad_placeholder, .advertisement-container, .dfp-ad, .gpt-ad,',
+                            '[data-testid*="ad-slot"], [data-testid*="ad-banner"], [data-testid*="sponsored-"], [aria-label="Advertisement"], [aria-label="Sponsored"], [aria-label="Sponsored content"],',
                             '.sponsored-content, .sponsored-card, .sponsored-post, .paid-content, .promoted-card, .native-ad,',
                             '.OUTBRAIN, .trc_rbox_container, [id^="taboola-"], .taboola-widget, .mgbox, .mgid-widget, .revcontent-widget,',
                             '.exo-ipp, .exo_wrapper, [id^="exo_"], [data-exo], .popunder,',
                             '[class*="sticky-ad"], [id*="sticky-ad"], [class*="floating-ad"], [id*="floating-ad"], [class*="anchor-ad"], [id*="anchor-ad"], [class*="ad-anchor"], [id*="ad-anchor"],',
-                            'iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[name^="google_ads_iframe"], iframe[id^="google_ads_iframe"], iframe[title="Advertisement"], iframe[aria-label="Advertisement"],',
+                            'iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="adnxs"], iframe[src*="criteo"], iframe[src*="rubiconproject"], iframe[src*="pubmatic"], iframe[src*="openx"], iframe[src*="amazon-adsystem"], iframe[src*="taboola"], iframe[src*="outbrain"], iframe[name^="google_ads_iframe"], iframe[id^="google_ads_iframe"], iframe[title="Advertisement"], iframe[aria-label="Advertisement"],',
                             'iframe[src*="exoclick"], iframe[src*="exosrv"], iframe[src*="realsrv"], iframe[src*="magsrv"],',
                             'iframe[src*="tsyndicate"], iframe[src*="adtng"], iframe[src*="trafficstars"], iframe[src*="juicyads"],',
                             'iframe[src*="adsterra"], iframe[src*="propellerads"], iframe[src*="a-ads"], iframe[src*="bidgear"],',
@@ -411,8 +412,10 @@ public enum BrowserAdShieldScriptlets {
                         var slotSelector = [
                             '[id^="div-gpt-ad"]', '[data-ad-slot]', '[data-google-query-id]', '[data-ad-unit]',
                             '[data-ad-unit-path]', '[data-ad-placement]', '[data-ad-container]', '[data-dfp-ad]',
+                            '[data-ad-name]', '[data-ad-type]', '[data-testid*="ad-slot"]',
                             '.ad-slot', '.ad-placeholder', '.ad-container', '.ad-wrapper', '.ad-unit', '.ad-box',
-                            '.dfp-ad', '.gpt-ad', '.adsbygoogle'
+                            '.ad-banner', '.ad_wrapper', '.ad_container', '.ad_slot', '.ad_unit', '.ad_placeholder',
+                            '.advert-placeholder', '.dfp-ad', '.gpt-ad', '.adsbygoogle'
                         ].join(',');
                         var slots = queryWithin(root, slotSelector);
                         for (var i = 0; i < slots.length; i++) {

@@ -142,6 +142,19 @@ final class AdBlockerShieldTests: XCTestCase {
         XCTAssertTrue(script.contains("lidUserIntentBridge"))
     }
 
+    func testConservativeCosmeticFilteringUsesConfirmedAdSelectorsOnly() {
+        let script = BrowserAdShieldScriptlets.makeScriptSource()
+        XCTAssertTrue(script.contains(".ad-placeholder"))
+        XCTAssertTrue(script.contains(".ad-leaderboard"))
+        XCTAssertTrue(script.contains("[aria-label=\"Advertisement\"]"))
+        XCTAssertTrue(script.contains("iframe[src*=\"criteo\"]"))
+        XCTAssertTrue(script.contains("iframe[src*=\"amazon-adsystem\"]"))
+        XCTAssertTrue(script.contains("collapseEmptyAdSlots"))
+        // Must never include overly broad substring selectors that break legitimate UI
+        XCTAssertFalse(script.contains("[class*=\"ad\"]"))
+        XCTAssertFalse(script.contains("[id*=\"ad\"]"))
+    }
+
     #if canImport(WebKit)
     @MainActor
     func testBuiltInContentRuleListsCompileWithWKContentRuleListStore() async throws {
