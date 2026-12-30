@@ -633,6 +633,43 @@ final class BrowserContentBlockerTests: XCTestCase {
         XCTAssertEqual(allowed, .allowSameTab)
     }
 
+    #if canImport(SwiftUI)
+    @MainActor
+    func testShieldMasterAndPerSiteStateSingleSourceOfTruth() {
+        let vm = BrowserViewModel()
+        vm.load(url: URL(string: "https://example.com")!)
+
+        // All four off -> global off, current site shield inactive
+        vm.setAdBlockerEnabled(false)
+        vm.setTrackerBlockerEnabled(false)
+        vm.setAnnoyanceBlockerEnabled(false)
+        vm.setPopupBlockerEnabled(false)
+        XCTAssertFalse(vm.hasAnyGlobalShieldEnabled)
+        XCTAssertFalse(vm.areAllGlobalShieldsEnabled)
+        XCTAssertFalse(vm.isCurrentSiteShieldActive)
+
+        // Enabling any one filter turns effective state back on (partial)
+        vm.setPopupBlockerEnabled(true)
+        XCTAssertTrue(vm.hasAnyGlobalShieldEnabled)
+        XCTAssertFalse(vm.areAllGlobalShieldsEnabled)
+        XCTAssertTrue(vm.isCurrentSiteShieldActive)
+
+        // Whitelisting current site pauses only that site, not global filters
+        vm.toggleShieldForCurrentSite()
+        XCTAssertTrue(vm.hasAnyGlobalShieldEnabled)
+        XCTAssertTrue(vm.isCurrentSiteWhitelisted)
+        XCTAssertFalse(vm.isCurrentSiteShieldActive)
+
+        // Turning off last active filter disables global shields; re-enabling restores site preference (whitelisted)
+        vm.setPopupBlockerEnabled(false)
+        XCTAssertFalse(vm.hasAnyGlobalShieldEnabled)
+        vm.setAdBlockerEnabled(true)
+        XCTAssertTrue(vm.hasAnyGlobalShieldEnabled)
+        XCTAssertTrue(vm.isCurrentSiteWhitelisted)
+        XCTAssertFalse(vm.isCurrentSiteShieldActive)
+    }
+    #endif
+
     @MainActor
     func testBrowserViewModelRedirectBlocklistAndAllowlistManagement() {
         let vm = BrowserViewModel()

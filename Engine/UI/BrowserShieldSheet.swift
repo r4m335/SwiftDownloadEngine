@@ -27,18 +27,22 @@ public struct BrowserShieldSheet: View {
                             eyebrow: L10n.tr("Current Website"),
                             title: viewModel.currentDomainDisplayName,
                             systemImage: "globe",
-                            tint: viewModel.isCurrentSiteWhitelisted ? .orange : .blue
+                            tint: !viewModel.hasAnyGlobalShieldEnabled ? .secondary : (viewModel.isCurrentSiteWhitelisted ? .orange : .blue)
                         ) {
                             HStack {
-                                Text(viewModel.isCurrentSiteWhitelisted ? "Shields paused for this site" : "Full shield protection enabled")
+                                Text(currentWebsiteStatusText)
                                     .font(.subheadline)
-                                    .foregroundColor(viewModel.isCurrentSiteWhitelisted ? .orange : .secondary)
+                                    .foregroundColor(viewModel.hasAnyGlobalShieldEnabled && viewModel.isCurrentSiteWhitelisted ? .orange : .secondary)
                                 Spacer()
                                 Toggle("", isOn: Binding(
-                                    get: { !viewModel.isCurrentSiteWhitelisted },
-                                    set: { _ in viewModel.toggleShieldForCurrentSite() }
+                                    get: { viewModel.isCurrentSiteShieldActive },
+                                    set: { _ in
+                                        guard viewModel.hasAnyGlobalShieldEnabled else { return }
+                                        viewModel.toggleShieldForCurrentSite()
+                                    }
                                 ))
                                 .labelsHidden()
+                                .disabled(!viewModel.hasAnyGlobalShieldEnabled)
                             }
                             Text(L10n.tr("Whitelisting a website pauses content shields if layout or video streams break."))
                                 .font(.caption)
@@ -255,9 +259,22 @@ public struct BrowserShieldSheet: View {
         }
     }
 
+    private var currentWebsiteStatusText: String {
+        if !viewModel.hasAnyGlobalShieldEnabled {
+            return L10n.tr("Global shields are turned off")
+        }
+        if viewModel.isCurrentSiteWhitelisted {
+            return L10n.tr("Shields paused for this site")
+        }
+        if viewModel.areAllGlobalShieldsEnabled {
+            return L10n.tr("Full shield protection enabled")
+        }
+        return L10n.tr("Partial shield protection enabled")
+    }
+
     private var statusBanner: some View {
         VStack(spacing: 12) {
-            if !viewModel.isAdBlockerEnabled && !viewModel.isTrackerBlockerEnabled && !viewModel.isAnnoyanceBlockerEnabled {
+            if !viewModel.hasAnyGlobalShieldEnabled {
                 ZStack {
                     Circle()
                         .fill(Color.secondary.opacity(0.14))
@@ -292,11 +309,11 @@ public struct BrowserShieldSheet: View {
                     Circle()
                         .fill(Color.blue.opacity(0.16))
                         .frame(width: 68, height: 68)
-                    Image(systemName: "shield.checkered")
+                    Image(systemName: viewModel.areAllGlobalShieldsEnabled ? "shield.checkered" : "shield.lefthalf.filled")
                         .scaledFont(size: 32)
                         .foregroundColor(.blue)
                 }
-                Text(L10n.tr("Shields Active"))
+                Text(L10n.tr(viewModel.areAllGlobalShieldsEnabled ? "Shields Active" : "Partial Shields Active"))
                     .font(.headline)
                 Text(L10n.tr("Blocking intrusive ads, trackers, and annoyance overlays on %@.", String(describing: viewModel.currentDomainDisplayName)))
                     .font(.caption)

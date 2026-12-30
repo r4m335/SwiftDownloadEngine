@@ -248,6 +248,22 @@ extension BrowserViewModel {
 
     // MARK: - Native Content Blocking & Shields (Phase 3 Milestone 3.2)
 
+    /// Single source of truth: true when at least one of the four global shield filters is enabled.
+    public var hasAnyGlobalShieldEnabled: Bool {
+        isAdBlockerEnabled || isTrackerBlockerEnabled || isAnnoyanceBlockerEnabled || isPopupBlockerEnabled
+    }
+
+    /// True when all four global shield filters are enabled.
+    public var areAllGlobalShieldsEnabled: Bool {
+        isAdBlockerEnabled && isTrackerBlockerEnabled && isAnnoyanceBlockerEnabled && isPopupBlockerEnabled
+    }
+
+    /// Effective protection state for the current website: false when all global filters
+    /// are disabled or when the current website is whitelisted.
+    public var isCurrentSiteShieldActive: Bool {
+        hasAnyGlobalShieldEnabled && !isCurrentSiteWhitelisted
+    }
+
     public var isCurrentSiteWhitelisted: Bool {
         guard let host = currentURL?.host else { return false }
         return BrowserDomainMatcher.isDomainWhitelisted(host, in: Array(adBlockerWhitelistedDomains))

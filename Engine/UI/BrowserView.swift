@@ -600,7 +600,7 @@ public struct BrowserView: View {
     }
 
     var shieldIconColor: Color {
-        if !viewModel.isAdBlockerEnabled {
+        if !viewModel.hasAnyGlobalShieldEnabled {
             return .secondary
         }
         if viewModel.isCurrentSiteWhitelisted {
