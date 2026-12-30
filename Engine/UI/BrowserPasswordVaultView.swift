@@ -6,6 +6,7 @@ public struct BrowserPasswordVaultView: View {
     public var onOpenWebsite: ((URL) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var searchText: String = ""
     @State private var selectedFilter: BrowserVaultFilter = .all
     @State private var editingCredential: BrowserSavedCredential?
@@ -63,8 +64,29 @@ public struct BrowserPasswordVaultView: View {
             }
         }
         .task {
-            if !passwordManager.isUnlocked {
-                _ = await passwordManager.authenticate(reason: "Unlock saved passwords")
+            // Always require fresh authentication when opening the Passwords page.
+            passwordManager.lockVault()
+            _ = await passwordManager.authenticate(reason: "Unlock saved passwords")
+        }
+        .onDisappear {
+            editingCredential = nil
+            isAddingCredential = false
+            isShowingGenerator = false
+            passwordManager.lockVault()
+        }
+        .onChange(of: scenePhase) { newPhase in
+            switch newPhase {
+            case .background:
+                editingCredential = nil
+                isAddingCredential = false
+                isShowingGenerator = false
+                passwordManager.handleSceneBackgrounded()
+            case .active:
+                passwordManager.handleSceneForegrounded()
+            case .inactive:
+                break
+            @unknown default:
+                break
             }
         }
         .sheet(isPresented: $isAddingCredential) {
@@ -260,6 +282,7 @@ public struct BrowserPasswordVaultView: View {
             .accessibilityLabel("Copy Password")
 
             Button {
+                guard passwordManager.isUnlocked else { return }
                 editingCredential = cred
             } label: {
                 Image(systemName: "pencil")
@@ -275,22 +298,26 @@ public struct BrowserPasswordVaultView: View {
         .modifier(PasswordVaultGlassCardModifier())
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onTapGesture {
+            guard passwordManager.isUnlocked else { return }
             editingCredential = cred
         }
         .contextMenu {
             Button {
+                guard passwordManager.isUnlocked else { return }
                 passwordManager.copyToClipboard(cred.password, isSensitive: true)
                 showCopied("Password copied (clears in \(Int(passwordManager.clipboardClearDelaySeconds))s)")
             } label: {
                 Label("Copy Password", systemImage: "doc.on.doc")
             }
             Button {
+                guard passwordManager.isUnlocked else { return }
                 editingCredential = cred
             } label: {
                 Label("Edit Credential", systemImage: "pencil")
             }
             Divider()
             Button(role: .destructive) {
+                guard passwordManager.isUnlocked else { return }
                 _ = passwordManager.deleteCredential(id: cred.id)
             } label: {
                 Label("Delete Password", systemImage: "trash")
@@ -319,6 +346,7 @@ public struct BrowserCredentialEditorSheet: View {
     var onOpenWebsite: ((URL) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var websiteName: String = ""
     @State private var urlString: String = "https://"
     @State private var username: String = ""
@@ -556,6 +584,7 @@ public struct BrowserPasswordGeneratorView: View {
     public var onUsePassword: ((String) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var options = BrowserPasswordGeneratorOptions()
     @State private var generatedPassword: String = ""
     @State private var copied: Bool = false

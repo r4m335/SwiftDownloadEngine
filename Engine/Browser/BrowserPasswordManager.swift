@@ -200,13 +200,15 @@ public final class BrowserPasswordManager: ObservableObject {
                 return false
             }
         } else {
-            // Device/simulator without biometrics or passcode configured
-            isUnlocked = true
-            return true
+            // Fail closed when neither biometrics nor a device passcode is configured/available.
+            lastAuthError = authError?.localizedDescription ?? "Biometric or passcode authentication is unavailable on this device."
+            isUnlocked = false
+            return false
         }
         #else
-        isUnlocked = true
-        return true
+        lastAuthError = "Authentication is unavailable on this platform."
+        isUnlocked = false
+        return false
         #endif
     }
 

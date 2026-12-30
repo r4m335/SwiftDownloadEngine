@@ -63,6 +63,8 @@
     <string>LID Download Manager requires photo library access to save downloaded images and videos to your Camera Roll.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>LID Download Manager uses your local network to access websites, files and media hosted on devices you choose to connect to.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>LID Download Manager uses Face ID to protect and unlock your saved passwords.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoadsInWebContent</key>
