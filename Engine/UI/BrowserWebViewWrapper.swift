@@ -82,6 +82,39 @@ import AppKit
 #if canImport(UIKit)
 public final class BrowserContainerView: UIView {
     var currentWebView: WKWebView?
+    #if os(iOS)
+    private var parentCloseEdgePan: UIScreenEdgePanGestureRecognizer?
+    var shouldAllowParentCloseEdgeSwipe: (() -> Bool)?
+    var onParentCloseEdgeSwipe: (() -> Void)?
+
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        installParentCloseEdgePanIfNeeded()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        installParentCloseEdgePanIfNeeded()
+    }
+
+    private func installParentCloseEdgePanIfNeeded() {
+        guard parentCloseEdgePan == nil else { return }
+        let recognizer = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleParentCloseEdgePan(_:)))
+        recognizer.edges = .left
+        recognizer.delegate = self
+        addGestureRecognizer(recognizer)
+        parentCloseEdgePan = recognizer
+    }
+
+    @objc private func handleParentCloseEdgePan(_ recognizer: UIScreenEdgePanGestureRecognizer) {
+        guard recognizer.state == .ended else { return }
+        let translationX = recognizer.translation(in: self).x
+        let velocityX = recognizer.velocity(in: self).x
+        if translationX >= 70 || velocityX >= 300 {
+            onParentCloseEdgeSwipe?()
+        }
+    }
+    #endif
 
     public func setWebView(_ webView: WKWebView) {
         if currentWebView === webView { return }
@@ -97,6 +130,24 @@ public final class BrowserContainerView: UIView {
         ])
     }
 }
+
+#if os(iOS)
+extension BrowserContainerView: UIGestureRecognizerDelegate {
+    public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === parentCloseEdgePan {
+            return shouldAllowParentCloseEdgeSwipe?() ?? false
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    public func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        return gestureRecognizer === parentCloseEdgePan
+    }
+}
+#endif
 
 public struct PlatformWebView: UIViewRepresentable {
     @ObservedObject public var viewModel: BrowserViewModel
@@ -115,6 +166,7 @@ public struct PlatformWebView: UIViewRepresentable {
         let container = BrowserContainerView()
         let webView = viewModel.webViewSession(for: tabID).webView
         container.setWebView(webView)
+        configureEdgeSwipe(on: container, for: webView)
         viewModel.attachWebView(webView, for: tabID)
         viewModel.ensureRestoredTabLoaded(for: tabID)
         return container
@@ -123,7 +175,32 @@ public struct PlatformWebView: UIViewRepresentable {
     public func updateUIView(_ uiView: BrowserContainerView, context: Context) {
         let webView = viewModel.webViewSession(for: tabID).webView
         uiView.setWebView(webView)
+        configureEdgeSwipe(on: uiView, for: webView)
         viewModel.attachWebView(webView, for: tabID)
+    }
+
+    private func configureEdgeSwipe(on container: BrowserContainerView, for webView: WKWebView) {
+        #if os(iOS)
+        let vm = viewModel
+        let currentTabID = tabID
+        container.shouldAllowParentCloseEdgeSwipe = { [weak vm, weak webView] in
+            guard let vm,
+                  !vm.isShowingTabSwitcher,
+                  let webView,
+                  !webView.canGoBack,
+                  let tab = vm.tabs.first(where: { $0.id == currentTabID }),
+                  let parentID = tab.parentTabID,
+                  parentID != currentTabID,
+                  vm.tabs.contains(where: { $0.id == parentID }) else {
+                return false
+            }
+            return true
+        }
+        container.onParentCloseEdgeSwipe = { [weak vm] in
+            guard let vm, !vm.isShowingTabSwitcher else { return }
+            _ = vm.handleBackNavigationOrCloseToParent(tabID: currentTabID)
+        }
+        #endif
     }
 }
 #elseif canImport(AppKit)
