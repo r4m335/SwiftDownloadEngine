@@ -1618,7 +1618,8 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             isPopupBlockerEnabled: isPopupBlockerEnabled,
             originChain: originChain,
             redirectBlockedDomains: redirectBlockedDomains,
-            redirectAllowedDomains: redirectAllowedDomains
+            redirectAllowedDomains: redirectAllowedDomains,
+            activeNavigationTarget: activeNavigationTarget
         )
 
         if isMainFrame {

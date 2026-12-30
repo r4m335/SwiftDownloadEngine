@@ -1353,6 +1353,17 @@ public enum BrowserPopupPolicyEvaluator {
         return .promptConfirmation(reason: .automaticWindowOpen, isSuspicious: false)
     }
 
+    /// Named mirrors of Apple's `WKNavigationType` raw values.
+    /// In WebKit, `.other` (JS redirects, meta refreshes, HTTP 3xx) is `-1`, NOT `5`.
+    public enum BrowserWKNavigationType: Int, Sendable {
+        case other = -1
+        case linkActivated = 0
+        case formSubmitted = 1
+        case backForward = 2
+        case reload = 3
+        case formResubmitted = 4
+    }
+
     /// Evaluates navigation requests inside `decidePolicyFor navigationAction`.
     public static func evaluateNavigation(
         destinationURL: URL,
@@ -1362,7 +1373,8 @@ public enum BrowserPopupPolicyEvaluator {
         isPopupBlockerEnabled: Bool,
         originChain: Set<String> = [],
         redirectBlockedDomains: [String] = [],
-        redirectAllowedDomains: [String] = []
+        redirectAllowedDomains: [String] = [],
+        activeNavigationTarget: URL? = nil
     ) -> BrowserNavigationDecision {
         let scheme = destinationURL.scheme?.lowercased() ?? ""
         let target = redirectTargetIdentifier(for: destinationURL)
@@ -1380,7 +1392,7 @@ public enum BrowserPopupPolicyEvaluator {
         }
 
         // 2. User-initiated link click (navigationType == 0 is .linkActivated)
-        if navigationType == 0 {
+        if navigationType == BrowserWKNavigationType.linkActivated.rawValue {
             if isPopupBlockerEnabled {
                 if BrowserDomainMatcher.isDomainWhitelisted(target, in: redirectBlockedDomains) ||
                     isKnownAdOrPopunderDomain(host: destinationURL.host) {
@@ -1402,8 +1414,21 @@ public enum BrowserPopupPolicyEvaluator {
             return .allowSameTab
         }
 
-        // 3. User form submission (1/2), Back/Forward (2), or Reload (3)
-        if navigationType != 5 { // 5 is .other (script redirects, meta refreshes, HTTP 3xx)
+        // 3. Back/Forward (2), Reload (3), or form resubmission (4) -> allow normally.
+        //    `.other` (-1) is WebKit's real raw value for JS redirects, meta refreshes, and HTTP 3xx.
+        //    Also inspect cross-domain `.other` (-1) and legacy `5` values so all automatic redirects
+        //    pass through steps 4–9 below.
+        let navKind = BrowserWKNavigationType(rawValue: navigationType)
+        if navKind == .backForward || navKind == .reload || navKind == .formSubmitted || navKind == .formResubmitted {
+            return .allowSameTab
+        }
+        guard navKind == .other else {
+            return .allowSameTab
+        }
+
+        // 3.5. Explicit user-initiated address bar navigation target (same-site match)
+        if let activeNavigationTarget,
+           isSameSite(currentURL: activeNavigationTarget, destinationURL: destinationURL) {
             return .allowSameTab
         }
 

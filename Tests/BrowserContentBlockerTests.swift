@@ -423,11 +423,33 @@ final class BrowserContentBlockerTests: XCTestCase {
         let decision = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://different-destination.com")!,
             currentURL: URL(string: "https://origin.com")!,
-            navigationType: 5, // other
+            navigationType: -1, // WKNavigationType.other
             isTargetFrameNil: false,
             isPopupBlockerEnabled: true
         )
         XCTAssertEqual(decision, .promptConfirmation(reason: .automaticCrossDomainRedirect, isSuspicious: false))
+
+        // Real-world chain: newly opened same-domain subdomain redirecting via navType=-1 to unrelated domain
+        let chainDecision = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: URL(string: "https://unrelated-redirect.example/landing")!,
+            currentURL: URL(string: "https://api.source.example/go")!,
+            navigationType: BrowserPopupPolicyEvaluator.BrowserWKNavigationType.other.rawValue,
+            isTargetFrameNil: false,
+            isPopupBlockerEnabled: true
+        )
+        XCTAssertEqual(chainDecision, .promptConfirmation(reason: .automaticCrossDomainRedirect, isSuspicious: false))
+
+        // Explicit user-initiated address bar navigation to a new site is allowed
+        let addressBarTarget = URL(string: "https://wikipedia.org")!
+        let userNav = BrowserPopupPolicyEvaluator.evaluateNavigation(
+            destinationURL: URL(string: "https://en.wikipedia.org/wiki/Main_Page")!,
+            currentURL: URL(string: "https://duckduckgo.com")!,
+            navigationType: BrowserPopupPolicyEvaluator.BrowserWKNavigationType.other.rawValue,
+            isTargetFrameNil: false,
+            isPopupBlockerEnabled: true,
+            activeNavigationTarget: addressBarTarget
+        )
+        XCTAssertEqual(userNav, .allowSameTab)
     }
 
     func testEvaluateNavigation_SameSiteRedirectAllowed() {
@@ -435,7 +457,7 @@ final class BrowserContentBlockerTests: XCTestCase {
         let sameDomain = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://origin.com/login")!,
             currentURL: URL(string: "https://origin.com/home")!,
-            navigationType: 5,
+            navigationType: -1,
             isTargetFrameNil: false,
             isPopupBlockerEnabled: true
         )
@@ -445,7 +467,7 @@ final class BrowserContentBlockerTests: XCTestCase {
         let subToMain = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://origin.com/dashboard")!,
             currentURL: URL(string: "https://auth.origin.com/callback")!,
-            navigationType: 5,
+            navigationType: -1,
             isTargetFrameNil: false,
             isPopupBlockerEnabled: true
         )
@@ -458,7 +480,7 @@ final class BrowserContentBlockerTests: XCTestCase {
         let decision = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://myapp.com/oauth/complete")!,
             currentURL: URL(string: "https://accounts.google.com/signin")!,
-            navigationType: 5, // other
+            navigationType: -1, // WKNavigationType.other
             isTargetFrameNil: false,
             isPopupBlockerEnabled: true,
             originChain: originChain
@@ -470,7 +492,7 @@ final class BrowserContentBlockerTests: XCTestCase {
         let decision = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://adservice.google.com/ads")!,
             currentURL: URL(string: "https://news.com")!,
-            navigationType: 5,
+            navigationType: -1,
             isTargetFrameNil: false,
             isPopupBlockerEnabled: true
         )
@@ -492,7 +514,7 @@ final class BrowserContentBlockerTests: XCTestCase {
         let suspiciousScheme = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "itms-appss://apps.apple.com/app/id123")!,
             currentURL: URL(string: "https://news.com")!,
-            navigationType: 5,
+            navigationType: -1,
             isTargetFrameNil: false,
             isPopupBlockerEnabled: true
         )
@@ -591,7 +613,7 @@ final class BrowserContentBlockerTests: XCTestCase {
         let blocked = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://sub.blocked-target.com/landing")!,
             currentURL: URL(string: "https://origin.com")!,
-            navigationType: 5,
+            navigationType: -1,
             isTargetFrameNil: false,
             isPopupBlockerEnabled: true,
             redirectBlockedDomains: ["blocked-target.com"],
@@ -602,7 +624,7 @@ final class BrowserContentBlockerTests: XCTestCase {
         let allowed = BrowserPopupPolicyEvaluator.evaluateNavigation(
             destinationURL: URL(string: "https://sub.allowed-target.com/auth")!,
             currentURL: URL(string: "https://origin.com")!,
-            navigationType: 5,
+            navigationType: -1,
             isTargetFrameNil: false,
             isPopupBlockerEnabled: true,
             redirectBlockedDomains: [],
