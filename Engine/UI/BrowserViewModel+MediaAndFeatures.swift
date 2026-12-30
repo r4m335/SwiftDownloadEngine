@@ -914,9 +914,10 @@ extension BrowserViewModel {
         if let existingID = tabManager.activeTabID {
             targetTabID = existingID
         } else {
-            // Unify with createNewTab so searching from the home screen with no active tab
-            // initializes resource state, display mode, tab access, and eviction identically.
-            targetTabID = createNewTab(with: url)
+            // Unify with createNewTab(with: nil) so searching from the home screen with no active tab
+            // initializes resource state, display mode, tab access, and eviction identically
+            // while letting the rest of load(url:) perform navigation exactly once.
+            targetTabID = createNewTab(with: nil)
         }
         cancelInFlightProbes(for: targetTabID)
         resetMediaDiscovery(for: targetTabID)
