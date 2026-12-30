@@ -844,6 +844,66 @@ final class BrowserNavigationTests: XCTestCase {
         )
         XCTAssertNil(script, "Credential fill must be cancelled if the page origin changes during authentication")
     }
+
+    @MainActor
+    func testTransientDocumentPromptsIsolatedAcrossTabsNavigationAndClose() {
+        let vm = BrowserViewModel()
+        let tabA = vm.createNewTab(with: URL(string: "https://a.example.com")!)
+        let tabB = vm.createNewTab(with: URL(string: "https://b.example.com")!)
+
+        // Background tabA must NOT present a redirect prompt while tabB is active
+        vm.promptRedirectConfirmation(
+            destinationURL: URL(string: "https://popup.example.com")!,
+            originURL: URL(string: "https://a.example.com"),
+            sourceTabID: tabA,
+            reason: .automaticWindowOpen,
+            isSuspicious: false
+        )
+        XCTAssertNil(vm.redirectPrompt)
+
+        // Active tabB prompt is allowed
+        vm.promptRedirectConfirmation(
+            destinationURL: URL(string: "https://popup-b.example.com")!,
+            originURL: URL(string: "https://b.example.com"),
+            sourceTabID: tabB,
+            reason: .automaticWindowOpen,
+            isSuspicious: false
+        )
+        XCTAssertNotNil(vm.redirectPrompt)
+
+        // Populate transient webpage state on tabB
+        vm.errorMessage = "Load failed"
+        vm.isShowingFindInPage = true
+        vm.findInPageQuery = "hello"
+        vm.readerFeedbackBanner = "Reader active"
+        vm.isShowingReaderMode = true
+        vm.isShowingPasswordGeneratorSheet = true
+        vm.isShowingPDFExportSheet = true
+        vm.externalAppAlertMessage = "External app"
+
+        // Background navigation on tabA must NOT clear active tabB's state
+        _ = vm.nextNavigationGeneration(for: tabA, target: URL(string: "https://a2.example.com"))
+        XCTAssertEqual(vm.errorMessage, "Load failed")
+        XCTAssertEqual(vm.findInPageQuery, "hello")
+        XCTAssertNotNil(vm.redirectPrompt)
+
+        // Switching to tabA clears all transient webpage prompts from tabB
+        _ = vm.selectTab(tabA, dismissSwitcher: false)
+        XCTAssertNil(vm.errorMessage)
+        XCTAssertFalse(vm.isShowingFindInPage)
+        XCTAssertEqual(vm.findInPageQuery, "")
+        XCTAssertNil(vm.readerFeedbackBanner)
+        XCTAssertFalse(vm.isShowingReaderMode)
+        XCTAssertFalse(vm.isShowingPasswordGeneratorSheet)
+        XCTAssertFalse(vm.isShowingPDFExportSheet)
+        XCTAssertNil(vm.externalAppAlertMessage)
+        XCTAssertNil(vm.redirectPrompt)
+
+        // Active navigation on tabA clears tabA's transient prompt
+        vm.errorMessage = "Error on A"
+        _ = vm.nextNavigationGeneration(for: tabA, target: URL(string: "https://a3.example.com"))
+        XCTAssertNil(vm.errorMessage)
+    }
     #endif
     #endif
 }

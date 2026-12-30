@@ -1633,7 +1633,16 @@ extension BrowserViewModel {
 
     public func fillGeneratedPassword(_ password: String) async -> Bool {
         #if canImport(WebKit)
-        guard let webView else { return false }
+        guard let tabID = activeTabID,
+              let webView else { return false }
+        let capturedGen = currentNavigationGeneration(for: tabID)
+        let capturedURL = webView.url
+        guard activeTabID == tabID,
+              self.webView === webView,
+              currentNavigationGeneration(for: tabID) == capturedGen,
+              webView.url == capturedURL else {
+            return false
+        }
         return await autoFillCoordinator.fillGeneratedPassword(password, in: webView)
         #else
         return false

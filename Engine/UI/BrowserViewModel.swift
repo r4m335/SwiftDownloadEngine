@@ -95,6 +95,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
 
     private var pendingUndoExpirationTask: Task<Void, Never>?
     private var challengeActiveTabIDs: Set<UUID> = []
+    private var lastSyncedActiveTabID: UUID?
 
     public func markChallengeActive(_ tabID: UUID?) {
         guard let tabID else { return }
@@ -654,6 +655,7 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         autoFillCoordinator.resetForNavigation(tabID: tabID, generation: next)
         if tabID == activeTabID {
             syncAutoFillState()
+            clearTransientDocumentPrompts()
         }
         return next
     }
@@ -1053,6 +1055,8 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             syncTranslationState()
             autoFillCoordinator.activateTab(nil)
             syncAutoFillState()
+            clearTransientDocumentPrompts()
+            lastSyncedActiveTabID = nil
             return
         }
 
@@ -1076,14 +1080,39 @@ public final class BrowserViewModel: NSObject, ObservableObject {
             webView = nil
         }
         #endif
+        if activeTab.url == nil || lastSyncedActiveTabID != activeTabID {
+            clearTransientDocumentPrompts()
+        }
         if activeTab.url == nil {
             translationManager.resetForNavigation(tabID: activeTabID)
             autoFillCoordinator.resetForNavigation(tabID: activeTabID)
         }
+        lastSyncedActiveTabID = activeTabID
         translationManager.activateTab(activeTabID)
         syncTranslationState()
         autoFillCoordinator.activateTab(activeTabID)
         syncAutoFillState()
+    }
+
+    /// Clears webpage-scoped transient prompts, sheets, Reader Mode, Find in Page, and error banners
+    /// without affecting shared global state (downloads, bookmarks, reading list, settings, passwords).
+    public func clearTransientDocumentPrompts() {
+        isShowingPasswordGeneratorSheet = false
+        isShowingPDFExportSheet = false
+        redirectPrompt = nil
+        certificateWarningPrompt = nil
+        suspiciousDownloadPrompt = nil
+        permissionPrompt = nil
+        externalAppAlertMessage = nil
+        isShowingReaderMode = false
+        readerArticle = nil
+        isExtractingReaderArticle = false
+        readerFeedbackBanner = nil
+        isShowingFindInPage = false
+        findInPageQuery = ""
+        findInPageResult = BrowserFindInPageResult()
+        findInPageGeneration &+= 1
+        errorMessage = nil
     }
 
     func syncAutoFillState() {
@@ -1749,6 +1778,9 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         mediaCandidateCatalogs.removeValue(forKey: id)
         translationManager.removeTab(id)
         autoFillCoordinator.removeTab(id)
+        if redirectPrompt?.sourceTabID == id || id == activeTabID {
+            clearTransientDocumentPrompts()
+        }
         let replacement = tabManager.closeTab(id)
         if isIncognito, !tabManager.tabs.contains(where: \.isIncognito) {
             incognitoWebsiteDisplayOverrides.removeAll()
@@ -1935,6 +1967,10 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         reason: BrowserRedirectReason,
         isSuspicious: Bool
     ) {
+        // Never display a background tab's redirect confirmation over the active tab.
+        if let sourceTabID, let activeTabID, sourceTabID != activeTabID {
+            return
+        }
         self.redirectPrompt = BrowserRedirectPrompt(
             destinationURL: destinationURL,
             originURL: originURL,
