@@ -536,12 +536,13 @@ final class BrowserContentBlockerTests: XCTestCase {
         XCTAssertFalse(vm.isCurrentSiteWhitelisted)
         XCTAssertEqual(vm.currentDomainDisplayName, "testsite.com")
 
-        // Whitelist current site
+        // Whitelist current site (per-tab override, must not mutate global whitelist)
         vm.toggleShieldForCurrentSite()
         XCTAssertTrue(vm.isCurrentSiteWhitelisted)
-        XCTAssertTrue(vm.adBlockerWhitelistedDomains.contains("testsite.com"))
+        XCTAssertTrue(vm.tabs.first(where: { $0.id == vm.activeTabID })?.shieldDisabledDomains.contains("testsite.com") == true)
+        XCTAssertFalse(vm.adBlockerWhitelistedDomains.contains("testsite.com"))
 
-        // Subdomain inherits whitelist
+        // Subdomain inherits whitelist within the same tab
         vm.currentURL = URL(string: "https://sub.testsite.com/other")!
         XCTAssertTrue(vm.isCurrentSiteWhitelisted)
 
@@ -549,7 +550,7 @@ final class BrowserContentBlockerTests: XCTestCase {
         vm.currentURL = URL(string: "https://www.testsite.com/video")!
         vm.toggleShieldForCurrentSite()
         XCTAssertFalse(vm.isCurrentSiteWhitelisted)
-        XCTAssertFalse(vm.adBlockerWhitelistedDomains.contains("testsite.com"))
+        XCTAssertFalse(vm.tabs.first(where: { $0.id == vm.activeTabID })?.shieldDisabledDomains.contains("testsite.com") == true)
 
         // Disable ad blocker globally
         vm.setAdBlockerEnabled(false)

@@ -922,7 +922,7 @@ final class BrowserNavigationTests: XCTestCase {
         let pdfTab = BrowserTabState(pdfDocumentURL: URL(fileURLWithPath: "/tmp/doc.pdf"), pdfTitle: "Report")
         let historyTab = BrowserTabState(url: URL(string: "about:blank"), canGoBack: true)
 
-        let store = BrowserSessionStore(directoryURL: tempDir)
+        let store = BrowserSessionStore(directory: tempDir)
         store.saveSession(
             tabs: [emptyNormal, emptyGrouped, emptyIncognito, webTab, renamedToNewTab, pdfTab, historyTab],
             groups: [emptyGroup, populatedGroup],
