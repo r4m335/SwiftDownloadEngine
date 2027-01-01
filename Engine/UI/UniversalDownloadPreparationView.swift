@@ -1,5 +1,8 @@
 #if canImport(SwiftUI)
 import SwiftUI
+#if canImport(PDFKit)
+import PDFKit
+#endif
 
 /// Universal single-item download preparation screen used across Browser, Downloader,
 /// Media, HLS, DASH, and expired-link recovery entry points.
@@ -13,6 +16,8 @@ public struct UniversalDownloadPreparationView: View {
     @State private var isAdvancedExpanded: Bool = false
     @State private var isSubmitting: Bool = false
     @State private var errorMessage: String?
+    @State private var isShowingPreviewSheet: Bool = false
+    @State private var isPreviewFullScreen: Bool = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -206,6 +211,45 @@ public struct UniversalDownloadPreparationView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
+                .onChange(of: editableURLText) { _ in
+                    // Invalidate any open preview when the user changes the URL.
+                    if isShowingPreviewSheet {
+                        isShowingPreviewSheet = false
+                        isPreviewFullScreen = false
+                    }
+                }
+                .sheet(isPresented: $isShowingPreviewSheet) {
+                    DownloadPreparationPreviewSheet(
+                        route: currentPreviewRoute,
+                        request: preparedRequestSnapshot(),
+                        isFullScreen: $isPreviewFullScreen,
+                        onPlayOnline: {
+                            isShowingPreviewSheet = false
+                            onPreview?(currentPreviewRoute, preparedRequestSnapshot())
+                        },
+                        onDownload: {
+                            isShowingPreviewSheet = false
+                            Task { await submit() }
+                        }
+                    )
+                }
+                #if os(iOS)
+                .fullScreenCover(isPresented: $isPreviewFullScreen) {
+                    DownloadPreparationPreviewSheet(
+                        route: currentPreviewRoute,
+                        request: preparedRequestSnapshot(),
+                        isFullScreen: $isPreviewFullScreen,
+                        onPlayOnline: {
+                            isPreviewFullScreen = false
+                            onPreview?(currentPreviewRoute, preparedRequestSnapshot())
+                        },
+                        onDownload: {
+                            isPreviewFullScreen = false
+                            Task { await submit() }
+                        }
+                    )
+                }
+                #endif
                 bottomActionBar
             }
             .navigationTitle(navigationTitleText)
@@ -280,22 +324,37 @@ public struct UniversalDownloadPreparationView: View {
             }
 
             VStack(spacing: 6) {
-                Button {
-                    onPreview?(previewRoute, preparedRequestSnapshot())
-                } label: {
-                    Label(previewRoute.buttonTitle, systemImage: previewRoute.systemImage)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(previewRoute.isAvailable ? .primary : .secondary)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 9)
-                        .background(Color.primary.opacity(previewRoute.isAvailable ? 0.08 : 0.04), in: Capsule())
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
-                        )
+                HStack(spacing: 10) {
+                    Button {
+                        isShowingPreviewSheet = true
+                    } label: {
+                        Label(previewRoute.buttonTitle, systemImage: "eye")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.primary)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    if previewRoute.isPlayableMedia {
+                        Button {
+                            onPreview?(previewRoute, preparedRequestSnapshot())
+                        } label: {
+                            Label(L10n.tr("Play Online"), systemImage: "play.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 9)
+                                .background(Color.green.opacity(0.9), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(!previewRoute.isAvailable)
 
                 if let reason = previewRoute.unavailableReason {
                     Text(reason)
@@ -651,20 +710,36 @@ public struct UniversalDownloadPreparationView: View {
 
     private var bottomActionBar: some View {
         let previewRoute = currentPreviewRoute
-        return HStack(spacing: 12) {
-            // Secondary: Preview
+        return HStack(spacing: 10) {
+            // Secondary: In-sheet Preview (never leaves Add Download page)
             Button {
-                onPreview?(previewRoute, preparedRequestSnapshot())
+                isShowingPreviewSheet = true
             } label: {
-                Label(L10n.tr("Preview"), systemImage: previewRoute.systemImage)
+                Label(L10n.tr("Preview"), systemImage: "eye")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .foregroundColor(previewRoute.isAvailable ? .primary : .secondary)
-                    .background(Color.primary.opacity(previewRoute.isAvailable ? 0.08 : 0.04), in: Capsule())
+                    .foregroundColor(.primary)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(!previewRoute.isAvailable || isSubmitting)
+            .disabled(isSubmitting)
+
+            // Contextual: Play Online (only for playable video/audio/HLS/DASH resources)
+            if previewRoute.isPlayableMedia {
+                Button {
+                    onPreview?(previewRoute, preparedRequestSnapshot())
+                } label: {
+                    Label(L10n.tr("Play Online"), systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .foregroundColor(.white)
+                        .background(Color.green.opacity(0.9), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(isSubmitting)
+            }
 
             // Primary: Download / Existing / Update Link
             if let match = currentMatch, case .downloading = match.status, !isUpdateLinkMode {
@@ -800,4 +875,367 @@ private struct PreparationGlassCardModifier: ViewModifier {
             .shadow(color: Color.black.opacity(0.08), radius: 10, x: 0, y: 4)
     }
 }
+
+// MARK: - In-Sheet Context-Aware File Preview
+
+private struct DownloadPreparationPreviewSheet: View {
+    let route: DownloadPreviewRoute
+    let request: DownloadPreparationRequest
+    @Binding var isFullScreen: Bool
+    let onPlayOnline: () -> Void
+    let onDownload: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var textSnippet: String?
+    @State private var pdfTempURL: URL?
+    @State private var isLoadingPreview: Bool = false
+    @State private var previewError: String?
+    @State private var imageScale: CGFloat = 1.0
+    @State private var loadTask: Task<Void, Never>?
+
+    private var canExpandFullScreen: Bool {
+        switch route {
+        case .image, .pdf, .document:
+            return true
+        case .audio, .video, .hls, .dash, .archive, .unavailable:
+            return false
+        }
+    }
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+
+                VStack(spacing: 12) {
+                    previewBody
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    actionBar
+                }
+                .padding(16)
+            }
+            .navigationTitle(request.resolvedFilename)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.tr("Close")) {
+                        isFullScreen = false
+                        dismiss()
+                    }
+                }
+                #if os(iOS)
+                if canExpandFullScreen {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            let next = !isFullScreen
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                isFullScreen = next
+                            }
+                        } label: {
+                            Image(systemName: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        }
+                        .accessibilityLabel(isFullScreen ? "Exit Full Screen" : "Expand Preview")
+                    }
+                }
+                #endif
+            }
+        }
+        .onAppear { startPartialPreviewIfNeeded() }
+        .onDisappear { cleanup() }
+    }
+
+    @ViewBuilder
+    private var previewBody: some View {
+        switch route {
+        case .image(let url):
+            imagePreview(url: url)
+
+        case .pdf:
+            if isLoadingPreview {
+                loadingCard(label: L10n.tr("Loading PDF preview…"))
+            } else if let pdfTempURL {
+                #if canImport(PDFKit)
+                PreparationPDFKitPreview(url: pdfTempURL)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .modifier(PreparationGlassCardModifier())
+                #else
+                metadataCard(icon: "doc.richtext", subtitle: L10n.tr("PDF preview is unavailable on this platform."))
+                #endif
+            } else {
+                metadataCard(icon: "doc.richtext", subtitle: previewError ?? L10n.tr("PDF preview unavailable. You can still download this file."))
+            }
+
+        case .document:
+            if isLoadingPreview {
+                loadingCard(label: L10n.tr("Loading text preview…"))
+            } else if let textSnippet {
+                ScrollView {
+                    Text(textSnippet)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundColor(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .textSelection(.enabled)
+                }
+                .modifier(PreparationGlassCardModifier())
+            } else {
+                metadataCard(icon: "doc.text", subtitle: previewError ?? L10n.tr("Document preview unavailable. Download to open the full file."))
+            }
+
+        case .video, .hls, .dash:
+            metadataCard(
+                icon: "play.rectangle.fill",
+                subtitle: L10n.tr("Tap Play Online to stream with your browser cookies and headers, without downloading the file first.")
+            )
+
+        case .audio:
+            metadataCard(
+                icon: "waveform",
+                subtitle: L10n.tr("Tap Play Online to listen immediately without downloading the file first.")
+            )
+
+        case .archive:
+            metadataCard(
+                icon: "doc.zipper",
+                subtitle: L10n.tr("Archive contents preview is unavailable before download. Download to inspect inside Files.")
+            )
+
+        case .unavailable(let reason):
+            metadataCard(icon: "doc", subtitle: reason)
+        }
+    }
+
+    private func imagePreview(url: URL) -> some View {
+        ScrollView([.horizontal, .vertical]) {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .empty:
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 240)
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .scaleEffect(imageScale)
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { value in
+                                    imageScale = max(1.0, min(4.0, value))
+                                }
+                        )
+                case .failure:
+                    metadataCard(icon: "photo", subtitle: L10n.tr("Unable to load image preview."))
+                @unknown default:
+                    EmptyView()
+                }
+            }
+            .padding(8)
+        }
+        .modifier(PreparationGlassCardModifier())
+    }
+
+    private func loadingCard(label: String) -> some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            Text(label)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(PreparationGlassCardModifier())
+    }
+
+    private func metadataCard(icon: String, subtitle: String) -> some View {
+        VStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(Color.accentColor.opacity(0.14))
+                    .frame(width: 72, height: 72)
+                Image(systemName: icon)
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundColor(.accentColor)
+            }
+            Text(request.resolvedFilename)
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+            HStack(spacing: 8) {
+                Text(request.detectedExtension.isEmpty ? L10n.tr("File") : request.detectedExtension.uppercased())
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.08), in: Capsule())
+                if let host = request.effectiveURL?.host {
+                    Text(host)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                if request.sizeEstimate.bytes != nil {
+                    Text("·")
+                        .foregroundColor(.secondary)
+                    Text(request.sizeEstimate.displayText)
+                        .font(.caption.weight(.medium))
+                }
+            }
+            if let mime = request.mimeType, !mime.isEmpty {
+                Text(mime)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            Text(subtitle)
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(PreparationGlassCardModifier())
+    }
+
+    private var actionBar: some View {
+        HStack(spacing: 10) {
+            if route.isPlayableMedia {
+                Button(action: onPlayOnline) {
+                    Label(L10n.tr("Play Online"), systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.green.opacity(0.9), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button(action: onDownload) {
+                Label(L10n.tr("Download"), systemImage: "arrow.down.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.accentColor, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .liquidGlassCapsule()
+    }
+
+    private func startPartialPreviewIfNeeded() {
+        loadTask?.cancel()
+        let previewableTextExts: Set<String> = ["txt", "md", "csv", "json", "xml", "html", "htm", "log", "swift", "js", "ts", "py", "css", "yml", "yaml"]
+        let ext = request.detectedExtension.lowercased()
+
+        switch route {
+        case .document(let url) where previewableTextExts.contains(ext):
+            isLoadingPreview = true
+            previewError = nil
+            loadTask = Task {
+                defer { isLoadingPreview = false }
+                var req = URLRequest(url: url, timeoutInterval: 12)
+                req.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
+                applyRequestHeaders(to: &req)
+                do {
+                    let (data, _) = try await URLSession.shared.data(for: req)
+                    guard !Task.isCancelled else { return }
+                    let capped = data.prefix(65536)
+                    if let decoded = String(data: capped, encoding: .utf8) ?? String(data: capped, encoding: .isoLatin1) {
+                        textSnippet = decoded
+                    } else {
+                        previewError = L10n.tr("This document cannot be displayed as text.")
+                    }
+                } catch {
+                    if !Task.isCancelled {
+                        previewError = error.localizedDescription
+                    }
+                }
+            }
+
+        case .pdf(let url):
+            let maxPreviewBytes: Int64 = 15 * 1024 * 1024
+            if let knownBytes = request.sizeEstimate.bytes, knownBytes > maxPreviewBytes {
+                previewError = L10n.tr("PDF is larger than 15 MB. Download it to view the complete document.")
+                return
+            }
+            isLoadingPreview = true
+            previewError = nil
+            loadTask = Task {
+                defer { isLoadingPreview = false }
+                var req = URLRequest(url: url, timeoutInterval: 15)
+                applyRequestHeaders(to: &req)
+                do {
+                    let (data, _) = try await URLSession.shared.data(for: req)
+                    guard !Task.isCancelled else { return }
+                    if Int64(data.count) > maxPreviewBytes {
+                        previewError = L10n.tr("PDF is larger than 15 MB. Download it to view the complete document.")
+                        return
+                    }
+                    let tempURL = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("lid_preview_\(UUID().uuidString).pdf")
+                    try data.write(to: tempURL, options: .atomic)
+                    pdfTempURL = tempURL
+                } catch {
+                    if !Task.isCancelled {
+                        previewError = error.localizedDescription
+                    }
+                }
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func applyRequestHeaders(to urlRequest: inout URLRequest) {
+        if let ctx = request.requestContext {
+            for (k, v) in ctx.customHeaders {
+                urlRequest.setValue(v, forHTTPHeaderField: k)
+            }
+        }
+    }
+
+    private func cleanup() {
+        loadTask?.cancel()
+        loadTask = nil
+        if let pdfTempURL {
+            try? FileManager.default.removeItem(at: pdfTempURL)
+            self.pdfTempURL = nil
+        }
+    }
+}
+
+#if canImport(PDFKit)
+#if canImport(UIKit)
+private struct PreparationPDFKitPreview: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.document = PDFDocument(url: url)
+        return view
+    }
+    func updateUIView(_ uiView: PDFView, context: Context) {}
+}
+#elseif canImport(AppKit)
+private struct PreparationPDFKitPreview: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.document = PDFDocument(url: url)
+        return view
+    }
+    func updateNSView(_ nsView: PDFView, context: Context) {}
+}
+#endif
+#endif
 #endif

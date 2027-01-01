@@ -317,6 +317,17 @@ public enum DownloadPreviewRoute: Sendable, Equatable {
         return true
     }
 
+    /// True only for video, audio, HLS, and DASH streams that can be played online
+    /// in LID's media player without downloading the full file.
+    public var isPlayableMedia: Bool {
+        switch self {
+        case .audio, .video, .hls, .dash:
+            return true
+        case .image, .pdf, .archive, .document, .unavailable:
+            return false
+        }
+    }
+
     public var buttonTitle: String {
         "Preview"
     }
