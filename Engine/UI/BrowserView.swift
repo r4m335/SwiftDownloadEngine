@@ -201,6 +201,11 @@ public struct BrowserView: View {
                 onPreview: { route, request in
                     viewModel.previewPreparedDownload(route: route, request: request)
                 },
+                onOpenInBrowser: { url, _ in
+                    // Open in a new in-app browser tab preserving incognito context without starting a download or leaving for Safari.
+                    _ = viewModel.createNewTab(with: url, isIncognito: viewModel.isCurrentTabIncognito)
+                    viewModel.isShowingDownloadSheet = false
+                },
                 onConfirmDownload: { request in
                     try await viewModel.confirmPreparedDownload(request)
                 },

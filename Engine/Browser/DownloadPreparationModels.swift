@@ -328,6 +328,34 @@ public enum DownloadPreviewRoute: Sendable, Equatable {
         }
     }
 
+    /// True only for resources that can be rendered directly inside LID's in-app browser
+    /// or its integrated PDF viewer (PDF, images, plain text, HTML, XML, JSON, CSV, MD).
+    /// Excludes office documents, archives, and unknown binary formats.
+    public func canOpenInBrowser(fileExtension: String) -> Bool {
+        let ext = fileExtension.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        let browserTextExts: Set<String> = ["txt", "md", "csv", "json", "xml", "html", "htm", "log"]
+        switch self {
+        case .pdf, .image:
+            return true
+        case .document:
+            return browserTextExts.contains(ext)
+        case .audio, .video, .hls, .dash, .archive, .unavailable:
+            return false
+        }
+    }
+
+    /// The underlying URL when available for in-app browser viewing.
+    public var directURL: URL? {
+        switch self {
+        case .image(let url), .pdf(let url), .archive(let url), .document(let url):
+            return url
+        case .audio(let url, _), .video(let url, _), .hls(let url, _), .dash(let url, _):
+            return url
+        case .unavailable:
+            return nil
+        }
+    }
+
     public var buttonTitle: String {
         "Preview"
     }

@@ -23,6 +23,7 @@ public struct UniversalDownloadPreparationView: View {
 
     public var existingTransfers: [UnifiedTransfer]
     public var onPreview: ((DownloadPreviewRoute, DownloadPreparationRequest) -> Void)?
+    public var onOpenInBrowser: ((URL, DownloadPreparationRequest) -> Void)?
     public var onConfirmDownload: ((DownloadPreparationRequest) async throws -> Void)?
     public var onViewExistingDownload: ((String) -> Void)?
     public var onOpenExistingFile: ((String) -> Void)?
@@ -32,6 +33,7 @@ public struct UniversalDownloadPreparationView: View {
         request: DownloadPreparationRequest,
         existingTransfers: [UnifiedTransfer] = [],
         onPreview: ((DownloadPreviewRoute, DownloadPreparationRequest) -> Void)? = nil,
+        onOpenInBrowser: ((URL, DownloadPreparationRequest) -> Void)? = nil,
         onConfirmDownload: ((DownloadPreparationRequest) async throws -> Void)? = nil,
         onViewExistingDownload: ((String) -> Void)? = nil,
         onOpenExistingFile: ((String) -> Void)? = nil,
@@ -43,6 +45,7 @@ public struct UniversalDownloadPreparationView: View {
         _speedLimitText = State(initialValue: request.speedLimitKBps.map { String($0) } ?? "")
         self.existingTransfers = existingTransfers
         self.onPreview = onPreview
+        self.onOpenInBrowser = onOpenInBrowser
         self.onConfirmDownload = onConfirmDownload
         self.onViewExistingDownload = onViewExistingDownload
         self.onOpenExistingFile = onOpenExistingFile
@@ -227,6 +230,7 @@ public struct UniversalDownloadPreparationView: View {
                             isShowingPreviewSheet = false
                             onPreview?(currentPreviewRoute, preparedRequestSnapshot())
                         },
+                        onOpenInBrowser: makeOpenInBrowserHandler(),
                         onDownload: {
                             isShowingPreviewSheet = false
                             Task { await submit() }
@@ -243,6 +247,7 @@ public struct UniversalDownloadPreparationView: View {
                             isPreviewFullScreen = false
                             onPreview?(currentPreviewRoute, preparedRequestSnapshot())
                         },
+                        onOpenInBrowser: makeOpenInBrowserHandler(),
                         onDownload: {
                             isPreviewFullScreen = false
                             Task { await submit() }
@@ -351,6 +356,16 @@ public struct UniversalDownloadPreparationView: View {
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 9)
                                 .background(Color.green.opacity(0.9), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    } else if let browserHandler = makeOpenInBrowserHandler() {
+                        Button(action: browserHandler) {
+                            Label(L10n.tr("Open in Browser"), systemImage: "safari")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.accentColor)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                                .background(Color.accentColor.opacity(0.12), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -848,6 +863,17 @@ public struct UniversalDownloadPreparationView: View {
         return copy
     }
 
+    private func makeOpenInBrowserHandler() -> (() -> Void)? {
+        guard let onOpenInBrowser,
+              let url = currentPreviewRoute.directURL,
+              currentPreviewRoute.canOpenInBrowser(fileExtension: editableExtension) else {
+            return nil
+        }
+        return { [onOpenInBrowser] in
+            onOpenInBrowser(url, preparedRequestSnapshot())
+        }
+    }
+
     private func submit() async {
         guard canSubmit else { return }
         errorMessage = nil
@@ -883,6 +909,7 @@ private struct DownloadPreparationPreviewSheet: View {
     let request: DownloadPreparationRequest
     @Binding var isFullScreen: Bool
     let onPlayOnline: () -> Void
+    let onOpenInBrowser: (() -> Void)?
     let onDownload: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -1109,6 +1136,16 @@ private struct DownloadPreparationPreviewSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .background(Color.green.opacity(0.9), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            } else if let onOpenInBrowser {
+                Button(action: onOpenInBrowser) {
+                    Label(L10n.tr("Open in Browser"), systemImage: "safari")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.accentColor)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
