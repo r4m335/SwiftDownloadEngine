@@ -4595,7 +4595,7 @@ private struct FileQuickLookSheetsModifier: ViewModifier {
         content
             #if canImport(PDFKit)
             .sheet(item: $previewedPDFEntry) { entry in
-                BrowserPDFPreviewView(url: entry.url, title: entry.name)
+                BrowserPDFPreviewView(pdfURL: entry.url, title: entry.name)
             }
             #endif
             .sheet(item: $previewedImageEntry) { entry in
