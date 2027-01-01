@@ -905,6 +905,7 @@ final class BrowserNavigationTests: XCTestCase {
         XCTAssertNil(vm.errorMessage)
     }
 
+    @MainActor
     func testSessionPersistenceRemovesEmptyTabsAndPreservesPopulated() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("SessionEmptyTabTest_\(UUID().uuidString)", isDirectory: true)
