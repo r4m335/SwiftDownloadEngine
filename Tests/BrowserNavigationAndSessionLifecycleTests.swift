@@ -274,22 +274,22 @@ final class BrowserNavigationAndSessionLifecycleTests: XCTestCase {
         let t1 = BrowserTabState(url: safeURL, title: "Safe Site")
         let t2 = BrowserTabState(url: badSchemeURL, title: "Malicious Scheme")
 
-        // 1. Scheme sanitization test
+        // 1. Scheme sanitization test (unit-level check on sanitizeTabs + BrowserSavedSession)
+        let sanitizedList = BrowserSavedSession.sanitizeTabs([t1, t2])
+        XCTAssertEqual(sanitizedList.count, 2)
+        XCTAssertEqual(sanitizedList.first?.url, safeURL)
+        XCTAssertNil(sanitizedList.last?.url, "Dangerous scheme must be sanitized to nil")
+        XCTAssertEqual(sanitizedList.last?.title, "New Tab")
+
+        // Saving & reloading drops the sanitized empty tab while preserving the safe tab
         sessionStore.saveSession(tabs: [t1, t2], activeTabID: t1.id)
         XCTAssertTrue(FileManager.default.fileExists(atPath: sessionFile.path))
 
         let loaded = sessionStore.loadSession()
         XCTAssertNotNil(loaded)
         XCTAssertEqual(loaded?.schemaVersion, BrowserSavedSession.currentSchemaVersion)
-        XCTAssertEqual(loaded?.tabs.count, 2)
-
-        // Safe URL preserved
+        XCTAssertEqual(loaded?.tabs.count, 1)
         XCTAssertEqual(loaded?.tabs.first?.url, safeURL)
-
-        // Bad scheme sanitized to nil URL and "New Tab" title
-        let sanitizedTab = loaded?.tabs.last
-        XCTAssertNil(sanitizedTab?.url, "Dangerous scheme must be sanitized to nil")
-        XCTAssertEqual(sanitizedTab?.title, "New Tab")
 
         // 2. Backup recovery test
         // Write a second valid session so backup is populated
