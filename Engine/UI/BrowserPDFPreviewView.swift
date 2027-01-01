@@ -69,7 +69,9 @@ public struct BrowserPDFPreviewView: View {
     @State private var hasSelectedText = false
     @State private var isShowingSearchBar = false
     @State private var isFloatingControlsVisible = true
+    @State private var isShowingTranslatedView = false
     #if canImport(PDFKit)
+    @StateObject private var pdfTranslator = BrowserPDFTranslator()
     @State private var pdfDocument: PDFDocument?
     @State private var pdfView: PDFView?
     #endif
@@ -98,6 +100,9 @@ public struct BrowserPDFPreviewView: View {
             // Top floating chrome: small close button + single compact page indicator + optional Find in PDF bar
             VStack(spacing: 8) {
                 topFloatingControls
+                #if canImport(PDFKit)
+                translationStatusBanner
+                #endif
                 if isShowingSearchBar {
                     floatingSearchBar
                         .transition(.move(edge: .top).combined(with: .opacity))
@@ -200,17 +205,34 @@ public struct BrowserPDFPreviewView: View {
         .onChange(of: searchText) { _ in
             currentMatchIndex = 0
         }
+        #if canImport(PDFKit)
+        .onChange(of: pdfTranslator.phase) { newPhase in
+            if case .translating = newPhase {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isShowingTranslatedView = true
+                }
+            }
+        }
+        #endif
         .task(id: pdfURL.absoluteString) {
             await loadRemotePDFIfNeeded()
         }
-        .onDisappear(perform: cleanupTemporaryShareFile)
+        .onDisappear {
+            cleanupTemporaryShareFile()
+            #if canImport(PDFKit)
+            pdfTranslator.cancel()
+            pdfTranslator.unloadModel()
+            #endif
+        }
     }
 
     @ViewBuilder
     private var pdfContentLayer: some View {
         ZStack {
             #if canImport(PDFKit) && canImport(UIKit)
-            if isLoadingRemotePDF {
+            if isShowingTranslatedView {
+                translatedPageLayer
+            } else if isLoadingRemotePDF {
                 ProgressView("Loading PDF...")
                     .padding(16)
                     .liquidGlassCapsule()
@@ -266,7 +288,9 @@ public struct BrowserPDFPreviewView: View {
                 )
             }
             #elseif canImport(PDFKit) && canImport(AppKit)
-            if isLoadingRemotePDF {
+            if isShowingTranslatedView {
+                translatedPageLayer
+            } else if isLoadingRemotePDF {
                 ProgressView("Loading PDF...")
             } else if let documentError {
                 Text(documentError)
@@ -487,6 +511,34 @@ public struct BrowserPDFPreviewView: View {
                 #endif
 
                 Section("Edit & View") {
+                    Button(action: {
+                        guard let pdfDocument else { return }
+                        if pdfTranslator.hasTranslations {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isShowingTranslatedView.toggle()
+                            }
+                        } else {
+                            pdfTranslator.startTranslation(for: pdfDocument, currentPage: currentPageNumber)
+                        }
+                    }) {
+                        Label(
+                            isShowingTranslatedView ? "Show Original PDF" : (pdfTranslator.hasTranslations ? "Show Translation" : "Translate PDF"),
+                            systemImage: isShowingTranslatedView ? "doc.text" : "globe"
+                        )
+                    }
+                    .disabled(pdfDocument == nil)
+
+                    if pdfTranslator.hasTranslations {
+                        Button(role: .destructive, action: {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isShowingTranslatedView = false
+                                pdfTranslator.reset()
+                            }
+                        }) {
+                            Label("Clear Translation", systemImage: "xmark.circle")
+                        }
+                    }
+
                     Button(action: { isShowingPageTools = true }) {
                         Label("Add Signature & Page Tools", systemImage: "signature")
                     }
@@ -574,6 +626,296 @@ public struct BrowserPDFPreviewView: View {
         .padding(.vertical, 8)
         .liquidGlassCapsule()
     }
+
+    #if canImport(PDFKit)
+    @ViewBuilder
+    private var translationStatusBanner: some View {
+        switch pdfTranslator.phase {
+        case .idle:
+            EmptyView()
+
+        case .detectingLanguage:
+            HStack(spacing: 8) {
+                ProgressView()
+                    .scaleEffect(0.8)
+                Text("Detecting language…")
+                    .font(.caption.weight(.medium))
+                Button("Cancel") {
+                    pdfTranslator.cancel()
+                    isShowingTranslatedView = false
+                }
+                .font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .liquidGlassCapsule()
+
+        case .needsModelDownload(_, let displayName, let formattedSize):
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.subheadline)
+                    .foregroundColor(.accentColor)
+                Text("\(displayName) model (\(formattedSize))")
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                Button("Download") {
+                    if let pdfDocument {
+                        pdfTranslator.downloadModelAndTranslate(document: pdfDocument, currentPage: currentPageNumber)
+                    }
+                }
+                .font(.caption.weight(.bold))
+                .foregroundColor(.accentColor)
+                Button {
+                    pdfTranslator.reset()
+                    isShowingTranslatedView = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .liquidGlassCapsule()
+
+        case .downloadingModel(_, let displayName):
+            HStack(spacing: 10) {
+                ProgressView(value: pdfTranslator.downloadProgress)
+                    .frame(width: 72)
+                Text("Downloading \(displayName)…")
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                Button("Cancel") {
+                    pdfTranslator.cancel()
+                    isShowingTranslatedView = false
+                }
+                .font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .liquidGlassCapsule()
+
+        case .translating:
+            HStack(spacing: 10) {
+                translationModeTogglePill
+                Text("\(pdfTranslator.completedPageCount)/\(max(1, pdfTranslator.totalPageCount))")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+                ProgressView()
+                    .scaleEffect(0.75)
+                Button("Cancel") {
+                    pdfTranslator.cancel()
+                }
+                .font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .liquidGlassCapsule()
+
+        case .completed:
+            HStack(spacing: 10) {
+                translationModeTogglePill
+                if let lang = pdfTranslator.detectedLanguage?.displayName {
+                    Text("\(lang) → EN")
+                        .font(.caption2.weight(.medium))
+                        .foregroundColor(.secondary)
+                }
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isShowingTranslatedView = false
+                        pdfTranslator.reset()
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss translation")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .liquidGlassCapsule()
+
+        case .alreadyEnglish, .unsupportedLanguage, .lockedDocument, .noTextFound, .failed:
+            if let message = pdfTranslator.statusMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "info.circle")
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                    Text(message)
+                        .font(.caption.weight(.medium))
+                        .lineLimit(2)
+                    Button {
+                        pdfTranslator.reset()
+                        isShowingTranslatedView = false
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .liquidGlassCapsule()
+            }
+        }
+    }
+
+    private var translationModeTogglePill: some View {
+        HStack(spacing: 2) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isShowingTranslatedView = false
+                }
+            } label: {
+                Text("Original")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(!isShowingTranslatedView ? .primary : .secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        !isShowingTranslatedView ? Color.primary.opacity(0.14) : Color.clear,
+                        in: Capsule()
+                    )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isShowingTranslatedView = true
+                }
+            } label: {
+                Text("Translated")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(isShowingTranslatedView ? .primary : .secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        isShowingTranslatedView ? Color.accentColor.opacity(0.22) : Color.clear,
+                        in: Capsule()
+                    )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var translatedPageLayer: some View {
+        ZStack {
+            FilesGlassBackdrop()
+                .ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Text("Page \(currentPageNumber) of \(max(1, totalPages))")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(.secondary)
+                        if pdfTranslator.ocrUsedPages.contains(currentPageNumber) {
+                            Text("OCR")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(.accentColor)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                        }
+                        Spacer()
+                        if let lang = pdfTranslator.detectedLanguage?.displayName {
+                            Text("Translated from \(lang)")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+
+                    if let text = pdfTranslator.translatedPages[currentPageNumber] {
+                        if text.isEmpty {
+                            Text("No readable text was found on this page.")
+                                .font(.body)
+                                .foregroundColor(.secondary)
+                                .padding(.vertical, 24)
+                        } else {
+                            Text(text)
+                                .font(.body)
+                                .foregroundColor(.primary)
+                                .lineSpacing(6)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else if pdfTranslator.isBusy {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                            Text("Translating page \(currentPageNumber)…")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 48)
+                    } else {
+                        Text("Switch back to Original or start translation to read this page in English.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .padding(.vertical, 24)
+                    }
+
+                    if totalPages > 1 {
+                        HStack {
+                            Button {
+                                navigateTranslatedPage(to: currentPageNumber - 1)
+                            } label: {
+                                Label("Previous", systemImage: "chevron.left")
+                                    .font(.subheadline.weight(.medium))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .liquidGlassCapsule()
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(currentPageNumber <= 1)
+
+                            Spacer()
+
+                            Button {
+                                navigateTranslatedPage(to: currentPageNumber + 1)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text("Next")
+                                    Image(systemName: "chevron.right")
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .liquidGlassCapsule()
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(currentPageNumber >= totalPages)
+                        }
+                        .padding(.top, 8)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 110)
+                .padding(.bottom, 100)
+            }
+        }
+        .onChange(of: currentPageNumber) { newPage in
+            if isShowingTranslatedView, let pdfDocument {
+                pdfTranslator.translatePageIfNeeded(newPage, in: pdfDocument)
+            }
+        }
+    }
+
+    private func navigateTranslatedPage(to targetPage: Int) {
+        let clamped = min(max(targetPage, 1), max(1, totalPages))
+        currentPageNumber = clamped
+        if let pdfDocument, let page = pdfDocument.page(at: clamped - 1) {
+            pdfView?.go(to: page)
+            onReadingPositionChanged?(clamped, pdfView.map { Double($0.scaleFactor) })
+            pdfTranslator.translatePageIfNeeded(clamped, in: pdfDocument)
+        }
+    }
+    #endif
 
     private func loadRemotePDFIfNeeded() async {
         guard !pdfURL.isFileURL else { return }
