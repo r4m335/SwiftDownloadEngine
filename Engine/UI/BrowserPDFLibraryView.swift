@@ -18,6 +18,7 @@ public struct BrowserPDFLibraryView: View {
     @State private var entries: [BrowserPDFLibraryEntry] = []
     @State private var folders: [BrowserPDFLibraryFolder] = []
     @State private var showingImporter = false
+    @State private var showingImageImporter = false
     @State private var showingNewFolder = false
     @State private var newFolderName = ""
     @State private var renameEntry: BrowserPDFLibraryEntry?
@@ -157,12 +158,23 @@ public struct BrowserPDFLibraryView: View {
                         Image(systemName: "folder.badge.plus")
                     }
                     .accessibilityLabel("Create folder")
-                    Button {
-                        showingImporter = true
+                    Menu {
+                        Button {
+                            showingImporter = true
+                        } label: {
+                            Label("Import PDF", systemImage: "doc.badge.plus")
+                        }
+                        #if canImport(PDFKit)
+                        Button {
+                            showingImageImporter = true
+                        } label: {
+                            Label("Convert Images to PDF", systemImage: "photo.on.rectangle.angled")
+                        }
+                        #endif
                     } label: {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel("Import PDF")
+                    .accessibilityLabel("Add PDF")
                 }
             }
             .onAppear(perform: reload)
@@ -192,6 +204,32 @@ public struct BrowserPDFLibraryView: View {
                     showError(error)
                 }
             }
+            #if canImport(PDFKit)
+            .fileImporter(
+                isPresented: $showingImageImporter,
+                allowedContentTypes: [.image],
+                allowsMultipleSelection: true
+            ) { result in
+                do {
+                    guard case .success(let urls) = result, !urls.isEmpty else { return }
+                    let pdf = try BrowserPDFDocumentOperations.createPDFFromImages(urls)
+                    let baseDir = createdPDFDirectory ?? BrowserPDFStorage().directoryURL
+                    try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+                    let formatter = DateFormatter()
+                    formatter.dateFormat = "yyyy-MM-dd_HHmmss"
+                    let destURL = baseDir.appendingPathComponent("Images_\(formatter.string(from: Date())).pdf")
+                    try BrowserPDFDocumentOperations.export(pdf, to: destURL, overwriting: true)
+                    _ = try store.addReference(
+                        to: destURL,
+                        source: .created,
+                        requiresPersistentAccess: false
+                    )
+                    reload()
+                } catch {
+                    showError(error)
+                }
+            }
+            #endif
             .alert("New PDF Folder", isPresented: $showingNewFolder) {
                 TextField("Folder name", text: $newFolderName)
                 Button("Create") {

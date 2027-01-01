@@ -110,6 +110,31 @@ public enum BrowserPDFDocumentOperations {
         return merged
     }
 
+    /// Converts one or more image files into a single multi-page PDF document.
+    /// Skips unreadable files and throws `invalidDocument` if no valid images remain.
+    public static func createPDFFromImages(_ imageURLs: [URL]) throws -> PDFDocument {
+        guard !imageURLs.isEmpty else {
+            throw BrowserPDFOperationError.invalidDocument
+        }
+        let result = PDFDocument()
+        for url in imageURLs {
+            let needsStop = url.startAccessingSecurityScopedResource()
+            defer { if needsStop { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { continue }
+            #if canImport(UIKit)
+            guard let image = UIImage(data: data), let page = PDFPage(image: image) else { continue }
+            result.insert(page, at: result.pageCount)
+            #elseif canImport(AppKit)
+            guard let image = NSImage(data: data), let page = PDFPage(image: image) else { continue }
+            result.insert(page, at: result.pageCount)
+            #endif
+        }
+        guard result.pageCount > 0 else {
+            throw BrowserPDFOperationError.invalidDocument
+        }
+        return result
+    }
+
     public static func addAnnotation(
         to page: PDFPage,
         type: PDFAnnotationSubtype,
