@@ -176,12 +176,12 @@ public final class BrowserPDFLibraryStore {
             existingByPath[entry.fileURL.standardizedFileURL.path] = entry
         }
 
-        let roots: [(URL, BrowserPDFLibrarySource)] = [
-            (appFilesDirectory, .downloaded),
-            (createdPDFDirectory, .created)
-        ].compactMap { pair in
-            guard let url = pair.0 else { return nil }
-            return (url, pair.1)
+        var roots: [(URL, BrowserPDFLibrarySource)] = []
+        if let appFilesDirectory {
+            roots.append((appFilesDirectory, .downloaded))
+        }
+        if let createdPDFDirectory {
+            roots.append((createdPDFDirectory, .created))
         }
 
         var discoveredPaths = Set<String>()

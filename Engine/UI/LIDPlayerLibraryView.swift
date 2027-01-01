@@ -517,17 +517,13 @@ public struct LIDPlayerLibraryView: View {
                     includeHidden: showHiddenFiles
                 )
             }
-            #if canImport(PDFKit)
-            .sheet(item: $previewedPDFEntry) { entry in
-                BrowserPDFPreviewView(url: entry.url, title: entry.name)
-            }
-            #endif
-            .sheet(item: $previewedImageEntry) { entry in
-                LocalFileImageViewerSheet(url: entry.url, title: entry.name)
-            }
-            .sheet(item: $previewedTextEntry) { entry in
-                LocalFileTextViewerSheet(url: entry.url, title: entry.name)
-            }
+            .modifier(
+                FileQuickLookSheetsModifier(
+                    previewedPDFEntry: $previewedPDFEntry,
+                    previewedImageEntry: $previewedImageEntry,
+                    previewedTextEntry: $previewedTextEntry
+                )
+            )
             .sheet(isPresented: $showOperationReport) {
                 if let operationReport {
                     FileOperationReportView(report: operationReport)
@@ -4588,6 +4584,27 @@ private struct LIDMediaThumbnailView: View {
         return nil
     }
     #endif
+}
+
+private struct FileQuickLookSheetsModifier: ViewModifier {
+    @Binding var previewedPDFEntry: DownloadsDirectoryManager.DirectoryEntry?
+    @Binding var previewedImageEntry: DownloadsDirectoryManager.DirectoryEntry?
+    @Binding var previewedTextEntry: DownloadsDirectoryManager.DirectoryEntry?
+
+    func body(content: Content) -> some View {
+        content
+            #if canImport(PDFKit)
+            .sheet(item: $previewedPDFEntry) { entry in
+                BrowserPDFPreviewView(url: entry.url, title: entry.name)
+            }
+            #endif
+            .sheet(item: $previewedImageEntry) { entry in
+                LocalFileImageViewerSheet(url: entry.url, title: entry.name)
+            }
+            .sheet(item: $previewedTextEntry) { entry in
+                LocalFileTextViewerSheet(url: entry.url, title: entry.name)
+            }
+    }
 }
 
 private struct LocalFileImageViewerSheet: View {
