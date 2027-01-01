@@ -156,6 +156,91 @@ public final class BrowserPDFLibraryStore {
         }
     }
 
+    /// Synchronizes the PDF Library as a smart collection over App Storage directories.
+    /// Never copies or moves PDF files; prevents duplicates; excludes hidden/temp/cache/recycle-bin
+    /// folders and incomplete downloads; preserves existing reading progress, bookmarks, and favorites.
+    @discardableResult
+    public func syncAppStoragePDFs(
+        appFilesDirectory: URL?,
+        createdPDFDirectory: URL?
+    ) -> (added: Int, removed: Int) {
+        let excludedDirNames: Set<String> = [
+            "recyclebin", "recycle bin", ".trash", "trash",
+            "tmp", "temp", "caches", "cache", "partial", "partials",
+            "lid_diagnostics", "thumbnails", "blobexports", "mseexports"
+        ]
+        let fm = FileManager.default
+        let existingEntries = loadEntries()
+        var existingByPath: [String: BrowserPDFLibraryEntry] = [:]
+        for entry in existingEntries {
+            existingByPath[entry.fileURL.standardizedFileURL.path] = entry
+        }
+
+        let roots: [(URL, BrowserPDFLibrarySource)] = [
+            (appFilesDirectory, .downloaded),
+            (createdPDFDirectory, .created)
+        ].compactMap { pair in
+            guard let url = pair.0 else { return nil }
+            return (url, pair.1)
+        }
+
+        var discoveredPaths = Set<String>()
+        var addedCount = 0
+
+        for (root, source) in roots {
+            guard fm.fileExists(atPath: root.path),
+                  let enumerator = fm.enumerator(
+                      at: root,
+                      includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isHiddenKey],
+                      options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                  ) else {
+                continue
+            }
+
+            while let next = enumerator.nextObject() as? URL {
+                let lowerName = next.lastPathComponent.lowercased()
+                let vals = try? next.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .isHiddenKey])
+                if vals?.isHidden == true {
+                    if vals?.isDirectory == true { enumerator.skipDescendants() }
+                    continue
+                }
+                if vals?.isDirectory == true {
+                    if excludedDirNames.contains(lowerName) || lowerName.hasPrefix(".") {
+                        enumerator.skipDescendants()
+                    }
+                    continue
+                }
+                guard vals?.isRegularFile == true else { continue }
+                guard next.pathExtension.lowercased() == "pdf" else { continue }
+                // Exclude incomplete downloads
+                if lowerName.hasSuffix(".part.pdf") || lowerName.contains(".download") || lowerName.contains(".tmp") {
+                    continue
+                }
+
+                let stdPath = next.standardizedFileURL.path
+                guard discoveredPaths.insert(stdPath).inserted else { continue }
+                if existingByPath[stdPath] != nil {
+                    continue // Preserve existing reading progress, bookmarks, folder, and favorites
+                }
+                if (try? addReference(to: next, source: source, requiresPersistentAccess: false)) != nil {
+                    addedCount += 1
+                }
+            }
+        }
+
+        // Remove stale references for deleted/moved App Storage PDFs (only non-security-scoped managed entries)
+        let staleIDs = Set(existingEntries.compactMap { entry -> UUID? in
+            guard entry.bookmarkData == nil else { return nil }
+            let path = entry.fileURL.standardizedFileURL.path
+            return fm.fileExists(atPath: path) ? nil : entry.id
+        })
+        if !staleIDs.isEmpty {
+            try? removeFromLibrary(entryIDs: staleIDs)
+        }
+
+        return (addedCount, staleIDs.count)
+    }
+
     @discardableResult
     public func addReference(
         to url: URL,

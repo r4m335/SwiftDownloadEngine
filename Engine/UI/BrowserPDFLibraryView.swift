@@ -409,6 +409,10 @@ public struct BrowserPDFLibraryView: View {
     }
 
     private func reload() {
+        _ = store.syncAppStoragePDFs(
+            appFilesDirectory: appFilesDirectory,
+            createdPDFDirectory: createdPDFDirectory
+        )
         entries = store.entries(in: section)
         folders = store.loadFolders()
     }
