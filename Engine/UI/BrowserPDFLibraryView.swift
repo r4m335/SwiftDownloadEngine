@@ -59,176 +59,10 @@ public struct BrowserPDFLibraryView: View {
 
                 VStack(spacing: 0) {
                     if !isTopChromeHidden {
-                        VStack(spacing: 8) {
-                            HStack(spacing: 8) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "magnifyingglass")
-                                        .font(.subheadline)
-                                        .foregroundColor(.secondary)
-                                    TextField("Search PDFs", text: $searchText)
-                                        .font(.subheadline)
-                                        #if os(iOS)
-                                        .textInputAutocapitalization(.never)
-                                        #endif
-                                        .disableAutocorrection(true)
-                                    if !searchText.isEmpty {
-                                        Button {
-                                            searchText = ""
-                                        } label: {
-                                            Image(systemName: "xmark.circle.fill")
-                                                .font(.subheadline)
-                                                .foregroundColor(.secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .liquidGlassCapsule()
-
-                                Menu {
-                                    Button {
-                                        showingImporter = true
-                                    } label: {
-                                        Label("Import PDF", systemImage: "doc.badge.plus")
-                                    }
-                                    #if canImport(PDFKit)
-                                    Button {
-                                        showingImageImporter = true
-                                    } label: {
-                                        Label("Convert Images to PDF", systemImage: "photo.on.rectangle.angled")
-                                    }
-                                    #endif
-                                    Divider()
-                                    Button {
-                                        showingNewFolder = true
-                                    } label: {
-                                        Label("New Folder", systemImage: "folder.badge.plus")
-                                    }
-                                } label: {
-                                    Image(systemName: "ellipsis")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundColor(.primary)
-                                        .frame(width: 36, height: 36)
-                                        .liquidGlassCircle()
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("PDF Library Actions")
-                            }
-
-                            Picker("PDF Library", selection: $section) {
-                                ForEach(BrowserPDFLibrarySection.allCases) { value in
-                                    Text(value.rawValue.capitalized).tag(value)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 8)
-                        .padding(.bottom, 6)
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        topSearchControls
+                            .transition(.move(edge: .top).combined(with: .opacity))
                     }
-
-                    ScrollView {
-                        GeometryReader { geo in
-                            Color.clear.preference(
-                                key: PDFLibraryScrollOffsetKey.self,
-                                value: geo.frame(in: .named("pdfLibraryScroll")).minY
-                            )
-                        }
-                        .frame(height: 0)
-
-                        VStack(alignment: .leading, spacing: 12) {
-                            if !folders.isEmpty && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                VStack(spacing: 0) {
-                                    ForEach(Array(folders.enumerated()), id: \.element.id) { index, folder in
-                                        NavigationLink {
-                                            folderContents(folder)
-                                        } label: {
-                                            HStack(spacing: 12) {
-                                                Image(systemName: "folder.fill")
-                                                    .foregroundColor(.accentColor)
-                                                Text(folder.name)
-                                                    .font(.subheadline.weight(.medium))
-                                                    .foregroundColor(.primary)
-                                                Spacer()
-                                                Image(systemName: "chevron.right")
-                                                    .font(.caption.weight(.semibold))
-                                                    .foregroundColor(.secondary.opacity(0.6))
-                                            }
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 12)
-                                            .contentShape(Rectangle())
-                                        }
-                                        .buttonStyle(.plain)
-                                        .contextMenu {
-                                            Button("Rename") {
-                                                renameEntry = nil
-                                                renameText = folder.name
-                                                renameFolderTarget = folder
-                                            }
-                                            Button("Delete Folder", role: .destructive) {
-                                                perform { try store.deleteFolder(id: folder.id) }
-                                            }
-                                        }
-
-                                        if index < folders.count - 1 {
-                                            Divider().opacity(0.5).padding(.leading, 44)
-                                        }
-                                    }
-                                }
-                                .modifier(PDFLibraryGlassCardModifier())
-                            }
-
-                            if filteredEntries.isEmpty {
-                                VStack(spacing: 10) {
-                                    Image(systemName: "doc.richtext")
-                                        .font(.system(size: 32))
-                                        .foregroundColor(.secondary)
-                                    Text(searchText.isEmpty ? "No PDFs in this section." : "No matching PDFs.")
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundColor(.secondary)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(28)
-                                .modifier(PDFLibraryGlassCardModifier())
-                            } else {
-                                VStack(spacing: 0) {
-                                    ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, entry in
-                                        entryRow(entry)
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 10)
-                                        if index < filteredEntries.count - 1 {
-                                            Divider().opacity(0.5).padding(.leading, 68)
-                                        }
-                                    }
-                                }
-                                .modifier(PDFLibraryGlassCardModifier())
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                    }
-                    .coordinateSpace(name: "pdfLibraryScroll")
-                    .onPreferenceChange(PDFLibraryScrollOffsetKey.self) { offset in
-                        let delta = offset - lastScrollOffset
-                        if offset >= -4 {
-                            if isTopChromeHidden {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                    isTopChromeHidden = false
-                                }
-                            }
-                        } else if delta < -10 && !isTopChromeHidden && searchText.isEmpty {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                isTopChromeHidden = true
-                            }
-                        } else if delta > 10 && isTopChromeHidden {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                isTopChromeHidden = false
-                            }
-                        }
-                        lastScrollOffset = offset
-                    }
+                    libraryScrollContent
                 }
             }
             .navigationTitle("PDF Library")
@@ -464,6 +298,187 @@ public struct BrowserPDFLibraryView: View {
             Button("Remove from Library", role: .destructive) {
                 perform { try store.removeFromLibrary(entryID: entry.id) }
             }
+        }
+    }
+
+    private var topSearchControls: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    TextField("Search PDFs", text: $searchText)
+                        .font(.subheadline)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                        .disableAutocorrection(true)
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .liquidGlassCapsule()
+
+                Menu {
+                    Button {
+                        showingImporter = true
+                    } label: {
+                        Label("Import PDF", systemImage: "doc.badge.plus")
+                    }
+                    #if canImport(PDFKit)
+                    Button {
+                        showingImageImporter = true
+                    } label: {
+                        Label("Convert Images to PDF", systemImage: "photo.on.rectangle.angled")
+                    }
+                    #endif
+                    Divider()
+                    Button {
+                        showingNewFolder = true
+                    } label: {
+                        Label("New Folder", systemImage: "folder.badge.plus")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.primary)
+                        .frame(width: 36, height: 36)
+                        .liquidGlassCapsule()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("PDF Library Actions")
+            }
+
+            Picker("PDF Library", selection: $section) {
+                ForEach(BrowserPDFLibrarySection.allCases) { value in
+                    Text(value.rawValue.capitalized).tag(value)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+    }
+
+    private var libraryScrollContent: some View {
+        ScrollView {
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: PDFLibraryScrollOffsetKey.self,
+                    value: geo.frame(in: .named("pdfLibraryScroll")).minY
+                )
+            }
+            .frame(height: 0)
+
+            VStack(alignment: .leading, spacing: 12) {
+                if !folders.isEmpty && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    foldersCard
+                }
+                entriesCard
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+        }
+        .coordinateSpace(name: "pdfLibraryScroll")
+        .onPreferenceChange(PDFLibraryScrollOffsetKey.self) { offset in
+            let delta = offset - lastScrollOffset
+            if offset >= -4 {
+                if isTopChromeHidden {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        isTopChromeHidden = false
+                    }
+                }
+            } else if delta < -10 && !isTopChromeHidden && searchText.isEmpty {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    isTopChromeHidden = true
+                }
+            } else if delta > 10 && isTopChromeHidden {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    isTopChromeHidden = false
+                }
+            }
+            lastScrollOffset = offset
+        }
+    }
+
+    private var foldersCard: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(folders.enumerated()), id: \.element.id) { index, folder in
+                NavigationLink {
+                    folderContents(folder)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "folder.fill")
+                            .foregroundColor(.accentColor)
+                        Text(folder.name)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.secondary.opacity(0.6))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Rename") {
+                        renameEntry = nil
+                        renameText = folder.name
+                        renameFolderTarget = folder
+                    }
+                    Button("Delete Folder", role: .destructive) {
+                        perform { try store.deleteFolder(id: folder.id) }
+                    }
+                }
+
+                if index < folders.count - 1 {
+                    Divider().opacity(0.5).padding(.leading, 44)
+                }
+            }
+        }
+        .modifier(PDFLibraryGlassCardModifier())
+    }
+
+    @ViewBuilder
+    private var entriesCard: some View {
+        if filteredEntries.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: "doc.richtext")
+                    .font(.system(size: 32))
+                    .foregroundColor(.secondary)
+                Text(searchText.isEmpty ? "No PDFs in this section." : "No matching PDFs.")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(28)
+            .modifier(PDFLibraryGlassCardModifier())
+        } else {
+            VStack(spacing: 0) {
+                ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, entry in
+                    entryRow(entry)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                    if index < filteredEntries.count - 1 {
+                        Divider().opacity(0.5).padding(.leading, 68)
+                    }
+                }
+            }
+            .modifier(PDFLibraryGlassCardModifier())
         }
     }
 
