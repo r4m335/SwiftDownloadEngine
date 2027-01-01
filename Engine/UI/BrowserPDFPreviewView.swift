@@ -280,7 +280,22 @@ public struct BrowserPDFPreviewView: View {
                         }
                         Button(pdfView?.displayMode == .singlePage ? "Continuous Pages" : "Single Page") {
                             guard let pdfView else { return }
-                            pdfView.displayMode = pdfView.displayMode == .singlePage ? .singlePageContinuous : .singlePage
+                            if pdfView.displayMode == .singlePage {
+                                #if os(iOS)
+                                pdfView.usePageViewController(false, withViewOptions: nil)
+                                #endif
+                                pdfView.displayMode = .singlePageContinuous
+                                pdfView.displayDirection = .vertical
+                            } else {
+                                pdfView.displayMode = .singlePage
+                                pdfView.displayDirection = .horizontal
+                                #if os(iOS)
+                                pdfView.usePageViewController(
+                                    true,
+                                    withViewOptions: [UIPageViewController.OptionsKey.interPageSpacing: 16]
+                                )
+                                #endif
+                            }
                             pdfView.autoScales = true
                         }
                     } label: {
