@@ -67,6 +67,8 @@ public struct BrowserPDFPreviewView: View {
     @State private var passwordInput = ""
     @State private var passwordError: String?
     @State private var hasSelectedText = false
+    @State private var isShowingSearchBar = false
+    @State private var isFloatingControlsVisible = true
     #if canImport(PDFKit)
     @State private var pdfDocument: PDFDocument?
     @State private var pdfView: PDFView?
@@ -89,283 +91,37 @@ public struct BrowserPDFPreviewView: View {
     }
 
     public var body: some View {
-        NavigationView {
-            VStack(spacing: 0) {
+        ZStack {
+            pdfContentLayer
+                .ignoresSafeArea()
+
+            // Top floating chrome: small close button + single compact page indicator + optional Find in PDF bar
+            VStack(spacing: 8) {
+                topFloatingControls
+                if isShowingSearchBar {
+                    floatingSearchBar
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 if let exportMessage {
                     Text(exportMessage)
-                        .font(.caption)
+                        .font(.caption.weight(.medium))
                         .foregroundColor(isShareError ? .red : .green)
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 6)
+                        .liquidGlassCapsule()
                 }
-
-                #if canImport(PDFKit) && canImport(UIKit)
-                if !pdfURL.isFileURL && remotePDFData == nil {
-                    if let documentError {
-                        VStack(spacing: 12) {
-                            Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundColor(.orange)
-                            Text("Unable to Open PDF").font(.headline)
-                            Text(documentError).font(.caption).foregroundColor(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        ProgressView(isLoadingRemotePDF ? "Loading PDF…" : "Preparing PDF…")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                } else if let documentError {
-                    VStack(spacing: 12) {
-                        Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundColor(.orange)
-                        Text("Unable to Open PDF").font(.headline)
-                        Text(documentError).font(.caption).foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    BrowserPDFKitRepresentable(
-                        url: pdfURL,
-                        documentData: remotePDFData,
-                        initialPage: initialPage,
-                        initialZoomScale: initialZoomScale,
-                        searchText: searchText,
-                        currentMatchIndex: currentMatchIndex,
-                        onSelectionChanged: { hasSelectedText = $0 },
-                        onReady: { document, view in
-                            pdfDocument = document
-                            pdfView = view
-                            if document == nil { documentError = "This file is not a readable PDF." }
-                            if document?.isLocked == true { isShowingPasswordPrompt = true }
-                            totalPages = document?.pageCount ?? 0
-                        },
-                        onPageChanged: { page, total, zoom in
-                            currentPageNumber = page
-                            totalPages = total
-                            onReadingPositionChanged?(page, zoom)
-                        },
-                        onSearchMatchesUpdated: { count in
-                            searchMatchesCount = count
-                        }
-                    )
-                    .ignoresSafeArea(edges: .bottom)
-                    .overlay(alignment: .bottom) {
-                        if totalPages > 0 {
-                            HStack(spacing: 8) {
-                                Text(title)
-                                    .font(.caption.weight(.semibold))
-                                    .lineLimit(1)
-                                Text("·")
-                                    .foregroundColor(.secondary)
-                                Text("Page \(max(1, currentPageNumber)) of \(totalPages)")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .liquidGlassCapsule()
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 16)
-                            .allowsHitTesting(false)
-                        }
-                    }
-                }
-                #elseif canImport(PDFKit) && canImport(AppKit)
-                if !pdfURL.isFileURL && remotePDFData == nil {
-                    if let documentError {
-                        VStack(spacing: 12) {
-                            Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundColor(.orange)
-                            Text("Unable to Open PDF").font(.headline)
-                            Text(documentError).font(.caption).foregroundColor(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        ProgressView(isLoadingRemotePDF ? "Loading PDF…" : "Preparing PDF…")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                } else if let documentError {
-                    VStack(spacing: 12) {
-                        Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundColor(.orange)
-                        Text("Unable to Open PDF").font(.headline)
-                        Text(documentError).font(.caption).foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    BrowserPDFKitAppKitRepresentable(
-                        url: pdfURL,
-                        documentData: remotePDFData,
-                        initialPage: initialPage,
-                        initialZoomScale: initialZoomScale,
-                        searchText: searchText,
-                        currentMatchIndex: currentMatchIndex,
-                        onSelectionChanged: { hasSelectedText = $0 },
-                        onReady: { document, view in
-                            pdfDocument = document
-                            pdfView = view
-                            if document == nil { documentError = "This file is not a readable PDF." }
-                            if document?.isLocked == true { isShowingPasswordPrompt = true }
-                            totalPages = document?.pageCount ?? 0
-                        },
-                        onPageChanged: { page, total, zoom in
-                            currentPageNumber = page
-                            totalPages = total
-                            onReadingPositionChanged?(page, zoom)
-                        },
-                        onSearchMatchesUpdated: { count in
-                            searchMatchesCount = count
-                        }
-                    )
-                }
-                #else
-                VStack(spacing: 12) {
-                    Image(systemName: "doc.richtext")
-                        .font(.system(size: 48))
-                        .foregroundColor(.secondary)
-                    Text(title)
-                        .font(.headline)
-                    Text(pdfURL.lastPathComponent)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                #endif
-
-                HStack {
-                    Button {
-                        pageJumpText = "\(currentPageNumber)"
-                        isShowingPageJump = true
-                    } label: {
-                        Text(totalPages > 0 ? "Page \(currentPageNumber) of \(totalPages)" : "PDF unavailable")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .disabled(totalPages == 0)
-                    Spacer()
-                    if !searchText.isEmpty {
-                        Text("\(searchMatchesCount) match\(searchMatchesCount == 1 ? "" : "es")")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        if searchMatchesCount > 0 {
-                            Button {
-                                currentMatchIndex = (currentMatchIndex - 1 + searchMatchesCount) % searchMatchesCount
-                            } label: {
-                                Image(systemName: "chevron.up")
-                            }
-                            .buttonStyle(.borderless)
-                            Button {
-                                currentMatchIndex = (currentMatchIndex + 1) % searchMatchesCount
-                            } label: {
-                                Image(systemName: "chevron.down")
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(.ultraThinMaterial)
-            }
-            .navigationTitle(title)
-            .searchable(text: $searchText, prompt: "Search in PDF")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
-                    #if canImport(PDFKit)
-                    Menu {
-                        Button("Thumbnails") { isShowingThumbnails = true }
-                        Button("Document Outline") { isShowingOutline = true }
-                            .disabled(pdfDocument?.outlineRoot == nil)
-                        Button("Document Info") { isShowingDocumentInfo = true }
-                        Button("Page Tools") { isShowingPageTools = true }
-                            .disabled(pdfDocument == nil)
-                        Button("Unlock PDF") {
-                            passwordError = nil
-                            isShowingPasswordPrompt = true
-                        }
-                        .disabled(pdfDocument?.isLocked != true)
-                        #if canImport(Vision) && canImport(UIKit)
-                        Button("Recognize Scanned Text") { isShowingOCR = true }
-                            .disabled(pdfDocument == nil)
-                        #endif
-                        Divider()
-                        Button("Fit to Page") {
-                            pdfView?.autoScales = true
-                        }
-                        Button("Zoom In") {
-                            guard let pdfView else { return }
-                            pdfView.autoScales = false
-                            pdfView.scaleFactor = min(pdfView.scaleFactor * 1.2, pdfView.maxScaleFactor)
-                        }
-                        Button("Zoom Out") {
-                            guard let pdfView else { return }
-                            pdfView.autoScales = false
-                            pdfView.scaleFactor = max(pdfView.scaleFactor / 1.2, pdfView.minScaleFactor)
-                        }
-                        Button(pdfView?.displayMode == .singlePage ? "Continuous Pages" : "Single Page") {
-                            guard let pdfView else { return }
-                            if pdfView.displayMode == .singlePage {
-                                #if os(iOS)
-                                pdfView.usePageViewController(false, withViewOptions: nil)
-                                #endif
-                                pdfView.displayMode = .singlePageContinuous
-                                pdfView.displayDirection = .vertical
-                            } else {
-                                pdfView.displayMode = .singlePage
-                                pdfView.displayDirection = .horizontal
-                                #if os(iOS)
-                                pdfView.usePageViewController(
-                                    true,
-                                    withViewOptions: [UIPageViewController.OptionsKey.interPageSpacing: 16]
-                                )
-                                #endif
-                            }
-                            pdfView.autoScales = true
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .accessibilityLabel("PDF options")
-                    #endif
-
-                    #if canImport(PDFKit) && canImport(UIKit)
-                    Menu {
-                        Button("Highlight Selection") {
-                            annotateSelection(type: .highlight, color: UIColor.yellow.withAlphaComponent(0.35))
-                        }
-                        Button("Underline Selection") {
-                            annotateSelection(type: .underline, color: UIColor.systemBlue)
-                        }
-                        Button("Strike Through Selection") {
-                            annotateSelection(type: .strikeOut, color: UIColor.systemRed)
-                        }
-                    } label: {
-                        Image(systemName: "pencil.tip.crop.circle")
-                    }
-                    .disabled(!hasSelectedText)
-                    .accessibilityLabel("Annotate selected text")
-                    #endif
-
-                    Button {
-                        #if canImport(PDFKit)
-                        let data = pdfDocument?.dataRepresentation() ?? (try? Data(contentsOf: pdfURL))
-                        #else
-                        let data = try? Data(contentsOf: pdfURL)
-                        #endif
-                        if let data {
-                            exportDocument = BrowserPDFFileDocument(data: data)
-                            isShowingFileExporter = true
-                        }
-                    } label: {
-                        Image(systemName: "folder.badge.plus")
-                    }
-                    .accessibilityLabel("Save to Files")
-
-                    Button {
-                        prepareShareTarget()
-                    } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel("Share PDF")
+                Spacer()
+                if isFloatingControlsVisible || isShowingSearchBar || hasSelectedText {
+                    bottomFloatingToolbar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
         }
+        #if os(iOS)
+        .statusBarHidden(!isFloatingControlsVisible && !isShowingSearchBar)
+        #endif
         .sheet(isPresented: $isShowingShareSheet, onDismiss: cleanupTemporaryShareFile) {
             if let shareTargetURL {
                 BrowserShareSheet(items: [shareTargetURL])
@@ -448,6 +204,375 @@ public struct BrowserPDFPreviewView: View {
             await loadRemotePDFIfNeeded()
         }
         .onDisappear(perform: cleanupTemporaryShareFile)
+    }
+
+    @ViewBuilder
+    private var pdfContentLayer: some View {
+        ZStack {
+            #if canImport(PDFKit) && canImport(UIKit)
+            if isLoadingRemotePDF {
+                ProgressView("Loading PDF...")
+                    .padding(16)
+                    .liquidGlassCapsule()
+            } else if let documentError {
+                VStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.title2)
+                        .foregroundColor(.orange)
+                    Text(documentError)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding()
+            } else {
+                BrowserPDFKitRepresentable(
+                    url: pdfURL,
+                    documentData: remotePDFData,
+                    initialPage: initialPage,
+                    initialZoomScale: initialZoomScale,
+                    searchText: searchText,
+                    currentMatchIndex: currentMatchIndex,
+                    onSelectionChanged: { hasSelection in
+                        hasSelectedText = hasSelection
+                        if hasSelection {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                isFloatingControlsVisible = true
+                            }
+                        }
+                    },
+                    onReady: { doc, view in
+                        pdfDocument = doc
+                        pdfView = view
+                        if let doc {
+                            totalPages = doc.pageCount
+                            if doc.isLocked {
+                                isShowingPasswordPrompt = true
+                            } else if doc.pageCount == 0 {
+                                documentError = "This PDF contains no readable pages."
+                            }
+                        } else if !isLoadingRemotePDF {
+                            documentError = "Unable to open this PDF."
+                        }
+                    },
+                    onPageChanged: { page, total, zoom in
+                        currentPageNumber = page
+                        totalPages = total
+                        onReadingPositionChanged?(page, zoom)
+                    },
+                    onSearchMatchesUpdated: { count in
+                        searchMatchesCount = count
+                    }
+                )
+            }
+            #elseif canImport(PDFKit) && canImport(AppKit)
+            if isLoadingRemotePDF {
+                ProgressView("Loading PDF...")
+            } else if let documentError {
+                Text(documentError)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .padding()
+            } else {
+                BrowserPDFKitAppKitRepresentable(
+                    url: pdfURL,
+                    documentData: remotePDFData,
+                    initialPage: initialPage,
+                    initialZoomScale: initialZoomScale,
+                    searchText: searchText,
+                    currentMatchIndex: currentMatchIndex,
+                    onSelectionChanged: { hasSelection in
+                        hasSelectedText = hasSelection
+                    },
+                    onReady: { doc, view in
+                        pdfDocument = doc
+                        pdfView = view
+                        if let doc {
+                            totalPages = doc.pageCount
+                            if doc.isLocked {
+                                isShowingPasswordPrompt = true
+                            } else if doc.pageCount == 0 {
+                                documentError = "This PDF contains no readable pages."
+                            }
+                        }
+                    },
+                    onPageChanged: { page, total, zoom in
+                        currentPageNumber = page
+                        totalPages = total
+                        onReadingPositionChanged?(page, zoom)
+                    },
+                    onSearchMatchesUpdated: { count in
+                        searchMatchesCount = count
+                    }
+                )
+            }
+            #else
+            Text("PDF preview is not supported on this platform.")
+                .foregroundColor(.secondary)
+                .padding()
+            #endif
+        }
+    }
+
+    private var topFloatingControls: some View {
+        HStack {
+            Button(action: { dismiss() }) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .frame(width: 36, height: 36)
+                    .liquidGlassCapsule()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close PDF")
+
+            Spacer()
+
+            if totalPages > 0 {
+                Button(action: {
+                    pageJumpText = "\(currentPageNumber)"
+                    isShowingPageJump = true
+                }) {
+                    Text("Page \(currentPageNumber) of \(totalPages)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .liquidGlassCapsule()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Page \(currentPageNumber) of \(totalPages). Tap to jump to a page.")
+            }
+        }
+    }
+
+    private var floatingSearchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption.weight(.medium))
+                .foregroundColor(.secondary)
+
+            TextField("Search in PDF", text: $searchText)
+                .font(.subheadline)
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
+                #endif
+
+            if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(searchMatchesCount > 0 ? "\((currentMatchIndex % searchMatchesCount) + 1)/\(searchMatchesCount)" : "0")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+
+                Button(action: {
+                    guard searchMatchesCount > 0 else { return }
+                    currentMatchIndex = (currentMatchIndex - 1 + searchMatchesCount) % searchMatchesCount
+                }) {
+                    Image(systemName: "chevron.up")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .disabled(searchMatchesCount == 0)
+                .accessibilityLabel("Previous match")
+
+                Button(action: {
+                    guard searchMatchesCount > 0 else { return }
+                    currentMatchIndex = (currentMatchIndex + 1) % searchMatchesCount
+                }) {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .disabled(searchMatchesCount == 0)
+                .accessibilityLabel("Next match")
+            }
+
+            Button(action: {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    searchText = ""
+                    searchMatchesCount = 0
+                    currentMatchIndex = 0
+                    isShowingSearchBar = false
+                }
+            }) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close search")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .liquidGlassCapsule()
+    }
+
+    private var bottomFloatingToolbar: some View {
+        HStack(spacing: 22) {
+            Button(action: {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isShowingSearchBar.toggle()
+                    if !isShowingSearchBar {
+                        searchText = ""
+                        searchMatchesCount = 0
+                        currentMatchIndex = 0
+                    }
+                }
+            }) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Search in PDF")
+
+            Button(action: prepareShareTarget) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Share PDF")
+
+            Button(action: {
+                #if canImport(PDFKit)
+                if let data = remotePDFData ?? pdfDocument?.dataRepresentation() {
+                    exportDocument = BrowserPDFFileDocument(data: data)
+                    isShowingFileExporter = true
+                }
+                #else
+                if let data = remotePDFData {
+                    exportDocument = BrowserPDFFileDocument(data: data)
+                    isShowingFileExporter = true
+                }
+                #endif
+            }) {
+                Image(systemName: "folder.badge.plus")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Save to Files")
+
+            #if canImport(PDFKit)
+            Button(action: {
+                isShowingPageTools = true
+            }) {
+                Image(systemName: "pencil.tip")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 34, height: 34)
+            }
+            .buttonStyle(.plain)
+            .disabled(pdfDocument == nil)
+            .accessibilityLabel("Draw and edit PDF")
+
+            Menu {
+                #if canImport(UIKit)
+                if hasSelectedText {
+                    Section("Annotate Selection") {
+                        Button(action: { annotateSelection(type: .highlight, color: .yellow) }) {
+                            Label("Highlight", systemImage: "highlighter")
+                        }
+                        Button(action: { annotateSelection(type: .underline, color: .systemBlue) }) {
+                            Label("Underline", systemImage: "underline")
+                        }
+                        Button(action: { annotateSelection(type: .strikeOut, color: .systemRed) }) {
+                            Label("Strikethrough", systemImage: "strikethrough")
+                        }
+                    }
+                }
+                #endif
+
+                Section("Edit & View") {
+                    Button(action: { isShowingPageTools = true }) {
+                        Label("Add Signature & Page Tools", systemImage: "signature")
+                    }
+                    .disabled(pdfDocument == nil)
+
+                    Button(action: { isShowingThumbnails = true }) {
+                        Label("Thumbnails", systemImage: "square.grid.2x2")
+                    }
+                    .disabled(pdfDocument == nil)
+
+                    Button(action: { isShowingOutline = true }) {
+                        Label("Document Outline", systemImage: "list.bullet.indent")
+                    }
+                    .disabled(pdfDocument == nil)
+
+                    Button(action: { isShowingDocumentInfo = true }) {
+                        Label("Document Info", systemImage: "info.circle")
+                    }
+                    .disabled(pdfDocument == nil)
+
+                    #if canImport(Vision) && canImport(UIKit)
+                    Button(action: { isShowingOCR = true }) {
+                        Label("Recognize Scanned Text", systemImage: "doc.text.viewfinder")
+                    }
+                    .disabled(pdfDocument == nil)
+                    #endif
+                }
+
+                Section("Display") {
+                    #if canImport(UIKit)
+                    Button(action: {
+                        guard let pdfView else { return }
+                        pdfView.usePageViewController(true, withViewOptions: nil)
+                        pdfView.displayMode = .singlePage
+                        pdfView.displayDirection = .horizontal
+                    }) {
+                        Label("Single Page Mode", systemImage: "book")
+                    }
+                    Button(action: {
+                        guard let pdfView else { return }
+                        pdfView.usePageViewController(false, withViewOptions: nil)
+                        pdfView.displayMode = .singlePageContinuous
+                        pdfView.displayDirection = .vertical
+                    }) {
+                        Label("Continuous Pages", systemImage: "doc.richtext")
+                    }
+                    #else
+                    Button(action: {
+                        pdfView?.displayMode = .singlePage
+                        pdfView?.displayDirection = .horizontal
+                    }) {
+                        Label("Single Page Mode", systemImage: "book")
+                    }
+                    Button(action: {
+                        pdfView?.displayMode = .singlePageContinuous
+                        pdfView?.displayDirection = .vertical
+                    }) {
+                        Label("Continuous Pages", systemImage: "doc.richtext")
+                    }
+                    #endif
+                    Button(action: {
+                        pdfView?.autoScales = true
+                    }) {
+                        Label("Fit to Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                }
+
+                if pdfDocument?.isLocked == true {
+                    Section {
+                        Button(action: { isShowingPasswordPrompt = true }) {
+                            Label("Unlock PDF", systemImage: "lock.open")
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 34, height: 34)
+            }
+            .accessibilityLabel("More PDF options")
+            #endif
+        }
+        .foregroundColor(.primary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .liquidGlassCapsule()
     }
 
     private func loadRemotePDFIfNeeded() async {
