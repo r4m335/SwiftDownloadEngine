@@ -1052,32 +1052,37 @@ private struct DownloadPreparationPreviewSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.tr("Close")) {
-                        isFullScreen = false
-                        dismiss()
-                    }
-                }
-                #if os(iOS)
-                if canExpandFullScreen {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            let next = !isFullScreen
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                                isFullScreen = next
-                            }
-                        } label: {
-                            Image(systemName: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        }
-                        .accessibilityLabel(isFullScreen ? "Exit Full Screen" : "Expand Preview")
-                    }
-                }
-                #endif
+                previewToolbar
             }
         }
         .onAppear { startPartialPreviewIfNeeded() }
         .onDisappear { cleanup() }
+    }
+
+    @ToolbarContentBuilder
+    private var previewToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(L10n.tr("Close")) {
+                isFullScreen = false
+                dismiss()
+            }
+        }
+        #if os(iOS)
+        if canExpandFullScreen {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    let next = !isFullScreen
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        isFullScreen = next
+                    }
+                } label: {
+                    Image(systemName: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                }
+                .accessibilityLabel(isFullScreen ? "Exit Full Screen" : "Expand Preview")
+            }
+        }
+        #endif
     }
 
     @ViewBuilder
