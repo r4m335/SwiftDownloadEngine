@@ -144,6 +144,26 @@ public struct BrowserPDFPreviewView: View {
                         }
                     )
                     .ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .bottom) {
+                        if totalPages > 0 {
+                            HStack(spacing: 8) {
+                                Text(title)
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                                Text("·")
+                                    .foregroundColor(.secondary)
+                                Text("Page \(max(1, currentPageNumber)) of \(totalPages)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .liquidGlassCapsule()
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 16)
+                            .allowsHitTesting(false)
+                        }
+                    }
                 }
                 #elseif canImport(PDFKit) && canImport(AppKit)
                 if !pdfURL.isFileURL && remotePDFData == nil {
