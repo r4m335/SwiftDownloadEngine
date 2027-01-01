@@ -106,6 +106,9 @@ public struct LIDPlayerLibraryView: View {
     @AppStorage("fileManagerCategoryFilter") private var fileCategoryFilter: FileCategoryFilter = .all
     @State private var showBulkDeleteFilesAlert: Bool = false
     @State private var inspectedDiskEntry: DownloadsDirectoryManager.DirectoryEntry? = nil
+    @State private var previewedPDFEntry: DownloadsDirectoryManager.DirectoryEntry? = nil
+    @State private var previewedImageEntry: DownloadsDirectoryManager.DirectoryEntry? = nil
+    @State private var previewedTextEntry: DownloadsDirectoryManager.DirectoryEntry? = nil
 
     // Playback presentation
     @State private var activePlaybackURL: URL? = nil
@@ -513,6 +516,17 @@ public struct LIDPlayerLibraryView: View {
                     baseDirectory: baseDirectory,
                     includeHidden: showHiddenFiles
                 )
+            }
+            #if canImport(PDFKit)
+            .sheet(item: $previewedPDFEntry) { entry in
+                BrowserPDFPreviewView(url: entry.url, title: entry.name)
+            }
+            #endif
+            .sheet(item: $previewedImageEntry) { entry in
+                LocalFileImageViewerSheet(url: entry.url, title: entry.name)
+            }
+            .sheet(item: $previewedTextEntry) { entry in
+                LocalFileTextViewerSheet(url: entry.url, title: entry.name)
             }
             .sheet(isPresented: $showOperationReport) {
                 if let operationReport {
@@ -2535,13 +2549,8 @@ public struct LIDPlayerLibraryView: View {
                         currentBrowseDirectory = entry.url
                         searchText = ""
                         refreshFilesAndStorage()
-                    } else if entry.url.isPlayableMedia {
-                        activePlaybackTitle = entry.name
-                        activePlaybackURL = entry.url
                     } else {
-                        #if canImport(UIKit) && !os(watchOS)
-                        shareMediaFiles(urls: [entry.url])
-                        #endif
+                        handleQuickOpenEntry(entry)
                     }
                 }
                 .onLongPressGesture(minimumDuration: 0.4) {
@@ -3641,6 +3650,11 @@ public struct LIDPlayerLibraryView: View {
                                 if !isFilesSelectionMode {
                                     Menu {
                                         Button {
+                                            inspectedDiskEntry = entry
+                                        } label: {
+                                            Label(L10n.tr("File Details"), systemImage: "info.circle")
+                                        }
+                                        Button {
                                             libraryStore.toggleFavorite(for: entry.url)
                                             storageFeedbackMessage = isFav ? "Removed from Favorites." : "Added to Favorites."
                                         } label: {
@@ -3703,6 +3717,11 @@ public struct LIDPlayerLibraryView: View {
                             }
                             .contextMenu {
                                 Button {
+                                    inspectedDiskEntry = entry
+                                } label: {
+                                    Label(L10n.tr("File Details"), systemImage: "info.circle")
+                                }
+                                Button {
                                     libraryStore.toggleFavorite(for: entry.url)
                                     storageFeedbackMessage = isFav ? "Removed from Favorites." : "Added to Favorites."
                                 } label: {
@@ -3734,9 +3753,27 @@ public struct LIDPlayerLibraryView: View {
     }
 
     private func handleQuickOpenEntry(_ entry: DownloadsDirectoryManager.DirectoryEntry) {
-        if entry.category == .videos || entry.category == .audio {
+        guard FileManager.default.fileExists(atPath: entry.url.path) else {
+            fileActionErrorMessage = L10n.tr("This file no longer exists or was moved.")
+            return
+        }
+        let ext = entry.url.pathExtension.lowercased()
+        let imageExts: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff", "svg"]
+        let textExts: Set<String> = ["txt", "md", "csv", "json", "xml", "html", "htm", "log", "swift", "js", "ts", "py", "css", "yml", "yaml", "vtt", "srt"]
+
+        if entry.category == .videos || entry.category == .audio || entry.url.isPlayableMedia {
             activePlaybackTitle = entry.name
             activePlaybackURL = entry.url
+        } else if ext == "pdf" {
+            #if canImport(PDFKit)
+            previewedPDFEntry = entry
+            #else
+            inspectedDiskEntry = entry
+            #endif
+        } else if imageExts.contains(ext) {
+            previewedImageEntry = entry
+        } else if textExts.contains(ext) {
+            previewedTextEntry = entry
         } else {
             inspectedDiskEntry = entry
         }
@@ -4551,5 +4588,113 @@ private struct LIDMediaThumbnailView: View {
         return nil
     }
     #endif
+}
+
+private struct LocalFileImageViewerSheet: View {
+    let url: URL
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var scale: CGFloat = 1.0
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+                ScrollView([.horizontal, .vertical]) {
+                    #if canImport(UIKit)
+                    if let data = try? Data(contentsOf: url), let img = UIImage(data: data) {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .scaleEffect(scale)
+                            .gesture(
+                                MagnificationGesture()
+                                    .onChanged { value in
+                                        scale = max(1.0, min(5.0, value))
+                                    }
+                            )
+                            .padding(12)
+                    } else {
+                        Text(L10n.tr("Unable to open image."))
+                            .foregroundColor(.secondary)
+                            .padding(24)
+                    }
+                    #elseif canImport(AppKit)
+                    if let data = try? Data(contentsOf: url), let img = NSImage(data: data) {
+                        Image(nsImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .scaleEffect(scale)
+                            .padding(12)
+                    } else {
+                        Text(L10n.tr("Unable to open image."))
+                            .foregroundColor(.secondary)
+                            .padding(24)
+                    }
+                    #endif
+                }
+            }
+            .navigationTitle(title)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.tr("Done")) { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+private struct LocalFileTextViewerSheet: View {
+    let url: URL
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var content: String = ""
+    @State private var loadError: String?
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                FilesGlassBackdrop()
+                    .ignoresSafeArea()
+                if let loadError {
+                    Text(loadError)
+                        .foregroundColor(.secondary)
+                        .padding(24)
+                } else {
+                    ScrollView {
+                        Text(content)
+                            .font(.system(.caption, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            .navigationTitle(title)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.tr("Done")) { dismiss() }
+                }
+            }
+            .onAppear {
+                do {
+                    let data = try Data(contentsOf: url)
+                    let capped = data.prefix(512 * 1024)
+                    content = String(data: capped, encoding: .utf8)
+                        ?? String(data: capped, encoding: .isoLatin1)
+                        ?? ""
+                } catch {
+                    loadError = error.localizedDescription
+                }
+            }
+        }
+    }
 }
 #endif
