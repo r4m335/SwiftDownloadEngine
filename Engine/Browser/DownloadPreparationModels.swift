@@ -378,6 +378,81 @@ public enum DownloadPreviewRoute: Sendable, Equatable {
     }
 }
 
+/// Result of classifying a URL entered on the Add Download / Download Preparation screen.
+public enum DownloadURLClassification: Equatable, Sendable {
+    case invalid
+    case checking
+    case downloadableFile
+    case browserCompatibleFile
+    case mediaStream
+    case regularWebpage
+    case unverified(reason: String)
+
+    public var label: String {
+        switch self {
+        case .invalid: return "Invalid URL"
+        case .checking: return "Checking link…"
+        case .downloadableFile: return "Downloadable file"
+        case .browserCompatibleFile: return "Browser-compatible file"
+        case .mediaStream: return "Media stream"
+        case .regularWebpage: return "Webpage link"
+        case .unverified: return "Unverified link"
+        }
+    }
+}
+
+public enum DownloadURLClassifier {
+    private static let mediaExts: Set<String> = ["mp4", "mkv", "webm", "mov", "avi", "m4v", "ts", "flv", "wmv", "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "m3u8", "mpd"]
+    private static let browserCompatibleExts: Set<String> = ["pdf", "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "svg", "tiff", "txt", "md", "csv", "json", "xml", "log"]
+    private static let downloadableExts: Set<String> = ["zip", "rar", "tar", "gz", "tgz", "7z", "dmg", "pkg", "iso", "apk", "exe", "msi", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub", "bin"]
+
+    /// Classifies a URL using HTTP response headers (`Content-Type`, `Content-Disposition`)
+    /// when available, falling back conservatively to path extensions.
+    public static func classify(
+        url: URL?,
+        mimeType: String? = nil,
+        contentDisposition: String? = nil,
+        fileExtension: String? = nil
+    ) -> DownloadURLClassification {
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = url.host,
+              !host.isEmpty else {
+            return .invalid
+        }
+
+        let mime = (mimeType ?? "").lowercased().split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        let disp = (contentDisposition ?? "").lowercased()
+        let isAttachment = disp.contains("attachment")
+        let ext = (fileExtension ?? url.pathExtension).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+
+        if mime.hasPrefix("video/") || mime.hasPrefix("audio/") ||
+            mime.contains("mpegurl") || mime.contains("dash+xml") ||
+            mediaExts.contains(ext) {
+            return .mediaStream
+        }
+
+        if mime == "application/pdf" || mime.hasPrefix("image/") || mime == "text/plain" ||
+            browserCompatibleExts.contains(ext) {
+            return .browserCompatibleFile
+        }
+
+        if isAttachment || downloadableExts.contains(ext) ||
+            mime.contains("octet-stream") || mime.contains("zip") || mime.contains("x-rar") ||
+            mime.contains("x-7z") || mime.contains("x-tar") || mime.contains("gzip") ||
+            mime.contains("officedocument") || mime == "application/msword" {
+            return .downloadableFile
+        }
+
+        if (mime == "text/html" || mime == "application/xhtml+xml") && !isAttachment {
+            return .regularWebpage
+        }
+
+        return .unverified(reason: "Could not confirm file type from response headers.")
+    }
+}
+
 /// Maps a `DownloadPreparationRequest` to one contextual preview route without creating any download.
 public enum DownloadPreviewRouter {
     private static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "svg", "tiff"]

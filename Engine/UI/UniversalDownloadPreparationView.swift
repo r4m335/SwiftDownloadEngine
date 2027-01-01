@@ -18,6 +18,8 @@ public struct UniversalDownloadPreparationView: View {
     @State private var errorMessage: String?
     @State private var isShowingPreviewSheet: Bool = false
     @State private var isPreviewFullScreen: Bool = false
+    @State private var urlClassification: DownloadURLClassification = .checking
+    @State private var classificationTask: Task<Void, Never>?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -214,12 +216,19 @@ public struct UniversalDownloadPreparationView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
+                .onAppear {
+                    runURLClassification()
+                }
+                .onDisappear {
+                    classificationTask?.cancel()
+                }
                 .onChange(of: editableURLText) { _ in
                     // Invalidate any open preview when the user changes the URL.
                     if isShowingPreviewSheet {
                         isShowingPreviewSheet = false
                         isPreviewFullScreen = false
                     }
+                    runURLClassification()
                 }
                 .sheet(isPresented: $isShowingPreviewSheet) {
                     DownloadPreparationPreviewSheet(
@@ -756,13 +765,13 @@ public struct UniversalDownloadPreparationView: View {
                 .disabled(isSubmitting)
             }
 
-            // Primary: Download / Existing / Update Link
-            if let match = currentMatch, case .downloading = match.status, !isUpdateLinkMode {
+            if case .regularWebpage = urlClassification,
+               let parsedURL = URL(string: editableURLText.trimmingCharacters(in: .whitespacesAndNewlines)),
+               let onOpenInBrowser {
                 Button {
-                    onViewExistingDownload?(match.transferID)
-                    dismiss()
+                    onOpenInBrowser(parsedURL, preparedRequestSnapshot())
                 } label: {
-                    Text(L10n.tr("View Existing"))
+                    Label(L10n.tr("Open in Browser"), systemImage: "safari")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
@@ -770,26 +779,68 @@ public struct UniversalDownloadPreparationView: View {
                         .background(Color.accentColor, in: Capsule())
                 }
                 .buttonStyle(.plain)
-            } else {
-                Button {
-                    Task { await submit() }
-                } label: {
-                    Group {
-                        if isSubmitting {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
-                            Text(primaryButtonTitle)
-                                .font(.subheadline.weight(.semibold))
-                        }
+            } else if case .unverified = urlClassification {
+                if let parsedURL = URL(string: editableURLText.trimmingCharacters(in: .whitespacesAndNewlines)),
+                   let onOpenInBrowser {
+                    Button {
+                        onOpenInBrowser(parsedURL, preparedRequestSnapshot())
+                    } label: {
+                        Label(L10n.tr("Open in Browser"), systemImage: "safari")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .foregroundColor(.accentColor)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .foregroundColor(.white)
-                    .background(canSubmit ? Color.accentColor : Color.accentColor.opacity(0.45), in: Capsule())
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    runURLClassification()
+                } label: {
+                    Label(L10n.tr("Retry"), systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .foregroundColor(.primary)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(!canSubmit)
+            } else {
+                // Primary: Download / Existing / Update Link
+                if let match = currentMatch, case .downloading = match.status, !isUpdateLinkMode {
+                    Button {
+                        onViewExistingDownload?(match.transferID)
+                        dismiss()
+                    } label: {
+                        Text(L10n.tr("View Existing"))
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .foregroundColor(.white)
+                            .background(Color.accentColor, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        Task { await submit() }
+                    } label: {
+                        Group {
+                            if isSubmitting {
+                                ProgressView()
+                                    .tint(.white)
+                            } else {
+                                Text(primaryButtonTitle)
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .foregroundColor(.white)
+                        .background(canSubmit ? Color.accentColor : Color.accentColor.opacity(0.45), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canSubmit)
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -861,6 +912,59 @@ public struct UniversalDownloadPreparationView: View {
         let limit = Int64(speedLimitText.trimmingCharacters(in: .whitespacesAndNewlines))
         copy.speedLimitKBps = (limit ?? 0) > 0 ? limit : nil
         return copy
+    }
+
+    private func runURLClassification() {
+        classificationTask?.cancel()
+        let trimmed = editableURLText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = url.host,
+              !host.isEmpty else {
+            urlClassification = .invalid
+            return
+        }
+
+        // Fast initial classification using already-known MIME type / extension.
+        let initial = DownloadURLClassifier.classify(
+            url: url,
+            mimeType: request.mimeType,
+            fileExtension: editableExtension.isEmpty ? nil : editableExtension
+        )
+        if case .unverified = initial {
+            urlClassification = .checking
+        } else {
+            urlClassification = initial
+        }
+
+        // Probe headers via lightweight HEAD (never downloads body, cancels on URL change/dismiss).
+        let headers = request.requestContext?.customHeaders ?? [:]
+        classificationTask = Task {
+            var headReq = URLRequest(url: url, timeoutInterval: 8)
+            headReq.httpMethod = "HEAD"
+            for (k, v) in headers {
+                headReq.setValue(v, forHTTPHeaderField: k)
+            }
+            do {
+                let (_, response) = try await URLSession.shared.data(for: headReq)
+                guard !Task.isCancelled else { return }
+                let http = response as? HTTPURLResponse
+                let mime = http?.mimeType ?? response.mimeType
+                let disp = http?.value(forHTTPHeaderField: "Content-Disposition")
+                urlClassification = DownloadURLClassifier.classify(
+                    url: url,
+                    mimeType: mime,
+                    contentDisposition: disp,
+                    fileExtension: editableExtension.isEmpty ? nil : editableExtension
+                )
+            } catch {
+                guard !Task.isCancelled else { return }
+                if case .checking = urlClassification {
+                    urlClassification = .unverified(reason: error.localizedDescription)
+                }
+            }
+        }
     }
 
     private func makeOpenInBrowserHandler() -> (() -> Void)? {
