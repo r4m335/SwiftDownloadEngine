@@ -1869,6 +1869,10 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         }
 
         if outcome.shouldInterceptAsDownload {
+            if let vm = viewModel, vm.consumeDownloadInterceptionBypass(for: url) {
+                decisionHandler(.allow)
+                return
+            }
             if #available(iOS 14.5, macOS 11.3, *) {
                 // Use native WebKit download conversion to resolve redirects and server filename
                 decisionHandler(.download)

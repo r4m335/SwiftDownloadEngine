@@ -96,6 +96,32 @@ public final class BrowserViewModel: NSObject, ObservableObject {
     private var pendingUndoExpirationTask: Task<Void, Never>?
     private var challengeActiveTabIDs: Set<UUID> = []
     private var lastSyncedActiveTabID: UUID?
+    private var bypassDownloadInterceptionURLs: Set<String> = []
+
+    private static func downloadBypassKey(for url: URL) -> String {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url.absoluteString.lowercased()
+        }
+        components.fragment = nil
+        return (components.url?.absoluteString ?? url.absoluteString).lowercased()
+    }
+
+    /// Opens a URL from the Universal Download Page inside a new in-app browser tab,
+    /// bypassing download interception once so inline-renderable files don't trigger a prompt loop.
+    @discardableResult
+    public func openPreparedURLInNewTab(_ url: URL) -> UUID {
+        bypassDownloadInterceptionURLs.insert(Self.downloadBypassKey(for: url))
+        return createNewTab(with: url, isIncognito: isCurrentTabIncognito)
+    }
+
+    /// Consumes a one-shot download interception bypass for `url` if present.
+    public func consumeDownloadInterceptionBypass(for url: URL) -> Bool {
+        bypassDownloadInterceptionURLs.remove(Self.downloadBypassKey(for: url)) != nil
+    }
+
+    public func hasDownloadInterceptionBypass(for url: URL) -> Bool {
+        bypassDownloadInterceptionURLs.contains(Self.downloadBypassKey(for: url))
+    }
 
     public func markChallengeActive(_ tabID: UUID?) {
         guard let tabID else { return }

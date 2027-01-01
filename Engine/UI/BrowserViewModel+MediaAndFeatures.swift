@@ -938,6 +938,21 @@ extension BrowserViewModel {
             return
         }
 
+        // Trigger direct-file / stream detection ONLY on explicit submit (never while typing/pasting).
+        // Skip for search queries (URLs synthesized from the configured search engine template).
+        let isLikelyDirectURL = !trimmed.contains(where: \.isWhitespace) && (trimmed.contains("://") || trimmed.contains("."))
+        if isLikelyDirectURL, !hasDownloadInterceptionBypass(for: url) {
+            let classification = DownloadURLClassifier.classify(url: url)
+            switch classification {
+            case .downloadableFile, .browserCompatibleFile, .mediaStream:
+                let suggested = url.lastPathComponent.isEmpty ? nil : url.lastPathComponent
+                promptDownload(for: url, suggestedFilename: suggested)
+                return
+            case .regularWebpage, .unverified, .invalid, .checking:
+                break
+            }
+        }
+
         load(url: url)
     }
 
