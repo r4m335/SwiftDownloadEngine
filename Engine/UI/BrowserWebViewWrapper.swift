@@ -558,6 +558,10 @@ final class BrowserWebViewSession {
             on: config.userContentController
         )
         webView.navigationDelegate = coordinator
+        #if canImport(UIKit)
+        BrowserFullscreenDiagnosticObserver.shared.start()
+        BrowserFullscreenDiagnosticObserver.shared.track(tabID: tabID, webView: webView)
+        #endif
         webView.uiDelegate = coordinator
         #if os(iOS)
         webView.scrollView.delegate = coordinator
@@ -1042,11 +1046,17 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let inWindow = webView.window != nil
         BrowserDiagnosticLogger.shared.log(
             category: .processTermination,
-            message: "WebContent process terminated. Triggering reload.",
+            message: "[FullscreenDiag] WebContent process terminated (inWindow=\(inWindow)). Triggering reload.",
             url: webView.url,
-            tabID: tabID
+            tabID: tabID,
+            details: [
+                "webViewInWindow": "\(inWindow)",
+                "webViewHidden": "\(webView.isHidden)",
+                "webViewAlpha": String(format: "%.2f", Double(webView.alpha))
+            ]
         )
         #if !APP_STORE
         Task { @MainActor [weak self] in
@@ -2040,6 +2050,114 @@ extension BrowserWebViewCoordinator: UIScrollViewDelegate {
         } else if delta < -14 {
             lastScrollOffsetY = y
             viewModel?.setToolbarCollapsed(false)
+        }
+    }
+}
+#endif
+
+#if canImport(UIKit)
+@MainActor
+private final class BrowserFullscreenDiagnosticObserver {
+    static let shared = BrowserFullscreenDiagnosticObserver()
+
+    private var isStarted = false
+    private weak var trackedWebView: WKWebView?
+    private var trackedTabID: UUID?
+    private var tokens: [NSObjectProtocol] = []
+
+    func start() {
+        guard !isStarted else { return }
+        isStarted = true
+
+        let center = NotificationCenter.default
+        let names: [(Notification.Name, String)] = [
+            (UIDevice.orientationDidChangeNotification, "orientationDidChange"),
+            (UIWindow.didBecomeKeyNotification, "windowDidBecomeKey"),
+            (UIWindow.didBecomeVisibleNotification, "windowDidBecomeVisible"),
+            (UIWindow.didBecomeHiddenNotification, "windowDidBecomeHidden"),
+            (UIApplication.didReceiveMemoryWarningNotification, "memoryWarning")
+        ]
+
+        for (name, label) in names {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                Task { @MainActor in
+                    self?.record(event: label, window: notification.object as? UIWindow)
+                }
+            }
+            tokens.append(token)
+        }
+    }
+
+    func track(tabID: UUID, webView: WKWebView) {
+        trackedTabID = tabID
+        trackedWebView = webView
+    }
+
+    private func record(event: String, window: UIWindow?) {
+        let orientation = orientationDescription(UIDevice.current.orientation)
+        let activeWindow = window ?? trackedWebView?.window ?? keyWindow()
+        let windowClass = activeWindow.map { String(describing: type(of: $0)) } ?? "none"
+        let topPresented = topPresentedControllerClass(from: activeWindow?.rootViewController)
+        let playerActive = LIDOrientationManager.shared.isPlayerActive
+        let webViewInWindow = trackedWebView?.window != nil
+        let webViewHidden = trackedWebView?.isHidden ?? true
+        let webViewAlpha = trackedWebView.map { String(format: "%.2f", Double($0.alpha)) } ?? "n/a"
+
+        var details: [String: String] = [
+            "event": event,
+            "orientation": orientation,
+            "playerActive": "\(playerActive)",
+            "windowClass": windowClass,
+            "presentedVC": topPresented,
+            "webViewInWindow": "\(webViewInWindow)",
+            "webViewHidden": "\(webViewHidden)",
+            "webViewAlpha": webViewAlpha
+        ]
+        if let activeWindow {
+            details["windowHidden"] = "\(activeWindow.isHidden)"
+            details["windowIsKey"] = "\(activeWindow.isKeyWindow)"
+            details["windowLevel"] = String(format: "%.1f", Double(activeWindow.windowLevel.rawValue))
+            details["windowBounds"] = "\(Int(activeWindow.bounds.width))x\(Int(activeWindow.bounds.height))"
+        }
+
+        BrowserDiagnosticLogger.shared.log(
+            category: .fullscreen,
+            message: "[FullscreenDiag] \(event) (orient=\(orientation), vc=\(topPresented), win=\(windowClass))",
+            url: trackedWebView?.url,
+            tabID: trackedTabID,
+            details: details
+        )
+    }
+
+    private func keyWindow() -> UIWindow? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)
+    }
+
+    private func topPresentedControllerClass(from root: UIViewController?) -> String {
+        guard var current = root else { return "none" }
+        var chain: [String] = []
+        var depth = 0
+        while let presented = current.presentedViewController, depth < 8 {
+            chain.append(String(describing: type(of: presented)))
+            current = presented
+            depth += 1
+        }
+        return chain.isEmpty ? "none" : chain.joined(separator: " -> ")
+    }
+
+    private func orientationDescription(_ orientation: UIDeviceOrientation) -> String {
+        switch orientation {
+        case .portrait: return "portrait"
+        case .portraitUpsideDown: return "portraitUpsideDown"
+        case .landscapeLeft: return "landscapeLeft"
+        case .landscapeRight: return "landscapeRight"
+        case .faceUp: return "faceUp"
+        case .faceDown: return "faceDown"
+        case .unknown: return "unknown"
+        @unknown default: return "other"
         }
     }
 }

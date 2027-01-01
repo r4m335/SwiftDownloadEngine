@@ -18,6 +18,7 @@ public enum BrowserDiagnosticCategory: String, Codable, Sendable, CaseIterable {
     case policy
     case blobCapture
     case discovery
+    case fullscreen
 }
 
 /// A structured diagnostic record capturing lifecycle events in the in-app browser.
@@ -146,6 +147,38 @@ public final class BrowserDiagnosticLogger {
                 });
             } catch (_) {}
         }
+
+        // Passive, read-only fullscreen lifecycle diagnostics (never overrides any fullscreen API)
+        function postFullscreenDiag(eventName, target) {
+            try {
+                var fsEl = document.fullscreenElement || document.webkitFullscreenElement || null;
+                var presentationMode = "n/a";
+                if (target && typeof target.webkitPresentationMode === "string") {
+                    presentationMode = target.webkitPresentationMode;
+                }
+                postDiag("fullscreen", "[FullscreenDiag] DOM " + eventName, {
+                    event: String(eventName),
+                    targetTag: target && target.tagName ? String(target.tagName) : "none",
+                    hasFullscreenElement: fsEl ? "true" : "false",
+                    fullscreenTag: fsEl && fsEl.tagName ? String(fsEl.tagName) : "none",
+                    presentationMode: presentationMode,
+                    visibilityState: String(document.visibilityState || "unknown"),
+                    viewport: String(window.innerWidth || 0) + "x" + String(window.innerHeight || 0)
+                });
+            } catch (_) {}
+        }
+
+        ["fullscreenchange", "fullscreenerror", "webkitfullscreenchange", "webkitfullscreenerror"].forEach(function(evtName) {
+            document.addEventListener(evtName, function(evt) {
+                postFullscreenDiag(evtName, evt && evt.target ? evt.target : document.documentElement);
+            }, true);
+        });
+
+        ["webkitbeginfullscreen", "webkitendfullscreen", "webkitpresentationmodechanged"].forEach(function(evtName) {
+            document.addEventListener(evtName, function(evt) {
+                postFullscreenDiag(evtName, evt && evt.target ? evt.target : null);
+            }, true);
+        });
 
         // Capture unhandled errors
         window.addEventListener("error", function(evt) {
