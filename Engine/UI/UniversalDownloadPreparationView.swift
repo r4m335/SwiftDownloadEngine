@@ -18,7 +18,7 @@ public struct UniversalDownloadPreparationView: View {
     @State private var errorMessage: String?
     @State private var isShowingPreviewSheet: Bool = false
     @State private var isPreviewFullScreen: Bool = false
-    @State private var urlClassification: DownloadURLClassification = .checking
+    @State private var urlClassification: DownloadPreparationURLKind = .checking
     @State private var classificationTask: Task<Void, Never>?
 
     @Environment(\.dismiss) private var dismiss
@@ -216,56 +216,56 @@ public struct UniversalDownloadPreparationView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                .onAppear {
-                    runURLClassification()
-                }
-                .onDisappear {
-                    classificationTask?.cancel()
-                }
-                .onChange(of: editableURLText) { _ in
-                    // Invalidate any open preview when the user changes the URL.
-                    if isShowingPreviewSheet {
-                        isShowingPreviewSheet = false
-                        isPreviewFullScreen = false
-                    }
-                    runURLClassification()
-                }
-                .sheet(isPresented: $isShowingPreviewSheet) {
-                    DownloadPreparationPreviewSheet(
-                        route: currentPreviewRoute,
-                        request: preparedRequestSnapshot(),
-                        isFullScreen: $isPreviewFullScreen,
-                        onPlayOnline: {
-                            isShowingPreviewSheet = false
-                            onPreview?(currentPreviewRoute, preparedRequestSnapshot())
-                        },
-                        onOpenInBrowser: makeOpenInBrowserHandler(),
-                        onDownload: {
-                            isShowingPreviewSheet = false
-                            Task { await submit() }
-                        }
-                    )
-                }
-                #if os(iOS)
-                .fullScreenCover(isPresented: $isPreviewFullScreen) {
-                    DownloadPreparationPreviewSheet(
-                        route: currentPreviewRoute,
-                        request: preparedRequestSnapshot(),
-                        isFullScreen: $isPreviewFullScreen,
-                        onPlayOnline: {
-                            isPreviewFullScreen = false
-                            onPreview?(currentPreviewRoute, preparedRequestSnapshot())
-                        },
-                        onOpenInBrowser: makeOpenInBrowserHandler(),
-                        onDownload: {
-                            isPreviewFullScreen = false
-                            Task { await submit() }
-                        }
-                    )
-                }
-                #endif
                 bottomActionBar
             }
+            .onAppear {
+                runURLClassification()
+            }
+            .onDisappear {
+                classificationTask?.cancel()
+            }
+            .onChange(of: editableURLText) { _ in
+                // Invalidate any open preview when the user changes the URL.
+                if isShowingPreviewSheet {
+                    isShowingPreviewSheet = false
+                    isPreviewFullScreen = false
+                }
+                runURLClassification()
+            }
+            .sheet(isPresented: $isShowingPreviewSheet) {
+                DownloadPreparationPreviewSheet(
+                    route: currentPreviewRoute,
+                    request: preparedRequestSnapshot(),
+                    isFullScreen: $isPreviewFullScreen,
+                    onPlayOnline: {
+                        isShowingPreviewSheet = false
+                        onPreview?(currentPreviewRoute, preparedRequestSnapshot())
+                    },
+                    onOpenInBrowser: makeOpenInBrowserHandler(),
+                    onDownload: {
+                        isShowingPreviewSheet = false
+                        Task { await submit() }
+                    }
+                )
+            }
+            #if os(iOS)
+            .fullScreenCover(isPresented: $isPreviewFullScreen) {
+                DownloadPreparationPreviewSheet(
+                    route: currentPreviewRoute,
+                    request: preparedRequestSnapshot(),
+                    isFullScreen: $isPreviewFullScreen,
+                    onPlayOnline: {
+                        isPreviewFullScreen = false
+                        onPreview?(currentPreviewRoute, preparedRequestSnapshot())
+                    },
+                    onOpenInBrowser: makeOpenInBrowserHandler(),
+                    onDownload: {
+                        isPreviewFullScreen = false
+                        Task { await submit() }
+                    }
+                )
+            }
+            #endif
             .navigationTitle(navigationTitleText)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -1047,7 +1047,7 @@ private struct DownloadPreparationPreviewSheet: View {
                 }
                 .padding(16)
             }
-            .navigationTitle(request.resolvedFilename)
+            .navigationTitle(request.suggestedFilename)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -1191,7 +1191,7 @@ private struct DownloadPreparationPreviewSheet: View {
                     .font(.system(size: 32, weight: .semibold))
                     .foregroundColor(.accentColor)
             }
-            Text(request.resolvedFilename)
+            Text(request.suggestedFilename)
                 .font(.headline)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)

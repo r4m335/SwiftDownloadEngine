@@ -379,7 +379,7 @@ public enum DownloadPreviewRoute: Sendable, Equatable {
 }
 
 /// Result of classifying a URL entered on the Add Download / Download Preparation screen.
-public enum DownloadURLClassification: Equatable, Sendable {
+public enum DownloadPreparationURLKind: Equatable, Sendable {
     case invalid
     case checking
     case downloadableFile
@@ -413,7 +413,7 @@ public enum DownloadURLClassifier {
         mimeType: String? = nil,
         contentDisposition: String? = nil,
         fileExtension: String? = nil
-    ) -> DownloadURLClassification {
+    ) -> DownloadPreparationURLKind {
         guard let url,
               let scheme = url.scheme?.lowercased(),
               (scheme == "http" || scheme == "https"),
