@@ -84,37 +84,26 @@ public final class BrowserContainerView: UIView {
     var currentWebView: WKWebView?
     #if os(iOS)
     private var parentCloseEdgePan: UIScreenEdgePanGestureRecognizer?
-    private var tabSwitcherEdgePan: UIScreenEdgePanGestureRecognizer?
     var shouldAllowParentCloseEdgeSwipe: (() -> Bool)?
     var onParentCloseEdgeSwipe: (() -> Void)?
-    var shouldAllowTabSwitcherEdgeSwipe: (() -> Bool)?
-    var onTabSwitcherEdgeSwipe: (() -> Void)?
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
-        installEdgePanRecognizersIfNeeded()
+        installParentCloseEdgePanIfNeeded()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        installEdgePanRecognizersIfNeeded()
+        installParentCloseEdgePanIfNeeded()
     }
 
-    private func installEdgePanRecognizersIfNeeded() {
-        if parentCloseEdgePan == nil {
-            let recognizer = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleParentCloseEdgePan(_:)))
-            recognizer.edges = .left
-            recognizer.delegate = self
-            addGestureRecognizer(recognizer)
-            parentCloseEdgePan = recognizer
-        }
-        if tabSwitcherEdgePan == nil {
-            let recognizer = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleTabSwitcherEdgePan(_:)))
-            recognizer.edges = .right
-            recognizer.delegate = self
-            addGestureRecognizer(recognizer)
-            tabSwitcherEdgePan = recognizer
-        }
+    private func installParentCloseEdgePanIfNeeded() {
+        guard parentCloseEdgePan == nil else { return }
+        let recognizer = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleParentCloseEdgePan(_:)))
+        recognizer.edges = .left
+        recognizer.delegate = self
+        addGestureRecognizer(recognizer)
+        parentCloseEdgePan = recognizer
     }
 
     @objc private func handleParentCloseEdgePan(_ recognizer: UIScreenEdgePanGestureRecognizer) {
@@ -123,15 +112,6 @@ public final class BrowserContainerView: UIView {
         let velocityX = recognizer.velocity(in: self).x
         if translationX >= 70 || velocityX >= 300 {
             onParentCloseEdgeSwipe?()
-        }
-    }
-
-    @objc private func handleTabSwitcherEdgePan(_ recognizer: UIScreenEdgePanGestureRecognizer) {
-        guard recognizer.state == .ended else { return }
-        let translationX = recognizer.translation(in: self).x
-        let velocityX = recognizer.velocity(in: self).x
-        if translationX <= -70 || velocityX <= -300 {
-            onTabSwitcherEdgeSwipe?()
         }
     }
     #endif
@@ -157,9 +137,6 @@ extension BrowserContainerView: UIGestureRecognizerDelegate {
         if gestureRecognizer === parentCloseEdgePan {
             return shouldAllowParentCloseEdgeSwipe?() ?? false
         }
-        if gestureRecognizer === tabSwitcherEdgePan {
-            return shouldAllowTabSwitcherEdgeSwipe?() ?? false
-        }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
@@ -167,7 +144,7 @@ extension BrowserContainerView: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        return gestureRecognizer === parentCloseEdgePan || gestureRecognizer === tabSwitcherEdgePan
+        return gestureRecognizer === parentCloseEdgePan
     }
 }
 #endif
@@ -222,25 +199,6 @@ public struct PlatformWebView: UIViewRepresentable {
         container.onParentCloseEdgeSwipe = { [weak vm] in
             guard let vm, !vm.isShowingTabSwitcher else { return }
             _ = vm.handleBackNavigationOrCloseToParent(tabID: currentTabID)
-        }
-        container.shouldAllowTabSwitcherEdgeSwipe = { [weak vm, weak container] in
-            guard let vm,
-                  !vm.isShowingTabSwitcher,
-                  !vm.isShowingPDFExportSheet,
-                  vm.activePDFTab == nil,
-                  vm.previewPlayerSource == nil,
-                  !LIDOrientationManager.shared.isPlayerActive else {
-                return false
-            }
-            if let presented = container?.window?.rootViewController?.presentedViewController,
-               !presented.isBeingDismissed {
-                return false
-            }
-            return true
-        }
-        container.onTabSwitcherEdgeSwipe = { [weak vm] in
-            guard let vm, !vm.isShowingTabSwitcher else { return }
-            vm.showTabSwitcher()
         }
         #endif
     }

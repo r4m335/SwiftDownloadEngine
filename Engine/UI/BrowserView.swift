@@ -395,6 +395,13 @@ public struct BrowserView: View {
         .onChange(of: viewModel.isToolbarCollapsed) { collapsed in
             onToolbarCollapsedChanged?(collapsed)
         }
+        #if os(iOS)
+        .background(
+            BrowserRightEdgeTabSwitcherGestureHost(viewModel: viewModel)
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+        )
+        #endif
         .onDisappear {
             viewModel.setToolbarCollapsed(false)
         }
@@ -1310,4 +1317,138 @@ private struct BrowserPasswordSheetsModifier: ViewModifier {
             }
     }
 }
+
+#if os(iOS)
+/// Attaches a single native right-edge swipe-left recognizer to the shared browser host view
+/// so opening the tab switcher works on the home page, empty tabs, and loaded webpages alike.
+private struct BrowserRightEdgeTabSwitcherGestureHost: UIViewRepresentable {
+    @ObservedObject var viewModel: BrowserViewModel
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(viewModel: viewModel)
+    }
+
+    func makeUIView(context: Context) -> AnchorView {
+        let view = AnchorView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.onWindowChange = { [weak coordinator = context.coordinator, weak view] in
+            guard let coordinator, let view else { return }
+            coordinator.attachIfNeeded(from: view)
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: AnchorView, context: Context) {
+        context.coordinator.viewModel = viewModel
+        context.coordinator.attachIfNeeded(from: uiView)
+    }
+
+    static func dismantleUIView(_ uiView: AnchorView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    final class AnchorView: UIView {
+        var onWindowChange: (() -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            onWindowChange?()
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var viewModel: BrowserViewModel?
+        private weak var anchorView: UIView?
+        private weak var installedHostView: UIView?
+        private var edgeRecognizer: UIScreenEdgePanGestureRecognizer?
+
+        init(viewModel: BrowserViewModel) {
+            self.viewModel = viewModel
+        }
+
+        func attachIfNeeded(from anchor: UIView) {
+            anchorView = anchor
+            guard let targetView = hostView(for: anchor) else {
+                detach()
+                return
+            }
+            if installedHostView === targetView, edgeRecognizer != nil {
+                return
+            }
+            detach()
+            let recognizer = UIScreenEdgePanGestureRecognizer(
+                target: self,
+                action: #selector(handleEdgePan(_:))
+            )
+            recognizer.edges = .right
+            recognizer.delegate = self
+            targetView.addGestureRecognizer(recognizer)
+            installedHostView = targetView
+            edgeRecognizer = recognizer
+        }
+
+        func detach() {
+            if let recognizer = edgeRecognizer, let host = installedHostView {
+                host.removeGestureRecognizer(recognizer)
+            }
+            edgeRecognizer = nil
+            installedHostView = nil
+        }
+
+        private func hostView(for anchor: UIView) -> UIView? {
+            var responder: UIResponder? = anchor
+            while let current = responder {
+                if let vc = current as? UIViewController {
+                    return vc.view
+                }
+                responder = current.next
+            }
+            return anchor.window
+        }
+
+        @objc private func handleEdgePan(_ recognizer: UIScreenEdgePanGestureRecognizer) {
+            guard recognizer.state == .ended else { return }
+            let translationX = recognizer.translation(in: recognizer.view).x
+            let velocityX = recognizer.velocity(in: recognizer.view).x
+            guard translationX <= -70 || velocityX <= -300 else { return }
+            guard let vm = viewModel, !vm.isShowingTabSwitcher else { return }
+            vm.showTabSwitcher()
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === edgeRecognizer,
+                  let vm = viewModel,
+                  let anchor = anchorView,
+                  anchor.window != nil,
+                  !anchor.isHidden else {
+                return false
+            }
+            guard !vm.isShowingTabSwitcher,
+                  !vm.isShowingPDFExportSheet,
+                  vm.activePDFTab == nil,
+                  vm.previewPlayerSource == nil,
+                  !LIDOrientationManager.shared.isPlayerActive else {
+                return false
+            }
+            if let presented = anchor.window?.rootViewController?.presentedViewController,
+               !presented.isBeingDismissed {
+                return false
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            return gestureRecognizer === edgeRecognizer
+        }
+
+        deinit {
+            detach()
+        }
+    }
+}
+#endif
 #endif
