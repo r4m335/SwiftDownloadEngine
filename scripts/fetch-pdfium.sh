@@ -71,6 +71,14 @@ EOF
   if file "$fw_dir/PDFium" | grep -q "dynamically linked shared library"; then
     install_name_tool -id "@rpath/PDFium.framework/PDFium" "$fw_dir/PDFium"
   fi
+  local detected_minos
+  detected_minos=$(otool -l "$fw_dir/PDFium" | awk '/LC_BUILD_VERSION/{f=1} f && /minos/{print $2; exit}' || true)
+  local effective_minos="${detected_minos:-$min_os}"
+  local numeric_version="${PDFIUM_RELEASE_TAG##*/}"
+  if ! [[ "$numeric_version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+    numeric_version="1"
+  fi
+  echo "PDFium ${platform}: MinimumOSVersion=${effective_minos}, CFBundleVersion=${numeric_version}"
   cat > "$fw_dir/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -83,8 +91,8 @@ EOF
     <key>CFBundleName</key><string>PDFium</string>
     <key>CFBundlePackageType</key><string>FMWK</string>
     <key>CFBundleShortVersionString</key><string>1.0.0</string>
-    <key>CFBundleVersion</key><string>${PDFIUM_VERSION_SAFE}</string>
-    <key>MinimumOSVersion</key><string>${min_os}</string>
+    <key>CFBundleVersion</key><string>${numeric_version}</string>
+    <key>MinimumOSVersion</key><string>${effective_minos}</string>
     <key>CFBundleSupportedPlatforms</key><array><string>${platform}</string></array>
 </dict>
 </plist>

@@ -32,7 +32,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: artifacts/PDFium.xcframework
-          key: pdfium-xcframework-chromium-8244-v2-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+          key: pdfium-xcframework-chromium-8244-v3-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
 
       - name: Ensure PDFium.xcframework Is Available
         if: steps.cache-pdfium.outputs.cache-hit != 'true'
@@ -78,7 +78,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: artifacts/PDFium.xcframework
-          key: pdfium-xcframework-chromium-8244-v2-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+          key: pdfium-xcframework-chromium-8244-v3-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
 
       - name: Ensure PDFium.xcframework Is Available
         if: steps.cache-pdfium.outputs.cache-hit != 'true'
@@ -189,7 +189,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: artifacts/PDFium.xcframework
-          key: pdfium-xcframework-chromium-8244-v2-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+          key: pdfium-xcframework-chromium-8244-v3-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
 
       - name: Ensure PDFium.xcframework Is Available
         if: steps.cache-pdfium.outputs.cache-hit != 'true'
