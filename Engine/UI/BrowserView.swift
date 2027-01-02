@@ -395,6 +395,9 @@ public struct BrowserView: View {
         .onChange(of: viewModel.isToolbarCollapsed) { collapsed in
             onToolbarCollapsedChanged?(collapsed)
         }
+        .onDisappear {
+            viewModel.setToolbarCollapsed(false)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .sdeBrowserTabRetapped)) { _ in
             withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                 if viewModel.isToolbarCollapsed {

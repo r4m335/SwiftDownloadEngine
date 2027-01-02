@@ -565,6 +565,10 @@ final class BrowserWebViewSession {
         webView.uiDelegate = coordinator
         #if os(iOS)
         webView.scrollView.delegate = coordinator
+        webView.scrollView.panGestureRecognizer.addTarget(
+            coordinator,
+            action: #selector(BrowserWebViewCoordinator.handleWebViewPan(_:))
+        )
         #endif
         coordinator.setupProgressObserver(for: webView)
 
@@ -585,6 +589,10 @@ final class BrowserWebViewSession {
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         #if os(iOS)
+        webView.scrollView.panGestureRecognizer.removeTarget(
+            coordinator,
+            action: #selector(BrowserWebViewCoordinator.handleWebViewPan(_:))
+        )
         webView.scrollView.delegate = nil
         #endif
         let controller = webView.configuration.userContentController
@@ -613,6 +621,10 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     private var hasPendingServerRedirect: Bool = false
     private var lastProgrammaticReloadURL: String?
     var lastScrollOffsetY: CGFloat = 0
+    #if os(iOS)
+    private var panReferenceTranslationY: CGFloat = 0
+    private var isPanTrackingDisabledForGesture = false
+    #endif
 
     // Single-use trusted user-gesture evidence scoped to this tab's current navigation generation
     private var lastTrustedGesture: (timestamp: Date, generation: UInt64, isAuthControl: Bool)?
@@ -2031,6 +2043,47 @@ extension BrowserWebViewCoordinator: WKScriptMessageHandler {
 
 #if os(iOS)
 extension BrowserWebViewCoordinator: UIScrollViewDelegate {
+    private static let panToolbarToggleThreshold: CGFloat = 34
+
+    /// Observes vertical finger movement on the WebView's existing native pan gesture
+    /// without consuming touches, so controls collapse/expand even on non-scrollable pages.
+    @objc func handleWebViewPan(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began:
+            panReferenceTranslationY = pan.translation(in: pan.view).y
+            isPanTrackingDisabledForGesture = pan.numberOfTouches > 1
+        case .changed:
+            if pan.numberOfTouches > 1 {
+                isPanTrackingDisabledForGesture = true
+                return
+            }
+            guard !isPanTrackingDisabledForGesture else { return }
+
+            let translation = pan.translation(in: pan.view)
+            let absX = abs(translation.x)
+            let deltaY = translation.y - panReferenceTranslationY
+
+            // Preserve horizontal swipes (back/forward navigation, carousels).
+            if absX > abs(translation.y) && absX > 12 {
+                isPanTrackingDisabledForGesture = true
+                return
+            }
+
+            if deltaY <= -Self.panToolbarToggleThreshold {
+                panReferenceTranslationY = translation.y
+                viewModel?.setToolbarCollapsed(true)
+            } else if deltaY >= Self.panToolbarToggleThreshold {
+                panReferenceTranslationY = translation.y
+                viewModel?.setToolbarCollapsed(false)
+            }
+        case .ended, .cancelled, .failed:
+            panReferenceTranslationY = 0
+            isPanTrackingDisabledForGesture = false
+        default:
+            break
+        }
+    }
+
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         lastScrollOffsetY = scrollView.contentOffset.y
     }
