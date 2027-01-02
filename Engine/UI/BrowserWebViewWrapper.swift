@@ -2091,7 +2091,8 @@ extension BrowserWebViewCoordinator: UIScrollViewDelegate {
                 isPanTrackingDisabledForGesture = true
                 return
             }
-            guard !isPanTrackingDisabledForGesture else { return }
+            guard !isPanTrackingDisabledForGesture,
+                  !LIDOrientationManager.shared.isWebFullscreenActive else { return }
 
             let translation = pan.translation(in: pan.view)
             let absX = abs(translation.x)
@@ -2123,6 +2124,7 @@ extension BrowserWebViewCoordinator: UIScrollViewDelegate {
     }
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard !LIDOrientationManager.shared.isWebFullscreenActive else { return }
         guard scrollView.isDragging || scrollView.isTracking || scrollView.isDecelerating else { return }
         let y = scrollView.contentOffset.y
         if y <= 10 {
