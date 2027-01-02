@@ -27,7 +27,20 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Restore or Fetch PDFium.xcframework
+        id: cache-pdfium
+        uses: actions/cache@v4
+        with:
+          path: artifacts/PDFium.xcframework
+          key: pdfium-xcframework-chromium-8244-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+
+      - name: Ensure PDFium.xcframework Is Available
+        if: steps.cache-pdfium.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-pdfium.sh
+
       - name: Run Swift Package Tests (macOS)
+        env:
+          REQUIRE_PDFIUM: "1"
         run: |
           set -o pipefail
           perl -e 'alarm 1200; exec @ARGV' swift test 2>&1 | tee test_run.log || {
@@ -60,8 +73,20 @@ jobs:
           fi
           xcodebuild -version
 
+      - name: Restore or Fetch PDFium.xcframework
+        id: cache-pdfium
+        uses: actions/cache@v4
+        with:
+          path: artifacts/PDFium.xcframework
+          key: pdfium-xcframework-chromium-8244-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+
+      - name: Ensure PDFium.xcframework Is Available
+        if: steps.cache-pdfium.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-pdfium.sh
+
       - name: Build iOS Application Target (Device - Unsigned)
         env:
+          REQUIRE_PDFIUM: "1"
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           set -o pipefail
@@ -159,9 +184,21 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Restore or Fetch PDFium.xcframework
+        id: cache-pdfium
+        uses: actions/cache@v4
+        with:
+          path: artifacts/PDFium.xcframework
+          key: pdfium-xcframework-chromium-8244-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+
+      - name: Ensure PDFium.xcframework Is Available
+        if: steps.cache-pdfium.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-pdfium.sh
+
       - name: Build DownloadEngineKit with APP_STORE=1
         env:
           APP_STORE: "1"
+          REQUIRE_PDFIUM: "1"
         run: |
           set -o pipefail
           swift build --target DownloadEngineKit 2>&1 | tee appstore_spm_build.log || {
@@ -189,6 +226,7 @@ jobs:
       - name: Build iOS App Store Release Configuration (Unsigned)
         env:
           APP_STORE: "1"
+          REQUIRE_PDFIUM: "1"
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           set -o pipefail

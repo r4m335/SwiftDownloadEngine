@@ -59,6 +59,7 @@ public struct BrowserPDFPreviewView: View {
     @State private var isShowingOutline = false
     @State private var isShowingDocumentInfo = false
     @State private var isShowingPageTools = false
+    @State private var isShowingPDFiumEditor = false
     @State private var isShowingOCR = false
     @State private var documentError: String?
     @State private var remotePDFData: Data?
@@ -192,6 +193,28 @@ public struct BrowserPDFPreviewView: View {
                         pdfView?.go(to: page)
                     }
                 }
+            }
+        }
+        .sheet(isPresented: $isShowingPDFiumEditor) {
+            if let data = remotePDFData ?? pdfDocument?.dataRepresentation() {
+                BrowserPDFiumEditorSheet(
+                    originalURL: pdfURL,
+                    initialData: data,
+                    initialPageIndex: max(0, currentPageNumber - 1),
+                    totalPages: max(1, totalPages),
+                    onDidSave: { updatedData, _ in
+                        remotePDFData = updatedData
+                        if let reloaded = PDFDocument(data: updatedData) {
+                            let targetIdx = min(max(currentPageNumber - 1, 0), max(0, reloaded.pageCount - 1))
+                            pdfDocument = reloaded
+                            pdfView?.document = reloaded
+                            totalPages = reloaded.pageCount
+                            if let page = reloaded.page(at: targetIdx) {
+                                pdfView?.go(to: page)
+                            }
+                        }
+                    }
+                )
             }
         }
         #if canImport(Vision) && canImport(UIKit)
@@ -511,6 +534,13 @@ public struct BrowserPDFPreviewView: View {
                 #endif
 
                 Section("Edit & View") {
+                    if PDFiumEngine.isAvailable {
+                        Button(action: { isShowingPDFiumEditor = true }) {
+                            Label("Edit PDF (PDFium)", systemImage: "square.and.pencil")
+                        }
+                        .disabled(pdfDocument == nil || pdfDocument?.isLocked == true)
+                    }
+
                     Button(action: {
                         guard let pdfDocument else { return }
                         if pdfTranslator.hasTranslations {

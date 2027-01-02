@@ -30,3 +30,7 @@ scratch/
 # Local Secrets (Never Commit)
 Config/Secrets.xcconfig
 *.secrets.xcconfig
+
+# PDFium build output
+artifacts/
+pdfium-work/
