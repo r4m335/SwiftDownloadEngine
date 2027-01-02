@@ -117,17 +117,31 @@ public final class BrowserContainerView: UIView {
     #endif
 
     public func setWebView(_ webView: WKWebView) {
-        if currentWebView === webView { return }
+        #if os(iOS)
+        if #available(iOS 16.0, *), webView.fullscreenState != .notInFullscreen {
+            return
+        }
+        #endif
+        if currentWebView === webView && webView.superview === self { return }
         currentWebView?.removeFromSuperview()
         currentWebView = webView
-        webView.translatesAutoresizingMaskIntoConstraints = false
+        webView.translatesAutoresizingMaskIntoConstraints = true
+        webView.frame = bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(webView)
-        NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: topAnchor),
-            webView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: trailingAnchor)
-        ])
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let webView = currentWebView, webView.superview === self else { return }
+        #if os(iOS)
+        if #available(iOS 16.0, *), webView.fullscreenState != .notInFullscreen {
+            return
+        }
+        #endif
+        if webView.frame != bounds {
+            webView.frame = bounds
+        }
     }
 }
 
@@ -208,17 +222,21 @@ public final class BrowserContainerView: NSView {
     var currentWebView: WKWebView?
 
     public func setWebView(_ webView: WKWebView) {
-        if currentWebView === webView { return }
+        if currentWebView === webView && webView.superview === self { return }
         currentWebView?.removeFromSuperview()
         currentWebView = webView
-        webView.translatesAutoresizingMaskIntoConstraints = false
+        webView.translatesAutoresizingMaskIntoConstraints = true
+        webView.frame = bounds
+        webView.autoresizingMask = [.width, .height]
         addSubview(webView)
-        NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: topAnchor),
-            webView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: trailingAnchor)
-        ])
+    }
+
+    public override func layout() {
+        super.layout()
+        guard let webView = currentWebView, webView.superview === self else { return }
+        if webView.frame != bounds {
+            webView.frame = bounds
+        }
     }
 }
 
@@ -683,11 +701,6 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                         message: "[FullscreenDiag] WKWebView fullscreenState=\(rawState) active=\(isActive) tabID=\(self?.tabID?.uuidString ?? "none") inWindow=\(inWindow) hidden=\(hidden) alpha=\(alpha)"
                     )
                     wv.window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-                    if let scene = wv.window?.windowScene {
-                        for win in scene.windows {
-                            win.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-                        }
-                    }
                     if !isActive && !LIDOrientationManager.shared.isPlayerActive {
                         LIDOrientationManager.shared.restorePortrait(session: "WEB_FULLSCREEN_EXIT")
                     }
