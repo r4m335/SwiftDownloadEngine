@@ -1,0 +1,158 @@
+name: Upload to TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Optional CFBundleVersion override (defaults to GitHub run number)'
+        required: false
+        type: string
+
+jobs:
+  upload-testflight:
+    name: Archive, Sign & Upload to TestFlight
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode Version
+        run: |
+          if [ -d "/Applications/Xcode.app" ]; then
+            sudo xcode-select -s /Applications/Xcode.app
+          elif [ -d "/Applications/Xcode_16.0.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.0.app
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: Restore or Fetch PDFium.xcframework
+        id: cache-pdfium
+        uses: actions/cache@v4
+        with:
+          path: artifacts/PDFium.xcframework
+          key: pdfium-xcframework-chromium-8244-v2-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+
+      - name: Ensure PDFium.xcframework Is Available
+        if: steps.cache-pdfium.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-pdfium.sh
+
+      - name: Validate Required Secrets & Write ASC API Key
+        id: asc
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for var in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY APPLE_TEAM_ID; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required GitHub secret: ${var}"
+              exit 1
+            fi
+          done
+          KEY_PATH="${RUNNER_TEMP}/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "key_path=${KEY_PATH}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "${{ inputs.build_number }}" ]; then
+            echo "build_number=${{ inputs.build_number }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_number=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Archive Release Build (APP_STORE=1)
+        env:
+          APP_STORE: "1"
+          REQUIRE_PDFIUM: "1"
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_PATH: ${{ steps.asc.outputs.key_path }}
+          BUILD_NUMBER: ${{ steps.asc.outputs.build_number }}
+        run: |
+          set -o pipefail
+          ARCHIVE_PATH="${RUNNER_TEMP}/SwiftDownloadEngine.xcarchive"
+          rm -rf "$ARCHIVE_PATH"
+
+          xcodebuild \
+            -project SwiftDownloadEngine.xcodeproj \
+            -scheme SwiftDownloadEngine \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$ARCHIVE_PATH" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            OPENSUBTITLES_API_KEY="${OPENSUBTITLES_API_KEY}" \
+            archive 2>&1 | tee archive.log || {
+              grep -E "error:|fatal error:|ARCHIVE FAILED" archive.log | head -n 25 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
+
+      - name: Generate ExportOptions.plist & Upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_PATH: ${{ steps.asc.outputs.key_path }}
+        run: |
+          set -o pipefail
+          ARCHIVE_PATH="${RUNNER_TEMP}/SwiftDownloadEngine.xcarchive"
+          EXPORT_PATH="${RUNNER_TEMP}/export"
+          EXPORT_PLIST="${RUNNER_TEMP}/ExportOptions.plist"
+          rm -rf "$EXPORT_PATH" "$EXPORT_PLIST"
+
+          cat > "$EXPORT_PLIST" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>app-store-connect</string>
+              <key>destination</key>
+              <string>upload</string>
+              <key>signingStyle</key>
+              <string>automatic</string>
+              <key>teamID</key>
+              <string>${APPLE_TEAM_ID}</string>
+              <key>stripSwiftSymbols</key>
+              <true/>
+              <key>uploadSymbols</key>
+              <true/>
+              <key>manageAppVersionAndBuildNumber</key>
+              <false/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild \
+            -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportOptionsPlist "$EXPORT_PLIST" \
+            -exportPath "$EXPORT_PATH" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee export.log || {
+              grep -E "error:|fatal error:|EXPORT FAILED" export.log | head -n 25 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
+
+      - name: Clean Up Temporary Signing Key
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}"/AuthKey_*.p8 "${RUNNER_TEMP}/ExportOptions.plist"
