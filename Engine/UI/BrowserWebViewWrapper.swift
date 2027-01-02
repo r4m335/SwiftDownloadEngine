@@ -1569,6 +1569,33 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             return
         }
 
+        #if os(iOS)
+        if LIDOrientationManager.shared.isWebFullscreenActive {
+            let scheme = (url.scheme ?? "").lowercased()
+            let isSafeInlineScheme = scheme == "http" || scheme == "https" || scheme == "about" || scheme == "blob" || scheme == "data"
+            if !isSafeInlineScheme {
+                PipelineLogger.shared.log(stage: .browser, message: "[FullscreenDiag] Blocked external app scheme during fullscreen: \(scheme)")
+                decisionHandler(.cancel, preferences)
+                return
+            }
+            if navigationAction.targetFrame == nil {
+                PipelineLogger.shared.log(stage: .browser, message: "[FullscreenDiag] Blocked new-window navigation during fullscreen: \(url.host ?? "unknown")")
+                decisionHandler(.cancel, preferences)
+                return
+            }
+            if navigationAction.targetFrame?.isMainFrame == true,
+               let currentHost = webView.url?.host?.lowercased(),
+               let targetHost = url.host?.lowercased(),
+               !targetHost.isEmpty,
+               targetHost != currentHost,
+               !targetHost.hasSuffix(".\(currentHost)") {
+                PipelineLogger.shared.log(stage: .browser, message: "[FullscreenDiag] Blocked cross-domain main-frame redirect during fullscreen: \(currentHost) -> \(targetHost)")
+                decisionHandler(.cancel, preferences)
+                return
+            }
+        }
+        #endif
+
         BrowserDiagnosticLogger.shared.log(
             category: .policy,
             message: "Deciding policy for navigation action",

@@ -149,35 +149,31 @@ public enum BrowserAdShieldScriptlets {
 
                 // 1. Guard window.open against unsolicited popunders & ad networks while preserving
                 //    genuine WindowProxy behavior for user-initiated blank/delayed OAuth popups.
-                //    During element fullscreen, block non-auth popup requests before they reach
+                //    During element fullscreen, silently block ALL window.open() calls before they reach
                 //    WebChromeClient::createWindow(), which otherwise exits fullscreen unconditionally.
                 if (typeof window.open === 'function') {
                     var origOpen = window.open;
                     window.open = function(url, target, features) {
                         var strUrl = (url === undefined || url === null) ? '' : String(url).trim();
-                        var now = Date.now();
-                        var hasRecentTrustedGesture = (now - lastTrustedClickTime) < 4000;
-                        var isRecentAuthClick = (now - lastTrustedAuthClickTime) < 4000;
+                        var hasRecentTrustedGesture = (Date.now() - lastTrustedClickTime) < 4000;
                         var isAdTarget = strUrl !== '' && adUrlPattern.test(strUrl);
-                        var isBlankOrEmpty = strUrl === '' || /^about:blank/i.test(strUrl);
                         var inFullscreen = isElementFullscreenActive();
-                        if (isAdTarget || !hasRecentTrustedGesture || (inFullscreen && (isBlankOrEmpty || !isRecentAuthClick))) {
+                        if (inFullscreen || isAdTarget || !hasRecentTrustedGesture) {
                             return { closed: false, focus: function(){}, blur: function(){}, close: function(){}, document: { write: function(){}, close: function(){} }, location: { href: strUrl } };
                         }
                         return origOpen.apply(this, arguments);
                     };
                 }
 
-                // 2. Block synthetic detached <a target="_blank">.click() popunders (and non-auth _blank clicks in fullscreen)
+                // 2. Block synthetic detached <a target="_blank">.click() popunders and any _blank click in fullscreen
                 if (typeof HTMLAnchorElement !== 'undefined' && HTMLAnchorElement.prototype && typeof HTMLAnchorElement.prototype.click === 'function') {
                     var origAnchorClick = HTMLAnchorElement.prototype.click;
                     HTMLAnchorElement.prototype.click = function() {
                         var href = (this.href || '').trim();
                         var isDetached = !this.isConnected;
                         var isBlankTarget = this.target === '_blank';
-                        var isRecentAuthClick = (Date.now() - lastTrustedAuthClickTime) < 4000;
                         var inFullscreen = isElementFullscreenActive();
-                        if ((isBlankTarget && isDetached) || adUrlPattern.test(href) || (inFullscreen && isBlankTarget && !isRecentAuthClick)) {
+                        if ((isBlankTarget && isDetached) || adUrlPattern.test(href) || (inFullscreen && isBlankTarget)) {
                             return;
                         }
                         return origAnchorClick.apply(this, arguments);
