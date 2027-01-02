@@ -1047,6 +1047,11 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         let inWindow = webView.window != nil
+        #if canImport(UIKit)
+        let webViewAlpha = String(format: "%.2f", Double(webView.alpha))
+        #else
+        let webViewAlpha = String(format: "%.2f", Double(webView.alphaValue))
+        #endif
         BrowserDiagnosticLogger.shared.log(
             category: .processTermination,
             message: "[FullscreenDiag] WebContent process terminated (inWindow=\(inWindow)). Triggering reload.",
@@ -1055,7 +1060,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
             details: [
                 "webViewInWindow": "\(inWindow)",
                 "webViewHidden": "\(webView.isHidden)",
-                "webViewAlpha": String(format: "%.2f", Double(webView.alpha))
+                "webViewAlpha": webViewAlpha
             ]
         )
         #if !APP_STORE
