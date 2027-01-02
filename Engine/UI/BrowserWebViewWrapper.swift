@@ -1005,17 +1005,18 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         // HTTPS Certificate validation and user override handling (Milestone B.2)
         if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
            let serverTrust = challenge.protectionSpace.serverTrust {
+            let resolver = BrowserAuthChallengeResolver(completionHandler: completionHandler)
             let host = challenge.protectionSpace.host
             let decisionStore = viewModel?.certificateDecisionStore ?? BrowserCertificateDecisionStore()
             if decisionStore.isHostAllowedForSession(host) {
-                completionHandler(.useCredential, URLCredential(trust: serverTrust))
+                resolver.resolve(.useCredential, credential: URLCredential(trust: serverTrust))
                 return
             }
 
             var secError: CFError?
             let isTrusted = SecTrustEvaluateWithError(serverTrust, &secError)
             if isTrusted {
-                completionHandler(.performDefaultHandling, nil)
+                resolver.resolve(.performDefaultHandling)
                 return
             }
 
@@ -1023,15 +1024,29 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                 ?? "The security certificate for this server is untrusted, expired, or invalid."
 
             Task { @MainActor [weak self] in
-                self?.viewModel?.certificateWarningPrompt = BrowserCertificatePrompt(
+                guard let self, let vm = self.viewModel else {
+                    resolver.cancel()
+                    return
+                }
+                // Do not present interactive certificate warnings for background tabs.
+                if let tabID = self.tabID, let activeID = vm.activeTabID, tabID != activeID {
+                    resolver.cancel()
+                    return
+                }
+                // Cancel any previously pending certificate prompt before replacing it.
+                if let existing = vm.certificateWarningPrompt {
+                    vm.certificateWarningPrompt = nil
+                    existing.onCancel()
+                }
+                vm.certificateWarningPrompt = BrowserCertificatePrompt(
                     host: host,
                     message: "Your connection to '\(host)' is not private (\(errorMsg)). Attackers might be trying to steal your credentials or personal information.",
                     onProceed: {
                         decisionStore.allowHostForSession(host)
-                        completionHandler(.useCredential, URLCredential(trust: serverTrust))
+                        resolver.resolve(.useCredential, credential: URLCredential(trust: serverTrust))
                     },
                     onCancel: {
-                        completionHandler(.cancelAuthenticationChallenge, nil)
+                        resolver.cancel()
                     }
                 )
             }

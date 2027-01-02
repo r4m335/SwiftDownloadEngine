@@ -1126,7 +1126,10 @@ public final class BrowserViewModel: NSObject, ObservableObject {
         isShowingPasswordGeneratorSheet = false
         isShowingPDFExportSheet = false
         redirectPrompt = nil
-        certificateWarningPrompt = nil
+        if let pendingCertificate = certificateWarningPrompt {
+            certificateWarningPrompt = nil
+            pendingCertificate.onCancel()
+        }
         suspiciousDownloadPrompt = nil
         permissionPrompt = nil
         externalAppAlertMessage = nil

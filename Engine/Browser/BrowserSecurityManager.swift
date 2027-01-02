@@ -347,6 +347,49 @@ public enum BrowserMediaPlaybackOptimization {
 
 // MARK: - 5. Security & Permission Prompts
 
+/// Guarantees a WebKit authentication challenge completion handler is invoked **exactly once**.
+/// If released without an explicit decision (tab switch, close, navigation, alert dismissal, or
+/// deallocated Task), `deinit` safely cancels the challenge instead of crashing WebKit.
+public final class BrowserAuthChallengeResolver: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: ((URLSession.AuthChallengeDisposition, URLCredential?) -> Void)?
+
+    public init(completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        self.handler = completionHandler
+    }
+
+    public var isResolved: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return handler == nil
+    }
+
+    @discardableResult
+    public func resolve(
+        _ disposition: URLSession.AuthChallengeDisposition,
+        credential: URLCredential? = nil
+    ) -> Bool {
+        lock.lock()
+        guard let callback = handler else {
+            lock.unlock()
+            return false
+        }
+        handler = nil
+        lock.unlock()
+        callback(disposition, credential)
+        return true
+    }
+
+    @discardableResult
+    public func cancel() -> Bool {
+        resolve(.cancelAuthenticationChallenge, credential: nil)
+    }
+
+    deinit {
+        cancel()
+    }
+}
+
 public struct BrowserCertificatePrompt: Identifiable, Sendable {
     public let id: UUID
     public let host: String
