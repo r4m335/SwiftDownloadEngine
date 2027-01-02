@@ -78,6 +78,22 @@ public enum BrowserAdShieldScriptlets {
                 var adUrlPattern = /(doubleclick|googlesyndication|googleadservices|popads|propellerads|exoclick|adsterra|popcash|clickadu|yllix|mgid|revcontent|juicyads|adskeeper|hilltopads|monetag|galaksion|onclicka|trafficstars|admaven|ad-maven|adcash|exosrv|realsrv|magsrv|tsyndicate|adtng|acscdn|bidvertiser|bidgear|twinrdsrv|plugrush|a-ads|coinzilla|bitmedia|highperformanceformat|profitablecpmrate|effectivegatecpm|topcreativeformat|tclckrlu|heatherfield\\.click|cloverhaven\\.club|aarems\\.org|valuesuffering\\.com|welcomingexpulsion\\.com|bertapert\\.com|\\/[a-f0-9]{32}\\/invoke\\.js|popunder|exo_cid=|zoneid=|1xbet|melbet|mostbet)/i;
                 var authControlPattern = /\\b(sign\\s*in|log\\s*in|signin|login|continue\\s+with|sign\\s+up\\s+with|authenticate|single\\s+sign[-\\s]?on|sso|oauth|passkey)\\b/i;
                 var lastTrustedClickTime = 0;
+                var lastTrustedAuthClickTime = 0;
+
+                function isElementFullscreenActive() {
+                    try {
+                        if (document.fullscreenElement || document.webkitFullscreenElement) {
+                            return true;
+                        }
+                    } catch (e) {}
+                    try {
+                        if (window.top && window.top !== window && window.top.document &&
+                            (window.top.document.fullscreenElement || window.top.document.webkitFullscreenElement)) {
+                            return true;
+                        }
+                    } catch (e) {}
+                    return false;
+                }
 
                 function reportTrustedGesture(target, isAuthControl) {
                     try {
@@ -114,39 +130,54 @@ public enum BrowserAdShieldScriptlets {
 
                 document.addEventListener('pointerdown', function(ev) {
                     if (ev && ev.isTrusted) {
-                        lastTrustedClickTime = Date.now();
-                        reportTrustedGesture(ev.target, looksLikeAuthControl(ev.target));
+                        var now = Date.now();
+                        lastTrustedClickTime = now;
+                        var isAuth = looksLikeAuthControl(ev.target);
+                        if (isAuth) { lastTrustedAuthClickTime = now; }
+                        reportTrustedGesture(ev.target, isAuth);
                     }
                 }, true);
                 document.addEventListener('keydown', function(ev) {
                     if (ev && ev.isTrusted && (ev.key === 'Enter' || ev.key === ' ')) {
-                        lastTrustedClickTime = Date.now();
-                        reportTrustedGesture(ev.target, looksLikeAuthControl(ev.target));
+                        var now = Date.now();
+                        lastTrustedClickTime = now;
+                        var isAuth = looksLikeAuthControl(ev.target);
+                        if (isAuth) { lastTrustedAuthClickTime = now; }
+                        reportTrustedGesture(ev.target, isAuth);
                     }
                 }, true);
 
                 // 1. Guard window.open against unsolicited popunders & ad networks while preserving
                 //    genuine WindowProxy behavior for user-initiated blank/delayed OAuth popups.
+                //    During element fullscreen, block non-auth popup requests before they reach
+                //    WebChromeClient::createWindow(), which otherwise exits fullscreen unconditionally.
                 if (typeof window.open === 'function') {
                     var origOpen = window.open;
                     window.open = function(url, target, features) {
                         var strUrl = (url === undefined || url === null) ? '' : String(url).trim();
-                        var hasRecentTrustedGesture = (Date.now() - lastTrustedClickTime) < 4000;
+                        var now = Date.now();
+                        var hasRecentTrustedGesture = (now - lastTrustedClickTime) < 4000;
+                        var isRecentAuthClick = (now - lastTrustedAuthClickTime) < 4000;
                         var isAdTarget = strUrl !== '' && adUrlPattern.test(strUrl);
-                        if (isAdTarget || !hasRecentTrustedGesture) {
+                        var isBlankOrEmpty = strUrl === '' || /^about:blank/i.test(strUrl);
+                        var inFullscreen = isElementFullscreenActive();
+                        if (isAdTarget || !hasRecentTrustedGesture || (inFullscreen && (isBlankOrEmpty || !isRecentAuthClick))) {
                             return { closed: false, focus: function(){}, blur: function(){}, close: function(){}, document: { write: function(){}, close: function(){} }, location: { href: strUrl } };
                         }
                         return origOpen.apply(this, arguments);
                     };
                 }
 
-                // 2. Block synthetic detached <a target="_blank">.click() popunders
+                // 2. Block synthetic detached <a target="_blank">.click() popunders (and non-auth _blank clicks in fullscreen)
                 if (typeof HTMLAnchorElement !== 'undefined' && HTMLAnchorElement.prototype && typeof HTMLAnchorElement.prototype.click === 'function') {
                     var origAnchorClick = HTMLAnchorElement.prototype.click;
                     HTMLAnchorElement.prototype.click = function() {
-                        var href = this.href || '';
+                        var href = (this.href || '').trim();
                         var isDetached = !this.isConnected;
-                        if ((this.target === '_blank' && isDetached) || adUrlPattern.test(href)) {
+                        var isBlankTarget = this.target === '_blank';
+                        var isRecentAuthClick = (Date.now() - lastTrustedAuthClickTime) < 4000;
+                        var inFullscreen = isElementFullscreenActive();
+                        if ((isBlankTarget && isDetached) || adUrlPattern.test(href) || (inFullscreen && isBlankTarget && !isRecentAuthClick)) {
                             return;
                         }
                         return origAnchorClick.apply(this, arguments);
