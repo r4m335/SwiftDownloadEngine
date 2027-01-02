@@ -52,13 +52,9 @@ public enum PDFiumSmokeTest {
         return 1
     }
 
-    /// Executes the Phase 1 PDFium smoke test completely in-memory on a dedicated serial queue.
+    /// Executes the Phase 1 PDFium smoke test completely in-memory on PDFium's shared serial queue.
     public static func run(on pdfData: Data, replacementText: String = "PDFiumOK") throws -> Result {
-        let queue = DispatchQueue(label: "com.swiftdownloadengine.pdfium.smoketest")
-        return try queue.sync {
-            FPDF_InitLibrary()
-            defer { FPDF_DestroyLibrary() }
-
+        return try PDFiumEngine.shared.performSync {
             let loadedDoc: FPDF_DOCUMENT? = pdfData.withUnsafeBytes { rawBuffer in
                 guard let base = rawBuffer.baseAddress else { return nil }
                 return FPDF_LoadMemDocument(base, Int32(rawBuffer.count), nil)
