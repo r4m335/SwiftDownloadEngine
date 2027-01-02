@@ -167,7 +167,11 @@ public final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
-        if (Self.orientationManager?.isPlayerActive == true) || LIDOrientationManager.shared.isPlayerActive {
+        let isFullscreenWindow = window.map { String(describing: type(of: $0)).contains("FullScreen") } ?? false
+        if (Self.orientationManager?.isPlayerActive == true)
+            || LIDOrientationManager.shared.isPlayerActive
+            || LIDOrientationManager.shared.isWebFullscreenActive
+            || isFullscreenWindow {
             return [.portrait, .landscapeLeft, .landscapeRight]
         } else {
             return .portrait

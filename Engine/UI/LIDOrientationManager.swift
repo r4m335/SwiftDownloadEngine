@@ -12,6 +12,9 @@ public final class LIDOrientationManager: ObservableObject {
     /// Indicates whether the media player is currently active and allowed to rotate.
     public var isPlayerActive: Bool = false
 
+    /// Indicates whether a WKWebView is currently presenting HTML5/element fullscreen video.
+    public var isWebFullscreenActive: Bool = false
+
     /// The active orientation preference applied to the player.
     public private(set) var activeOrientationPreference: LIDPlayerOrientationPreference = .auto
 
@@ -157,6 +160,7 @@ public final class LIDOrientationManager: ObservableObject {
 public final class LIDOrientationManager: ObservableObject {
     public static let shared = LIDOrientationManager()
     public var isPlayerActive: Bool = false
+    public var isWebFullscreenActive: Bool = false
     public var activeOrientationPreference: LIDPlayerOrientationPreference = .auto
     public init() {}
     public func restorePortrait(session: String = "IDLE") {}

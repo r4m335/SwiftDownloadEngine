@@ -86,6 +86,10 @@ public final class BrowserDiagnosticLogger {
         if events.count > Self.maximumEventCount {
             events.removeFirst(events.count - Self.maximumEventCount)
         }
+        if category == .fullscreen || message.contains("[FullscreenDiag]") {
+            let detailSuffix = details.isEmpty ? "" : " " + details.keys.sorted().map { "\($0)=\(details[$0] ?? "")" }.joined(separator: " ")
+            PipelineLogger.shared.log(stage: .browser, message: "\(message)\(detailSuffix)")
+        }
         let callback = onEventLogged
 
         callback?(event)

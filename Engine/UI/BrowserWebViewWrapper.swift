@@ -616,6 +616,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     public weak var viewModel: BrowserViewModel?
     let tabID: UUID?
     var progressObserver: NSKeyValueObservation?
+    var fullscreenStateObserver: NSKeyValueObservation?
     var navigationObservers: [NSKeyValueObservation] = []
     let redirectLoopDetector = BrowserRedirectLoopDetector()
     private var hasPendingServerRedirect: Bool = false
@@ -651,6 +652,12 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         progressObserver = nil
         navigationObservers.forEach { $0.invalidate() }
         navigationObservers.removeAll()
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            fullscreenStateObserver?.invalidate()
+            fullscreenStateObserver = nil
+        }
+        #endif
     }
 
     public func startNavigation(generation: UInt64, target: URL?) {
@@ -661,6 +668,33 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
     public func setupProgressObserver(for webView: WKWebView) {
         invalidateObservers()
+        #if os(iOS)
+        if #available(iOS 16.0, *) {
+            fullscreenStateObserver = webView.observe(\.fullscreenState, options: [.new]) { [weak self] wv, _ in
+                let rawState = wv.fullscreenState.rawValue
+                let isActive = wv.fullscreenState != .notInFullscreen
+                Task { @MainActor [weak self] in
+                    LIDOrientationManager.shared.isWebFullscreenActive = isActive
+                    let inWindow = wv.window != nil
+                    let hidden = wv.isHidden
+                    let alpha = String(format: "%.2f", Double(wv.alpha))
+                    PipelineLogger.shared.log(
+                        stage: .browser,
+                        message: "[FullscreenDiag] WKWebView fullscreenState=\(rawState) active=\(isActive) tabID=\(self?.tabID?.uuidString ?? "none") inWindow=\(inWindow) hidden=\(hidden) alpha=\(alpha)"
+                    )
+                    wv.window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    if let scene = wv.window?.windowScene {
+                        for win in scene.windows {
+                            win.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                        }
+                    }
+                    if !isActive && !LIDOrientationManager.shared.isPlayerActive {
+                        LIDOrientationManager.shared.restorePortrait(session: "WEB_FULLSCREEN_EXIT")
+                    }
+                }
+            }
+        }
+        #endif
         progressObserver = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in
                 guard let self, let vm = self.viewModel else { return }
