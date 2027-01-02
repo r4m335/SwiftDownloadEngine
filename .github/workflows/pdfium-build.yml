@@ -87,22 +87,22 @@ jobs:
             local fw_dir="$1"
             mkdir -p "$fw_dir/Modules"
             cat > "$fw_dir/Headers/PDFium.h" <<'EOF'
-#pragma once
-#include "fpdfview.h"
-#include "fpdf_edit.h"
-#include "fpdf_text.h"
-#include "fpdf_save.h"
-#include "fpdf_doc.h"
-#include "fpdf_annot.h"
-#include "fpdf_transformpage.h"
-EOF
+          #pragma once
+          #include "fpdfview.h"
+          #include "fpdf_edit.h"
+          #include "fpdf_text.h"
+          #include "fpdf_save.h"
+          #include "fpdf_doc.h"
+          #include "fpdf_annot.h"
+          #include "fpdf_transformpage.h"
+          EOF
             cat > "$fw_dir/Modules/module.modulemap" <<'EOF'
-framework module PDFium {
-    umbrella header "PDFium.h"
-    export *
-    module * { export * }
-}
-EOF
+          framework module PDFium {
+              umbrella header "PDFium.h"
+              export *
+              module * { export * }
+          }
+          EOF
           }
 
           build_framework() {
@@ -124,35 +124,35 @@ EOF
             fi
 
             cat > "$fw_dir/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleExecutable</key>
-    <string>PDFium</string>
-    <key>CFBundleIdentifier</key>
-    <string>org.chromium.pdfium</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>PDFium</string>
-    <key>CFBundlePackageType</key>
-    <string>FMWK</string>
-    <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
-    <key>CFBundleVersion</key>
-    <string>${PDFIUM_VERSION_SAFE}</string>
-    <key>MinimumOSVersion</key>
-    <string>${min_os}</string>
-    <key>CFBundleSupportedPlatforms</key>
-    <array>
-        <string>${platform}</string>
-    </array>
-</dict>
-</plist>
-EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleDevelopmentRegion</key>
+              <string>en</string>
+              <key>CFBundleExecutable</key>
+              <string>PDFium</string>
+              <key>CFBundleIdentifier</key>
+              <string>org.chromium.pdfium</string>
+              <key>CFBundleInfoDictionaryVersion</key>
+              <string>6.0</string>
+              <key>CFBundleName</key>
+              <string>PDFium</string>
+              <key>CFBundlePackageType</key>
+              <string>FMWK</string>
+              <key>CFBundleShortVersionString</key>
+              <string>1.0.0</string>
+              <key>CFBundleVersion</key>
+              <string>${PDFIUM_VERSION_SAFE}</string>
+              <key>MinimumOSVersion</key>
+              <string>${min_os}</string>
+              <key>CFBundleSupportedPlatforms</key>
+              <array>
+                  <string>${platform}</string>
+              </array>
+          </dict>
+          </plist>
+          EOF
           }
 
           find_lib() {
