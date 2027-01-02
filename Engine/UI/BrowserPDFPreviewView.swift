@@ -536,7 +536,7 @@ public struct BrowserPDFPreviewView: View {
                 Section("Edit & View") {
                     if PDFiumEngine.isAvailable {
                         Button(action: { isShowingPDFiumEditor = true }) {
-                            Label("Edit PDF (PDFium)", systemImage: "square.and.pencil")
+                            Label("Edit PDF", systemImage: "square.and.pencil")
                         }
                         .disabled(pdfDocument == nil || pdfDocument?.isLocked == true)
                     }
