@@ -1,0 +1,225 @@
+name: Build PDFium XCFramework
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/pdfium-build.yml'
+      - 'Config/pdfium-version.env'
+
+jobs:
+  package-pdfium-xcframework:
+    name: Package & Validate PDFium.xcframework
+    runs-on: macos-15
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Load Pinned PDFium Configuration
+        id: config
+        run: |
+          set -euo pipefail
+          source Config/pdfium-version.env
+          echo "tag=${PDFIUM_RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_safe=${PDFIUM_VERSION_SAFE}" >> "$GITHUB_OUTPUT"
+          echo "source_repo=${PDFIUM_SOURCE_REPO}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Cached PDFium.xcframework
+        id: cache-pdfium
+        uses: actions/cache@v4
+        with:
+          path: artifacts/PDFium.xcframework
+          key: pdfium-xcframework-${{ steps.config.outputs.version_safe }}-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+
+      - name: Download, Verify SHA-256, and Build PDFium.xcframework
+        if: steps.cache-pdfium.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          source Config/pdfium-version.env
+
+          BASE_URL="https://github.com/${PDFIUM_SOURCE_REPO}/releases/download/${PDFIUM_RELEASE_TAG}"
+          WORK_DIR="$(pwd)/pdfium-work"
+          OUT_DIR="$(pwd)/artifacts"
+          rm -rf "$WORK_DIR" "$OUT_DIR/PDFium.xcframework"
+          mkdir -p "$WORK_DIR/downloads" "$WORK_DIR/extract" "$WORK_DIR/frameworks" "$OUT_DIR"
+
+          download_and_verify() {
+            local archive="$1"
+            local expected_sha="$2"
+            local url="${BASE_URL}/${archive}"
+            echo "Downloading ${archive}..."
+            curl -fSL --retry 3 --retry-delay 2 -o "${WORK_DIR}/downloads/${archive}" "$url"
+            echo "${expected_sha}  ${WORK_DIR}/downloads/${archive}" | shasum -a 256 -c -
+          }
+
+          download_and_verify "$PDFIUM_IOS_DEVICE_ARM64_ARCHIVE" "$PDFIUM_IOS_DEVICE_ARM64_SHA256"
+          download_and_verify "$PDFIUM_IOS_SIM_ARM64_ARCHIVE" "$PDFIUM_IOS_SIM_ARM64_SHA256"
+          download_and_verify "$PDFIUM_IOS_SIM_X64_ARCHIVE" "$PDFIUM_IOS_SIM_X64_SHA256"
+          download_and_verify "$PDFIUM_MAC_UNIV_ARCHIVE" "$PDFIUM_MAC_UNIV_SHA256"
+
+          extract_slice() {
+            local archive="$1"
+            local dest="$2"
+            mkdir -p "$dest"
+            tar -xzf "${WORK_DIR}/downloads/${archive}" -C "$dest"
+          }
+
+          extract_slice "$PDFIUM_IOS_DEVICE_ARM64_ARCHIVE" "$WORK_DIR/extract/ios-device-arm64"
+          extract_slice "$PDFIUM_IOS_SIM_ARM64_ARCHIVE" "$WORK_DIR/extract/ios-sim-arm64"
+          extract_slice "$PDFIUM_IOS_SIM_X64_ARCHIVE" "$WORK_DIR/extract/ios-sim-x64"
+          extract_slice "$PDFIUM_MAC_UNIV_ARCHIVE" "$WORK_DIR/extract/mac-univ"
+
+          echo "=== Verifying Extracted Binaries & Deployment Targets ==="
+          for slice in ios-device-arm64 ios-sim-arm64 ios-sim-x64 mac-univ; do
+            echo "--- Slice: ${slice} ---"
+            find "$WORK_DIR/extract/${slice}" -maxdepth 3 \( -name "*.dylib" -o -name "*.a" -o -name "PDFium" \) | sort
+            local_bin=$(find "$WORK_DIR/extract/${slice}/lib" -type f \( -name "libpdfium.dylib" -o -name "libpdfium.a" \) 2>/dev/null | head -n 1 || true)
+            if [ -n "$local_bin" ]; then
+              lipo -info "$local_bin" || true
+              otool -l "$local_bin" | grep -A 4 -E "LC_BUILD_VERSION|LC_VERSION_MIN" | head -n 15 || true
+            fi
+          done
+
+          write_module_map() {
+            local fw_dir="$1"
+            mkdir -p "$fw_dir/Modules"
+            cat > "$fw_dir/Headers/PDFium.h" <<'EOF'
+#pragma once
+#include "fpdfview.h"
+#include "fpdf_edit.h"
+#include "fpdf_text.h"
+#include "fpdf_save.h"
+#include "fpdf_doc.h"
+#include "fpdf_annot.h"
+#include "fpdf_transformpage.h"
+EOF
+            cat > "$fw_dir/Modules/module.modulemap" <<'EOF'
+framework module PDFium {
+    umbrella header "PDFium.h"
+    export *
+    module * { export * }
+}
+EOF
+          }
+
+          build_framework() {
+            local fw_dir="$1"
+            local lib_path="$2"
+            local include_dir="$3"
+            local platform="$4"
+            local min_os="$5"
+
+            rm -rf "$fw_dir"
+            mkdir -p "$fw_dir/Headers"
+            cp "$lib_path" "$fw_dir/PDFium"
+            cp -R "$include_dir"/* "$fw_dir/Headers/"
+            write_module_map "$fw_dir"
+
+            # Ensure dynamic library install name matches framework bundle layout
+            if file "$fw_dir/PDFium" | grep -q "dynamically linked shared library"; then
+              install_name_tool -id "@rpath/PDFium.framework/PDFium" "$fw_dir/PDFium"
+            fi
+
+            cat > "$fw_dir/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>PDFium</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.chromium.pdfium</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>PDFium</string>
+    <key>CFBundlePackageType</key>
+    <string>FMWK</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>${PDFIUM_VERSION_SAFE}</string>
+    <key>MinimumOSVersion</key>
+    <string>${min_os}</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>${platform}</string>
+    </array>
+</dict>
+</plist>
+EOF
+          }
+
+          find_lib() {
+            local root="$1"
+            find "$root/lib" -type f \( -name "libpdfium.dylib" -o -name "libpdfium.a" \) | head -n 1
+          }
+
+          DEV_LIB=$(find_lib "$WORK_DIR/extract/ios-device-arm64")
+          SIM_ARM64_LIB=$(find_lib "$WORK_DIR/extract/ios-sim-arm64")
+          SIM_X64_LIB=$(find_lib "$WORK_DIR/extract/ios-sim-x64")
+          MAC_LIB=$(find_lib "$WORK_DIR/extract/mac-univ")
+
+          if [ -z "$DEV_LIB" ] || [ -z "$SIM_ARM64_LIB" ] || [ -z "$SIM_X64_LIB" ] || [ -z "$MAC_LIB" ]; then
+            echo "Error: Failed to locate libpdfium in one or more extracted archives."
+            find "$WORK_DIR/extract" -maxdepth 4
+            exit 1
+          fi
+
+          # Create fat simulator binary (arm64 + x86_64)
+          SIM_FAT_LIB="$WORK_DIR/libpdfium-sim-fat"
+          lipo -create "$SIM_ARM64_LIB" "$SIM_X64_LIB" -output "$SIM_FAT_LIB"
+
+          build_framework \
+            "$WORK_DIR/frameworks/ios-device/PDFium.framework" \
+            "$DEV_LIB" \
+            "$WORK_DIR/extract/ios-device-arm64/include" \
+            "iPhoneOS" \
+            "15.0"
+
+          build_framework \
+            "$WORK_DIR/frameworks/ios-simulator/PDFium.framework" \
+            "$SIM_FAT_LIB" \
+            "$WORK_DIR/extract/ios-sim-arm64/include" \
+            "iPhoneSimulator" \
+            "15.0"
+
+          build_framework \
+            "$WORK_DIR/frameworks/macos/PDFium.framework" \
+            "$MAC_LIB" \
+            "$WORK_DIR/extract/mac-univ/include" \
+            "MacOSX" \
+            "12.0"
+
+          xcodebuild -create-xcframework \
+            -framework "$WORK_DIR/frameworks/ios-device/PDFium.framework" \
+            -framework "$WORK_DIR/frameworks/ios-simulator/PDFium.framework" \
+            -framework "$WORK_DIR/frameworks/macos/PDFium.framework" \
+            -output "$OUT_DIR/PDFium.xcframework"
+
+          # Bundle upstream license and revision provenance inside the XCFramework root
+          if [ -f "$WORK_DIR/extract/ios-device-arm64/LICENSE" ]; then
+            cp "$WORK_DIR/extract/ios-device-arm64/LICENSE" "$OUT_DIR/PDFium.xcframework/LICENSE"
+          fi
+          cp Config/PDFIUM_LICENSE_NOTICE.md "$OUT_DIR/PDFium.xcframework/PDFIUM_LICENSE_NOTICE.md"
+          cp Config/pdfium-version.env "$OUT_DIR/PDFium.xcframework/PDFIUM_REVISION.env"
+
+          echo "=== Validated PDFium.xcframework Contents ==="
+          find "$OUT_DIR/PDFium.xcframework" -maxdepth 3 | sort
+          echo "=== Slice Architectures ==="
+          lipo -info "$OUT_DIR/PDFium.xcframework/ios-arm64/PDFium.framework/PDFium"
+          lipo -info "$OUT_DIR/PDFium.xcframework/ios-arm64_x86_64-simulator/PDFium.framework/PDFium"
+          lipo -info "$OUT_DIR/PDFium.xcframework/macos-arm64_x86_64/PDFium.framework/PDFium"
+
+      - name: Upload Versioned PDFium.xcframework Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PDFium-xcframework-${{ steps.config.outputs.version_safe }}
+          path: artifacts/PDFium.xcframework
+          retention-days: 90
+          if-no-files-found: error
