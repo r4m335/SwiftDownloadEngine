@@ -148,17 +148,21 @@ public enum BrowserAdShieldScriptlets {
                 }, true);
 
                 // 1. Guard window.open against unsolicited popunders & ad networks while preserving
-                //    genuine WindowProxy behavior for user-initiated blank/delayed OAuth popups.
-                //    During element fullscreen, silently block ALL window.open() calls before they reach
-                //    WebChromeClient::createWindow(), which otherwise exits fullscreen unconditionally.
+                //    genuine WindowProxy behavior for user-initiated auth/OAuth blank popups.
+                //    Block empty/about:blank popunders in ALL frames (including cross-origin iframes)
+                //    unless preceded by a trusted auth-control click, and block all window.open()
+                //    during element fullscreen before WebKit's WebChromeClient::createWindow() exits fullscreen.
                 if (typeof window.open === 'function') {
                     var origOpen = window.open;
                     window.open = function(url, target, features) {
                         var strUrl = (url === undefined || url === null) ? '' : String(url).trim();
-                        var hasRecentTrustedGesture = (Date.now() - lastTrustedClickTime) < 4000;
+                        var now = Date.now();
+                        var hasRecentTrustedGesture = (now - lastTrustedClickTime) < 4000;
+                        var isRecentAuthClick = (now - lastTrustedAuthClickTime) < 4000;
                         var isAdTarget = strUrl !== '' && adUrlPattern.test(strUrl);
+                        var isBlankOrEmpty = strUrl === '' || /^about:blank/i.test(strUrl);
                         var inFullscreen = isElementFullscreenActive();
-                        if (inFullscreen || isAdTarget || !hasRecentTrustedGesture) {
+                        if (inFullscreen || isAdTarget || !hasRecentTrustedGesture || (isBlankOrEmpty && !isRecentAuthClick)) {
                             return { closed: false, focus: function(){}, blur: function(){}, close: function(){}, document: { write: function(){}, close: function(){} }, location: { href: strUrl } };
                         }
                         return origOpen.apply(this, arguments);

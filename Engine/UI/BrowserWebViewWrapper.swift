@@ -635,6 +635,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
     let tabID: UUID?
     var progressObserver: NSKeyValueObservation?
     var fullscreenStateObserver: NSKeyValueObservation?
+    private var lastObservedWebFullscreenActive: Bool = false
     var navigationObservers: [NSKeyValueObservation] = []
     let redirectLoopDetector = BrowserRedirectLoopDetector()
     private var hasPendingServerRedirect: Bool = false
@@ -688,21 +689,37 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
         invalidateObservers()
         #if os(iOS)
         if #available(iOS 16.0, *) {
+            lastObservedWebFullscreenActive = webView.fullscreenState != .notInFullscreen
             fullscreenStateObserver = webView.observe(\.fullscreenState, options: [.new]) { [weak self] wv, _ in
                 let rawState = wv.fullscreenState.rawValue
                 let isActive = wv.fullscreenState != .notInFullscreen
                 Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let wasActive = self.lastObservedWebFullscreenActive
+                    if wasActive == isActive {
+                        return
+                    }
+                    self.lastObservedWebFullscreenActive = isActive
                     LIDOrientationManager.shared.isWebFullscreenActive = isActive
                     let inWindow = wv.window != nil
                     let hidden = wv.isHidden
                     let alpha = String(format: "%.2f", Double(wv.alpha))
                     PipelineLogger.shared.log(
                         stage: .browser,
-                        message: "[FullscreenDiag] WKWebView fullscreenState=\(rawState) active=\(isActive) tabID=\(self?.tabID?.uuidString ?? "none") inWindow=\(inWindow) hidden=\(hidden) alpha=\(alpha)"
+                        message: "[FullscreenDiag] WKWebView fullscreenState=\(rawState) active=\(isActive) wasActive=\(wasActive) tabID=\(self.tabID?.uuidString ?? "none") inWindow=\(inWindow) hidden=\(hidden) alpha=\(alpha)"
                     )
                     wv.window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
                     if !isActive && !LIDOrientationManager.shared.isPlayerActive {
-                        LIDOrientationManager.shared.restorePortrait(session: "WEB_FULLSCREEN_EXIT")
+                        let interfaceOrientation = wv.window?.windowScene?.interfaceOrientation
+                        let isCurrentlyLandscape = (interfaceOrientation == .landscapeLeft || interfaceOrientation == .landscapeRight)
+                        if isCurrentlyLandscape {
+                            // Wait briefly so WebKit finishes dismissing WKFullScreenViewController before rotating.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                guard !LIDOrientationManager.shared.isWebFullscreenActive,
+                                      !LIDOrientationManager.shared.isPlayerActive else { return }
+                                LIDOrientationManager.shared.restorePortrait(session: "WEB_FULLSCREEN_EXIT")
+                            }
+                        }
                     }
                 }
             }
