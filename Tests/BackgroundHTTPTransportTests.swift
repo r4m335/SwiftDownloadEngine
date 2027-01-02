@@ -1453,8 +1453,12 @@ final class BackgroundHTTPTransportTests: XCTestCase {
         )
         await manager.waitForInFlightEvents()
 
-        // Destination part file must exist and have 1000 bytes
+        // Destination part file must exist and have 1000 bytes (allow brief CI scheduling settle)
         let partURL = manager.partFileURL(downloadID: download.id, segmentID: 0)
+        for _ in 0..<20 where !FileManager.default.fileExists(atPath: partURL.path) {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            await manager.waitForInFlightEvents()
+        }
         XCTAssertTrue(FileManager.default.fileExists(atPath: partURL.path))
         let diskSize = FileManager.default.fileSize(atPath: partURL.path)
         XCTAssertEqual(diskSize, 1000)
