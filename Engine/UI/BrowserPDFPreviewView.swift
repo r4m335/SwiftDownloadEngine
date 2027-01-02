@@ -59,8 +59,12 @@ public struct BrowserPDFPreviewView: View {
     @State private var isShowingOutline = false
     @State private var isShowingDocumentInfo = false
     @State private var isShowingPageTools = false
-    @State private var isShowingPDFiumEditor = false
+    @State private var isShowingSignaturePad = false
+    @State private var isShowingImageImporter = false
     @State private var isShowingOCR = false
+    @State private var editHistory = PDFEditHistory()
+    @State private var currentWorkingData: Data?
+    @StateObject private var editorState = PDFCanvasEditorState()
     @State private var documentError: String?
     @State private var remotePDFData: Data?
     @State private var isLoadingRemotePDF = false
@@ -116,11 +120,41 @@ public struct BrowserPDFPreviewView: View {
                         .padding(.vertical, 6)
                         .liquidGlassCapsule()
                 }
+                if let err = editorState.errorBanner {
+                    Text(err)
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .liquidGlassCapsule()
+                } else if let msg = editorState.statusBanner {
+                    Text(msg)
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .liquidGlassCapsule()
+                }
                 Spacer()
+                #if canImport(PDFKit) && canImport(UIKit)
+                if editorState.activeNewTextPlacement != nil {
+                    inlineAddTextCard
+                } else if editorState.activeTextEdit != nil {
+                    inlineEditTextCard
+                }
+                if editorState.mode.isEditing {
+                    floatingEditorToolbar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if isFloatingControlsVisible || isShowingSearchBar || hasSelectedText {
+                    bottomFloatingToolbar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                #else
                 if isFloatingControlsVisible || isShowingSearchBar || hasSelectedText {
                     bottomFloatingToolbar
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                #endif
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -195,27 +229,28 @@ public struct BrowserPDFPreviewView: View {
                 }
             }
         }
-        .sheet(isPresented: $isShowingPDFiumEditor) {
-            if let data = remotePDFData ?? pdfDocument?.dataRepresentation() {
-                BrowserPDFiumEditorSheet(
-                    originalURL: pdfURL,
-                    initialData: data,
-                    initialPageIndex: max(0, currentPageNumber - 1),
-                    totalPages: max(1, totalPages),
-                    onDidSave: { updatedData, _ in
-                        remotePDFData = updatedData
-                        if let reloaded = PDFDocument(data: updatedData) {
-                            let targetIdx = min(max(currentPageNumber - 1, 0), max(0, reloaded.pageCount - 1))
-                            pdfDocument = reloaded
-                            pdfView?.document = reloaded
-                            totalPages = reloaded.pageCount
-                            if let page = reloaded.page(at: targetIdx) {
-                                pdfView?.go(to: page)
-                            }
-                        }
-                    }
-                )
+        .sheet(isPresented: $isShowingSignaturePad) {
+            BrowserPDFSignaturePadSheet { strokes in
+                editorState.pendingSignatureStrokes = strokes
+                editorState.mode = .placeSignature
+                editorState.showStatus("Tap anywhere on the PDF to place your signature.")
             }
+        }
+        .fileImporter(
+            isPresented: $isShowingImageImporter,
+            allowedContentTypes: [.png, .jpeg],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else {
+                editorState.showError("Could not read selected image.")
+                return
+            }
+            editorState.pendingImageData = data
+            editorState.mode = .placeImage
+            editorState.showStatus("Tap anywhere on the PDF to place the image.")
         }
         #if canImport(Vision) && canImport(UIKit)
         .sheet(isPresented: $isShowingOCR) {
@@ -273,11 +308,12 @@ public struct BrowserPDFPreviewView: View {
             } else {
                 BrowserPDFKitRepresentable(
                     url: pdfURL,
-                    documentData: remotePDFData,
+                    documentData: currentWorkingData ?? remotePDFData,
                     initialPage: initialPage,
                     initialZoomScale: initialZoomScale,
                     searchText: searchText,
                     currentMatchIndex: currentMatchIndex,
+                    editorState: editorState,
                     onSelectionChanged: { hasSelection in
                         hasSelectedText = hasSelection
                         if hasSelection {
@@ -291,6 +327,9 @@ public struct BrowserPDFPreviewView: View {
                         pdfView = view
                         if let doc {
                             totalPages = doc.pageCount
+                            if currentWorkingData == nil {
+                                currentWorkingData = remotePDFData ?? doc.dataRepresentation()
+                            }
                             if doc.isLocked {
                                 isShowingPasswordPrompt = true
                             } else if doc.pageCount == 0 {
@@ -307,6 +346,50 @@ public struct BrowserPDFPreviewView: View {
                     },
                     onSearchMatchesUpdated: { count in
                         searchMatchesCount = count
+                    },
+                    onInkCommitted: { page, points, color, width, opacity in
+                        captureUndoSnapshot(label: "Draw")
+                        _ = PDFMarkupSelectionApplier.addInkAnnotation(
+                            to: page,
+                            points: points,
+                            color: color,
+                            lineWidth: width,
+                            opacity: opacity
+                        )
+                        syncWorkingDataFromPDFView()
+                    },
+                    onAnnotationErased: { _, _ in
+                        captureUndoSnapshot(label: "Erase")
+                        syncWorkingDataFromPDFView()
+                    },
+                    onTapAddText: { pageIndex, pdfPoint in
+                        editorState.activeTextEdit = nil
+                        editorState.activeNewTextPlacement = PDFCanvasEditorState.NewTextPlacementRequest(
+                            pageIndex: pageIndex,
+                            pdfPoint: pdfPoint
+                        )
+                    },
+                    onTapEditText: { pageIndex, pdfPoint in
+                        handleDirectTapEditText(pageIndex: pageIndex, pdfPoint: pdfPoint)
+                    },
+                    onTapPlaceSignature: { page, pdfPoint in
+                        guard let strokes = editorState.pendingSignatureStrokes else { return }
+                        captureUndoSnapshot(label: "Place Signature")
+                        _ = PDFMarkupSelectionApplier.placeSignatureAnnotation(
+                            on: page,
+                            centeredAt: pdfPoint,
+                            normalizedStrokes: strokes
+                        )
+                        editorState.pendingSignatureStrokes = nil
+                        editorState.mode = .reading
+                        editorState.showStatus("Signature placed")
+                        syncWorkingDataFromPDFView()
+                    },
+                    onTapPlaceImage: { pageIndex, pdfPoint in
+                        handleDirectTapPlaceImage(pageIndex: pageIndex, pdfPoint: pdfPoint)
+                    },
+                    onDrawShapeFinished: { pageIndex, kind, rect in
+                        handleDirectDrawShape(pageIndex: pageIndex, kind: kind, rect: rect)
                     }
                 )
             }
@@ -486,7 +569,7 @@ public struct BrowserPDFPreviewView: View {
 
             Button(action: {
                 #if canImport(PDFKit)
-                if let data = remotePDFData ?? pdfDocument?.dataRepresentation() {
+                if let data = currentWorkingData ?? remotePDFData ?? pdfDocument?.dataRepresentation() {
                     exportDocument = BrowserPDFFileDocument(data: data)
                     isShowingFileExporter = true
                 }
@@ -506,41 +589,92 @@ public struct BrowserPDFPreviewView: View {
 
             #if canImport(PDFKit)
             Button(action: {
+                #if canImport(UIKit)
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    editorState.clearBanners()
+                    editorState.mode = .draw
+                }
+                #else
                 isShowingPageTools = true
+                #endif
             }) {
                 Image(systemName: "pencil.tip")
                     .font(.system(size: 17, weight: .medium))
                     .frame(width: 34, height: 34)
             }
             .buttonStyle(.plain)
-            .disabled(pdfDocument == nil)
-            .accessibilityLabel("Draw and edit PDF")
+            .disabled(pdfDocument == nil || pdfDocument?.isLocked == true)
+            .accessibilityLabel("Draw and annotate PDF")
 
             Menu {
                 #if canImport(UIKit)
-                if hasSelectedText {
-                    Section("Annotate Selection") {
-                        Button(action: { annotateSelection(type: .highlight, color: .yellow) }) {
-                            Label("Highlight", systemImage: "highlighter")
-                        }
-                        Button(action: { annotateSelection(type: .underline, color: .systemBlue) }) {
-                            Label("Underline", systemImage: "underline")
-                        }
-                        Button(action: { annotateSelection(type: .strikeOut, color: .systemRed) }) {
-                            Label("Strikethrough", systemImage: "strikethrough")
-                        }
-                    }
-                }
-                #endif
-
-                Section("Edit & View") {
+                Section("Edit Directly on PDF") {
                     if PDFiumEngine.isAvailable {
-                        Button(action: { isShowingPDFiumEditor = true }) {
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                editorState.mode = .editText
+                                editorState.showStatus("Tap existing text on any page to edit it.")
+                            }
+                        }) {
                             Label("Edit PDF", systemImage: "square.and.pencil")
+                        }
+                        .disabled(pdfDocument == nil || pdfDocument?.isLocked == true)
+
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                editorState.mode = .addText
+                                editorState.showStatus("Tap anywhere on any page to add text.")
+                            }
+                        }) {
+                            Label("Add Text", systemImage: "textformat")
+                        }
+                        .disabled(pdfDocument == nil || pdfDocument?.isLocked == true)
+
+                        Button(action: { isShowingImageImporter = true }) {
+                            Label("Insert Image", systemImage: "photo.badge.plus")
+                        }
+                        .disabled(pdfDocument == nil || pdfDocument?.isLocked == true)
+
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                editorState.mode = .insertShapeRect
+                                editorState.showStatus("Drag on any page to draw a rectangle.")
+                            }
+                        }) {
+                            Label("Insert Rectangle", systemImage: "rectangle")
+                        }
+                        .disabled(pdfDocument == nil || pdfDocument?.isLocked == true)
+
+                        Button(action: {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                editorState.mode = .insertShapeLine
+                                editorState.showStatus("Drag on any page to draw a line.")
+                            }
+                        }) {
+                            Label("Insert Line", systemImage: "line.diagonal")
                         }
                         .disabled(pdfDocument == nil || pdfDocument?.isLocked == true)
                     }
 
+                    Button(action: {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            editorState.clearBanners()
+                            editorState.mode = .highlight
+                            editorState.showStatus("Drag across text to highlight, then tap Apply.")
+                        }
+                    }) {
+                        Label("Annotate", systemImage: "highlighter")
+                    }
+                    .disabled(pdfDocument == nil)
+
+                    Button(action: { isShowingSignaturePad = true }) {
+                        Label("Add Signature", systemImage: "signature")
+                    }
+                    .disabled(pdfDocument == nil)
+                }
+                #endif
+
+                Section("Edit & View") {
                     Button(action: {
                         guard let pdfDocument else { return }
                         if pdfTranslator.hasTranslations {
@@ -656,6 +790,412 @@ public struct BrowserPDFPreviewView: View {
         .padding(.vertical, 8)
         .liquidGlassCapsule()
     }
+
+    #if canImport(PDFKit) && canImport(UIKit)
+    private var floatingEditorToolbar: some View {
+        VStack(spacing: 8) {
+            if editorState.mode == .draw {
+                HStack(spacing: 12) {
+                    ForEach([Color.blue, .red, .black, .green, .orange], id: \.self) { color in
+                        Button {
+                            editorState.strokeColor = color
+                        } label: {
+                            Circle()
+                                .fill(color)
+                                .frame(width: 22, height: 22)
+                                .overlay(
+                                    Circle().stroke(Color.white, lineWidth: editorState.strokeColor == color ? 2.5 : 0)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Slider(value: $editorState.strokeWidth, in: 1...14, step: 0.5)
+                        .frame(width: 84)
+                    Text("\(Int(editorState.strokeWidth))pt")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .liquidGlassCapsule()
+            } else if editorState.mode.isMarkupSelection {
+                HStack(spacing: 10) {
+                    ForEach([Color.yellow, .green, .blue, .pink, .orange], id: \.self) { color in
+                        Button {
+                            editorState.highlightColor = color
+                        } label: {
+                            Circle()
+                                .fill(color)
+                                .frame(width: 20, height: 20)
+                                .overlay(
+                                    Circle().stroke(Color.white, lineWidth: editorState.highlightColor == color ? 2.5 : 0)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if hasSelectedText {
+                        Button {
+                            applyLineMarkupFromCurrentSelection()
+                        } label: {
+                            Text("Apply \(editorState.mode.displayTitle)")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .background(Color.accentColor, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .liquidGlassCapsule()
+            }
+
+            HStack(spacing: 14) {
+                Button("Done") {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        editorState.activeNewTextPlacement = nil
+                        editorState.activeTextEdit = nil
+                        editorState.pendingSignatureStrokes = nil
+                        editorState.pendingImageData = nil
+                        editorState.clearBanners()
+                        editorState.mode = .reading
+                    }
+                }
+                .font(.caption.weight(.bold))
+                .foregroundColor(.accentColor)
+
+                editorToolButton(.pan, icon: "hand.draw", label: "Pan")
+                editorToolButton(.highlight, icon: "highlighter", label: "Highlight")
+                editorToolButton(.draw, icon: "pencil.tip", label: "Draw")
+                editorToolButton(.underline, icon: "underline", label: "Underline")
+                editorToolButton(.strikeout, icon: "strikethrough", label: "Strikeout")
+                editorToolButton(.erase, icon: "eraser", label: "Erase")
+
+                Divider().frame(height: 20)
+
+                Button { performUndo() } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 15, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .disabled(!editHistory.canUndo)
+                .accessibilityLabel("Undo")
+
+                Button { performRedo() } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                        .font(.system(size: 15, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .disabled(!editHistory.canRedo)
+                .accessibilityLabel("Redo")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .liquidGlassCapsule()
+        }
+    }
+
+    private func editorToolButton(_ tool: PDFCanvasMode, icon: String, label: String) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                editorState.mode = tool
+                editorState.clearBanners()
+            }
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(editorState.mode == tool ? .white : .primary)
+                .frame(width: 30, height: 30)
+                .background(
+                    editorState.mode == tool ? Color.accentColor : Color.clear,
+                    in: Circle()
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private var inlineAddTextCard: some View {
+        let placement = editorState.activeNewTextPlacement
+        return VStack(spacing: 8) {
+            HStack {
+                Text("Add Text on Page \((placement?.pageIndex ?? 0) + 1)")
+                    .font(.caption.weight(.bold))
+                Spacer()
+                ColorPicker("", selection: $editorState.textColor).labelsHidden()
+                Button("Cancel") { editorState.activeNewTextPlacement = nil }
+                    .font(.caption)
+            }
+            TextField(
+                "Type text…",
+                text: Binding(
+                    get: { editorState.activeNewTextPlacement?.text ?? "" },
+                    set: { editorState.activeNewTextPlacement?.text = $0 }
+                )
+            )
+            .font(.subheadline)
+            .padding(8)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            HStack {
+                Picker("Font", selection: $editorState.textFontName) {
+                    ForEach(PDFiumTextEditor.supportedStandardFonts, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu)
+                Spacer()
+                Stepper("\(Int(editorState.textFontSize))pt", value: $editorState.textFontSize, in: 8...72, step: 2)
+                    .font(.caption)
+                Button("Place") {
+                    commitInlineAddText()
+                }
+                .font(.caption.weight(.bold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.accentColor, in: Capsule())
+                .disabled((editorState.activeNewTextPlacement?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty)
+            }
+        }
+        .padding(12)
+        .modifier(PDFToolsGlassCardModifier())
+    }
+
+    private var inlineEditTextCard: some View {
+        let req = editorState.activeTextEdit
+        return VStack(spacing: 8) {
+            HStack {
+                Text("Edit Text (Page \((req?.pageIndex ?? 0) + 1))")
+                    .font(.caption.weight(.bold))
+                Spacer()
+                Button("Cancel") { editorState.activeTextEdit = nil }
+                    .font(.caption)
+            }
+            TextField(
+                "Updated text",
+                text: Binding(
+                    get: { editorState.activeTextEdit?.text ?? "" },
+                    set: { editorState.activeTextEdit?.text = $0 }
+                )
+            )
+            .font(.subheadline)
+            .padding(8)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            HStack {
+                Text(req?.fontName ?? "Original font preserved")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button("Apply") {
+                    commitInlineEditText()
+                }
+                .font(.caption.weight(.bold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color.accentColor, in: Capsule())
+            }
+        }
+        .padding(12)
+        .modifier(PDFToolsGlassCardModifier())
+    }
+
+    private func applyLineMarkupFromCurrentSelection() {
+        guard let pdfView, let selection = pdfView.currentSelection else { return }
+        captureUndoSnapshot(label: editorState.mode.displayTitle)
+        let count = PDFMarkupSelectionApplier.apply(
+            selection: selection,
+            mode: editorState.mode,
+            color: UIColor(editorState.highlightColor)
+        )
+        pdfView.clearSelection()
+        hasSelectedText = false
+        if count > 0 {
+            editorState.showStatus("\(editorState.mode.displayTitle) applied")
+            syncWorkingDataFromPDFView()
+        }
+    }
+
+    private func captureUndoSnapshot(label: String) {
+        if let data = currentWorkingData ?? pdfDocument?.dataRepresentation() {
+            editHistory.recordBeforeEdit(label: label, previousData: data)
+        }
+    }
+
+    private func syncWorkingDataFromPDFView() {
+        if let data = pdfView?.document?.dataRepresentation() {
+            currentWorkingData = data
+            remotePDFData = data
+        }
+    }
+
+    private func reloadPDFViewPreservingPosition(with data: Data) {
+        currentWorkingData = data
+        remotePDFData = data
+        guard let reloaded = PDFDocument(data: data) else { return }
+        let zoom = pdfView?.scaleFactor
+        let targetIdx = min(max(currentPageNumber - 1, 0), max(0, reloaded.pageCount - 1))
+        pdfDocument = reloaded
+        pdfView?.document = reloaded
+        totalPages = reloaded.pageCount
+        if let page = reloaded.page(at: targetIdx) {
+            pdfView?.go(to: page)
+        }
+        if let zoom, zoom.isFinite, zoom > 0 {
+            pdfView?.scaleFactor = zoom
+        }
+    }
+
+    private func performUndo() {
+        guard let current = currentWorkingData ?? pdfDocument?.dataRepresentation(),
+              let previous = editHistory.undo(currentData: current) else { return }
+        reloadPDFViewPreservingPosition(with: previous.data)
+        editorState.showStatus("Undid \(previous.label)")
+    }
+
+    private func performRedo() {
+        guard let current = currentWorkingData ?? pdfDocument?.dataRepresentation(),
+              let next = editHistory.redo(currentData: current) else { return }
+        reloadPDFViewPreservingPosition(with: next.data)
+        editorState.showStatus("Redid \(next.label)")
+    }
+
+    private func handleDirectTapEditText(pageIndex: Int, pdfPoint: CGPoint) {
+        guard PDFiumEngine.isAvailable,
+              let data = currentWorkingData ?? pdfDocument?.dataRepresentation() else { return }
+        do {
+            let objects = try PDFiumTextEditor.textObjects(in: data, pageIndex: pageIndex)
+            guard !objects.isEmpty else {
+                editorState.showError("No editable text objects on page \(pageIndex + 1).")
+                return
+            }
+            let x = Double(pdfPoint.x)
+            let y = Double(pdfPoint.y)
+            let hit = objects.first { obj in
+                x >= obj.bounds.left - 8 && x <= obj.bounds.right + 8 &&
+                y >= obj.bounds.bottom - 8 && y <= obj.bounds.top + 8
+            }
+            guard let target = hit, target.isEditable else {
+                editorState.showError("Tap directly on an editable text line.")
+                return
+            }
+            editorState.activeNewTextPlacement = nil
+            editorState.activeTextEdit = PDFCanvasEditorState.InlineTextEditRequest(
+                pageIndex: pageIndex,
+                objectIndex: target.id,
+                text: target.text,
+                fontName: target.fontName,
+                fontSize: target.fontSize
+            )
+        } catch {
+            editorState.showError(error.localizedDescription)
+        }
+    }
+
+    private func commitInlineEditText() {
+        guard let req = editorState.activeTextEdit,
+              let data = currentWorkingData ?? pdfDocument?.dataRepresentation() else { return }
+        do {
+            let updated = try PDFiumTextEditor.updateTextObject(
+                in: data,
+                pageIndex: req.pageIndex,
+                objectIndex: req.objectIndex,
+                newText: req.text
+            )
+            editHistory.recordBeforeEdit(label: "Edit Text", previousData: data)
+            reloadPDFViewPreservingPosition(with: updated)
+            editorState.activeTextEdit = nil
+            editorState.showStatus("Text updated")
+        } catch {
+            editorState.showError(error.localizedDescription)
+        }
+    }
+
+    private func commitInlineAddText() {
+        guard let req = editorState.activeNewTextPlacement,
+              let data = currentWorkingData ?? pdfDocument?.dataRepresentation() else { return }
+        let uiColor = UIColor(editorState.textColor)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let color = PDFRGBAColor(
+            red: UInt8(max(0, min(255, Int(r * 255)))),
+            green: UInt8(max(0, min(255, Int(g * 255)))),
+            blue: UInt8(max(0, min(255, Int(b * 255)))),
+            alpha: UInt8(max(0, min(255, Int(a * 255))))
+        )
+        do {
+            let updated = try PDFiumTextEditor.addText(
+                in: data,
+                pageIndex: req.pageIndex,
+                text: req.text,
+                x: Double(req.pdfPoint.x),
+                y: Double(req.pdfPoint.y),
+                fontName: editorState.textFontName,
+                fontSize: editorState.textFontSize,
+                color: color
+            )
+            editHistory.recordBeforeEdit(label: "Add Text", previousData: data)
+            reloadPDFViewPreservingPosition(with: updated)
+            editorState.activeNewTextPlacement = nil
+            editorState.showStatus("Text added on page \(req.pageIndex + 1)")
+        } catch {
+            editorState.showError(error.localizedDescription)
+        }
+    }
+
+    private func handleDirectTapPlaceImage(pageIndex: Int, pdfPoint: CGPoint) {
+        guard let imageData = editorState.pendingImageData,
+              let data = currentWorkingData ?? pdfDocument?.dataRepresentation() else { return }
+        let halfW: Double = 90
+        let halfH: Double = 68
+        let rect = PDFRect(
+            left: Double(pdfPoint.x) - halfW,
+            bottom: Double(pdfPoint.y) - halfH,
+            right: Double(pdfPoint.x) + halfW,
+            top: Double(pdfPoint.y) + halfH
+        )
+        do {
+            let updated = try PDFiumImageEditor.insertImage(
+                in: data,
+                pageIndex: pageIndex,
+                imageData: imageData,
+                targetRect: rect
+            )
+            editHistory.recordBeforeEdit(label: "Insert Image", previousData: data)
+            reloadPDFViewPreservingPosition(with: updated)
+            editorState.pendingImageData = nil
+            editorState.mode = .reading
+            editorState.showStatus("Image inserted on page \(pageIndex + 1)")
+        } catch {
+            editorState.showError(error.localizedDescription)
+        }
+    }
+
+    private func handleDirectDrawShape(pageIndex: Int, kind: PDFShapeKind, rect: PDFRect) {
+        guard let data = currentWorkingData ?? pdfDocument?.dataRepresentation() else { return }
+        let uiColor = UIColor(editorState.strokeColor)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        uiColor.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let color = PDFRGBAColor(
+            red: UInt8(max(0, min(255, Int(r * 255)))),
+            green: UInt8(max(0, min(255, Int(g * 255)))),
+            blue: UInt8(max(0, min(255, Int(b * 255)))),
+            alpha: UInt8(max(0, min(255, Int(a * 255))))
+        )
+        do {
+            let updated = try PDFiumObjectEditor.addShape(
+                in: data,
+                pageIndex: pageIndex,
+                spec: PDFShapeSpec(kind: kind, rect: rect, strokeColor: color, strokeWidth: editorState.strokeWidth)
+            )
+            editHistory.recordBeforeEdit(label: kind == .rectangle ? "Add Rectangle" : "Add Line", previousData: data)
+            reloadPDFViewPreservingPosition(with: updated)
+            editorState.showStatus(kind == .rectangle ? "Rectangle added" : "Line added")
+        } catch {
+            editorState.showError(error.localizedDescription)
+        }
+    }
+    #endif
 
     #if canImport(PDFKit)
     @ViewBuilder
@@ -1065,6 +1605,34 @@ public struct BrowserPDFPreviewView: View {
 }
 
 #if canImport(PDFKit) && canImport(UIKit)
+private final class PDFCanvasHostView: UIView {
+    let pdfView = PDFView()
+    let canvasOverlay = BrowserPDFInteractiveCanvasView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        pdfView.translatesAutoresizingMaskIntoConstraints = false
+        canvasOverlay.translatesAutoresizingMaskIntoConstraints = false
+        canvasOverlay.pdfView = pdfView
+        addSubview(pdfView)
+        addSubview(canvasOverlay)
+        NSLayoutConstraint.activate([
+            pdfView.topAnchor.constraint(equalTo: topAnchor),
+            pdfView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            pdfView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            pdfView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            canvasOverlay.topAnchor.constraint(equalTo: topAnchor),
+            canvasOverlay.bottomAnchor.constraint(equalTo: bottomAnchor),
+            canvasOverlay.leadingAnchor.constraint(equalTo: leadingAnchor),
+            canvasOverlay.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
 private struct BrowserPDFKitRepresentable: UIViewRepresentable {
     let url: URL
     let documentData: Data?
@@ -1072,17 +1640,26 @@ private struct BrowserPDFKitRepresentable: UIViewRepresentable {
     let initialZoomScale: Double?
     let searchText: String
     let currentMatchIndex: Int
+    @ObservedObject var editorState: PDFCanvasEditorState
     let onSelectionChanged: (Bool) -> Void
     let onReady: (PDFDocument?, PDFView) -> Void
     let onPageChanged: (Int, Int, Double?) -> Void
     let onSearchMatchesUpdated: (Int) -> Void
+    let onInkCommitted: (PDFPage, [CGPoint], UIColor, CGFloat, CGFloat) -> Void
+    let onAnnotationErased: (PDFPage, PDFAnnotation) -> Void
+    let onTapAddText: (Int, CGPoint) -> Void
+    let onTapEditText: (Int, CGPoint) -> Void
+    let onTapPlaceSignature: (PDFPage, CGPoint) -> Void
+    let onTapPlaceImage: (Int, CGPoint) -> Void
+    let onDrawShapeFinished: (Int, PDFShapeKind, PDFRect) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onReady: onReady, onPageChanged: onPageChanged, onSelectionChanged: onSelectionChanged)
     }
 
-    func makeUIView(context: Context) -> PDFView {
-        let pdfView = PDFView()
+    func makeUIView(context: Context) -> PDFCanvasHostView {
+        let host = PDFCanvasHostView()
+        let pdfView = host.pdfView
         pdfView.autoScales = true
         pdfView.displayMode = .singlePageContinuous
         pdfView.displayDirection = .vertical
@@ -1091,6 +1668,7 @@ private struct BrowserPDFKitRepresentable: UIViewRepresentable {
         context.coordinator.loadedURL = url
         context.coordinator.loadedRemoteDocument = documentData != nil
         context.coordinator.onSearchMatchesUpdated = onSearchMatchesUpdated
+        configureCanvas(host.canvasOverlay)
 
         NotificationCenter.default.addObserver(
             context.coordinator,
@@ -1118,10 +1696,12 @@ private struct BrowserPDFKitRepresentable: UIViewRepresentable {
                 onReady(nil, pdfView)
             }
         }
-        return pdfView
+        return host
     }
 
-    func updateUIView(_ pdfView: PDFView, context: Context) {
+    func updateUIView(_ host: PDFCanvasHostView, context: Context) {
+        let pdfView = host.pdfView
+        configureCanvas(host.canvasOverlay)
         let changedSource = context.coordinator.loadedURL != url
             || (documentData != nil && !context.coordinator.loadedRemoteDocument)
         if changedSource {
@@ -1166,6 +1746,20 @@ private struct BrowserPDFKitRepresentable: UIViewRepresentable {
             pdfView.go(to: matches[safeIndex])
             context.coordinator.lastNavigatedMatchIndex = currentMatchIndex
         }
+    }
+
+    private func configureCanvas(_ canvas: BrowserPDFInteractiveCanvasView) {
+        canvas.mode = editorState.mode
+        canvas.strokeColor = UIColor(editorState.strokeColor)
+        canvas.strokeWidth = CGFloat(editorState.strokeWidth)
+        canvas.strokeOpacity = CGFloat(editorState.strokeOpacity)
+        canvas.onInkCommitted = onInkCommitted
+        canvas.onAnnotationErased = onAnnotationErased
+        canvas.onTapAddText = onTapAddText
+        canvas.onTapEditText = onTapEditText
+        canvas.onTapPlaceSignature = onTapPlaceSignature
+        canvas.onTapPlaceImage = onTapPlaceImage
+        canvas.onDrawShapeFinished = onDrawShapeFinished
     }
 
     final class Coordinator: NSObject {
