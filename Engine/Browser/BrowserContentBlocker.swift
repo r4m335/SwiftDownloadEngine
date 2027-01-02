@@ -703,6 +703,24 @@ public enum ContentBlockerDefaultRules {
             rules: [rule, makeCloudflareChallengeExceptionRule(unlessDomain: unless)]
         )
     }
+
+    /// Native WebKit content-blocking rule list evaluated inside `LocalDOMWindow.cpp`
+    /// before window creation, preventing popup attempts from triggering fullscreen exit.
+    public static func makeFullscreenPopupBlockList() -> ContentBlockerList {
+        let rule = ContentBlockerRule(
+            trigger: ContentBlockerTrigger(
+                urlFilter: ".*",
+                resourceType: [.popup]
+            ),
+            action: .block()
+        )
+        return ContentBlockerList(
+            identifier: "lid-fullscreen-popup-block",
+            name: "LID Fullscreen Popup Blocker",
+            version: "1.0",
+            rules: [rule]
+        )
+    }
 }
 
 // MARK: - Domain Normalization & Whitelisting Helpers
@@ -748,6 +766,7 @@ public final class BrowserContentBlocker: ObservableObject {
     public static let annoyanceBlockListID = "lid-annoyance-blocking"
     public static let thirdPartyCookieBlockListID = "lid-third-party-cookies"
     public static let allCookieBlockListID = "lid-all-cookies"
+    public static let fullscreenPopupBlockListID = "lid-fullscreen-popup-block"
 
     @Published public private(set) var isCompiling: Bool = false
     @Published public private(set) var compiledRuleLists: [String: WKContentRuleList] = [:]
@@ -772,7 +791,8 @@ public final class BrowserContentBlocker: ObservableObject {
             (Self.trackerBlockListID, ContentBlockerDefaultRules.makeTrackerBlockList(whitelistedDomains: whitelistedDomains)),
             (Self.annoyanceBlockListID, ContentBlockerDefaultRules.makeAnnoyanceBlockList(whitelistedDomains: whitelistedDomains)),
             (Self.thirdPartyCookieBlockListID, ContentBlockerDefaultRules.makeThirdPartyCookieBlockList(whitelistedDomains: whitelistedDomains)),
-            (Self.allCookieBlockListID, ContentBlockerDefaultRules.makeAllCookieBlockList(whitelistedDomains: whitelistedDomains))
+            (Self.allCookieBlockListID, ContentBlockerDefaultRules.makeAllCookieBlockList(whitelistedDomains: whitelistedDomains)),
+            (Self.fullscreenPopupBlockListID, ContentBlockerDefaultRules.makeFullscreenPopupBlockList())
         ]
 
         for (identifier, list) in builtInLists {
@@ -818,6 +838,38 @@ public final class BrowserContentBlocker: ObservableObject {
     }
 
     // MARK: - WebKit Configuration Lifecycle Attachment
+
+    /// Attaches or removes the native WebKit `resource-type: ["popup"]` rule list
+    /// during element fullscreen without disturbing any other active content blocker lists.
+    public func setFullscreenPopupBlockingEnabled(
+        _ enabled: Bool,
+        on userContentController: WKUserContentController
+    ) {
+        if enabled {
+            if let existing = compiledRuleLists[Self.fullscreenPopupBlockListID] {
+                userContentController.add(existing)
+                PipelineLogger.shared.log(stage: .browser, message: "[FullscreenDiag] Attached native popup block rule list (\(Self.fullscreenPopupBlockListID))")
+            } else {
+                Task { @MainActor [weak self, weak userContentController] in
+                    guard let self, let userContentController else { return }
+                    do {
+                        let json = try ContentBlockerDefaultRules.makeFullscreenPopupBlockList().jsonString()
+                        let compiled = try await self.compileRuleList(identifier: Self.fullscreenPopupBlockListID, json: json)
+                        self.compiledRuleLists[Self.fullscreenPopupBlockListID] = compiled
+                        if LIDOrientationManager.shared.isWebFullscreenActive {
+                            userContentController.add(compiled)
+                            PipelineLogger.shared.log(stage: .browser, message: "[FullscreenDiag] Compiled & attached native popup block rule list (\(Self.fullscreenPopupBlockListID))")
+                        }
+                    } catch {
+                        PipelineLogger.shared.log(stage: .browser, message: "[FullscreenDiag] Failed to compile native popup block rule list: \(error.localizedDescription)")
+                    }
+                }
+            }
+        } else if let existing = compiledRuleLists[Self.fullscreenPopupBlockListID] {
+            userContentController.remove(existing)
+            PipelineLogger.shared.log(stage: .browser, message: "[FullscreenDiag] Removed native popup block rule list (\(Self.fullscreenPopupBlockListID))")
+        }
+    }
 
     /// Injects active content rule lists into a `WKWebViewConfiguration` with granular multi-list selection.
     public func apply(
@@ -956,6 +1008,7 @@ public final class BrowserContentBlocker: ObservableObject {
     public static let annoyanceBlockListID = "lid-annoyance-blocking"
     public static let thirdPartyCookieBlockListID = "lid-third-party-cookies"
     public static let allCookieBlockListID = "lid-all-cookies"
+    public static let fullscreenPopupBlockListID = "lid-fullscreen-popup-block"
     public init() {}
     public func prepareRuleLists(whitelistedDomains: [String] = []) async {}
 }

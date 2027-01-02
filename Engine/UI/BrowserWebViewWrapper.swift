@@ -701,6 +701,13 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
                     }
                     self.lastObservedWebFullscreenActive = isActive
                     LIDOrientationManager.shared.isWebFullscreenActive = isActive
+                    if let vm = self.viewModel {
+                        let shouldBlockPopups = isActive && vm.isPopupBlockerEnabled
+                        vm.contentBlocker.setFullscreenPopupBlockingEnabled(
+                            shouldBlockPopups,
+                            on: wv.configuration.userContentController
+                        )
+                    }
                     let inWindow = wv.window != nil
                     let hidden = wv.isHidden
                     let alpha = String(format: "%.2f", Double(wv.alpha))
@@ -1271,7 +1278,7 @@ public final class BrowserWebViewCoordinator: NSObject, WKNavigationDelegate, WK
 
         PipelineLogger.shared.log(
             stage: .browser,
-            message: "[NavDiag] createWebViewWith url=\(BrowserNavigationDiagnosticDetails.redactedOriginAndPath(destURL)) navType=\(navigationAction.navigationType.rawValue) targetFrame=\(navigationAction.targetFrame == nil ? "nil" : "non-nil") userInit=\(isUserInitiated) gesture=\(hasRecentTrustedGesture) authCtrl=\(isAuthControlGesture) autoAuth=\(usedAuthGesture) decision=\(decision)"
+            message: "[NavDiag] createWebViewWith url=\(BrowserNavigationDiagnosticDetails.redactedOriginAndPath(destURL)) srcOrigin=\(navigationAction.sourceFrame.securityOrigin.host) srcMain=\(navigationAction.sourceFrame.isMainFrame) navType=\(navigationAction.navigationType.rawValue) targetFrame=\(navigationAction.targetFrame == nil ? "nil" : "non-nil") userInit=\(isUserInitiated) gesture=\(hasRecentTrustedGesture) authCtrl=\(isAuthControlGesture) autoAuth=\(usedAuthGesture) decision=\(decision)"
         )
 
         BrowserDiagnosticLogger.shared.log(

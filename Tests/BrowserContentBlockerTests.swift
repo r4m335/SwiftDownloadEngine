@@ -847,5 +847,18 @@ final class BrowserContentBlockerTests: XCTestCase {
         XCTAssertTrue(BrowserMSECaptureBridge.script.contains("/cdn-cgi/"))
         #endif
     }
+
+    func testFullscreenPopupBlockListRuleShape() throws {
+        let list = ContentBlockerDefaultRules.makeFullscreenPopupBlockList()
+        XCTAssertEqual(list.identifier, "lid-fullscreen-popup-block")
+        XCTAssertEqual(list.rules.count, 1)
+        let rule = list.rules[0]
+        XCTAssertEqual(rule.trigger.urlFilter, ".*")
+        XCTAssertEqual(rule.trigger.resourceType, [.popup])
+        XCTAssertEqual(rule.action.type, .block)
+        let json = try list.jsonString()
+        XCTAssertTrue(json.contains("\"popup\""))
+        XCTAssertTrue(json.contains("\"block\""))
+    }
 }
 
