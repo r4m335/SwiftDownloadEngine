@@ -32,7 +32,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: artifacts/PDFium.xcframework
-          key: pdfium-xcframework-${{ steps.config.outputs.version_safe }}-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
+          key: pdfium-xcframework-${{ steps.config.outputs.version_safe }}-v2-${{ hashFiles('Config/pdfium-version.env', '.github/workflows/pdfium-build.yml') }}
 
       - name: Download, Verify SHA-256, and Build PDFium.xcframework
         if: steps.cache-pdfium.outputs.cache-hit != 'true'
@@ -94,6 +94,7 @@ jobs:
           #include "fpdf_save.h"
           #include "fpdf_doc.h"
           #include "fpdf_annot.h"
+          #include "fpdf_signature.h"
           #include "fpdf_transformpage.h"
           EOF
             cat > "$fw_dir/Modules/module.modulemap" <<'EOF'

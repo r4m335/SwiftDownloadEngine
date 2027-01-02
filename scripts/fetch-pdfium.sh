@@ -58,6 +58,7 @@ build_framework() {
 #include "fpdf_save.h"
 #include "fpdf_doc.h"
 #include "fpdf_annot.h"
+#include "fpdf_signature.h"
 #include "fpdf_transformpage.h"
 EOF
   cat > "$fw_dir/Modules/module.modulemap" <<'EOF'

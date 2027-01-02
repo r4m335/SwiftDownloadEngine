@@ -66,7 +66,7 @@ public enum PDFiumDocument {
     }
 
     /// Saves a `FPDF_DOCUMENT` into a `Data` buffer via `FPDF_SaveAsCopy`.
-    static func saveDocumentToData(_ document: FPDF_DOCUMENT, flags: UInt32 = 0) throws -> Data {
+    static func saveDocumentToData(_ document: FPDF_DOCUMENT, flags: FPDF_DWORD = 0) throws -> Data {
         let context = DataWriteContext()
         let contextPointer = Unmanaged.passUnretained(context).toOpaque()
         let totalSize = MemoryLayout<FPDF_FILEWRITE>.stride + MemoryLayout<UnsafeMutableRawPointer?>.stride
